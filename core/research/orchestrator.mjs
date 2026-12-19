@@ -7,13 +7,16 @@
 //   startRound(db)        pick ready leads, create a round and one task per lead (with its brief)
 //   finishTask(db, id)    staging -> research/<group>.json + images, checked and stored; proposals
 //   closeRound(db, id)    once every task has ended: the round report
-//   decide(db, id, …)     approve or reject a proposal (the needs-you queue)
+//   decide(db, id, …)     approve or reject a proposal (the needs-you queue); an approved tree fix
+//                         with a change is made in the tree at once (core/tree-edit.mjs)
 
 import { dbVfs } from '../vfs.mjs';
 import { mediaStore } from '../media-store.mjs';
 import { treeJson } from '../materialize.mjs';
 import { applyChanges, ChangeRejected } from '../imports.mjs';
-import { policy, personBlocked } from './policy.mjs';
+import { policy, personBlocked, livingCutoff } from './policy.mjs';
+import { isStored, changeTree } from '../tree-store.mjs';
+import { applyChange, checkChange, describeChange } from '../tree-edit.mjs';
 import { runCanary } from './fetcher.mjs';
 import * as S from './store.mjs';
 
@@ -186,7 +189,11 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
 3. Confidence: \`confirmed\` (a record clearly matches: name, date, place and a relative), \`probable\`
    (one identifying detail missing), \`possible\` (a lead worth following).
 4. Same-name traps: say which details tie a record to our person. Report conflicts with the tree in
-   \`conflictsWith\`; never "correct" by preference. Corrections are decided by the owner.
+   \`conflictsWith\`; never "correct" by preference. Corrections are decided by the owner. With a conflict,
+   put the correction the record supports in \`change\`, so the owner can approve it in one step:
+   \`{ fields: {birthDate, birthPlace, deathDate, deathPlace, given, surname, …}, spouse: <id in the tree> or
+   {given, surname, sex, birthDate}, marriage: {date, place} }\`, dates as 1871-03-02, 1871 or about 1870.
+   Only what this record shows; leave a field out when the record does not settle it.
 5. Save every image that belongs to a finding (record page, gravestone, newspaper, photo, map) with
    fetch_image, and crop the relevant entry of a large page (\`crop\`). Only images the public may view.
 6. Never sign in yourself, solve a CAPTCHA, accept terms, or work around a block or a refusal. If something
@@ -201,7 +208,7 @@ ${x.dropped}
 title, kind (event | fact | relative | context | image), eventType (birth, baptism, confirmation, marriage,
 death, burial, emigration, immigration, residence, census, occupation, naturalization, military, religion,
 other), date {raw, iso}, place, description, quote, relative {name, relation, birth, death, inTreeId},
-confidence, conflictsWith, privateDetails (true if it mentions details of a possibly living relative),
+confidence, conflictsWith, change (the correction, see rule 4), privateDetails (true if it mentions details of a possibly living relative),
 facts [{type: occupation|residence, person, name, title, original, place, date}], images [names from
 fetch_image], sources [{title, url, repository, citation, accessed}].
 ${x.familyNotes ? `\n## Notes on sources from this family's earlier research\n\n${x.familyNotes}\n` : ''}`;
@@ -286,6 +293,7 @@ function reportMd(group, summary, s, extra) {
       if (f.description) lines.push(`  ${f.description}`);
       for (const src of f.sources || []) lines.push(`  - ${src.title || 'source'}${src.citation ? `, ${src.citation}` : ''}${src.url ? ` — [link](${src.url})` : ''}`);
       if (f.conflictsWith) lines.push(`  - Differs from the tree: ${f.conflictsWith}`);
+      if (f.change) lines.push(`  - Proposed correction: ${describeChange(f.change)}`);
     }
     lines.push('');
   }
@@ -356,7 +364,7 @@ export function finishTask(db, taskId, { summary = '', openQuestions = [], repor
   // proposals: the owner decides tree fixes; plan changes apply at once only in autonomous mode
   const auto = pol.mode === 'autonomous';
   for (const { payload: { person, finding } } of findings) {
-    if (finding.conflictsWith) S.addProposal(db, { kind: 'tree-fix', title: `${finding.title}: differs from the tree`, payload: { person, finding: finding.id, group, conflict: finding.conflictsWith, confidence: finding.confidence }, fromTask: taskId });
+    if (finding.conflictsWith || finding.change) S.addProposal(db, { kind: 'tree-fix', title: `${finding.title}: differs from the tree`, payload: { person, finding: finding.id, group, conflict: finding.conflictsWith || null, confidence: finding.confidence, ...(finding.change ? { change: finding.change } : {}) }, fromTask: taskId });
   }
   if (lead) {
     const stoppedEarly = t.status === 'stopped';
@@ -409,18 +417,60 @@ function applyProposal(db, p, by) {
     const base = `${x.from || 'lead'}-q${p.id}`;
     S.upsertLead(db, x.area, { id: base, title: x.title, state: 'ready', priority: 3, why: x.why, from: x.from, people: x.people || [] }, 999);
   }
-  // tree-fix: approval records the owner's decision; the correction itself goes into corrections.json
+  // tree-fix: decide() makes its change in the tree (applyTreeFix)
 }
 
-export function decide(db, proposalId, approve, { by = 'admin', note = null } = {}) {
+const DRY = Symbol('dry run');
+
+/**
+ * Approve or reject a proposal. An approved tree fix with a change (the one given here, else the one
+ * the researcher proposed) is made in the tree kept in the database, in the same transaction as the
+ * decision, through the same code as the site's edit form; every edit has its own audit row.
+ * opts: { by, note, change (a change, core/tree-edit.mjs), apply (false: only record the decision),
+ * dryRun (show what it would do; nothing is stored) }.
+ * Returns the proposal, with { applied: { lines, family?, spouse? } } or { hint } for a tree fix.
+ */
+export function decide(db, proposalId, approve, { by = 'admin', note = null, change = null, apply = true, dryRun = false } = {}) {
   const p = S.getProposal(db, proposalId);
   if (!p) throw new OrchestratorError(`There is no proposal ${proposalId}.`);
   if (p.state !== 'open') throw new OrchestratorError(`Proposal ${proposalId} is ${p.state} already.`);
+  if (change && !(approve && p.kind === 'tree-fix')) throw new OrchestratorError('A change goes only with approving a tree fix.');
+  const fix = approve && p.kind === 'tree-fix' && apply ? (change || p.payload?.change || null) : null;
+  if (fix) {
+    try { checkChange(fix); } catch (e) { throw new OrchestratorError(e.message); }
+    if (!p.payload?.person) throw new OrchestratorError(`Proposal ${proposalId} names no person, so its change cannot be made.`);
+    if (!isStored(db)) throw new OrchestratorError('The tree is still built from the imported files, so a change cannot be made here: add it to corrections.json, or approve with --no-apply.');
+    let applied = null;
+    try {
+      changeTree(db, by, (ed) => {
+        applied = applyChange(ed, p.payload.person, fix, { livingCutoff: livingCutoff(db), why: `research queue #${proposalId}${p.payload.finding ? ` (finding ${p.payload.finding})` : ''}` });
+        if (dryRun) throw DRY;
+        S.setProposalPayload(db, proposalId, { ...p.payload, change: fix, applied: { at: now(), by, lines: applied.lines, ...(applied.family ? { family: applied.family } : {}), ...(applied.spouse ? { spouse: applied.spouse } : {}) } });
+        S.decideProposal(db, proposalId, 'approved', by, note);
+        db.audit(by, 'research.proposal.approve', 'proposal', proposalId, { kind: p.kind, title: p.title, change: fix, applied: applied.lines });
+      });
+    } catch (e) {
+      if (e === DRY) return { ...p, dryRun: true, applied };
+      if (e.status) throw new OrchestratorError(e.message);
+      throw e;
+    }
+    return { ...S.getProposal(db, proposalId), applied };
+  }
+  if (dryRun) return { ...p, dryRun: true, hint: hintFor(p, approve, apply) };
   if (approve) applyProposal(db, p, by);
   S.decideProposal(db, proposalId, approve ? 'approved' : 'rejected', by, note);
   db.audit(by, approve ? 'research.proposal.approve' : 'research.proposal.reject', 'proposal', proposalId, { kind: p.kind, title: p.title });
-  return S.getProposal(db, proposalId);
+  const hint = hintFor(p, approve, apply);
+  return { ...S.getProposal(db, proposalId), ...(hint ? { hint } : {}) };
 }
+
+function hintFor(p, approve, apply) {
+  if (!approve || p.kind !== 'tree-fix') return null;
+  if (!apply) return 'Recorded only; nothing in the tree changed.';
+  return `Recorded. Nothing in the tree changed, because the finding proposed no change. Make it with: familykeeper person set ${p.payload?.person || '<id>'} field=value …, or on the person page.`;
+}
+
+export { describeChange };
 
 // ---------- overview ----------
 
@@ -438,7 +488,7 @@ export function overview(db) {
     round: round && { ...round, tasks: roundTasks(db, round.id).map((t) => ({ id: t.id, lead: t.lead_id, group: t.group_id, status: t.status, error: t.error, last_tool: t.last_tool, last_tool_at: t.last_tool_at,
       requests: db.raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE task_id = ?').get(t.id).n, recorded: db.raw.prepare("SELECT COUNT(*) n FROM research_staging WHERE task_id = ? AND kind = 'finding'").get(t.id).n })) },
     rounds: db.raw.prepare('SELECT id, started_at, ended_at, status, runner, trigger, report_md FROM research_rounds ORDER BY id DESC LIMIT 10').all(),
-    proposals: S.listProposals(db, 'open'),
+    proposals: S.listProposals(db, 'open').map((p) => (p.payload?.change ? { ...p, changeText: describeChange(p.payload.change) } : p)),
     sources: S.listSources(db).map((s) => ({ ...s, rules: S.rulesText(s, { browser: pol.browser }), unavailable: sourceUnavailable(db, s, true, pol.browser),
       requestsToday: db.raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE source_id = ? AND at > ?').get(s.id, new Date(Date.now() - 864e5).toISOString()).n })),
     events: S.listEvents(db, 30),

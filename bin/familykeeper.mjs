@@ -8,6 +8,11 @@
 //   familykeeper materialize                     rebuild the tree now and show the pipeline log
 //   familykeeper tree store [--check]            keep the tree in the database from now on: it is then changed
 //                                                on the site, no longer built from the imported files (--check: only try)
+//   familykeeper person <id>                     a person's details and family links (the tree kept in the database)
+//   familykeeper person set <id> field=value …   change them: birthDate=1871-03-02 deathPlace=Bath given="Anna Marie"
+//                                                marriageDate= marriagePlace= (the marriage), spouse=<id> (a partner
+//                                                in the tree) or spouseGiven= spouseSurname= spouseBirthDate= … (a new one)
+//   familykeeper person add field=value … [--as partner|parent|child|sibling --of <id>]   add someone
 //   familykeeper export gedcom <file.ged>        the tree as GEDCOM 5.5.1, to take it elsewhere
 //   familykeeper backup <file> [--no-secrets] [--force] [--with-media <dir>]   a consistent copy, safe while it runs
 //   familykeeper restore <file> [--force]        put a backup in place (stop the server first)
@@ -41,6 +46,8 @@
 //                                     [--interval S] [--per-task N] [--parallel N] [--daily N] [--cooldown S]
 //                                     [--canary-url U --canary-match regex]
 //   familykeeper research queue                  proposals and questions;  approve <id> | reject <id> [--note]
+//   familykeeper research approve <id> [field=value …] [--no-apply]   an approved tree fix corrects the tree:
+//                                                with the change the researcher proposed, or the one given here
 //   familykeeper research pause | resume | mode manual|supervised|autonomous
 //   familykeeper research browser on|off         let researchers (Claude Code) also use Claude in Chrome
 //   familykeeper research requests [--limit N]   the request log (what every task fetched, when)
@@ -68,7 +75,7 @@ import { resolveConfig } from '../core/config.mjs';
 const argv = process.argv.slice(2);
 const flags = new Set(argv.filter((a) => a.startsWith('--')));
 const VALUE_FLAGS = ['--db', '--port', '--host', '--out', '--born-before', '--limit', '--key', '--people', '--note', '--group', '--into',
-  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role'];
+  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--as', '--of'];
 const words = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && VALUE_FLAGS.includes(argv[i - 1])));
 const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : null; };
 const dryRun = flags.has('--dry-run'), force = flags.has('--force');
@@ -362,6 +369,11 @@ switch (cmd) {
     break;
   }
 
+  case 'person': {
+    await personCommand(await db(), rest);
+    break;
+  }
+
   case 'mcp': {
     const { serveMcp } = await import('../core/research/mcp.mjs');
     const pkg = JSON.parse(fs.readFileSync(path.join(config.appRoot, 'package.json'), 'utf8'));
@@ -420,7 +432,7 @@ switch (cmd) {
     console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('//')).map((l) => l.slice(3)).join('\n'));
 }
 
-async function researchCommand(d, [sub, a, b]) {
+async function researchCommand(d, [sub, a, b, ...more]) {
   const O = await import('../core/research/orchestrator.mjs');
   const S = await import('../core/research/store.mjs');
   const { policy, MODES } = await import('../core/research/policy.mjs');
@@ -520,8 +532,13 @@ async function researchCommand(d, [sub, a, b]) {
       return;
     }
     case 'approve': case 'reject': {
-      const p = O.decide(d, Number(a), sub === 'approve', { by: actor, note: opt('note') });
-      console.log(`#${p.id} ${p.state}: ${p.title}`);
+      const { changeFromPairs } = await import('../core/tree-edit.mjs');
+      const pairs = [b, ...more].filter(Boolean);
+      const change = pairs.length ? changeFromPairs(pairs) : null;
+      const p = O.decide(d, Number(a), sub === 'approve', { by: actor, note: opt('note'), change, apply: !flags.has('--no-apply'), dryRun });
+      console.log(`${p.dryRun ? 'Dry run, nothing stored. ' : ''}#${p.id} ${p.dryRun ? (sub === 'approve' ? 'would be approved' : 'would be rejected') : p.state}: ${p.title}`);
+      if (p.applied) console.log(p.applied.lines.length ? p.applied.lines.map((l) => `  ${l}`).join('\n') : '  The tree already says this; nothing changed.');
+      if (p.hint) console.log(`  ${p.hint}`);
       return;
     }
     case 'pause': case 'resume': {
@@ -554,4 +571,45 @@ async function researchCommand(d, [sub, a, b]) {
     }
     default: throw new Error(`unknown research command: ${sub}`);
   }
+}
+
+async function personCommand(d, [sub, a, ...more]) {
+  const { changeTree, readTree, isStored } = await import('../core/tree-store.mjs');
+  const T = await import('../core/tree-edit.mjs');
+  const { fieldsOf, FIELD_LABEL } = await import('../core/person-fields.mjs');
+  const { livingCutoff } = await import('../core/research/policy.mjs');
+  if (!isStored(d)) throw new Error('People are changed this way once the tree is kept in the database: familykeeper tree store.');
+  const DRY = Symbol('dry run');
+  // one transaction; with --dry-run it is rolled back after showing what it did
+  const edit = (fn) => {
+    let out;
+    try { changeTree(d, 'cli', (ed) => { out = fn(ed); if (dryRun) throw DRY; }); } catch (e) { if (e !== DRY) throw e; }
+    return out;
+  };
+  const say = (lines) => console.log(`${dryRun ? 'Dry run, nothing stored.\n' : ''}${lines.length ? lines.join('\n') : 'Nothing to change: the tree already says this.'}`);
+  const usage = 'usage: familykeeper person <id> | person set <id> field=value … | person add field=value … [--as partner|parent|child|sibling --of <id>]';
+  if (sub === 'set') {
+    if (!a || !more.length) throw new Error(usage);
+    const change = T.changeFromPairs(more);
+    const r = edit((ed) => T.applyChange(ed, a, change, { livingCutoff: livingCutoff(d), why: 'command line' }));
+    say(r.lines);
+  } else if (sub === 'add') {
+    const pairs = [a, ...more].filter(Boolean);
+    if (!pairs.length) throw new Error(usage);
+    const change = T.changeFromPairs(pairs);
+    if (change.spouse != null || change.marriage) throw new Error('Add the person first; then person set <id> spouse=… marriageDate=….');
+    const relation = opt('as') ? { as: opt('as'), to: opt('of') } : null;
+    if (relation && !relation.to) throw new Error('--as needs --of <id>.');
+    const r = edit((ed) => T.addPerson(ed, change.fields, relation, { livingCutoff: livingCutoff(d), why: 'command line' }));
+    say([`added ${r.id}${relation ? ` as ${relation.as} of ${relation.to}${r.family ? ` (family ${r.family})` : ''}` : ''}`]);
+  } else if (sub) {
+    const out = readTree(d, (ed) => { const p = ed.person(sub); return p && { p, links: T.linksOf(ed, p), fams: p.spouseIn.map((fid) => ed.family(fid)) }; });
+    if (!out) throw new Error(`There is no person ${sub} in the tree.`);
+    const f = fieldsOf(out.p);
+    console.log(`${T.nameOf(out.p)} (${sub})`);
+    for (const [k, v] of Object.entries(f)) if (v !== '' && v !== false) console.log(`  ${k.padEnd(15)} ${k === 'about' ? String(v).slice(0, 200).replace(/\n/g, ' ') : v}`);
+    for (const l of out.links) console.log(`  ${l.role.padEnd(15)} ${l.label}  [family ${l.family}${l.people.length ? `: ${l.people.map((x) => x.id).join(', ')}` : ''}]`);
+    for (const fam of out.fams) for (const e of (fam?.events || []).filter((x) => x.type === 'marriage')) console.log(`  ${'marriage'.padEnd(15)} ${[e.date?.raw, e.placeLabel || e.place].filter(Boolean).join(', ')}  [family ${fam.id}]`);
+    console.log(`\nFields: ${Object.keys(FIELD_LABEL).join(', ')}; marriageDate, marriagePlace, spouse=<id>, spouse<Field>.`);
+  } else throw new Error(usage);
 }

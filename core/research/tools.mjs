@@ -10,6 +10,7 @@ import { fetchForTask, renderForTask, claimForBrowser, reportRefusal, imageAddre
 import { policy, personBlocked } from './policy.mjs';
 import * as O from './orchestrator.mjs';
 import * as S from './store.mjs';
+import { checkChange } from '../tree-edit.mjs';
 
 const now = () => new Date().toISOString();
 const PAGE = 20000;
@@ -251,7 +252,9 @@ export const researcherTools = [
       title: { type: 'string' }, kind: { type: 'string', enum: ['event', 'fact', 'relative', 'context', 'image'] },
       eventType: { type: 'string' }, date: { type: 'object', properties: { raw: { type: 'string' }, iso: { type: 'string' } } }, place: { type: 'string' },
       description: { type: 'string' }, quote: { type: 'string' },
-      relative: { type: 'object' }, confidence: { type: 'string', enum: CONF }, conflictsWith: { type: 'string' }, privateDetails: { type: 'boolean' },
+      relative: { type: 'object' }, confidence: { type: 'string', enum: CONF }, conflictsWith: { type: 'string' },
+      change: { type: 'object', description: 'With conflictsWith: the correction this record supports, for the owner to approve in one step. { fields: { birthDate, birthPlace, deathDate, deathPlace, given, surname, marriedSurname, sex, occupation, … }, spouse: "<id in the tree>" or { given, surname, sex, birthDate }, marriage: { date, place } }. Dates as 1871-03-02, 1871 or "about 1870". Only what the record shows.' },
+      privateDetails: { type: 'boolean' },
       facts: { type: 'array', items: { type: 'object' } }, images: { type: 'array', items: { type: 'string' } },
       sources: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, url: { type: 'string' }, repository: { type: 'string' }, citation: { type: 'string' }, accessed: { type: 'string' } } }, minItems: 1 },
     }, required: ['task_id', 'person_id', 'title', 'kind', 'confidence', 'sources'] },
@@ -266,6 +269,8 @@ export const researcherTools = [
       if (!CONF.includes(a.confidence)) throw new ToolError(`confidence must be one of ${CONF.join(', ')}.`);
       if (!Array.isArray(a.sources) || !a.sources.length) throw new ToolError('Every finding needs at least one source.');
       if (a.sources.some((s) => !s?.url && !s?.citation)) throw new ToolError('Each source needs a url (of a page you fetched) or a citation (archive, volume, page).');
+      if (a.change != null) { try { checkChange(a.change); } catch (e) { throw new ToolError(`change: ${e.message} Nothing is recorded.`); } }
+      if (typeof a.change?.spouse === 'string' && !tr.people[a.change.spouse]) throw new ToolError(`change.spouse: there is no person ${a.change.spouse} in the tree. Give a new spouse as { given, surname, … }. Nothing is recorded.`);
       const images = a.images || [];
       const kept = new Set(db.raw.prepare("SELECT json_extract(payload, '$.name') n FROM research_staging WHERE task_id = ? AND kind = 'image'").all(t.id).map((r) => r.n));
       const missing = images.filter((n) => !kept.has(n));

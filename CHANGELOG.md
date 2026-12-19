@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Approving a tree fix corrects the tree.** A research finding that differs from the tree can carry
+  the correction its record supports (`change`: the person's fields, a spouse, the marriage), and
+  approving the tree fix makes it in the tree kept in the database, in the same transaction as the
+  decision. Admin → Research shows the proposed correction, with **Accept and correct the tree** and
+  **Accept, correct it myself**; `research approve <id> field=value …` gives the correction from the
+  command line, `--no-apply` only records the decision, `--dry-run` shows what it would do. Before,
+  approving recorded the decision and the correction had to be made by hand.
+- **`familykeeper person`**: see a person's details and family links (`person <id>`), change them
+  (`person set <id> birthDate=… spouseGiven=… marriageDate=…`) and add people
+  (`person add … --as child --of <id>`), with `--dry-run`. The site, the command line and the queue now
+  share one module for changing people and families (`core/tree-edit.mjs`), with the same checks and
+  audit rows; a marriage date or place is written as `family.update`.
+
 - **Fixes from a review of the whole app.**
   - Two requests could stop the server without signing in: one with `Origin: null` (sent by sandboxed
     frames and file:// pages), and one whose session cookie held a non-ASCII character. Both are now

@@ -95,6 +95,15 @@ stored rows must give back exactly the tree the files built, or nothing is kept.
   each person's page (**Edit details**, **Add relative**); each change goes straight into the rows and
   the change log. With `serve --dev` it shows at once; a built site shows it after the next
   `familykeeper build`.
+- the same changes can be made from the command line, with the same checks and change log:
+
+  ```sh
+  familykeeper person I12                                  # details and family links, with the ids
+  familykeeper person set I12 birthDate=1871-03-02 deathDate=1938-10-14 --dry-run
+  familykeeper person set I12 spouseGiven=Anna spouseSurname=Berg spouseSex=F marriageDate=1895-05-20
+  familykeeper person set I12 spouse=I40 marriagePlace=Bath  # someone already in the tree
+  familykeeper person add given=Karl surname=Berg --as child --of I12
+  ```
 - research is still attached from the research files on every build, as before.
 - the imported files stay in the data folder as the record of where the tree came from. A new GEDCOM,
   corrections, additions, enrichment or external tree is refused, since it would no longer change
@@ -182,6 +191,9 @@ requests per task and per day, how many tasks at once, no signing in, no off-lim
 people who may be living. Every request is logged; a finding citing a page the task never opened is
 flagged; an archive that refuses requests is blocked and its tasks stop. Results come back as research
 groups, checked like any other change, and as proposals for you (tree fixes, plan changes, questions).
+A tree fix shows the correction the researcher proposes; approving it (on **Admin → Research**, or
+`research approve <id>`, optionally with your own `field=value` correction) makes it in the tree kept in
+the database, with the same checks and change log as an edit on the site.
 
 The tools are meant to get the agents to the records:
 
@@ -205,6 +217,7 @@ familykeeper research pack dk                # the archives of a region pack (pa
 familykeeper research status                 # what the next round takes, what waits and why
 familykeeper research round --runner api     # run a round here with the Claude API (needs credentials)
 familykeeper research queue                  # what waits for you;  research approve 12 / reject 12
+familykeeper research approve 14 birthDate=1871-03-02   # a tree fix, with the correction to make
 familykeeper research sources                # the sources and their limits;  research source <id> --interval 30
 familykeeper research pause                  # stop everything;  research resume
 familykeeper research browser on             # agents (Claude Code) may also use Claude in Chrome;  off
