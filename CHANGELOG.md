@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **A new look, "Archive".** Ivory, ink navy and gold leaf (gold on night navy in the dark theme);
+  names, headings and dates in Cormorant Garamond, the interface in Hanken Grotesk, both served by the
+  site itself from `site/fonts/` (SIL Open Font License), so it still makes no requests elsewhere. A new
+  fan-chart mark and favicon; square-shouldered corners; flat panels with a gold rule under each heading;
+  the sex of a person shown as a thin ring round their portrait instead of a coloured card edge. The
+  sign-in page follows the same look, and its font files are the only files served before sign-in
+  besides the page itself.
+- The life events on a person's page were laid out in one column, because the photo-dating evidence
+  list reused their `.ev` class; its rules now apply inside `.ev-list` only.
 - **`"dist"` in `familykeeper.json`**: where `familykeeper build` writes the site and where `serve`
   serves it from (relative to the file). Without it, `dist/` inside the familykeeper folder as before.
 - **The tree can be kept in the database.** `familykeeper tree store` moves it in once, checked
