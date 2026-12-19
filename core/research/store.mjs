@@ -174,7 +174,7 @@ export function logShape(db, settingsOf) {
     archives: listSources(db).map((s) => ({
       id: s.id, name: s.name, url: s.url, state: s.access !== 'open' ? STATE[s.access] : (s.state === 'blocked' ? 'blocked' : s.state === 'ok' ? 'ok' : s.state),
       blockedUntil: s.blocked_until, checked: s.updated_at?.slice(0, 10),
-      rules: rulesText(s), note: s.notes,
+      rules: rulesText(s, { browser: st('research.browser') === '1' }), note: s.notes,
     })),
     lines: listLines(db),
     treeFixes: listProposals(db).filter((p) => p.kind === 'tree-fix').map((p) => ({ ...(p.payload || {}), id: p.id, title: p.title, state: p.state === 'approved' ? 'applied' : p.state, applied: p.decided_at?.slice(0, 10) })),

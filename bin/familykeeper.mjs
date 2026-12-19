@@ -487,7 +487,7 @@ async function researchCommand(d, [sub, a, b]) {
       return;
     }
     case 'sources': {
-      for (const s of S.listSources(d)) console.log(`${s.id.padEnd(20)} ${s.access.padEnd(9)} ${s.state.padEnd(8)}${s.blocked_until ? ` until ${s.blocked_until.slice(0, 16)}` : ''}\n  ${s.domains.join(', ')}\n  ${S.rulesText(s)}`);
+      for (const s of S.listSources(d)) console.log(`${s.id.padEnd(20)} ${s.access.padEnd(9)} ${s.state.padEnd(8)}${s.blocked_until ? ` until ${s.blocked_until.slice(0, 16)}` : ''}\n  ${s.domains.join(', ')}\n  ${S.rulesText(s, { browser: policy(d).browser })}`);
       return;
     }
     case 'pack': {
@@ -510,7 +510,7 @@ async function researchCommand(d, [sub, a, b]) {
       if (opt('canary-url')) patch.canary = { url: opt('canary-url'), mustMatch: opt('canary-match') ? [opt('canary-match')] : [] };
       const v = S.upsertSource(d, { ...s, ...patch });
       d.audit(actor, 'research.source.update', 'source', a, patch);
-      console.log(`${v.id}: ${v.access}, ${v.state}. ${S.rulesText(v)}`);
+      console.log(`${v.id}: ${v.access}, ${v.state}. ${S.rulesText(v, { browser: policy(d).browser })}`);
       return;
     }
     case 'queue': {
