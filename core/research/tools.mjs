@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { treeJson } from '../materialize.mjs';
 import { dbVfs } from '../vfs.mjs';
 import { mediaStore } from '../media-store.mjs';
-import { fetchForTask, htmlToText, titleOf, storeImage, ToolError } from './fetcher.mjs';
+import { fetchForTask, renderForTask, claimForBrowser, reportRefusal, imageAddress, htmlToText, scriptDataText, titleOf, storeImage, ToolError } from './fetcher.mjs';
 import { policy, personBlocked } from './policy.mjs';
 import * as O from './orchestrator.mjs';
 import * as S from './store.mjs';
@@ -32,19 +32,42 @@ function activeTask(db, id) {
 const stage = (db, taskId, kind, payload, sha = null) =>
   Number(db.raw.prepare('INSERT INTO research_staging (task_id, kind, payload, sha256, created_at) VALUES (?, ?, ?, ?, ?)').run(taskId, kind, JSON.stringify(payload), sha, now()).lastInsertRowid);
 
-/** URLs this task fetched (requested and redirected to). */
+/** URLs this task fetched or opened (requested, redirected to, and the address given before a rewrite). */
 function fetchedUrls(db, taskId) {
   const out = new Set();
   for (const r of db.raw.prepare('SELECT url, note FROM source_requests WHERE task_id = ? AND status BETWEEN 200 AND 399').all(taskId)) {
     out.add(normUrl(r.url));
-    if (r.note?.startsWith('→ ')) out.add(normUrl(r.note.slice(2)));
+    for (const m of String(r.note || '').matchAll(/(?:^|\s)[→=] (\S+)/g)) out.add(normUrl(m[1]));
   }
   return out;
 }
 
-// pages already fetched in this process, so reading on (offset) costs no new request
+// pages already fetched in this process, so reading on (offset, find, format) costs no new request
 const pageCache = new Map();
 const cachePage = (key, v) => { pageCache.set(key, v); if (pageCache.size > 60) pageCache.delete(pageCache.keys().next().value); };
+
+const fold = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/ø/g, 'o').replace(/æ/g, 'ae');
+
+/** The lines of a text that contain every word of find (case and accents ignored); long lines are cut around the match. */
+function findLines(text, find, max = 60) {
+  const words = fold(find).split(/\s+/).filter(Boolean);
+  const lines = text.split('\n');
+  const hits = [];
+  let n = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const f = fold(lines[i]);
+    if (!words.every((w) => f.includes(w))) continue;
+    n++;
+    if (hits.length >= max) continue;
+    let line = lines[i];
+    if (line.length > 700) {
+      const at = Math.max(0, f.indexOf(words[0]) - 300);
+      line = `${at ? '…' : ''}${line.slice(at, at + 700)}…`;
+    }
+    hits.push(`${i + 1}: ${line}`);
+  }
+  return { n, text: hits.join('\n') };
+}
 
 // ---------- the researcher's tools ----------
 
@@ -61,34 +84,54 @@ export const researcherTools = [
   },
   {
     name: 'fetch_page',
-    description: 'Fetch a web page through the archive rules (pacing, limits, logging). Returns the readable text with links and image addresses. Long pages come in parts: pass offset to read on (no new request). Waiting for the next free slot is normal.',
-    input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, url: { type: 'string' }, offset: { type: 'integer', description: 'Character offset for the next part of a long page.' } }, required: ['task_id', 'url'] },
-    async run(db, { task_id, url, offset = 0 }, ctx = {}) {
+    description: 'Fetch a web page (or a site\'s JSON, or a script) through the archive rules (pacing, limits, logging). Returns the readable text with links and image addresses, plus the data in the page\'s scripts and the addresses they use (menus that a page fills with JavaScript usually come from there). Long pages come in parts: pass offset to read on, or find to get just the lines containing some words; neither makes a new request. format "source" gives the page as received. render: true opens the page in a headless browser first, for pages that build their content with JavaScript. Waiting for the next free slot is normal.',
+    input: { type: 'object', properties: {
+      task_id: { type: 'integer', description: T }, url: { type: 'string' },
+      offset: { type: 'integer', description: 'Character offset for the next part of a long page.' },
+      find: { type: 'string', description: 'Only the lines that contain all these words (case and accents ignored), with their line numbers.' },
+      format: { type: 'string', enum: ['text', 'source'], description: 'text (default): readable text and script data; source: the page as received (HTML, JSON, script).' },
+      render: { type: 'boolean', description: 'Render the page in a headless browser (runs its JavaScript) before reading it. Counts as one request.' },
+    }, required: ['task_id', 'url'] },
+    async run(db, { task_id, url, offset = 0, find = null, format = 'text', render = false }, ctx = {}) {
       const t = activeTask(db, task_id);
-      const key = `${t.id} ${normUrl(url)}`;
-      let page = offset ? pageCache.get(key) : null;
+      const key = `${t.id} ${render ? 'render ' : ''}${normUrl(url)}`;
+      let page = offset || find || format === 'source' ? pageCache.get(key) : null;
       if (!page) {
-        const r = await fetchForTask(db, { taskId: t.id, url, kind: 'page', fetchImpl: ctx.fetchImpl });
-        const ct = r.contentType;
-        let text;
-        if (/html|xml/.test(ct) || (!ct && /^\s*</.test(r.body.slice(0, 200).toString()))) {
-          const html = r.body.toString('utf8');
-          text = `${titleOf(html) ? `# ${titleOf(html)}\n\n` : ''}${htmlToText(html, r.url)}`;
-        } else if (/json|text/.test(ct)) text = r.body.toString('utf8');
-        else if (/^image\//.test(ct)) text = `This address is an image (${ct}, ${r.body.length} bytes). Use fetch_image to look at it and keep it.`;
-        else text = `This address returned ${ct || 'unknown content'} (${r.body.length} bytes), which cannot be shown as text.`;
-        page = { status: r.status, url: r.url, text, loginRequired: r.loginRequired, source: r.source.name };
+        let r, raw = null, text;
+        if (render) {
+          r = await renderForTask(db, { taskId: t.id, url });
+          raw = r.html;
+          text = `${titleOf(raw) ? `# ${titleOf(raw)}\n\n` : ''}${htmlToText(raw, r.url)}${scriptDataText(raw, r.url)}`;
+        } else {
+          r = await fetchForTask(db, { taskId: t.id, url, kind: 'page', fetchImpl: ctx.fetchImpl });
+          const ct = r.contentType;
+          if (/html|xml/.test(ct) || (!ct && /^\s*</.test(r.body.slice(0, 200).toString()))) {
+            raw = r.body.toString('utf8');
+            text = `${titleOf(raw) ? `# ${titleOf(raw)}\n\n` : ''}${htmlToText(raw, r.url)}${/html/.test(ct) || !ct ? scriptDataText(raw, r.url) : ''}`;
+          } else if (/json/.test(ct)) {
+            raw = r.body.toString('utf8');
+            try { text = JSON.stringify(JSON.parse(raw), null, 1); } catch { text = raw; }
+          } else if (/text|javascript|ecmascript/.test(ct)) text = raw = r.body.toString('utf8');
+          else if (/^image\//.test(ct)) text = `This address is an image (${ct}, ${r.body.length} bytes). Use fetch_image to look at it and keep it.`;
+          else text = `This address returned ${ct || 'unknown content'} (${r.body.length} bytes), which cannot be shown as text.`;
+        }
+        page = { status: r.status, url: r.url, text, raw, loginRequired: r.loginRequired, source: r.source.name };
         cachePage(key, page);
       }
-      const part = page.text.slice(offset, offset + PAGE);
-      const more = page.text.length > offset + PAGE ? `\n\n[… ${page.text.length - offset - PAGE} more characters: call fetch_page again with offset ${offset + PAGE}]` : '';
-      const head = `${page.url} — HTTP ${page.status} (${page.source})${page.loginRequired ? '\nThis page asks for a password. Research never logs in: use ask_owner if it matters.' : ''}\n\n`;
+      const head = `${page.url} — HTTP ${page.status} (${page.source})${page.loginRequired ? '\nThis page asks for a password. Research never signs in: use ask_owner if it matters.' : ''}\n\n`;
+      const body = format === 'source' ? (page.raw ?? page.text) : page.text;
+      if (find) {
+        const f = findLines(body, find);
+        return { text: `${head}${f.n ? `${f.n} line(s) contain "${find}"${f.n > 60 ? ' (the first 60; narrow the words to see others)' : ''}:\n\n${f.text}` : `No line contains "${find}".`}` };
+      }
+      const part = body.slice(offset, offset + PAGE);
+      const more = body.length > offset + PAGE ? `\n\n[… ${body.length - offset - PAGE} more characters: call fetch_page again with offset ${offset + PAGE}${format === 'source' ? ' and format "source"' : ''}, or use find]` : '';
       return { text: head + part + more };
     },
   },
   {
     name: 'fetch_image',
-    description: 'Fetch an image (a record page, gravestone, newspaper clipping, photo, map) through the archive rules, keep it for the research group, and look at it. Crop the relevant entry of a large page with crop (fractions 0–1 of the width and height). Name it like "1885-baptism-anna.jpg"; use that name in record_finding.',
+    description: 'Fetch an image (a record page, gravestone, newspaper clipping, photo, map) through the archive rules, keep it for the research group, and look at it. Give the image\'s own address; for known archives a viewer address works too (it is turned into the image address). Crop the relevant entry of a large page with crop (fractions 0–1 of the width and height). Name it like "1885-baptism-anna.jpg"; use that name in record_finding.',
     input: { type: 'object', properties: {
       task_id: { type: 'integer', description: T }, url: { type: 'string' },
       name: { type: 'string', description: 'File name: lower-case letters, digits, dots, dashes; ends in .jpg, .png, .gif, .webp or .tif.' },
@@ -100,14 +143,38 @@ export const researcherTools = [
       if (!NAME.test(name)) throw new ToolError('Give the image a file name of lower-case letters, digits, dots and dashes, ending in .jpg, .png, .gif, .webp or .tif.');
       const exists = db.raw.prepare("SELECT 1 FROM research_staging WHERE task_id = ? AND kind = 'image' AND json_extract(payload, '$.name') = ?").get(t.id, name);
       if (exists) throw new ToolError(`An image named ${name} is kept already in this task: choose another name.`);
-      const r = await fetchForTask(db, { taskId: t.id, url, kind: 'image', fetchImpl: ctx.fetchImpl });
+      const direct = imageAddress(url);
+      const r = await fetchForTask(db, { taskId: t.id, url: direct, kind: 'image', fetchImpl: ctx.fetchImpl, alias: direct !== url ? url : null });
+      if (/html|json|xml|text/i.test(r.contentType)) {
+        throw new ToolError(`${r.url} is a web page (${r.contentType.split(';')[0]}), not an image. Open it with fetch_page: the image addresses are in its text (![…](…)) or in its scripts' data; the source's notes in your brief may say how its images are addressed.`);
+      }
       const im = await storeImage(db, r.body, crop);
       const finalName = crop && !/\.jpe?g$/i.test(name) ? name.replace(/\.[a-z]+$/i, '.jpg') : name;
-      stage(db, t.id, 'image', { name: finalName, url: r.url, meta: { source: r.url, description, width: im.width, height: im.height, crop: crop || undefined } }, im.sha);
+      stage(db, t.id, 'image', { name: finalName, url: direct !== url ? url : r.url, meta: { source: direct !== url ? url : r.url, image: direct !== url ? r.url : undefined, description, width: im.width, height: im.height, crop: crop || undefined } }, im.sha);
       // a copy the model can read: at most 1600 px on the long side
       const blob = mediaStore(db).get(im.sha);
       const view = await sharp(blob, { failOn: 'none' }).resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer();
       return { text: `Kept as ${finalName} (${im.width}×${im.height}${crop ? ', cropped' : ''}). Refer to it in record_finding images: ["${finalName}"].`, image: { data: view.toString('base64'), mimeType: 'image/jpeg' } };
+    },
+  },
+  {
+    name: 'browser_visit',
+    description: 'Before you open a page in the browser (when your brief allows a browser): claims the page under the archive\'s limits (this may wait for the next free slot), refuses sites that are off limits, and records the visit, so findings may cite the page. Call it for every page you open or navigate to, then open exactly that address.',
+    input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, url: { type: 'string', description: 'The address you are about to open.' } }, required: ['task_id', 'url'] },
+    async run(db, { task_id, url }) {
+      const t = activeTask(db, task_id);
+      const { source } = await claimForBrowser(db, { taskId: t.id, url });
+      return { text: `Go ahead: open ${url} in the browser now (${source.name}: ${S.rulesText(source, { browser: true })}). If it shows a CAPTCHA, "too many requests" or a block page, call report_block and stop using the site.` };
+    },
+  },
+  {
+    name: 'report_block',
+    description: 'Report that a site refused you in the browser (a CAPTCHA, "too many requests", an access-denied or block page). The site is blocked for research and the tasks using it are stopped. Do not retry or work around it.',
+    input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, url: { type: 'string' }, what: { type: 'string', description: 'What the page showed.' } }, required: ['task_id', 'url', 'what'] },
+    run(db, { task_id, url, what }) {
+      const t = activeTask(db, task_id);
+      const r = reportRefusal(db, { taskId: t.id, url, what });
+      return { text: `${r.source.name} is blocked until ${r.until.slice(0, 16).replace('T', ' ')} UTC. Call finish_task now with what you found.`, stop: true };
     },
   },
   {
@@ -271,7 +338,7 @@ export const researcherTools = [
 
 // ---------- the tools that drive a round (for the Claude Code session that runs it) ----------
 
-const RUNNER_PROMPT = (id) => `You are a research agent. Call the familykeeper tool get_task with task_id ${id} and follow that brief exactly. Use only the familykeeper tools (and web search, if you have it, to find pages: open them with fetch_page). End with finish_task.`;
+const RUNNER_PROMPT = (id, browser) => `You are a research agent. Call the familykeeper tool get_task with task_id ${id} and follow that brief exactly. Use the familykeeper tools, web search to find pages (open them with fetch_page)${browser ? ', and a browser (Claude in Chrome, in a tab of your own) where the brief says so: call browser_visit before every page you open in it' : ''}. End with finish_task.`;
 
 export const driverTools = [
   {
@@ -280,7 +347,7 @@ export const driverTools = [
     input: { type: 'object', properties: {} },
     run(db) {
       const o = O.overview(db);
-      const lines = [`Research is ${o.paused ? 'PAUSED' : 'active'} (${o.mode} mode). Leads: ${Object.entries(o.leads).map(([k, v]) => `${v} ${k}`).join(', ')}.`];
+      const lines = [`Research is ${o.paused ? 'PAUSED' : 'active'} (${o.mode} mode, browser ${policy(db).browser ? 'on: researchers may also use Claude in Chrome' : 'off'}). Leads: ${Object.entries(o.leads).map(([k, v]) => `${v} ${k}`).join(', ')}.`];
       if (o.round) {
         lines.push('', `Round ${o.round.id} is running:`);
         for (const t of o.round.tasks) lines.push(`- task ${t.id} (${t.lead}): ${t.status}, ${t.requests} request(s), ${t.recorded} finding(s)${t.error ? ` — ${t.error}` : ''}`);
@@ -293,13 +360,14 @@ export const driverTools = [
   },
   {
     name: 'start_round',
-    description: 'Start a research round: the orchestrator picks the ready leads (by priority, within the archive limits and the budget) and creates one task each. Then start one sub-agent per task with the prompt it returns, all at once, and wait for them. Each sub-agent may use only the familykeeper tools (plus web search).',
+    description: 'Start a research round: the orchestrator picks the ready leads (by priority, within the archive limits and the budget) and creates one task each. Then start one sub-agent per task with the prompt it returns, all at once, and wait for them. Each sub-agent uses the familykeeper tools and web search, and a browser (Claude in Chrome) if research.browser is on.',
     input: { type: 'object', properties: { max_tasks: { type: 'integer', description: 'At most this many tasks (default: the budget).' } } },
     async run(db, { max_tasks = null }, ctx = {}) {
       const r = await O.startRound(db, { runner: 'claude-code', trigger: 'claude-code', max: max_tasks, actor: 'agent:claude-code', fetchImpl: ctx.fetchImpl });
       if (!r.round) return { text: `${r.message}\n${r.skipped.slice(0, 12).map((s) => `- ${s.lead.id}: ${s.reason}`).join('\n')}` };
-      return { text: [`Round ${r.round} started with ${r.tasks.length} task(s). Start one sub-agent per task now, in parallel, with exactly these prompts:`, '',
-        ...r.tasks.map((t) => `## Task ${t.id}: ${t.title}\n\n${RUNNER_PROMPT(t.id)}\n`),
+      const browser = policy(db).browser;
+      return { text: [`Round ${r.round} started with ${r.tasks.length} task(s). Start one sub-agent per task now, in parallel, with exactly these prompts${browser ? ' (give them web search and Claude in Chrome as well as the familykeeper tools)' : ''}:`, '',
+        ...r.tasks.map((t) => `## Task ${t.id}: ${t.title}\n\n${RUNNER_PROMPT(t.id, browser)}\n`),
         'When all have finished, call research_status and tell the owner what was found and what waits for them. Do not research yourself.'].join('\n') };
     },
   },

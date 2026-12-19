@@ -42,6 +42,7 @@
 //                                     [--canary-url U --canary-match regex]
 //   familykeeper research queue                  proposals and questions;  approve <id> | reject <id> [--note]
 //   familykeeper research pause | resume | mode manual|supervised|autonomous
+//   familykeeper research browser on|off         let researchers (Claude Code) also use Claude in Chrome
 //   familykeeper research requests [--limit N]   the request log (what every task fetched, when)
 //   familykeeper mcp                             the research tools as an MCP server (stdio) for Claude Code
 //
@@ -536,6 +537,15 @@ async function researchCommand(d, [sub, a, b]) {
       d.setSetting('research.mode', a);
       d.audit(actor, 'settings.set', 'setting', 'research.mode', { value: a });
       console.log(`Research mode: ${a}. (paused: ${policy(d).paused ? 'yes' : 'no'})`);
+      return;
+    }
+    case 'browser': {
+      if (!['on', 'off'].includes(a)) throw new Error('usage: familykeeper research browser on|off');
+      d.setSetting('research.browser', a === 'on' ? '1' : '0');
+      d.audit(actor, 'settings.set', 'setting', 'research.browser', { value: a });
+      console.log(a === 'on'
+        ? 'Researchers run by Claude Code may now also use a browser (Claude in Chrome), each page claimed with browser_visit; sites that need your sign-in are read in the session you have there.'
+        : 'Researchers use the fetch tools only.');
       return;
     }
     case 'requests': {

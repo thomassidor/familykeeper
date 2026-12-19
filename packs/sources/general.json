@@ -1,7 +1,7 @@
 {
  "pack": "general",
  "title": "International sites",
- "note": "Archives and indexes with what is known about their limits. access: open (the research tools may fetch) | owner (only the owner, in their own browser) | login | forbidden (never fetched).",
+ "note": "Archives and indexes with what is known about their limits. access: open (the research tools may fetch) | owner (needs the owner's sign-in: the owner, or a researcher in the owner's signed-in browser when research.browser is on) | login (the same) | forbidden (never fetched).",
  "sources": [
   {
    "id": "familysearch",

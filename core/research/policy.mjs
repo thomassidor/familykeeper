@@ -1,6 +1,9 @@
 // Research policy: the ground rules as settings (research.*), with defaults.
-// Built in and NOT configurable: no logins, no CAPTCHAs, no accepting terms, no present-day details of
-// living people, no fetching of forbidden domains. The tools enforce these; settings can only add to them.
+// Built in and NOT configurable: researchers never sign in or type a password, never solve a CAPTCHA,
+// never accept terms, never write present-day details of living people, never reach forbidden domains.
+// The tools enforce these; settings can only add to them. With research.browser on, a researcher run by
+// Claude Code may also read pages in a browser (Claude in Chrome), each page claimed through the tools
+// first, including sites that need a sign-in the owner already has there.
 
 import { KNOWN_SOURCES } from './store.mjs';
 
@@ -21,6 +24,8 @@ const DEFAULTS = {
   'research.budget.usdPerDay': '25',
   'research.allowPrivateHosts': '0',
   'research.maxWaitSec': '90',
+  'research.browser': '0',
+  'research.browserPath': '',
 };
 
 export const POLICY_HELP = {
@@ -31,6 +36,8 @@ export const POLICY_HELP = {
   'research.forbiddenDomains': 'Comma-separated domains the tools never fetch (on top of sources marked forbidden, in the registry or in a source pack).',
   'research.language': 'Language of narratives and descriptions.',
   'research.droppedTopics': 'Topics the owner does not want asked about again (one per line).',
+  'research.browser': '1 lets researchers run by Claude Code also use a browser (Claude in Chrome), for sites that need JavaScript or a sign-in the owner already has there. Each page is claimed with browser_visit first, so the archive limits and the record of what was read still hold.',
+  'research.browserPath': 'A Chrome or Edge executable for rendering pages (fetch_page render: true). Default: an installed Chrome, then Edge.',
 };
 
 /** People born before this year with no death recorded are taken to have died: this year − privacy.assumeDeceasedAfterYears (100). */
@@ -62,6 +69,7 @@ export function policy(db) {
     },
     allowPrivateHosts: g('research.allowPrivateHosts') === '1',
     maxWaitSec: num('research.maxWaitSec'),
+    browser: g('research.browser') === '1',
   };
 }
 

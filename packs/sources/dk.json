@@ -1,7 +1,7 @@
 {
  "pack": "dk",
  "title": "Denmark",
- "note": "Archives and indexes with what is known about their limits. access: open (the research tools may fetch) | owner (only the owner, in their own browser) | login | forbidden (never fetched).",
+ "note": "Archives and indexes with what is known about their limits. access: open (the research tools may fetch) | owner (needs the owner's sign-in: the owner, or a researcher in the owner's signed-in browser when research.browser is on) | login (the same) | forbidden (never fetched). howto: notes on using the site, shown in each brief. images: rules that turn a viewer address into its image address, used by fetch_image.",
  "sources": [
   {
    "id": "arkivalieronline",
@@ -21,7 +21,21 @@
     "maxParallelTasks": 2,
     "cooldownSec": 3600,
     "dailyCap": 400
-   }
+   },
+   "howto": [
+    "Everything here can be read with fetch_page and fetch_image; the menus are filled from data in the pages. Use find to pick out a parish (each page costs one request; find and offset cost none).",
+    "Church books: https://arkivalieronline.rigsarkivet.dk/da/geo/geo-collection/5 holds every parish as data rows {Amt, Arkivskaber, NgId}. https://arkivalieronline.rigsarkivet.dk/da/geo/archive-series/5/<NgId> lists that parish's books, each with an epid; https://arkivalieronline.rigsarkivet.dk/da/geo/picture-series/<epid> lists a book's volumes (billedviser?bsid=<bsid>).",
+    "Censuses: https://arkivalieronline.rigsarkivet.dk/da/rif/rif-collection/7 lists the censuses (links /da/rif/select/7/<id>); each select page holds data rows {BsId, Indhold, Dif1 (county), Dif2 (district), Dif3 (parish or town)}: find the parish, then use its BsId.",
+    "The viewer's data, as JSON: https://api.rigsarkivet.dk/ao/v1/billedviser/indeks-top?epid=<epid> (the volumes: key = bsid, title = years and acts F K V D …); https://api.rigsarkivet.dk/ao/v1/billedviser/billed-reference-lister?bsid=<bsid> (every image of a volume in order, as \"bsid,imageid\": the viewer's image n of N is the n-th).",
+    "Images: fetch_image https://api.rigsarkivet.dk/ao/v1/images/<imageid> (a viewer address ending #<bsid>,<imageid> works too). Cite the viewer address https://arkivalieronline.rigsarkivet.dk/da/billedviser?bsid=<bsid>#<bsid>,<imageid>, which opens that page, and say which image number of the volume it is.",
+    "Every request counts against the limit, the JSON calls and images included: pick the volume and the image range before fetching images."
+   ],
+   "images": [
+    {
+     "match": "^https?://arkivalieronline\\.rigsarkivet\\.dk/[a-z]+/billedviser\\?[^#]*#\\d+,(\\d+)",
+     "url": "https://api.rigsarkivet.dk/ao/v1/images/$1"
+    }
+   ]
   },
   {
    "id": "ddd",
@@ -52,7 +66,18 @@
     "danish family search",
     "danishfamilysearch"
    ],
-   "access": "owner"
+   "access": "owner",
+   "policy": {
+    "minIntervalSec": 10,
+    "maxPerTask": 80,
+    "maxParallelTasks": 1,
+    "cooldownSec": 0,
+    "dailyCap": 300
+   },
+   "howto": [
+    "Indexes and transcriptions of Danish church books (to the 1960s) and censuses (to 1940), with the Rigsarkivet scans. Searching needs the owner's sign-in: use it in the browser, where the owner is signed in.",
+    "A church book page has an address like /churchbook/sogn<id>/churchlisting<id>/opslag<id>. Cite that address; the scan it shows is a Rigsarkivet image, so note the parish, volume and page too."
+   ]
   }
  ]
 }
