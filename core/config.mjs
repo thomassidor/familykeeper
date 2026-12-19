@@ -30,3 +30,22 @@ export function resolveConfig({ argv = process.argv.slice(2), env = process.env,
   const distDir = json.dist ? path.resolve(base, json.dist) : path.join(APP_ROOT, 'dist');
   return { db, cacheDir, distDir, configFile: file, appRoot: APP_ROOT };
 }
+
+/**
+ * Why the site must not be built into `out` (the build deletes it first), or null. Inside the
+ * familykeeper folder anything but the folder itself and site/ will do. Elsewhere only the folder the
+ * "dist" setting names, and only if it holds none of familykeeper, the database or familykeeper.json,
+ * and is empty or an earlier build.
+ */
+export function buildOutRefusal(out, config) {
+  const root = config.appRoot || APP_ROOT, site = path.join(root, 'site');
+  const inside = (dir, parent) => dir === parent || dir.startsWith(parent + path.sep);
+  if (inside(root, out) || inside(site, out) || inside(out, site)) return 'that would delete familykeeper itself';
+  if (inside(out, root)) return null;
+  if (out !== config.distDir) return 'outside the familykeeper folder only the folder named by "dist" in familykeeper.json is built into';
+  if (path.parse(out).root === out) return 'a whole drive';
+  if (config.db && inside(config.db, out)) return 'the database is in it';
+  if (config.configFile && inside(path.dirname(config.configFile), out)) return 'familykeeper.json is in it';
+  if (fs.existsSync(out) && fs.readdirSync(out).length && !(fs.existsSync(path.join(out, 'index.html')) && fs.existsSync(path.join(out, 'data', 'tree.json')))) return 'it is not empty and not an earlier build';
+  return null;
+}
