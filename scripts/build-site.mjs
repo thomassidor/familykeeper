@@ -26,7 +26,7 @@ import { openImage } from '../server/image.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveConfig } from '../core/config.mjs';
+import { resolveConfig, buildOutRefusal } from '../core/config.mjs';
 import { pipeline } from 'node:stream/promises';
 import { openDb } from '../core/db.mjs';
 import { siteConfig } from '../core/site-config.mjs';
@@ -48,8 +48,9 @@ const DB = openDb(CONFIG.db);
 const vfs = dbVfs(DB);
 const CACHE = path.join(CONFIG.cacheDir, 'thumbs');
 
-if (OUT === ROOT || OUT === SITE || !OUT.startsWith(ROOT)) {
-  console.error(`Refusing to build into ${OUT}`); process.exit(1);
+const refusal = buildOutRefusal(OUT, CONFIG);
+if (refusal) {
+  console.error(`Refusing to build into ${OUT}: ${refusal}`); process.exit(1);
 }
 
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -290,7 +291,7 @@ fs.writeFileSync(path.join(OUT, 'data', 'site.json'), JSON.stringify(siteConfig(
 
 // ---------- report ----------
 const size = (n) => (n > 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
-console.log(`Built ${MODE} site into ${path.relative(ROOT, OUT) || OUT}/`);
+console.log(`Built ${MODE} site into ${OUT.startsWith(ROOT) ? path.relative(ROOT, OUT) : OUT}/`);
 console.log(`  people: ${Object.keys(obj(out.people)).length}, families: ${Object.keys(obj(out.families)).length}`);
 if (MODE === 'public') {
   console.log(`  living/possibly living people redacted: ${redacted}`);
