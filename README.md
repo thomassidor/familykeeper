@@ -48,7 +48,10 @@ node bin/familykeeper.mjs serve --dev
 Run `node bin/familykeeper.mjs` alone for every command. `npm test` runs the tests.
 
 `--host 0.0.0.0` makes the server reachable from other devices; put it behind HTTPS before exposing it
-to the internet.
+to the internet. Behind a reverse proxy, `--trust-proxy` (or `TRUST_PROXY`) says whose `X-Forwarded-For`
+to believe, so the limit on wrong sign-in codes counts each visitor on their own: `loopback` (the
+default, a proxy on the same machine), `private` (also the private networks, e.g. a proxy reaching a
+container), `none`, or a comma-separated list of addresses.
 
 ## Who signs in, and what they may do
 

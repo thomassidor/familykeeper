@@ -74,11 +74,32 @@ export function createPeopleApi({ svc, json, readJson, actorName = (a) => a }) {
     return fid;
   }
 
+  /** Everyone above `id` (dir 'up': parents, their parents …) or below it ('down': children …). */
+  function kin(ed, id, dir) {
+    const seen = new Set(), todo = [id];
+    while (todo.length) {
+      const p = ed.person(todo.pop());
+      if (!p) continue;
+      for (const fid of dir === 'up' ? p.childOf : p.spouseIn) {
+        const f = ed.family(fid);
+        if (!f) continue;
+        for (const x of dir === 'up' ? [f.husband, f.wife] : f.children) if (x && !seen.has(x)) { seen.add(x); todo.push(x); }
+      }
+    }
+    return seen;
+  }
+
   /** Link `pid` (sex `sex`) to `to` as `as`. Returns { family }. */
   function link(ed, { to, as, family = null }, pid, sex) {
     const anchor = ed.person(to);
     if (!anchor) throw bad('That person is not in the tree.', 404);
     if (pid === to) throw bad('A person cannot be their own relative.');
+    // someone already in the tree must not end up as their own ancestor
+    const linked = ed.person(pid);
+    if (linked && (linked.childOf.length || linked.spouseIn.length)) {
+      if (as === 'parent' && kin(ed, to, 'down').has(pid)) throw bad(`${nameOf(linked)} is a descendant of ${nameOf(anchor)}, so cannot also be a parent.`);
+      if ((as === 'child' || as === 'sibling') && kin(ed, to, 'up').has(pid)) throw bad(`${nameOf(linked)} is an ancestor of ${nameOf(anchor)}, so cannot also be a ${as}.`);
+    }
     const addChild = (fid, child) => {
       const f = ed.family(fid);
       if (!f) throw bad('That family is not in the tree.', 404);
@@ -100,6 +121,7 @@ export function createPeopleApi({ svc, json, readJson, actorName = (a) => a }) {
         const f = ed.family(fid);
         if (!f) continue;
         if ([f.husband, f.wife].includes(pid)) throw bad('That person is already a parent here.');
+        if (f.children.includes(pid)) throw bad('That person is a child in this family, so cannot also be a parent in it.');
         const slot = slotFor(sex, f);
         if (slot) { ed.link(fid, pid, slot); return { family: fid }; }
       }

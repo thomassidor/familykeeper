@@ -191,8 +191,10 @@ export function createAuth(db) {
     const parts = m[1].split('.');
     if (parts.length !== 4) return null;
     const [subject, exp, v, sig] = parts;
-    const expect = sign(`${subject}.${exp}.${v}`);
-    if (sig.length !== expect.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expect))) return null;
+    // compared as bytes: a header can carry non-ASCII characters, which are longer in UTF-8 than in
+    // string length, and timingSafeEqual throws on buffers of different lengths
+    const got = Buffer.from(sig, 'utf8'), expect = Buffer.from(sign(`${subject}.${exp}.${v}`), 'utf8');
+    if (got.length !== expect.length || !crypto.timingSafeEqual(got, expect)) return null;
     if (!(Number(exp) >= Date.now())) return null;
     const um = /^u(\d+)$/.exec(subject);
     if (um) {
@@ -226,6 +228,8 @@ export function createLimiter(max = 10, windowMs = 15 * 60e3) {
       return f.count >= max;
     },
     fail(ip) {
+      // forget addresses whose window has passed, so the map cannot grow without end
+      if (fails.size > 10000) for (const [k, v] of fails) if (Date.now() - v.first > windowMs) fails.delete(k);
       const f = fails.get(ip);
       if (!f || Date.now() - f.first > windowMs) fails.set(ip, { first: Date.now(), count: 1 });
       else f.count++;

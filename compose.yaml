@@ -3,6 +3,9 @@ services:
     build: .
     ports:
       - "127.0.0.1:5175:5175"   # put a reverse proxy with HTTPS in front before opening it up
+    environment:
+      # the proxy reaches the container from a private address; only this machine can reach the port
+      TRUST_PROXY: private
     volumes:
       - familykeeper-data:/data
     restart: unless-stopped

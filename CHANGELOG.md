@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- **Fixes from a review of the whole app.**
+  - Two requests could stop the server without signing in: one with `Origin: null` (sent by sandboxed
+    frames and file:// pages), and one whose session cookie held a non-ASCII character. Both are now
+    refused, and the whole request handler runs inside its error handling.
+  - The research fetcher refused local and private addresses, but not when they were written as IPv6
+    (`http://[::ffff:127.0.0.1]/`, which URL writes as `[::ffff:7f00:1]`), nor NAT64, 6to4 and
+    multicast addresses. It now checks every address against one list of ranges.
+  - Wrong sign-in codes sent all at once were checked before any of them was counted; each attempt
+    is now counted as it arrives. Behind a reverse proxy every visitor shared one count, so ten wrong
+    codes locked everyone out: **`--trust-proxy` / `TRUST_PROXY`** (default `loopback`) says whose
+    `X-Forwarded-For` to believe. `compose.yaml` sets `private`.
+  - Admin → Photo did not open photos whose key is a file path (those from an external tree or an
+    enrichment file): the path was split at its slashes. API paths are now decoded one segment at a time.
+  - With media in a sidecar or a folder, a downloaded backup left a copy of the media database (or its
+    list) in the cache folder each time, and holds no media. The copies are removed, and Admin → Data
+    says which media are not in the download.
+  - Linking someone already in the tree could make them their own ancestor, or a parent in the family
+    they are a child in. Both are refused.
+  - A streamed upload that was refused left its bytes in the database.
 - **A new look, "Archive".** Ivory, ink navy and gold leaf (gold on night navy in the dark theme);
   names, headings and dates in Cormorant Garamond, the interface in Hanken Grotesk, both served by the
   site itself from `site/fonts/` (SIL Open Font License), so it still makes no requests elsewhere. A new

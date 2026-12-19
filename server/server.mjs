@@ -7,6 +7,8 @@
 //   node server/server.mjs --dev      serves site/ from the source folder and /data/ from the database
 //   options: --db <file>  --port 5175  --host 127.0.0.1   (use --host 0.0.0.0 to reach it from other
 //            devices; put it behind HTTPS before exposing it to the internet)
+//            --trust-proxy loopback|private|none|<addresses>   which reverse proxies may say, in
+//            X-Forwarded-For, where a request came from (default loopback; also TRUST_PROXY)
 //
 // The database is found as described in core/config.mjs. Everything under /data/ (the tree, photos,
 // research files) comes from it. Add people who sign in with: familykeeper user add <name> --role admin,
@@ -16,6 +18,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { createService } from './service.mjs';
 import { createAuth, createLimiter, atLeast } from './auth.mjs';
@@ -35,6 +38,7 @@ const CONFIG = resolveConfig();
 const DEV = args.includes('--dev') || !fs.existsSync(path.join(CONFIG.distDir, 'index.html'));
 const PORT = Number(opt('port', process.env.PORT || 5175));
 const HOST = opt('host', process.env.HOST || '127.0.0.1');
+const TRUST_PROXY = opt('trust-proxy', process.env.TRUST_PROXY || 'loopback');
 
 const svc = createService(CONFIG.db);
 const auth = createAuth(svc.db);
@@ -158,19 +162,63 @@ function readJson(req) {
   });
 }
 const isSecure = (req) => req.socket.encrypted || String(req.headers['x-forwarded-proto'] || '').startsWith('https');
-const clientIp = (req) => req.socket.remoteAddress || 'unknown';
+
+// The reverse proxies whose X-Forwarded-For is believed. Behind a proxy every request comes from the
+// proxy's address, so without this the sign-in limit would count everyone's wrong codes together.
+const trustedProxies = (() => {
+  const b = new net.BlockList();
+  const add = (a, n, family) => b.addSubnet(a, n, family);
+  for (const item of TRUST_PROXY.split(',').map((s) => s.trim()).filter(Boolean)) {
+    if (item === 'none') continue;
+    if (item === 'loopback' || item === 'private') { add('127.0.0.0', 8, 'ipv4'); add('::1', 128, 'ipv6'); }
+    if (item === 'private') { add('10.0.0.0', 8, 'ipv4'); add('172.16.0.0', 12, 'ipv4'); add('192.168.0.0', 16, 'ipv4'); add('fc00::', 7, 'ipv6'); }
+    if (item === 'loopback' || item === 'private') continue;
+    const [a, n] = item.split('/');
+    const family = net.isIP(a);
+    if (!family) throw new Error(`--trust-proxy: ${item} is not loopback, private, none or an address`);
+    add(a, n ? Number(n) : family === 4 ? 32 : 128, family === 4 ? 'ipv4' : 'ipv6');
+  }
+  return b;
+})();
+const isTrustedProxy = (a) => { const f = net.isIP(a); return Boolean(f) && trustedProxies.check(a, f === 4 ? 'ipv4' : 'ipv6'); };
+/** The address a request came from: the socket's, or behind a trusted proxy the nearest address it forwarded for. */
+function clientIp(req) {
+  const peer = req.socket.remoteAddress || 'unknown';
+  if (!isTrustedProxy(peer)) return peer;
+  const hops = String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean);
+  for (let i = hops.length - 1; i >= 0; i--) if (!isTrustedProxy(hops[i])) return hops[i];
+  return hops[0] || peer;
+}
+
+/** The decoded segments of a raw path, decoded one at a time so a key with an encoded "/" stays whole. */
+function segments(rawPath) {
+  try { return rawPath.split('/').map(decodeURIComponent); }
+  catch { throw Object.assign(new Error('Bad request'), { status: 400 }); }
+}
+/** Whether a request comes from this site (or says nothing about where it comes from). */
+function sameSite(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try { return new URL(origin).host === req.headers.host; } catch { return false; }   // "null" and junk too
+}
 
 const running = new Set();   // photos being analysed right now
 
-async function api(req, res, urlPath, who) {
+async function api(req, res, rawPath, who) {
   const m = req.method;
   const role = who?.role || null;
+  // the segments after /api/; a segment may hold a "/" of its own (a photo key that is a file path)
+  const parts = segments(rawPath).slice(2);
+  const urlPath = `/api/${parts.join('/')}`;   // for the routes whose names have no slashes in them
   if (urlPath === '/api/login' && m === 'POST') {
     const ip = clientIp(req);
     if (limiter.blocked(ip)) return json(res, 429, { error: 'Too many wrong codes. Wait 15 minutes and try again.' });
-    const { code } = await readJson(req);
+    // counted before the code is read and checked, so guesses sent all at once are counted too; a
+    // right code clears the count
+    limiter.fail(ip);
+    const { code } = (await readJson(req)) || {};
     const p = auth.signIn(String(code || '').trim());
-    if (!p) { limiter.fail(ip); await new Promise((ok) => setTimeout(ok, 400)); return json(res, 401, { error: 'That code is not right.' }); }
+    if (!p) { await new Promise((ok) => setTimeout(ok, 400)); return json(res, 401, { error: 'That code is not right.' }); }
     limiter.ok(ip);
     svc.db.audit(p.actor, 'auth.signin', p.userId ? 'user' : 'role', p.userId ?? p.role);
     return json(res, 200, { role: p.role, name: p.name }, { 'Set-Cookie': auth.cookieFor(p, isSecure(req)) });
@@ -189,17 +237,17 @@ async function api(req, res, urlPath, who) {
   if (urlPath === '/api/overlay' && m === 'GET') return json(res, 200, svc.overlay());
 
   // adding people and changing their details: contributors and admins
-  if (urlPath === '/api/people' || urlPath.startsWith('/api/people/')) {
+  if (parts[0] === 'people') {
     if (!atLeast(role, 'contributor')) return json(res, 403, { error: 'Only contributors and admins can change the tree.' });
     peopleApi ||= createPeopleApi({ svc, json, readJson, actorName: (a) => auth.actorName(a) });
-    const handled = await peopleApi(req, res, urlPath.slice(1).split('/').slice(1).map(decodeURIComponent), who);
+    const handled = await peopleApi(req, res, parts, who);
     if (handled !== null) return handled;
     return json(res, 404, { error: 'Not found' });
   }
 
-  if (!urlPath.startsWith('/api/admin/')) return json(res, 404, { error: 'Not found' });
+  if (parts[0] !== 'admin' || parts.length < 2) return json(res, 404, { error: 'Not found' });
   if (role !== 'admin') return json(res, 403, { error: 'Only for admins.' });
-  const seg = urlPath.slice('/api/admin/'.length).split('/').map(decodeURIComponent);
+  const seg = parts.slice(1);
   const query = new URL(req.url, 'http://x').searchParams;
 
   if (seg[0] === 'data') {
@@ -276,17 +324,16 @@ function aiError(e) {
 }
 
 const server = http.createServer(async (req, res) => {
-  let urlPath;
-  try { urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { return send(res, 400, 'Bad request'); }
-  // refuse cross-site requests that change things
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
-    const origin = req.headers.origin;
-    if (origin && new URL(origin).host !== req.headers.host) return send(res, 403, 'Cross-site request refused');
-  }
-  const who = auth.principalFromRequest(req);
-  const role = who?.role || null;
+  let rawPath, urlPath;
+  try { rawPath = new URL(req.url, 'http://x').pathname; urlPath = decodeURIComponent(rawPath); } catch { return send(res, 400, 'Bad request'); }
+  // everything below is inside the try: a throw out of this async handler would go unhandled and
+  // stop the server
   try {
-    if (urlPath.startsWith('/api/')) return await api(req, res, urlPath, who);
+    // refuse cross-site requests that change things
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !sameSite(req)) return send(res, 403, 'Cross-site request refused');
+    const who = auth.principalFromRequest(req);
+    const role = who?.role || null;
+    if (rawPath.startsWith('/api/')) return await api(req, res, rawPath, who);
     if (PUBLIC.has(urlPath) || PUBLIC_FONT.test(urlPath)) return sendFile(req, res, urlPath);
     if (!role) {
       if (urlPath === '/' || urlPath === '/index.html') return send(res, 302, '', { Location: '/login.html' });
