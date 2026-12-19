@@ -6,6 +6,7 @@
 
 import readline from 'node:readline';
 import { allTools, callTool } from './tools.mjs';
+import { closeRenderer } from './fetcher.mjs';
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 
@@ -26,7 +27,7 @@ export function serveMcp(db, { input = process.stdin, output = process.stdout, v
           protocolVersion: VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : VERSIONS[1],
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'familykeeper', version },
-          instructions: 'Family history research tools. To run a round: research_status, then start_round, then one sub-agent per task with the prompt start_round gives. Research agents use only these tools; the tools enforce each archive\'s rules.',
+          instructions: 'Family history research tools. To run a round: research_status, then start_round, then one sub-agent per task with the prompt start_round gives. Research agents read the web through these tools (plus web search, and Claude in Chrome when research_status says the browser is on, each page claimed with browser_visit); the tools enforce each archive\'s rules.',
         });
       case 'ping': return reply(id, {});
       case 'tools/list':
@@ -53,5 +54,5 @@ export function serveMcp(db, { input = process.stdin, output = process.stdout, v
     const p = handle(msg).catch((e) => msg.id != null && fail(msg.id, -32603, e.message)).finally(() => pending.delete(p));
     pending.add(p);
   });
-  return new Promise((resolve) => rl.on('close', async () => { await Promise.allSettled([...pending]); console.log = log; resolve(); }));
+  return new Promise((resolve) => rl.on('close', async () => { await Promise.allSettled([...pending]); await closeRenderer(); console.log = log; resolve(); }));
 }

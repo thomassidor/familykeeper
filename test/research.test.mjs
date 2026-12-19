@@ -11,7 +11,7 @@ import { openDb } from '../core/db.mjs';
 import { dbVfs } from '../core/vfs.mjs';
 import * as S from '../core/research/store.mjs';
 import * as O from '../core/research/orchestrator.mjs';
-import { fetchForTask, ToolError, privateIp } from '../core/research/fetcher.mjs';
+import { fetchForTask, ToolError, privateIp, imageAddress, scriptData, closeRenderer } from '../core/research/fetcher.mjs';
 import { callTool } from '../core/research/tools.mjs';
 import { serveMcp } from '../core/research/mcp.mjs';
 import { runTask } from '../core/research/runner-api.mjs';
@@ -69,6 +69,29 @@ before(async () => {
     if (req.url === '/captcha') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<p>Unusual traffic from your network. Please solve the CAPTCHA.</p>'); }
     if (req.url === '/login') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<main><form><input name="u"><input type="password" name="p"></form></main>'); }
     if (req.url === '/canary') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<main>Results: Example, parish of Demo</main>'); }
+    // a menu the page fills from data in a script, as many archive pages do
+    if (req.url === '/menu') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(`<html><head><title>Church books</title>
+        <script>(function(w,d){w.dataLayer=w.dataLayer||[];w.dataLayer.push({'gtm.start':1});})(window,document);</script>
+        <script type="application/ld+json">{"@type":"Collection","name":"Church books"}</script></head>
+        <body><h1>Church books</h1><input id="parish"><div id="books"></div>
+        <script>
+          var data = [
+            {"County":"Demo County", "Parish":"Ålby Sogn", "Id":1001},
+            {"County":"Demo County", "Parish":"Bækby Sogn", "Id":1002},
+            {"County":"Other County", "Parish":"Cedar Sogn", "Id":1003}];
+          var apiUrl = '/api/books';
+          function show(id) { $('#books').load('/menu/books/' + id); }
+        </script></body></html>`);
+    }
+    if (req.url === '/api/books?id=1002') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end('[{"key":5001,"title":"1850 F - 1890 F"}]'); }
+    if (req.url === '/form') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<html><head><script src="https://www.google.com/recaptcha/api.js"></script><script>var captchaKey = "x";</script></head><body><p>Search the register</p></body></html>'); }
+    if (req.url === '/viewer') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<main><div id="canvas"></div></main>'); }
+    if (req.url === '/app') {
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      return res.end('<html><body><div id="root"></div><script>document.getElementById("root").innerHTML = "<h1>Burials 1901</h1><p>Anna Example, aged 51</p>";</script></body></html>');
+    }
     res.writeHead(404); res.end('not found');
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -165,6 +188,8 @@ test('a page that says "too many requests" or shows a CAPTCHA counts as a refusa
   const id = r.tasks[0].id;
   const login = await callTool(db, 'fetch_page', { task_id: id, url: `${base}/login` });
   assert.match(login.text, /asks for a password/);
+  const form = await callTool(db, 'fetch_page', { task_id: id, url: `${base}/form` });
+  assert.ok(!form.isError, 'a page whose scripts mention a CAPTCHA is no refusal');
   const c = await callTool(db, 'fetch_page', { task_id: id, url: `${base}/captcha` });
   assert.ok(c.isError && c.stop);
   assert.equal(S.getSource(db, 'demo-archive').state, 'blocked');
@@ -233,6 +258,117 @@ test('a finding citing a page the task never fetched is flagged', async () => {
   const none = await callTool(db, 'record_finding', { task_id: id, person_id: 'I3', title: 'No source', kind: 'event', confidence: 'possible', sources: [] });
   assert.ok(none.isError);
   db.close();
+});
+
+test('a menu a page fills with JavaScript: its script data and addresses show, find picks lines out, source shows the page; reading on costs nothing', async () => {
+  const { db } = demo();
+  const r = await O.startRound(db, { max: 1 });
+  const id = r.tasks[0].id;
+  const page = await callTool(db, 'fetch_page', { task_id: id, url: `${base}/menu` });
+  assert.match(page.text, /## Data in the page's scripts/);
+  assert.match(page.text, /### data[\s\S]*"Parish":"Bækby Sogn", "Id":1002/);
+  assert.match(page.text, /"@type":"Collection"/, 'JSON blocks are shown');
+  assert.doesNotMatch(page.text, /gtm\.start/, 'trackers are left out');
+  assert.match(page.text, new RegExp(`- ${base}/api/books`), 'the addresses the scripts use');
+  assert.match(page.text, new RegExp(`- ${base}/menu/books/`));
+  const n = db.raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE task_id = ?').get(id).n;
+  const found = await callTool(db, 'fetch_page', { task_id: id, url: `${base}/menu`, find: 'baekby sogn' });
+  assert.match(found.text, /1 line\(s\) contain/);
+  assert.match(found.text, /\d+: .*"Id":1002/);
+  assert.doesNotMatch(found.text, /Cedar/);
+  const src = await callTool(db, 'fetch_page', { task_id: id, url: `${base}/menu`, format: 'source' });
+  assert.match(src.text, /<input id="parish">/);
+  assert.equal(db.raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE task_id = ?').get(id).n, n, 'find and format use the page already fetched');
+  const json = await callTool(db, 'fetch_page', { task_id: id, url: `${base}/api/books?id=1002` });
+  assert.match(json.text, /"key": 5001/);
+  // script data, alone
+  const d = scriptData('<script>var x = {"a": "}", b: [1, 2, {"c": "//not a comment"}]}; var y = [1];</script><script src="/x.js"></script>', 'https://example.org/');
+  assert.deepEqual(d.blocks.map((b) => b.name), ['x'], 'short literals are left out');
+  assert.ok(d.blocks[0].text.endsWith('"//not a comment"}]}'), 'brackets and slashes inside strings do not end the literal');
+  db.close();
+});
+
+test('fetch_image turns a known viewer address into its image address; a web page is not kept as an image', async () => {
+  assert.equal(imageAddress('https://arkivalieronline.rigsarkivet.dk/da/billedviser?bsid=111#111,222333'), 'https://api.rigsarkivet.dk/ao/v1/images/222333');
+  assert.equal(imageAddress('https://arkivalieronline.rigsarkivet.dk/en/billedviser?epid=9#111,222333'), 'https://api.rigsarkivet.dk/ao/v1/images/222333');
+  assert.equal(imageAddress(`${base}/scan/1.png`), `${base}/scan/1.png`, 'other addresses stay');
+  const { db } = demo();
+  const r = await O.startRound(db, { max: 1 });
+  const id = r.tasks[0].id;
+  const bad = await callTool(db, 'fetch_image', { task_id: id, url: `${base}/viewer`, name: 'page.jpg' });
+  assert.ok(bad.isError);
+  assert.match(bad.text, /is a web page .*not an image. Open it with fetch_page/);
+  db.close();
+});
+
+test('with the browser on, researchers claim each page: limits hold, sign-in sources open, forbidden ones stay closed, visits can be cited, a refusal blocks', async () => {
+  const { db } = demo({ interval: 0.3 });
+  let r = await O.startRound(db, { max: 1 });
+  let id = r.tasks[0].id;
+  const off = await callTool(db, 'browser_visit', { task_id: id, url: `${base}/record/1` });
+  assert.ok(off.isError && /research\.browser is off/.test(off.text));
+  assert.doesNotMatch(db.raw.prepare('SELECT brief_md FROM research_tasks WHERE id = ?').get(id).brief_md, /## The browser/);
+  O.stopTask(db, id); O.closeRound(db, r.round);
+
+  db.setSetting('research.browser', '1');
+  S.upsertSource(db, { ...S.getSource(db, 'owner-site'), policy: { minIntervalSec: 0.3, maxPerTask: 10, maxParallelTasks: 1, cooldownSec: 0, dailyCap: 100 } });
+  // a lead whose only source needs the owner's sign-in is taken now, by Claude Code (not by the API runner)
+  assert.ok(O.selectLeads(db, { max: 5 }).take.some((x) => x.lead.id === 'owner-only'));
+  assert.ok(!O.selectLeads(db, { max: 5, runner: 'api' }).take.some((x) => x.lead.id === 'owner-only'));
+  r = await O.startRound(db, { max: 3 });
+  const t = r.tasks.find((x) => x.lead === 'owner-only');
+  id = t.id;
+  const brief = (await callTool(db, 'get_task', { task_id: id })).text;
+  assert.match(brief, /## The browser/);
+  assert.match(brief, /browser_visit/);
+  assert.match(brief, /Owner-only site.*Needs the owner's sign-in: read it only in the browser/);
+
+  // the fetch tools still cannot read a sign-in site; the browser can, page by page, paced
+  const fetched = await callTool(db, 'fetch_page', { task_id: id, url: 'https://owner.example/record/7' });
+  assert.ok(fetched.isError && /Open it in the browser instead/.test(fetched.text));
+  const t0 = Date.now();
+  const v1 = await callTool(db, 'browser_visit', { task_id: id, url: 'https://owner.example/record/7' });
+  const v2 = await callTool(db, 'browser_visit', { task_id: id, url: 'https://owner.example/record/8' });
+  assert.match(v1.text, /Go ahead/);
+  assert.ok(!v2.isError);
+  assert.ok(Date.now() - t0 >= 280, 'the second visit waited for the source\'s interval');
+  const geni = await callTool(db, 'browser_visit', { task_id: id, url: 'https://www.geni.com/people/x/1' });
+  assert.ok(geni.isError && /off limits/.test(geni.text));
+
+  const f = await callTool(db, 'record_finding', { task_id: id, person_id: 'I2', title: 'Seen in the browser', kind: 'fact', confidence: 'probable', sources: [{ title: 'Record 7', url: 'https://owner.example/record/7' }] });
+  assert.doesNotMatch(f.text, /WARNING/, 'a visited page can be cited');
+
+  const blocked = await callTool(db, 'report_block', { task_id: id, url: 'https://owner.example/record/9', what: 'a CAPTCHA' });
+  assert.ok(blocked.stop);
+  assert.equal(S.getSource(db, 'owner-site').state, 'blocked');
+  assert.equal(O.getTask(db, id).status, 'stopped');
+
+  // the round's prompts name the browser
+  const status = await callTool(db, 'research_status', {});
+  assert.match(status.text, /browser on/);
+  db.close();
+});
+
+test('a page that builds itself with JavaScript can be rendered in a headless browser, under the same rules', async (t) => {
+  const { db } = demo();
+  const r = await O.startRound(db, { max: 1 });
+  const id = r.tasks[0].id;
+  const plain = await callTool(db, 'fetch_page', { task_id: id, url: `${base}/app` });
+  assert.doesNotMatch(plain.text, /Burials 1901/);
+  const res = await callTool(db, 'fetch_page', { task_id: id, url: `${base}/app`, render: true });
+  if (res.isError && /not available/.test(res.text)) { db.close(); return t.skip(res.text); }
+  try {
+    assert.ok(!res.isError, res.text);
+    assert.match(res.text, /# Burials 1901/);
+    assert.match(res.text, /Anna Example, aged 51/);
+    const rows = db.raw.prepare("SELECT kind, status FROM source_requests WHERE task_id = ? AND url LIKE '%/app'").all(id);
+    assert.deepEqual(rows.map((x) => x.kind), ['page', 'render']);
+    const rec = await callTool(db, 'record_finding', { task_id: id, person_id: 'I1', title: 'Burial', kind: 'event', confidence: 'possible', sources: [{ url: `${base}/app` }] });
+    assert.doesNotMatch(rec.text, /WARNING/);
+  } finally {
+    await closeRenderer();
+    db.close();
+  }
 });
 
 // a minimal MCP client over in-memory streams

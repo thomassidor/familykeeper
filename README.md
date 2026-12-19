@@ -177,11 +177,28 @@ are most likely to want:
 
 The research orchestrator runs rounds of research agents over the research plan (areas and leads, in the
 database). It is plain code: it picks the ready leads, writes each task's brief, and gives the agents
-only its own tools. Those tools enforce each source's rules for every agent together: seconds between
-requests, requests per task and per day, how many tasks at once, no logins, no off-limits sites, nothing
-about people who may be living. Every request is logged; a finding citing a page the task never opened is
+its tools. Those tools enforce each source's rules for every agent together: seconds between requests,
+requests per task and per day, how many tasks at once, no signing in, no off-limits sites, nothing about
+people who may be living. Every request is logged; a finding citing a page the task never opened is
 flagged; an archive that refuses requests is blocked and its tasks stop. Results come back as research
 groups, checked like any other change, and as proposals for you (tree fixes, plan changes, questions).
+
+The tools are meant to get the agents to the records:
+
+- `fetch_page` shows a page's text with its links and images, and also the data in its scripts and the
+  addresses they use (many archives fill their menus from such data, or from a JSON API). `find` picks
+  lines out of a long page and `offset` reads on, without a new request; `format: "source"` gives the page
+  as received; `render: true` runs the page's JavaScript in a headless browser first (needs the optional
+  `playwright-core` package and an installed Chrome or Edge, or `research.browserPath`).
+- `fetch_image` takes an image's address, or a viewer address that a source pack knows how to turn into
+  one (`images` rules in `packs/sources/*.json`). A pack's `howto` notes on a source go into every brief
+  that uses it.
+- With `familykeeper research browser on`, agents run by Claude Code may also use Claude in Chrome: for
+  sites the fetch tools cannot read, and for sources that need your sign-in (access `owner` or `login`),
+  in the session you already have there. They claim every page with `browser_visit` first, so the same
+  limits and the same record of what was read apply, and report a CAPTCHA or block page with
+  `report_block`. They never sign in, type a password, accept terms or solve a CAPTCHA. Off-limits sites
+  stay off limits.
 
 ```sh
 familykeeper research pack dk                # the archives of a region pack (packs/sources/), with their rules
@@ -190,6 +207,7 @@ familykeeper research round --runner api     # run a round here with the Claude 
 familykeeper research queue                  # what waits for you;  research approve 12 / reject 12
 familykeeper research sources                # the sources and their limits;  research source <id> --interval 30
 familykeeper research pause                  # stop everything;  research resume
+familykeeper research browser on             # agents (Claude Code) may also use Claude in Chrome;  off
 ```
 
 From Claude Code, add the tools as an MCP server and ask it to run a round:
@@ -198,8 +216,9 @@ From Claude Code, add the tools as an MCP server and ask it to run a round:
 claude mcp add familykeeper -- node /path/to/familykeeper/bin/familykeeper.mjs mcp --db /path/to/family.fkdb
 ```
 
-It calls `start_round` and starts one sub-agent per task; each sub-agent may use only the familykeeper
-tools (and web search to find pages). The same controls are on **Admin → Research**.
+It calls `start_round` and starts one sub-agent per task; each sub-agent uses the familykeeper tools, web
+search to find pages, and Claude in Chrome when the browser is on. The same controls are on
+**Admin → Research**.
 
 For a one-off task without the orchestrator, an agent can work in a scratch folder:
 

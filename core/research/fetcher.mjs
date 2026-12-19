@@ -7,11 +7,14 @@
 // - each request is logged with its time (the provenance record that findings are checked against)
 // - a refusal (429, 403, "too many requests", a CAPTCHA) blocks the source and stops every task using it
 // - pages that ask for a password are reported, never filled in
+// - a page that builds itself with JavaScript can be rendered in a headless browser (renderForTask),
+//   under the same rules; a researcher using a real browser (Claude in Chrome) claims each page first
+//   (claimForBrowser), so the archive limits and the provenance record hold for it too
 
 import dns from 'node:dns';
 import net from 'node:net';
 import sharp from 'sharp';
-import { sourceForHost, upsertSource, setSourceState, addProposal, logEvent, DEFAULT_POLICY } from './store.mjs';
+import { sourceForHost, upsertSource, setSourceState, addProposal, logEvent, DEFAULT_POLICY, KNOWN_SOURCES } from './store.mjs';
 import { policy } from './policy.mjs';
 import { mediaStore } from '../media-store.mjs';
 
@@ -63,7 +66,8 @@ async function checkHost(pol, url) {
 
 // ---------- sources ----------
 
-function resolveSource(db, url, taskId) {
+/** The registered source for a URL; an unknown site is added with cautious limits. browser: the page is opened in the researcher's browser. */
+function resolveSource(db, url, taskId, { browser = false } = {}) {
   const host = url.hostname.toLowerCase().replace(/^www\./, '');
   let s = sourceForHost(db, host);
   if (!s) {
@@ -72,8 +76,14 @@ function resolveSource(db, url, taskId) {
     addProposal(db, { kind: 'source-review', title: `New source: ${host}`, payload: { source: s.id }, fromTask: taskId });
   }
   if (s.access === 'forbidden') throw new ToolError(`${s.name} is off limits for research. Do not try to reach it another way.`);
-  if (s.access === 'owner') throw new ToolError(`${s.name} is only searched by the owner, in their own browser. If it matters, say so with ask_owner (what to look up and why).`);
-  if (s.access === 'login') throw new ToolError(`${s.name} needs a login, and research never logs in. If it matters, say so with ask_owner.`);
+  const browserOn = policy(db).browser;
+  if (!browser && (s.access === 'owner' || s.access === 'login')) {
+    throw new ToolError(browserOn
+      ? `${s.name} needs the owner's sign-in, so the fetch tools cannot read it. Open it in the browser instead: call browser_visit before each page.`
+      : s.access === 'owner'
+        ? `${s.name} is only searched by the owner, in their own browser. If it matters, say so with ask_owner (what to look up and why).`
+        : `${s.name} needs a login, and research never logs in. If it matters, say so with ask_owner.`);
+  }
   if (s.state === 'blocked') {
     const until = s.blocked_until ? Date.parse(s.blocked_until) : Infinity;
     if (until > Date.now()) throw new ToolError(`${s.name} is blocked${s.blocked_until ? ` until ${s.blocked_until.slice(0, 16).replace('T', ' ')} UTC` : ''} after it refused requests. Use other sources, or finish.`);
@@ -147,7 +157,7 @@ async function claimSlot(db, source, task, url, kind, pol) {
  * Fetch a URL for a task, through the rules. Returns { status, url, contentType, body (Buffer), source, loginRequired }.
  * Throws ToolError with a message for the agent.
  */
-export async function fetchForTask(db, { taskId = null, url, kind = 'page', fetchImpl = globalThis.fetch, maxBytes = 25 * 1048576 }) {
+export async function fetchForTask(db, { taskId = null, url, kind = 'page', fetchImpl = globalThis.fetch, maxBytes = 25 * 1048576, alias = null }) {
   const pol = policy(db);
   if (pol.paused) throw new ToolError('Research is paused by the owner. Call finish_task now with what you have.', { stop: true });
   let u;
@@ -178,18 +188,171 @@ export async function fetchForTask(db, { taskId = null, url, kind = 'page', fetc
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.length > maxBytes) throw new ToolError(`The response is larger than ${maxBytes / 1048576} MB.`);
   const contentType = res.headers.get('content-type') || '';
-  db.raw.prepare('UPDATE source_requests SET status = ?, bytes = ?, note = ? WHERE id = ?').run(res.status, buf.length, current.href !== u.href ? `→ ${current.href}` : null, reqId);
+  // the note keeps where a redirect led (→) and the address the agent gave, if it was rewritten (=)
+  const note = [current.href !== u.href ? `→ ${current.href}` : null, alias && alias !== u.href ? `= ${alias}` : null].filter(Boolean).join(' ') || null;
+  db.raw.prepare('UPDATE source_requests SET status = ?, bytes = ?, note = ? WHERE id = ?').run(res.status, buf.length, note, reqId);
   if (task) db.raw.prepare('UPDATE research_tasks SET last_tool = ?, last_tool_at = ? WHERE id = ?').run(`${kind} ${u.href}`.slice(0, 300), now(), task.id);
 
-  // a refusal: block the source, stop the tasks using it
-  const text = /text|html|json|xml/.test(contentType) && buf.length < 400000 ? buf.toString('utf8') : '';
-  const refused = res.status === 429 || res.status === 403 || (res.status === 503 && res.headers.get('retry-after')) || (text && REFUSAL_TEXT.test(text.slice(0, 20000)) && !/<article|<main/i.test(text.slice(0, 5000)));
-  if (refused) {
-    const reason = res.status === 429 || res.status === 403 || res.status === 503 ? `HTTP ${res.status}` : 'the page says too many requests or asks for a CAPTCHA';
-    const b = blockSource(db, source, reason, { taskId: task?.id });
-    throw new ToolError(`${source.name} refused the request (${reason}). It is now blocked until ${b.until.slice(0, 16).replace('T', ' ')} UTC and this task is stopped. Do not retry or work around it. Call finish_task now with what you found.`, { stop: true });
-  }
+  const text = /text|html|json|xml|javascript/.test(contentType) && buf.length < 400000 ? buf.toString('utf8') : '';
+  checkRefusal(db, source, task, res.status, res.headers.get('retry-after'), text);
   return { status: res.status, url: current.href, contentType, body: buf, source, loginRequired: PASSWORD.test(text) };
+}
+
+/** A refusal (429, 403, 503 with Retry-After, "too many requests", a CAPTCHA): block the source, stop the tasks using it. */
+function checkRefusal(db, source, task, status, retryAfter, text) {
+  // what the page says, not what its scripts mention (a reCAPTCHA script on a normal page is no refusal)
+  if (text) text = text.replace(/<(script|style|noscript|template)\b[\s\S]*?<\/\1\s*>/gi, ' ');
+  const refused = status === 429 || status === 403 || (status === 503 && retryAfter) || (text && REFUSAL_TEXT.test(text.slice(0, 20000)) && !/<article|<main/i.test(text.slice(0, 5000)));
+  if (!refused) return;
+  const reason = status === 429 || status === 403 || status === 503 ? `HTTP ${status}` : 'the page says too many requests or asks for a CAPTCHA';
+  const b = blockSource(db, source, reason, { taskId: task?.id });
+  throw new ToolError(`${source.name} refused the request (${reason}). It is now blocked until ${b.until.slice(0, 16).replace('T', ' ')} UTC and this task is stopped. Do not retry or work around it. Call finish_task now with what you found.`, { stop: true });
+}
+
+// ---------- rendering pages that build themselves with JavaScript ----------
+
+// A headless browser, started on first use and closed after two idle minutes. Optional: it needs the
+// playwright-core package and an installed Chrome or Edge (or research.browserPath, or the
+// FAMILYKEEPER_BROWSER environment variable, naming a Chromium-based browser's executable).
+let rendererP = null, rendererIdle = null;
+
+async function renderer(db) {
+  if (rendererIdle) clearTimeout(rendererIdle);
+  rendererIdle = setTimeout(() => { const b = rendererP; rendererP = null; b?.then((x) => x.close()).catch(() => {}); }, 120000);
+  rendererIdle.unref?.();
+  if (!rendererP) rendererP = launchRenderer(db).catch((e) => { rendererP = null; throw e; });
+  return rendererP;
+}
+
+async function launchRenderer(db) {
+  let pw;
+  try { pw = await import('playwright-core'); } catch {
+    throw new ToolError('Rendering is not available here (the playwright-core package is not installed). Read the page with fetch_page: its text includes the data in its scripts, and format "source" gives the raw page.');
+  }
+  const exe = db.setting('research.browserPath') || process.env.FAMILYKEEPER_BROWSER || null;
+  const tries = exe ? [{ executablePath: exe }] : [{ channel: 'chrome' }, { channel: 'msedge' }, {}];
+  for (const t of tries) {
+    try { return await (pw.chromium || pw.default.chromium).launch({ headless: true, ...t }); } catch { /* next */ }
+  }
+  throw new ToolError('Rendering is not available here: no Chrome or Edge was found (set research.browserPath). Read the page with fetch_page instead.');
+}
+
+/** Close the headless browser (tests, shutdown). */
+export async function closeRenderer() {
+  if (rendererIdle) clearTimeout(rendererIdle);
+  const b = rendererP; rendererP = null;
+  if (b) await b.then((x) => x.close()).catch(() => {});
+}
+
+/**
+ * Render a URL in the headless browser for a task, through the rules: the page is one paced request
+ * against its source; what the page loads itself is checked (forbidden, owner-only and local addresses
+ * are blocked) and its data calls are logged against their sources; images, media, fonts and styles are
+ * not loaded. Returns { status, url, html (the rendered page), source, loginRequired }.
+ */
+export async function renderForTask(db, { taskId = null, url }) {
+  const pol = policy(db);
+  if (pol.paused) throw new ToolError('Research is paused by the owner. Call finish_task now with what you have.', { stop: true });
+  let u;
+  try { u = new URL(url); } catch { throw new ToolError(`Not a web address: ${url}`); }
+  const task = taskInfo(db, taskId);
+  await checkHost(pol, u);
+  const source = resolveSource(db, u, taskId);
+  const browser = await renderer(db);   // before the slot: no browser costs no request
+  const reqId = await claimSlot(db, source, task, u.href, 'render', pol);
+
+  const allowed = new Map();
+  const hostAllowed = async (ru) => {
+    if (!allowed.has(ru.host)) {
+      allowed.set(ru.host, checkHost(pol, ru).then(() => {
+        const s = sourceForHost(db, ru.hostname);
+        return !s || s.access === 'open' || s.id === source.id;
+      }, () => false));
+    }
+    return allowed.get(ru.host);
+  };
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  let res = null, html = '', finalUrl = u.href;
+  try {
+    await ctx.route('**/*', async (route) => {
+      const req = route.request();
+      if (['image', 'media', 'font', 'stylesheet'].includes(req.resourceType())) return route.abort();
+      let ru;
+      try { ru = new URL(req.url()); } catch { return route.abort(); }
+      if (ru.protocol === 'data:' || ru.protocol === 'blob:') return route.continue();
+      if (!(await hostAllowed(ru))) return route.abort();
+      if (['xhr', 'fetch'].includes(req.resourceType())) {
+        const s = sourceForHost(db, ru.hostname);
+        if (s) db.raw.prepare('INSERT INTO source_requests (task_id, source_id, kind, url, at, note) VALUES (?, ?, ?, ?, ?, ?)').run(task?.id ?? null, s.id, 'render-data', ru.href, now(), `while rendering ${u.href}`.slice(0, 300));
+      }
+      return route.continue();
+    });
+    const page = await ctx.newPage();
+    res = await page.goto(u.href, { waitUntil: 'networkidle', timeout: 45000 }).catch((e) => { if (/timeout/i.test(e.message)) return null; throw e; });
+    await page.waitForTimeout(300);
+    html = await page.content();
+    finalUrl = page.url();
+  } catch (e) {
+    db.raw.prepare('UPDATE source_requests SET status = 0, note = ? WHERE id = ?').run(String(e.message).split('\n')[0].slice(0, 200), reqId);
+    throw new ToolError(`Could not render ${u.href}: ${String(e.message).split('\n')[0]}`);
+  } finally {
+    await ctx.close().catch(() => {});
+  }
+  const status = res?.status() ?? 200;
+  db.raw.prepare('UPDATE source_requests SET status = ?, bytes = ?, note = ? WHERE id = ?').run(status, html.length, finalUrl !== u.href ? `→ ${finalUrl}` : null, reqId);
+  if (task) db.raw.prepare('UPDATE research_tasks SET last_tool = ?, last_tool_at = ? WHERE id = ?').run(`render ${u.href}`.slice(0, 300), now(), task.id);
+  checkRefusal(db, source, task, status, res?.headers()['retry-after'], html.slice(0, 400000));
+  return { status, url: finalUrl, html, source, loginRequired: PASSWORD.test(html) };
+}
+
+// ---------- pages opened in the researcher's own browser ----------
+
+/**
+ * A researcher with a browser (Claude in Chrome) claims each page before opening it: the source's
+ * limits hold (this waits for the next free slot), forbidden and local addresses are refused, and the
+ * visit is logged, so findings may cite it. Sources that need the owner's sign-in are allowed here,
+ * in a session the owner already has. Returns { source }.
+ */
+export async function claimForBrowser(db, { taskId, url }) {
+  const pol = policy(db);
+  if (pol.paused) throw new ToolError('Research is paused by the owner. Call finish_task now with what you have.', { stop: true });
+  if (!pol.browser) throw new ToolError('A browser is not part of research here (the setting research.browser is off). Use fetch_page; it can render pages that need JavaScript (render: true).');
+  let u;
+  try { u = new URL(url); } catch { throw new ToolError(`Not a web address: ${url}`); }
+  const task = taskInfo(db, taskId);
+  await checkHost(pol, u);
+  const source = resolveSource(db, u, taskId, { browser: true });
+  const id = await claimSlot(db, source, task, u.href, 'browser', pol);
+  db.raw.prepare('UPDATE source_requests SET status = 200, note = ? WHERE id = ?').run('opened in the browser', id);
+  if (task) db.raw.prepare('UPDATE research_tasks SET last_tool = ?, last_tool_at = ? WHERE id = ?').run(`browser ${u.href}`.slice(0, 300), now(), task.id);
+  return { source };
+}
+
+/** The researcher saw a refusal in the browser (a CAPTCHA, "too many requests", a block page). */
+export function reportRefusal(db, { taskId, url, what }) {
+  let u;
+  try { u = new URL(url); } catch { throw new ToolError(`Not a web address: ${url}`); }
+  const source = sourceForHost(db, u.hostname);
+  if (!source) throw new ToolError(`${u.hostname} is not a registered source; nothing to block. Stop using it.`);
+  const b = blockSource(db, source, `seen in the browser: ${String(what || 'a refusal').slice(0, 150)}`, { taskId });
+  return { source, until: b.until };
+}
+
+// ---------- image addresses ----------
+
+/**
+ * The direct image address for a URL: source packs may give rules ("images": [{ "match": regex, "url":
+ * template with $1… }]) that turn a viewer address into the address of its image. Returns the URL itself
+ * when no rule matches.
+ */
+export function imageAddress(url) {
+  for (const s of KNOWN_SOURCES) for (const r of s.images || []) {
+    try {
+      const m = String(url).match(new RegExp(r.match));
+      if (m) return r.url.replace(/\$(\d)/g, (x, n) => m[Number(n)] ?? '');
+    } catch { /* a broken rule */ }
+  }
+  return url;
 }
 
 // ---------- pages as text ----------
@@ -213,6 +376,81 @@ export function htmlToText(html, base) {
     .replace(/<[^>]+>/g, '');
   s = decode(s).replace(/[ \t\f\v ]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n');
   return s.trim();
+}
+
+// ---------- data in a page's scripts ----------
+
+// Many archive pages carry their lists as data in a <script> (a parish list, the images of a volume),
+// and fill their menus from it with JavaScript. htmlToText drops scripts, so this shows that data,
+// and the addresses the scripts use, which are often the site's own data API.
+
+const ASSET = /\.(m?js|css|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|eot|map)(\?|$)/i;
+const TRACKER = /googletagmanager|google-analytics|gtag\(|dataLayer\.push|fbq\(|_paq\.push|hotjar|getDefaultLogger/i;
+
+/** Where the bracketed literal starting at s[i] ('[' or '{') ends (exclusive), skipping strings and comments; -1 if it does not close. */
+function literalEnd(s, i) {
+  const stack = [];
+  for (let j = i; j < s.length; j++) {
+    const c = s[j];
+    if (c === '"' || c === "'" || c === '`') {
+      for (j++; j < s.length && s[j] !== c; j++) if (s[j] === '\\') j++;
+      continue;
+    }
+    if (c === '/' && s[j + 1] === '/') { j = s.indexOf('\n', j); if (j < 0) return -1; continue; }
+    if (c === '/' && s[j + 1] === '*') { j = s.indexOf('*/', j + 2); if (j < 0) return -1; j++; continue; }
+    if (c === '[' || c === '{') stack.push(c === '[' ? ']' : '}');
+    else if (c === ']' || c === '}') { if (stack.pop() !== c) return -1; if (!stack.length) return j + 1; }
+  }
+  return -1;
+}
+
+/**
+ * The data in a page's inline scripts: JSON blocks (JSON-LD, __NEXT_DATA__, …) and array or object
+ * literals assigned to a name (var data = [...]), and the addresses the scripts mention.
+ * Returns { blocks: [{ name, text }], urls: [absolute URL] }.
+ */
+export function scriptData(html, base) {
+  const blocks = [], urls = new Set();
+  for (const m of String(html).matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
+    const [, attrs, body] = m;
+    if (/\ssrc\s*=/i.test(attrs) || !body.trim()) continue;
+    const type = attrs.match(/\stype\s*=\s*["']?([^"'\s>]+)/i)?.[1]?.toLowerCase() || '';
+    const id = attrs.match(/\sid\s*=\s*["']?([^"'\s>]+)/i)?.[1];
+    if (/json/.test(type)) { blocks.push({ name: id || type, text: body.trim() }); continue; }
+    if (type && !/javascript|ecmascript|module/.test(type)) continue;
+    if (TRACKER.test(body) && body.length < 4000) continue;
+    let covered = 0;
+    for (const a of body.matchAll(/(?:^|[;\s{(,])(?:(?:var|let|const)\s+)?([A-Za-z_$][\w$.]*)\s*=\s*(?=[[{])/g)) {
+      const start = a.index + a[0].length;
+      if (start < covered) continue;
+      const end = literalEnd(body, start);
+      if (end < 0 || end - start < 40) continue;
+      blocks.push({ name: a[1], text: body.slice(start, end) });
+      covered = end;
+    }
+    for (const x of body.matchAll(/["'`]((?:https?:)?\/\/[^"'`\s<>]+|\/[\w~%.-]+(?:\/[\w~%.{}-]*)+(?:\?[^"'`\s<>]*)?)["'`]/g)) {
+      if (ASSET.test(x[1])) continue;
+      try { urls.add(new URL(x[1], base).href); } catch { /* not an address */ }
+    }
+  }
+  return { blocks, urls: [...urls].slice(0, 100) };
+}
+
+/** The script data as text, to append to a page's text ('' if there is none). */
+export function scriptDataText(html, base, { maxBlock = 600000, maxAll = 1500000 } = {}) {
+  const { blocks, urls } = scriptData(html, base);
+  if (!blocks.length && !urls.length) return '';
+  const out = [];
+  let size = 0;
+  if (blocks.length) out.push('', "## Data in the page's scripts", '');
+  for (const b of blocks) {
+    if (size >= maxAll) { out.push(`[… more script data left out]`); break; }
+    const t = b.text.length > maxBlock ? `${b.text.slice(0, maxBlock)}\n[… ${b.text.length - maxBlock} more characters of ${b.name}]` : b.text;
+    out.push(`### ${b.name}`, '', t.replace(/\r\n?/g, '\n'), '');
+    size += t.length;
+  }
+  if (urls.length) out.push('', "## Addresses in the page's scripts", '', ...urls.map((u) => `- ${u}`));
+  return out.join('\n');
 }
 
 export const titleOf = (html) => decode((String(html).match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').replace(/\s+/g, ' ').trim());

@@ -156,7 +156,11 @@ Research results go in the database. These files are how they are written and re
   `site.historyPacks` (a JSON list, default `["world"]`). Add your own events in `site.historyExtra`.
 - `packs/sources/<name>.json`: archives and websites research may use, with each one's rules
   (how fast to go, daily limits, sites that are off limits). Turn on a pack with
-  `familykeeper research pack <name>`.
+  `familykeeper research pack <name>`. Optional per source: `howto` (notes on using the site, a
+  string or a list of lines, shown in every brief that uses it) and `images` (rules
+  `{"match": regex, "url": "…$1…"}` that turn a viewer address into the address of its image, for
+  `fetch_image`). Both are read from the pack each time, so a newer pack takes effect without
+  turning it on again.
 
 ## Adapters
 

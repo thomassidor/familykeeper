@@ -1,13 +1,16 @@
 // The built-in runner: researcher agents through the Claude API, each a manual tool loop over the
 // familykeeper tools (core/research/tools.mjs) plus Anthropic's server web search with the forbidden
-// domains blocked. No server web fetch: every page is read through fetch_page, so the archive rules and
-// the provenance log apply. Budgets (USD per task / round / day) stop a task between turns.
+// domains blocked. No server web fetch: every page is read through fetch_page (which can also render
+// pages that need JavaScript), so the archive rules and the provenance log apply. No browser either:
+// sources that need the owner's sign-in are left to Claude Code rounds. Budgets (USD per task / round /
+// day) stop a task between turns.
 //
 //   runRound(db, { client?, model?, max? })   start a round and run its tasks to the end
 //   runTask(db, taskId, { client })           run one task
 
 import { policy } from './policy.mjs';
 import { researcherTools, callTool } from './tools.mjs';
+import { closeRenderer } from './fetcher.mjs';
 import * as O from './orchestrator.mjs';
 import * as S from './store.mjs';
 import { mediaStore } from '../media-store.mjs';
@@ -39,7 +42,8 @@ async function defaultClient() {
 }
 
 const apiTools = (pol) => [
-  ...researcherTools.filter((t) => t.name !== 'get_task').map((t) => ({ name: t.name, description: t.description, input_schema: t.input })),
+  // no browser here: browser_visit and report_block are for researchers run by Claude Code
+  ...researcherTools.filter((t) => !['get_task', 'browser_visit', 'report_block'].includes(t.name)).map((t) => ({ name: t.name, description: t.description, input_schema: t.input })),
   { type: 'web_search_20260318', name: 'web_search', max_uses: 15, blocked_domains: pol.forbiddenDomains },
 ];
 
@@ -49,7 +53,7 @@ export async function runTask(db, taskId, { client = null, model = null, fetchIm
   model ||= db.setting('research.model') || db.setting('ai.model') || MODEL;
   const t = O.getTask(db, taskId);
   if (!t || t.status !== 'ready') throw new O.OrchestratorError(`Task ${taskId} is not ready (${t?.status ?? 'missing'}).`);
-  const brief = O.beginTask(db, taskId);
+  const brief = O.beginTask(db, taskId);   // written for runner 'api' (startRound): no browser in it
   db.raw.prepare('UPDATE research_tasks SET model = ?, runner = ? WHERE id = ?').run(model, 'api', taskId);
   const pol = policy(db);
   const tools = apiTools(pol);
@@ -133,6 +137,7 @@ export async function runRound(db, { client = null, model = null, max = null, tr
   if (!r.round) return r;
   client ||= await defaultClient();
   await Promise.allSettled(r.tasks.map((t) => runTask(db, t.id, { client, model, fetchImpl, signal })));
+  await closeRenderer();
   O.closeRound(db, r.round);
   return { ...r, report: db.raw.prepare('SELECT report_md FROM research_rounds WHERE id = ?').get(r.round).report_md };
 }

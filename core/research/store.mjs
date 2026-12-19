@@ -53,12 +53,13 @@ function rowToSource(r) {
 export const listSources = (db) => R(db).prepare('SELECT * FROM sources ORDER BY name').all().map(rowToSource);
 export const getSource = (db, id) => rowToSource(R(db).prepare('SELECT * FROM sources WHERE id = ?').get(id));
 
-/** The source a URL belongs to (longest matching domain), or null. */
+/** The source a URL belongs to (longest matching domain; on a tie, a source from a pack over one added automatically), or null. */
 export function sourceForHost(db, host) {
   host = String(host || '').toLowerCase().replace(/^www\./, '');
   let best = null, len = 0;
   for (const s of listSources(db)) for (const d of s.domains) {
-    if ((host === d || host.endsWith(`.${d}`)) && d.length > len) { best = s; len = d.length; }
+    if (!(host === d || host.endsWith(`.${d}`))) continue;
+    if (d.length > len || (d.length === len && best && !best.pack && s.pack)) { best = s; len = d.length; }
   }
   return best;
 }
@@ -182,12 +183,21 @@ export function logShape(db, settingsOf) {
   };
 }
 
-export function rulesText(s) {
+/** A source's rules in words. browser: researchers may use a browser (research.browser). */
+export function rulesText(s, { browser = false } = {}) {
   if (s.access === 'forbidden') return 'Never fetched: off limits.';
+  const p = s.policy;
+  const limits = `at least ${p.minIntervalSec} s between requests, at most ${p.maxPerTask} per task, ${p.maxParallelTasks} task${p.maxParallelTasks === 1 ? '' : 's'} at once${p.cooldownSec ? `, ${Math.round(p.cooldownSec / 60)} min pause after a round` : ''}, ${p.dailyCap} a day`;
+  if ((s.access === 'owner' || s.access === 'login') && browser) return `Needs the owner's sign-in: read it only in the browser, in the session the owner already has there (never sign in yourself). Claim each page with browser_visit: ${limits}.`;
   if (s.access === 'owner') return 'Only the owner, in their own signed-in browser. The research tools never fetch it.';
   if (s.access === 'login') return 'Needs a login: the research tools never fetch it.';
-  const p = s.policy;
-  return `At least ${p.minIntervalSec} s between requests, at most ${p.maxPerTask} per task, ${p.maxParallelTasks} task${p.maxParallelTasks === 1 ? '' : 's'} at once${p.cooldownSec ? `, ${Math.round(p.cooldownSec / 60)} min pause after a round` : ''}, ${p.dailyCap} a day. Enforced by the fetch tools.`;
+  return `${limits[0].toUpperCase()}${limits.slice(1)}. Enforced by the fetch tools.`;
+}
+
+/** A source pack's notes on how to use a site (its "howto"), or ''. */
+export function howtoText(id) {
+  const h = KNOWN_SOURCES.find((k) => k.id === id)?.howto;
+  return Array.isArray(h) ? h.join('\n') : (h || '');
 }
 
 // ---------- one-time move from the data folder ----------

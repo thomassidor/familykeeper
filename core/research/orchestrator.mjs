@@ -1,7 +1,8 @@
 // The research orchestrator: plain code, not an LLM. It picks the work, writes each task's brief,
 // enforces limits and budgets (with core/research/fetcher.mjs), turns a finished task into a research
-// group and proposals, and keeps the log. Runners (Claude Code over MCP, later the Claude API) only run
-// the researcher agents; every agent sees nothing but the tools in core/research/tools.mjs.
+// group and proposals, and keeps the log. Runners (Claude Code over MCP, or the Claude API) only run
+// the researcher agents; every agent reaches the web through the tools in core/research/tools.mjs (plus
+// web search, and in Claude Code a browser when research.browser is on, each page claimed through them).
 //
 //   startRound(db)        pick ready leads, create a round and one task per lead (with its brief)
 //   finishTask(db, id)    staging -> research/<group>.json + images, checked and stored; proposals
@@ -29,9 +30,12 @@ export const roundTasks = (db, roundId) => db.raw.prepare('SELECT * FROM researc
 
 // ---------- choosing the work ----------
 
-/** Why a source cannot be used now, or null. */
-function sourceUnavailable(db, s, cooldownSkip = true) {
-  if (s.access !== 'open') return `${s.name}: ${s.access === 'owner' ? 'only the owner can search it' : s.access === 'login' ? 'needs a login' : 'off limits'}`;
+/** Researchers have a browser (Claude in Chrome) when research.browser is on and Claude Code runs them. */
+const hasBrowser = (pol, runner) => pol.browser && runner !== 'api';
+
+/** Why a source cannot be used now, or null. browser: the researchers have a browser (sign-in sources usable). */
+function sourceUnavailable(db, s, cooldownSkip = true, browser = false) {
+  if (s.access === 'forbidden' || (s.access !== 'open' && !browser)) return `${s.name}: ${s.access === 'owner' ? 'only the owner can search it' : s.access === 'login' ? 'needs a login' : 'off limits'}`;
   if (s.state === 'blocked' && (!s.blocked_until || Date.parse(s.blocked_until) > Date.now() || s.canary)) return `${s.name}: blocked${s.blocked_until ? ` until ${s.blocked_until.slice(0, 10)}` : ''}${s.canary && !s.canary.url ? ' (needs a test query)' : ''}`;
   if (cooldownSkip && s.policy.cooldownSec) {
     const last = db.raw.prepare('SELECT MAX(at) at FROM source_requests WHERE source_id = ?').get(s.id).at;
@@ -44,8 +48,9 @@ function sourceUnavailable(db, s, cooldownSkip = true) {
  * The leads a round would take, in order, and why the others wait. Deterministic: priority, then plan order.
  * Returns { take: [{lead, sources}], skipped: [{lead, reason}] }.
  */
-export function selectLeads(db, { max = null } = {}) {
+export function selectLeads(db, { max = null, runner = 'claude-code' } = {}) {
   const pol = policy(db);
+  const browser = hasBrowser(pol, runner);
   const limit = max ?? pol.budget.tasksPerRound;
   const tree = JSON.parse(treeJson(db).json);
   const t = today();
@@ -59,7 +64,7 @@ export function selectLeads(db, { max = null } = {}) {
   for (const lead of candidates) {
     const sources = S.leadSources(db, lead.id).map((id) => S.getSource(db, id)).filter(Boolean);
     // a lead waits when none of its sources can be used now; it goes ahead with the ones that can
-    const reasons = sources.map((s) => sourceUnavailable(db, s));
+    const reasons = sources.map((s) => sourceUnavailable(db, s, true, browser));
     const usable = sources.filter((s, i) => !reasons[i]);
     const why = (inRound.has(lead.id) ? 'a task is working on it' : null)
       || (pending.has(lead.id) ? 'its last task waits for your decision (Needs you)' : null)
@@ -118,9 +123,11 @@ function alreadyRead(tree, people, vfs, fromGroup) {
 
 const TEMPLATE = (x) => `# Research task ${x.task}: ${x.lead.title}
 
-You are a genealogy researcher working for a family. You have **only the familykeeper tools**: no shell,
-no other web access. The tools enforce each archive's rules; they may make you wait, and they stop you
-when a limit is reached or an archive refuses. That is expected: finish with what you have.
+You are a genealogy researcher working for a family. You have the familykeeper tools, web search to
+find pages${x.browser ? ', and a browser (Claude in Chrome)' : ''}. Read pages with fetch_page and images with fetch_image${x.browser ? `; use the
+browser for what they cannot do (see "The browser" below)` : ''}. The tools enforce each archive's limits; they may
+make you wait, and they stop you when a limit is reached or an archive refuses. That is expected: finish
+with what you have. Within those limits, use any method that gets you to the records.
 
 Task id: **${x.task}** (give it to every tool). Research group: \`${x.group}\`.
 
@@ -144,12 +151,37 @@ ${x.read.join('\n') || '- nothing recorded yet'}
 
 ${x.sources.join('\n') || '- none registered: any site you open gets cautious limits (one request every 10 s, 30 per task)'}
 
+## Methods
+
+- A page that looks empty without JavaScript usually has its data in its scripts: fetch_page shows that data
+  and the addresses the scripts use, which are often the site's own JSON API (fetch those with fetch_page too).
+  Use \`find\` to pick lines out of a long page and \`offset\` to read on: neither costs a request.
+- \`format: "source"\` shows a page as received; a site's script files can be read the same way, to see how it
+  builds its addresses. \`render: true\` runs the page's JavaScript in a headless browser first.
+- fetch_image needs an image's own address; for known archives a viewer address works too (see the notes
+  under each source above). When an address gives a web page instead, look for the image address in it.
+- Web search finds pages, indexes, transcriptions and other researchers' work; open what you use with
+  fetch_page${x.browser ? ' (or browser_visit and the browser)' : ''} so it can be cited.
+${x.browser ? `
+## The browser
+
+You may use Claude in Chrome, in a tab of your own (close it when you finish), for sites that need the
+owner's sign-in (the owner is already signed in there) or that the fetch tools cannot read.
+- Call **browser_visit** with the address before every page you open or navigate to, then open exactly that
+  address. It waits for the archive's limit and records the visit; findings may cite only visited pages.
+  Clicking through a site's search counts too: claim each page it leads to.
+- Never sign in or out, type a password, create an account, accept terms, solve a CAPTCHA, or change any
+  setting. If a page wants any of that, leave it and use ask_owner if it matters.
+- If a site shows a CAPTCHA, "too many requests" or a block page, call **report_block** and stop using it.
+- Prefer fetch_page and fetch_image where they work: they are quicker and keep the images. For a record
+  seen only in the browser, quote it in the finding and cite the visited page.
+` : ''}
 ## Rules
 
 1. Research only these people and their direct context. People born ${x.pol.livingCutoffYear} or later without a death record may be living:
    never research or write about them (you may name them as a child or spouse, as the tree does).${x.exceptions}
 2. **Cite only what you opened.** Every finding needs at least one source; a source's URL must be a page or
-   image you fetched with fetch_page or fetch_image in this task. Findings citing anything else are flagged.
+   image you fetched with fetch_page or fetch_image${x.browser ? ' or opened after browser_visit' : ''} in this task. Findings citing anything else are flagged.
    Search engine results are leads, not sources.
 3. Confidence: \`confirmed\` (a record clearly matches: name, date, place and a relative), \`probable\`
    (one identifying detail missing), \`possible\` (a lead worth following).
@@ -157,8 +189,8 @@ ${x.sources.join('\n') || '- none registered: any site you open gets cautious li
    \`conflictsWith\`; never "correct" by preference. Corrections are decided by the owner.
 5. Save every image that belongs to a finding (record page, gravestone, newspaper, photo, map) with
    fetch_image, and crop the relevant entry of a large page (\`crop\`). Only images the public may view.
-6. Never log in, solve a CAPTCHA, accept terms, or work around a block. If something needs the owner
-   (a login, a paid record, family knowledge), use ask_owner.
+6. Never sign in yourself, solve a CAPTCHA, accept terms, or work around a block or a refusal. If something
+   needs the owner (a paid record, a sign-in they do not have, family knowledge), use ask_owner.
 7. Write in ${x.pol.language}; keep original wording in \`quote\`, with your translation in \`description\`.
 8. Record each finding as soon as it is established (record_finding), and each search that found nothing
    (record_no_result). If you are stopped, what you recorded is kept.
@@ -174,8 +206,9 @@ facts [{type: occupation|residence, person, name, title, original, place, date}]
 fetch_image], sources [{title, url, repository, citation, accessed}].
 ${x.familyNotes ? `\n## Notes on sources from this family's earlier research\n\n${x.familyNotes}\n` : ''}`;
 
-export function writeBrief(db, { taskId, lead, group }) {
+export function writeBrief(db, { taskId, lead, group, runner = 'claude-code' }) {
   const pol = policy(db);
+  const browser = hasBrowser(pol, runner);
   const tree = JSON.parse(treeJson(db).json);
   const vfs = dbVfs(db);
   const area = lead.area ? S.getArea(db, lead.area) : null;
@@ -185,12 +218,15 @@ export function writeBrief(db, { taskId, lead, group }) {
     return `- \`${id}\` **${p.name?.full || id}** (${lifeOf(p)})${blocked ? ' — MAY BE LIVING: do not research' : ''}\n${relatives(tree, id).map((r) => `  - ${r}`).join('\n')}`;
   });
   const sources = S.leadSources(db, lead.id).map((id) => S.getSource(db, id)).filter(Boolean)
-    .map((s) => `- **${s.name}** (${s.domains.join(', ')}): ${S.rulesText(s)}${s.notes ? `\n  ${s.notes.split('\n')[0]}` : ''}`);
+    .map((s) => {
+      const howto = S.howtoText(s.id);
+      return `- **${s.name}** (${s.domains.join(', ')}): ${S.rulesText(s, { browser })}${s.notes ? `\n  ${s.notes.split('\n')[0]}` : ''}${howto ? `\n${howto.split('\n').map((l) => `  - ${l}`).join('\n')}` : ''}`;
+    });
   const brief = vfs.text('research/BRIEF.md') || '';
   const familyNotes = (brief.match(/## Useful public sources[^\n]*\n([\s\S]*?)(?=\n## |$)/)?.[1] || '').trim();
   const exceptions = pol.exceptions.length ? `\n   Exceptions, from historical records only (never present-day details): ${pol.exceptions.map((e) => `\`${e.person}\`${e.note ? ` (${e.note})` : ''}`).join(', ')}.` : '';
   const dropped = pol.droppedTopics.length ? `10. The owner asked not to pursue: ${pol.droppedTopics.join('; ')}.\n` : '';
-  return TEMPLATE({ task: taskId, lead, group, area, people, read: alreadyRead(tree, lead.people || [], vfs, lead.from), sources, pol, exceptions, dropped, familyNotes });
+  return TEMPLATE({ task: taskId, lead, group, area, people, read: alreadyRead(tree, lead.people || [], vfs, lead.from), sources, pol, browser, exceptions, dropped, familyNotes });
 }
 
 // ---------- rounds ----------
@@ -207,7 +243,7 @@ export async function startRound(db, { runner = 'claude-code', trigger = 'manual
     if (s.state === 'blocked' && s.canary?.url && s.blocked_until && Date.parse(s.blocked_until) <= Date.now()) checks.push({ source: s.id, ...(await runCanary(db, s, { fetchImpl })) });
   }
 
-  const { take, skipped } = selectLeads(db, { max });
+  const { take, skipped } = selectLeads(db, { max, runner });
   if (!take.length) return { round: null, tasks: [], skipped, checks, message: 'Nothing is ready: every ready lead waits for a source, or the plan has no ready leads.' };
 
   const roundId = Number(db.raw.prepare('INSERT INTO research_rounds (started_at, mode, trigger, runner, status) VALUES (?, ?, ?, ?, ?)').run(now(), pol.mode, trigger, runner, 'running').lastInsertRowid);
@@ -215,7 +251,7 @@ export async function startRound(db, { runner = 'claude-code', trigger = 'manual
   for (const { lead } of take) {
     const group = groupIdFor(db, lead);
     const id = Number(db.raw.prepare('INSERT INTO research_tasks (round_id, lead_id, group_id, runner, status) VALUES (?, ?, ?, ?, ?)').run(roundId, lead.id, group, runner, 'ready').lastInsertRowid);
-    const brief = writeBrief(db, { taskId: id, lead, group });
+    const brief = writeBrief(db, { taskId: id, lead, group, runner });
     db.raw.prepare('UPDATE research_tasks SET brief_md = ? WHERE id = ?').run(brief, id);
     tasks.push({ id, lead: lead.id, title: lead.title, group });
   }
@@ -403,7 +439,7 @@ export function overview(db) {
       requests: db.raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE task_id = ?').get(t.id).n, recorded: db.raw.prepare("SELECT COUNT(*) n FROM research_staging WHERE task_id = ? AND kind = 'finding'").get(t.id).n })) },
     rounds: db.raw.prepare('SELECT id, started_at, ended_at, status, runner, trigger, report_md FROM research_rounds ORDER BY id DESC LIMIT 10').all(),
     proposals: S.listProposals(db, 'open'),
-    sources: S.listSources(db).map((s) => ({ ...s, rules: S.rulesText(s), unavailable: sourceUnavailable(db, s),
+    sources: S.listSources(db).map((s) => ({ ...s, rules: S.rulesText(s, { browser: pol.browser }), unavailable: sourceUnavailable(db, s, true, pol.browser),
       requestsToday: db.raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE source_id = ? AND at > ?').get(s.id, new Date(Date.now() - 864e5).toISOString()).n })),
     events: S.listEvents(db, 30),
   };
