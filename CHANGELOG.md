@@ -2,8 +2,21 @@
 
 ## Unreleased
 
-- **Personal accounts with roles**: viewer, contributor (for editing people on the site, which comes
-  next), admin. Admin → Users adds people, makes and
+- **The tree can be kept in the database.** `familykeeper tree store` moves it in once, checked
+  against the tree built from the files, as people, families, family members, events and photo links.
+  From then on it is changed on the site and no longer built from the imported files, which stay as the
+  record of where it came from (new imports of those kinds are refused). Research is still attached
+  from the research files.
+- **People can be added and changed on the site** (contributors and admins, once the tree is kept in
+  the database): *Edit details* and *Add relative* on every person's page; names, sex, birth and death
+  (date and place), occupation, about; a father, mother, partner, child or sibling, someone new or
+  someone already in the tree; wrong family links taken out. Each change is in the change log with the
+  values before and after, and in the person's *History*. Removing a person is for admins and for
+  whoever added them.
+- **`familykeeper export gedcom`** and *Admin → Data → Download the tree as GEDCOM*: the tree as
+  GEDCOM 5.5.1, for other genealogy programs.
+- Schema version 6 (the `tree_*` tables, empty until the tree is stored).
+- **Personal accounts with roles**: viewer, contributor, admin. Admin → Users adds people, makes and
   resets their codes (shown once), changes roles and turns accounts off; `familykeeper user …` does the
   same on the command line. The shared viewer and admin codes keep working until they are turned off.
 - **A change log that names who did what**: Admin → Change log (filter by who and by kind of change).

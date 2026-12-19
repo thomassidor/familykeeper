@@ -7,7 +7,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { applyChanges, importGedcom, ChangeRejected } from '../core/imports.mjs';
-import { treeStatus } from '../core/materialize.mjs';
+import { treeStatus, treeJson } from '../core/materialize.mjs';
+import { storedInfo, treeRevision } from '../core/tree-store.mjs';
+import { treeToGedcom } from '../core/gedcom-export.mjs';
 import { withImpact } from '../core/impact.mjs';
 import { backup } from '../core/backup.mjs';
 import { isSecretKey } from '../core/db.mjs';
@@ -45,7 +47,7 @@ function readRaw(req, limit = MAX_UPLOAD) {
 
 /** The time of the last change that a built site (dist/) would not show yet. */
 function lastDataChange(db) {
-  return db.raw.prepare(`SELECT MAX(at) at FROM audit_log WHERE action LIKE 'files%' OR action LIKE 'import.%' OR action LIKE 'research.import%' OR action LIKE 'settings.%'`).get().at || null;
+  return db.raw.prepare(`SELECT MAX(at) at FROM audit_log WHERE action LIKE 'files%' OR action LIKE 'import.%' OR action LIKE 'research.import%' OR action LIKE 'settings.%' OR action LIKE 'person.%' OR action LIKE 'tree.%'`).get().at || null;
 }
 
 function distInfo(root) {
@@ -76,6 +78,7 @@ export function createDataApi({ svc, config, auth, root, dev, json, send, header
         db: { file: config.db, bytes: fs.statSync(config.db).size, schema: db.schemaVersion() },
         files: { count: f.files, bytes: f.bytes, distinct: b.n, distinctBytes: b.bytes },
         tree: t,
+        stored: storedInfo(db) ? { ...storedInfo(db), revision: treeRevision(db) } : null,
         settings: db.settings(),
         known: KNOWN_SETTINGS,
         codes: auth.sharedCodes(),
@@ -174,6 +177,15 @@ export function createDataApi({ svc, config, auth, root, dev, json, send, header
       const done = () => fs.rm(tmp, { force: true }, () => {});
       stream.on('close', done); res.on('close', () => { stream.destroy(); done(); });
       return stream.pipe(res);
+    }
+
+    // ---------- the tree as GEDCOM ----------
+    if (sub === 'export.ged' && m === 'GET') {
+      const text = treeToGedcom(JSON.parse(treeJson(db).json), { title: db.setting('site.title') || null });
+      db.audit(actor, 'tree.export', 'tree', null, { format: 'gedcom', bytes: Buffer.byteLength(text) });
+      const name = `familykeeper-${new Date().toISOString().slice(0, 10)}.ged`;
+      res.writeHead(200, { ...headers, 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
+      return res.end(text);
     }
 
     // ---------- history ----------

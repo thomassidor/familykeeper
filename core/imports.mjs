@@ -11,11 +11,16 @@ import { dbVfs, cleanRel, sha256 } from './vfs.mjs';
 import { validateFile, kindOf } from './validate.mjs';
 import { preview, withImpact } from './impact.mjs';
 import { gedcomToTree } from '../importers/gedcom/gedcom.mjs';
+import { storedInfo } from './tree-store.mjs';
+
+// files that only feed the import pipeline: once the tree is kept in the database they change nothing
+const IMPORT_ONLY = (kind) => kind && kind !== 'json' && kind !== 'research-group';
 
 export class ChangeRejected extends Error {
-  constructor(errors, warnings = []) {
+  /** final: --force does not store it either */
+  constructor(errors, warnings = [], { final = false } = {}) {
     super(`Not stored:\n  ${errors.join('\n  ')}`);
-    this.errors = errors; this.warnings = warnings;
+    this.errors = errors; this.warnings = warnings; this.final = final;
   }
 }
 
@@ -40,6 +45,11 @@ export function applyChanges(db, changes, { actor = 'cli', action = 'files.put',
     }
     return { path: p, bytes: Buffer.isBuffer(c.bytes) ? c.bytes : Buffer.from(String(c.bytes), 'utf8') };
   });
+  const stored = storedInfo(db);
+  if (stored) {
+    const refused = norm.filter((c) => !c.remove && IMPORT_ONLY(kindOf(c.path))).map((c) => `${c.path}: the tree is kept in the database since ${stored.at.slice(0, 10)}, so this file would no longer change it. Add and change people on their pages on the site instead.`);
+    if (refused.length) throw new ChangeRejected(refused, [], { final: true });
+  }
   const store = dbVfs(db).store;
   const shaOf = (c) => c.sha || sha256(c.bytes);
   const opts = settings['pipeline.gedcom'] ? { gedcom: settings['pipeline.gedcom'] } : {};

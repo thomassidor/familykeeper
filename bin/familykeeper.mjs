@@ -6,6 +6,9 @@
 //   familykeeper serve [--dev] [--port N] [--host H]   the web server (server/server.mjs)
 //   familykeeper build [--public] [--out dir]    a static site from the database (scripts/build-site.mjs)
 //   familykeeper materialize                     rebuild the tree now and show the pipeline log
+//   familykeeper tree store [--check]            keep the tree in the database from now on: it is then changed
+//                                                on the site, no longer built from the imported files (--check: only try)
+//   familykeeper export gedcom <file.ged>        the tree as GEDCOM 5.5.1, to take it elsewhere
 //   familykeeper backup <file> [--no-secrets] [--force] [--with-media <dir>]   a consistent copy, safe while it runs
 //   familykeeper restore <file> [--force]        put a backup in place (stop the server first)
 //   familykeeper check [file] [--media]          integrity and schema check; --media hashes every stored file
@@ -99,7 +102,7 @@ async function change(fn, what) {
     if (!(e instanceof ChangeRejected)) throw e;
     console.error(e.message);
     if (e.warnings?.length) console.error(`Warnings:\n  ${e.warnings.join('\n  ')}`);
-    console.error('Nothing was stored. Fix the file, or use --force to store it anyway.');
+    console.error(e.final ? 'Nothing was stored.' : 'Nothing was stored. Fix the file, or use --force to store it anyway.');
     process.exitCode = 1;
   }
 }
@@ -148,7 +151,10 @@ switch (cmd) {
     console.log(`media      stored ${ms.mode}: ${Object.entries(ms.byStore).map(([k, v]) => `${v.n} ${k} (${mb(v.bytes)})`).join(', ')}`);
     if (ms.mode === 'inline' && b.bytes > 10 * 1024 ** 3) console.log('           over 10 GB inline: consider familykeeper storage move sidecar (or folder)');
     const t = treeStatus(d);
-    console.log(`tree       ${t ? `built ${t.builtAt}${t.fresh ? '' : ' (out of date: rebuilds on next read)'}, ${t.warnings.length} warnings` : 'not built yet'}`);
+    const { storedInfo, treeRevision } = await import('../core/tree-store.mjs');
+    const si = storedInfo(d);
+    console.log(`tree       ${si ? `kept in the database since ${si.at} (revision ${treeRevision(d)})` : 'built from the imported files (familykeeper tree store keeps it in the database)'}`);
+    console.log(`           ${t ? `built ${t.builtAt}${t.fresh ? '' : ' (out of date: rebuilds on next read)'}, ${t.warnings.length} warnings` : 'not built yet'}`);
     const tags = d.allTags();
     console.log(`photos     ${tags.filter((x) => x.status === 'confirmed').length} tags confirmed, ${tags.filter((x) => x.status === 'suggested').length} suggested, ${d.allDates().length} dates set by hand, ${d.latestRuns().size} photos analysed by AI`);
     console.log(`sign-in    ${d.setting('code_viewer') && d.setting('code_admin') ? 'viewer and admin codes set' : 'codes not set (the server makes them on first start)'}`);
@@ -201,6 +207,38 @@ switch (cmd) {
       for (const m of r.missingRows.slice(0, 20)) console.log(`  missing ${m.path}`);
       if (!r.ok) process.exitCode = 1;
     }
+    break;
+  }
+
+  case 'tree': {
+    const [sub] = rest;
+    if (sub !== 'store') throw new Error('usage: familykeeper tree store [--check]');
+    const d = await db();
+    const { storeTree, storedInfo } = await import('../core/tree-store.mjs');
+    if (storedInfo(d)) { console.log(`The tree is already kept in the database (since ${storedInfo(d).at}).`); break; }
+    const check = argv.includes('--check');
+    const t0 = Date.now();
+    const r = storeTree(d, { actor: 'cli', check });
+    if (r.kept) (await import('../core/materialize.mjs')).materialize(d);
+    const what = `${r.people} people, ${r.families} families, ${r.events} events, ${r.media} photo links`;
+    if (!r.kept) console.log(`Check passed: the tree (${what}) can be stored, and the stored rows give back exactly the same tree. Nothing was changed. Run without --check to store it.`);
+    else {
+      console.log(`The tree is now kept in the database: ${what}, checked against the tree built from the files (${Date.now() - t0} ms).`);
+      if (r.generated.length) console.log(`Kept in the data folder for the research: ${r.generated.join(', ')}`);
+      console.log('From now on people are added and changed on the site. The imported files stay as the record of where the tree came from; a new GEDCOM import is refused.');
+    }
+    break;
+  }
+
+  case 'export': {
+    const [kind, out] = rest;
+    if (kind !== 'gedcom' || !out) throw new Error('usage: familykeeper export gedcom <file.ged>');
+    const d = await db();
+    const { treeJson } = await import('../core/materialize.mjs');
+    const { treeToGedcom } = await import('../core/gedcom-export.mjs');
+    const text = treeToGedcom(JSON.parse(treeJson(d).json), { title: d.setting('site.title') || null });
+    fs.writeFileSync(out, text);
+    console.log(`wrote ${out} (${mb(Buffer.byteLength(text))})`);
     break;
   }
 

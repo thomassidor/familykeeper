@@ -11,9 +11,10 @@ import * as Hs from '../history.js';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
 const state = { direct: localStorage.getItem('cloud.direct') === '1' };
-let cache = new Map();
+let cache = new Map(), cacheVersion = null;
 
 function build(directOnly) {
+  if (cacheVersion !== D.version()) { cache = new Map(); cacheVersion = D.version(); }
   if (cache.has(directOnly)) return cache.get(directOnly);
   const photos = Hs.collectPhotos();
   const events = Hs.collectEvents();

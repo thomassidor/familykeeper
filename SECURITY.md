@@ -11,8 +11,9 @@ details, research notes. Treat a running instance like any other private web app
   a code or turning an account off signs its sessions out. The older shared viewer and admin codes are
   stored as scrypt hashes and can be turned off. `backup --no-secrets` leaves every code hash out.
   Sign-in attempts are rate limited.
-- **Roles are checked on the server**: viewers and contributors only read; only admins reach the admin
-  API and change anything.
+- **Roles are checked on the server**: viewers only read; contributors may add and change people and
+  their family links (and remove only people they added themselves); only admins reach the admin API.
+  A removed person is kept in the change log, so a mistake can be put right by hand.
 - **Session cookies** are signed, `HttpOnly` and `SameSite=Lax` (and `Secure` behind HTTPS).
 - **Requests that change something** must come from the site's own origin.
 - **Every change** to the data is checked before it is stored, previewed, and written to an audit log

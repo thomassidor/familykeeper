@@ -31,9 +31,13 @@ export async function connect() {
 export const ROLE_LABEL = { viewer: 'Viewer', contributor: 'Contributor', admin: 'Admin' };
 export const hasServer = () => server;
 export const currentRole = () => me.role;
-/** { role, name, userId, shared } from /api/me. */
+/** { role, name, userId, shared, canEdit, live } from /api/me. */
 export const whoAmI = () => me;
 export const isAdmin = () => me.role === 'admin';
+/** Contributors and admins add people and change details. */
+export const canEdit = () => me.role === 'contributor' || me.role === 'admin';
+/** Whether an edit shows at once (the server reads the tree from the database) or after the next build. */
+export const isLive = () => Boolean(me.live);
 export async function signOut() {
   await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
   location.href = '/login.html';

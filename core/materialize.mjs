@@ -1,4 +1,6 @@
-// The tree, built from the files in the database and kept there as a cache.
+// The tree, built from the files in the database and kept there as a cache. Once the tree is kept
+// in the database itself (core/tree-store.mjs), it is put together from its rows instead, with the
+// research attached from the files.
 //
 // inputsHash covers every file (path + content hash), the pipeline settings, the pipeline
 // version and the source code that builds the tree (so an upgrade rebuilds it), so any change to
@@ -11,6 +13,7 @@ import { APP_ROOT } from './config.mjs';
 import { dbVfs } from './vfs.mjs';
 import { buildTree, PIPELINE_VERSION } from './pipeline.mjs';
 import { adapterSignature, adapters } from './adapters.mjs';
+import { isStored, treeRevision, buildFromStore } from './tree-store.mjs';
 
 /** A hash of the code the tree is built with: core/, importers/, packs/ and the loaded adapters. */
 const CODE = (() => {
@@ -37,6 +40,7 @@ export function inputsHash(db) {
   // the year: living heuristics count back from it
   h.update(`pipeline ${PIPELINE_VERSION}\ncode ${CODE}\nadapters ${adapterSignature()}\nyear ${new Date().getFullYear()}\n`);
   for (const [k, v] of Object.entries(db.settings())) if (PIPELINE_SETTING(k)) h.update(`setting ${k}=${v}\n`);
+  if (isStored(db)) h.update(`stored revision ${treeRevision(db)}\n`);
   for (const r of db.raw.prepare('SELECT path, sha256 FROM files ORDER BY path').all()) h.update(`${r.path} ${r.sha256}\n`);
   return h.digest('hex');
 }
@@ -55,12 +59,21 @@ export function pipelineOptions(db) {
 }
 
 /**
+ * The tree from the folder `vfs` (the database's, or an overlay of it for a preview): from the stored
+ * rows when the tree is kept in the database, else from the imported files. Same shape as buildTree.
+ */
+export function buildCurrent(db, vfs, opts = {}) {
+  const o = { ...pipelineOptions(db), ...opts };
+  return isStored(db) ? buildFromStore(db, vfs, o) : buildTree(vfs, o);
+}
+
+/**
  * Build the tree now and store it. Returns { json, tree, hash, log, warnings, builtAt }.
  * The stored JSON is compact; the site reads it as it read data/tree.json.
  */
 export function materialize(db, { now = new Date() } = {}) {
   const hash = inputsHash(db);
-  const r = buildTree(dbVfs(db), { ...pipelineOptions(db), now });
+  const r = buildCurrent(db, dbVfs(db), { now });
   const json = JSON.stringify(r.tree);
   const builtAt = now.toISOString();
   db.raw.prepare(`INSERT INTO materialized (key, inputs_hash, built_at, data, log) VALUES (?, ?, ?, ?, ?)

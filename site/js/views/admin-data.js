@@ -11,9 +11,11 @@ const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numer
 const ACTIONS = {
   'files.upload': 'uploaded', 'files.remove': 'removed', 'files.put': 'stored', 'import.gedcom': 'imported GEDCOM', 'research.import': 'research stored',
   'research.import.remove': 'research image removed', 'research.brief': 'research workspace', 'settings.set': 'setting changed', 'settings.unset': 'setting removed',
+  'person.unlink': 'family link taken out', 'tree.store': 'tree moved into the database', 'tree.export': 'tree exported as GEDCOM',
   'auth.code.change': 'sign-in code changed', 'backup': 'backup', 'backup.download': 'backup downloaded', 'restore': 'restore',
   'photo.tag.add': 'person placed in photo', 'photo.tag.update': 'photo tag changed', 'photo.tag.delete': 'photo tag removed',
   'photo.date.set': 'photo date set', 'photo.date.clear': 'photo date cleared',
+  'person.add': 'person added', 'person.update': 'person changed', 'person.link': 'relative linked', 'person.delete': 'person removed', 'person.revert': 'site changes undone',
   'user.add': 'user added', 'user.update': 'user changed', 'user.disable': 'user turned off', 'user.enable': 'user turned on', 'user.code.reset': 'new code for a user',
   'auth.signin': 'signed in', 'auth.code.off': 'shared code turned off',
 };
@@ -62,11 +64,16 @@ export async function renderAdminData(app, params = {}) {
           <a class="btn" href="/api/admin/data/backup?secrets=0" download>Without sign-in secrets</a></p>
         <p class="muted small">"Without sign-in secrets" leaves out the code hashes and session key, for a copy you hand to someone else. Restore with <code>familykeeper restore &lt;file&gt;</code>.</p>
       </section>
-      <section class="panel" aria-labelledby="dt-g"><h2 id="dt-g">Import a new GEDCOM export</h2>
+      ${status.stored ? html`<section class="panel" aria-labelledby="dt-g"><h2 id="dt-g">GEDCOM</h2>
+        <p>The tree is kept in the database since ${when(status.stored.at)}: people are added and changed on their own pages, and every change is in the <a href="#/admin/log?action=person.">change log</a>. The imported files stay in the data folder as the record of where the tree came from; a new GEDCOM import would no longer change it.</p>
+        <p class="dt-row"><a class="btn" href="/api/admin/data/export.ged" download>Download the tree as GEDCOM</a></p>
+        <p class="muted small">For another genealogy program: people, names, events, notes, photo references and families. Research findings stay here.</p>
+      </section>` : html`<section class="panel" aria-labelledby="dt-g"><h2 id="dt-g">Import a new GEDCOM export</h2>
         <p>Replaces the imported tree. Corrections, people added by research, research findings, photo tags and dates stay; the preview shows anything that no longer attaches.</p>
         <p class="dt-row"><input type="file" accept=".ged" class="dt-ged" aria-label="GEDCOM file"></p>
         <div class="dt-ged-out" aria-live="polite"></div>
-      </section>
+        <p class="muted small">To add and change people on the site, keep the tree in the database: <code>familykeeper tree store</code>. <a href="/api/admin/data/export.ged" download>Download the tree as GEDCOM</a>.</p>
+      </section>`}
       <section class="panel dt-settings" aria-labelledby="dt-set"><h2 id="dt-set">Settings</h2><div class="dt-settings-body"></div></section>
       <section class="panel" aria-labelledby="dt-c"><h2 id="dt-c">Sign-in</h2>
         <p>Personal codes, roles and the shared codes are on <a href="#/admin/users">Users</a>.</p>
@@ -85,6 +92,7 @@ export async function renderAdminData(app, params = {}) {
     $('.dt-status-body').innerHTML = String(html`<dl class="dt-dl">
       <dt>File</dt><dd><code>${s.db.file}</code> · ${mb(s.db.bytes)} · schema ${s.db.schema}</dd>
       <dt>Data folder</dt><dd>${plural(s.files.count, 'file')}, ${mb(s.files.bytes)}${s.files.distinct !== s.files.count ? html` (${s.files.distinct} distinct, ${mb(s.files.distinctBytes)})` : ''}</dd>
+      <dt>Kept</dt><dd>${s.stored ? html`in the database since ${when(s.stored.at)} (${plural(s.stored.revision - 1, 'change')} since)` : 'built from the imported files'}</dd>
       <dt>Tree</dt><dd>${t ? html`built ${when(t.builtAt)}${t.fresh ? '' : html` <span class="dt-bad">(out of date: rebuilds on the next page load)</span>`}` : 'not built yet'}</dd>
       <dt>Site</dt><dd>${s.site.mode === 'dev' ? 'served straight from the database (--dev): changes show at once'
         : html`served from the build in dist/${s.site.dist ? html`, made ${when(s.site.dist.builtAt)}` : ''}${stale ? html`. <span class="dt-bad">The data changed since: run <code>familykeeper build</code> to show it.</span>` : ''}`}</dd>
@@ -124,7 +132,7 @@ export async function renderAdminData(app, params = {}) {
   }
 
   // ---------- GEDCOM ----------
-  $('.dt-ged').addEventListener('change', (e) => {
+  $('.dt-ged')?.addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (!file) return;
     const q = (dry) => `/api/admin/data/import-gedcom?name=${encodeURIComponent(file.name)}${dry ? '&dryRun=1' : ''}`;

@@ -119,6 +119,14 @@ export async function refreshOverlay() {
   if (API.hasServer()) D.applyOverlay(await API.api('/api/overlay'));
 }
 
+/** Load the tree again after a person was added or changed, then show `hash` (or the current page). */
+export async function reloadTree(hash = null) {
+  await D.loadTree();
+  if (API.hasServer()) D.applyOverlay(await API.api('/api/overlay'));
+  document.getElementById('footer-meta').textContent = `${D.allPeople().length} people`;
+  if (hash && location.hash !== hash) location.hash = hash; else route();
+}
+
 // ---------- header search with suggestions (combobox) ----------
 const form = document.getElementById('search-form');
 const input = document.getElementById('search-q');

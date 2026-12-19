@@ -11,25 +11,59 @@
 // separately with their confidence and sources.
 // Also applies additions.json and corrections.json, builds occupations and residences, and
 // attaches the photo-dating estimates (photo-dating/results-*.json).
+//
+// Two parts: the fixes to the imported data (additions, corrections), which change the people and
+// families themselves, and attachResearch, which only adds what is worked out from the research
+// files. A tree kept in the database (core/tree-store.mjs) has the fixes stored and runs only
+// attachResearch on every build.
 
 import path from 'node:path';
 import { mediaId, primarySystemOf } from '../tree-shape.mjs';
 
 const systemLabelOf = (tree) => (primarySystemOf(tree) === 'geni' ? 'Geni' : tree.meta?.sourceName || tree.meta?.sourceSystem || 'GEDCOM');
-import { loadCorrections, applyCorrections } from './corrections.mjs';
+import { loadCorrections, applyCorrections, correctionRules } from './corrections.mjs';
 import { buildLifeFacts } from './life-facts.mjs';
 import { loadAdditions, applyAdditions } from './additions.mjs';
 
 export function mergeResearch(tree, { vfs, livingCutoff = 1926 } = {}) {
-  const DIR = 'research';
-  for (const p of Object.values(tree.people)) { delete p.research; delete p.dataNotes; }
-  tree.research = { groups: {}, context: [], places: [], dataNotes: [] };
+  clearResearch(tree);
 
   // people and families found only by the research (data/additions.json), before corrections and research
   const added = applyAdditions(tree, loadAdditions(vfs.json('additions.json')), { livingCutoff });
 
   // corrections to the imported data first, so research attaches to the corrected people (data/corrections.json)
   const { aliases, warnings: corrWarnings, resolved, noteRules } = applyCorrections(tree, loadCorrections(vfs.json('corrections.json')));
+
+  const r = attachResearch(tree, { vfs, livingCutoff, aliases, resolved, noteRules, cleared: true });
+  r.warnings.unshift(...added.warnings, ...corrWarnings);
+  const summary = [
+    r.summary[0],
+    `Added ${added.people} people and ${added.families} families found by the research (additions.json).`,
+    `Applied ${tree.corrections.length} corrections to the ${systemLabelOf(tree)} data (corrections.json).`,
+    r.summary[1],
+  ];
+  return { summary, warnings: r.warnings };
+}
+
+/** The fields attachResearch adds, removed (so it can run again on the same tree). */
+export function clearResearch(tree) {
+  for (const p of Object.values(tree.people)) {
+    delete p.research; delete p.dataNotes; delete p.occupations; delete p.residences;
+    for (const m of p.media || []) delete m.dateEstimate;
+  }
+  tree.research = { groups: {}, context: [], places: [], dataNotes: [] };
+}
+
+/**
+ * Attach what is worked out from the research files: findings, data notes, context and places, the
+ * occupations and residences, and the photo-dating estimates. The people and families themselves
+ * are not changed. aliases, resolved and noteRules come from the corrections (correctionRules for a
+ * tree whose corrections are already applied). Returns { summary: [research line, life facts line], warnings }.
+ */
+export function attachResearch(tree, { vfs, livingCutoff = 1926, aliases = null, resolved = null, noteRules = null, cleared = false } = {}) {
+  const DIR = 'research';
+  if (!cleared) clearResearch(tree);
+  if (!aliases) ({ aliases, resolved, noteRules } = correctionRules(loadCorrections(vfs.json('corrections.json'))));
   const alias = (id) => aliases[id] || id;
 
   const CONF = new Set(['confirmed', 'probable', 'possible']);
@@ -143,11 +177,8 @@ export function mergeResearch(tree, { vfs, livingCutoff = 1926 } = {}) {
     }
   }
 
-  warnings.unshift(...added.warnings, ...corrWarnings);
   const summary = [
     `Merged ${files.length} research files, ${dated} photo dates, ${findings} findings, ${imageCount} images, ${tree.research.context.length} context entries, ${tree.research.places.length} places, ${tree.research.dataNotes.length} data notes.`,
-    `Added ${added.people} people and ${added.families} families found by the research (additions.json).`,
-    `Applied ${tree.corrections.length} corrections to the ${systemLabelOf(tree)} data (corrections.json).`,
     `Occupations and residences: ${life.facts} facts from findings, on ${life.people} people${life.unlinked ? ` (${life.unlinked} about people not in the tree)` : ''}.`,
   ];
   return { summary, warnings };

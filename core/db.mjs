@@ -173,6 +173,56 @@ const MIGRATIONS = [
     `CREATE INDEX IF NOT EXISTS audit_actor ON audit_log(actor, id)`,
     `CREATE INDEX IF NOT EXISTS audit_entity ON audit_log(entity, entity_id, id)`,
   ] },
+  // the tree itself, once it is kept in the database (core/tree-store.mjs) instead of being built from
+  // the imported files. Empty until `familykeeper tree store` moves it in. Each person's and family's
+  // `data` holds everything without a table of its own; the other columns are kept from it for queries.
+  { version: 6, name: 'tree in the database', sql: [
+    `CREATE TABLE IF NOT EXISTS tree_people (
+       id TEXT PRIMARY KEY,
+       full_name TEXT, given TEXT, surname TEXT,
+       sex TEXT,
+       is_deceased INTEGER NOT NULL DEFAULT 0,
+       data TEXT NOT NULL,
+       created_at TEXT NOT NULL, created_by TEXT,
+       updated_at TEXT NOT NULL, updated_by TEXT)`,
+    `CREATE TABLE IF NOT EXISTS tree_families (
+       id TEXT PRIMARY KEY,
+       data TEXT NOT NULL,
+       created_at TEXT NOT NULL, created_by TEXT,
+       updated_at TEXT NOT NULL, updated_by TEXT)`,
+    // who is a parent (husband, wife) or a child in which family; family_pos orders the children,
+    // person_pos orders a person's own families (as parent, as child)
+    `CREATE TABLE IF NOT EXISTS tree_members (
+       family_id TEXT NOT NULL REFERENCES tree_families(id) ON DELETE CASCADE,
+       person_id TEXT NOT NULL REFERENCES tree_people(id) ON DELETE CASCADE,
+       role TEXT NOT NULL CHECK (role IN ('husband', 'wife', 'child')),
+       family_pos INTEGER NOT NULL,
+       person_pos INTEGER NOT NULL,
+       PRIMARY KEY (family_id, role, person_id))`,
+    `CREATE INDEX IF NOT EXISTS tree_members_person ON tree_members(person_id, person_pos)`,
+    `CREATE TABLE IF NOT EXISTS tree_events (
+       id INTEGER PRIMARY KEY,
+       owner_kind TEXT NOT NULL CHECK (owner_kind IN ('person', 'family')),
+       owner_id TEXT NOT NULL,
+       pos INTEGER NOT NULL,
+       type TEXT NOT NULL,
+       date TEXT, year INTEGER, place TEXT,
+       data TEXT NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS tree_events_owner ON tree_events(owner_kind, owner_id, pos)`,
+    `CREATE INDEX IF NOT EXISTS tree_events_year ON tree_events(type, year)`,
+    `CREATE TABLE IF NOT EXISTS tree_media (
+       id INTEGER PRIMARY KEY,
+       owner_kind TEXT NOT NULL CHECK (owner_kind IN ('person', 'family')),
+       owner_id TEXT NOT NULL,
+       pos INTEGER NOT NULL,
+       media_id TEXT,
+       data TEXT NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS tree_media_owner ON tree_media(owner_kind, owner_id, pos)`,
+    `CREATE INDEX IF NOT EXISTS tree_media_id ON tree_media(media_id)`,
+    // the rest of the tree document (meta, albums, corrections), when it was stored, and a revision
+    // that every change raises (core/materialize.mjs rebuilds when it changes)
+    `CREATE TABLE IF NOT EXISTS tree_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+  ] },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
 

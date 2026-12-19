@@ -1,0 +1,181 @@
+// The fields a person's edit form shows, and how a change to them is made to the person
+// (server/people.mjs). Dates are written as they are typed (parseDate).
+
+const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const MONTH_NAMES = {
+  jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4, may: 5, jun: 6, june: 6, jul: 7, july: 7,
+  aug: 8, august: 8, sep: 9, sept: 9, september: 9, oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12,
+  // Danish, Polish and German spellings that differ
+  januar: 1, februar: 2, marts: 3, maj: 5, juni: 6, juli: 7, okt: 10, oktober: 10, dezember: 12, mai: 5, märz: 3,
+};
+const QUALIFIERS = [
+  [/^(abt\.?|about|ca\.?|c\.|circa|omkring|ok\.|~)\s*/i, 'about', 'ABT'],
+  [/^(bef\.?|before|før|przed)\s+/i, 'before', 'BEF'],
+  [/^(aft\.?|after|efter|po)\s+/i, 'after', 'AFT'],
+  [/^(est\.?|estimated)\s+/i, 'estimated', 'EST'],
+];
+const QUALIFIER_WORD = { about: 'about', before: 'before', after: 'after', estimated: 'estimated', calculated: 'about' };
+
+/**
+ * A date as typed: "1901-03-02", "1901-03", "1901", "2.3.1901", "2/3/1901", "2 March 1901", "March 1901",
+ * "2 MAR 1901", each optionally after "about", "before", "after" or "estimated".
+ * Returns the tree's date object ({ raw, year, month?, day?, iso, qualifier? }) or null for an empty
+ * string. Throws with a readable message when it cannot be read.
+ */
+export function parseDate(input, { now = new Date() } = {}) {
+  let s = String(input ?? '').trim();
+  if (!s) return null;
+  let qualifier = null, prefix = '';
+  for (const [re, q, g] of QUALIFIERS) if (re.test(s)) { qualifier = q; prefix = `${g} `; s = s.replace(re, '').trim(); break; }
+  let y, mo = null, d = null, m;
+  if ((m = /^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?$/.exec(s))) [y, mo, d] = [+m[1], m[2] ? +m[2] : null, m[3] ? +m[3] : null];
+  else if ((m = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/.exec(s))) [d, mo, y] = [+m[1], +m[2], +m[3]];
+  else if ((m = /^(?:(\d{1,2})\.?\s+)?([\p{L}]+)\.?,?\s+(\d{4})$/u.exec(s))) {
+    mo = MONTH_NAMES[m[2].toLowerCase()];
+    if (!mo) throw new Error(`"${input}": "${m[2]}" is not a month`);
+    [d, y] = [m[1] ? +m[1] : null, +m[3]];
+  } else throw new Error(`"${input}" is not a date this form can read: write 1901-03-02, 2 March 1901, 1901 or about 1900`);
+  if (y < 1000 || y > now.getFullYear() + 1) throw new Error(`"${input}": the year ${y} is out of range`);
+  if (mo != null && (mo < 1 || mo > 12)) throw new Error(`"${input}": there is no month ${mo}`);
+  if (d != null) {
+    if (mo == null) throw new Error(`"${input}": a day needs a month`);
+    const days = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+    if (d < 1 || d > days) throw new Error(`"${input}": that month has no day ${d}`);
+  }
+  const pad = (n) => String(n).padStart(2, '0');
+  const date = {
+    raw: prefix + [d, mo ? MON[mo - 1] : null, y].filter((x) => x != null).join(' '),
+    year: y,
+    iso: [String(y), mo ? pad(mo) : null, d ? pad(d) : null].filter(Boolean).join('-'),
+  };
+  if (mo) date.month = mo;
+  if (d) date.day = d;
+  if (qualifier) date.qualifier = qualifier;
+  return date;
+}
+
+/** A tree date as the form shows it (parseDate reads it back). Dates it cannot write keep their raw text. */
+export function dateInput(d) {
+  if (!d) return '';
+  if (!d.year) return d.raw || '';
+  // ranges and other forms the form cannot write: keep what the source said
+  if (/\b(BET|FROM|TO|AND|INT)\b/i.test(d.raw || '')) return d.raw;
+  const pad = (n) => String(n).padStart(2, '0');
+  const base = d.month ? `${d.year}-${pad(d.month)}${d.day ? `-${pad(d.day)}` : ''}` : String(d.year);
+  const q = d.qualifier && QUALIFIER_WORD[d.qualifier];
+  return q ? `${q} ${base}` : base;
+}
+
+
+// ---------- changing a person ----------
+
+const safeDate = (s) => { try { return parseDate(s); } catch { return { raw: String(s) }; } };
+
+/**
+ * Set the date and/or place of the first event of `type` on a person or family (in place): the
+ * event is changed, added (a birth first, anything else last) or removed when nothing is left.
+ * e: { date?: string as typed, place?: string }.
+ */
+export function setEvent(owner, type, e) {
+  owner.events ||= [];
+  const i = owner.events.findIndex((x) => x?.type === type);
+  const next = { ...(i >= 0 ? owner.events[i] : {}), type };
+  if ('date' in e) { const d = safeDate(e.date); if (d && String(e.date).trim()) next.date = d; else delete next.date; }
+  if ('place' in e) {
+    // a place typed in replaces the place and any address the import had
+    const plc = String(e.place || '').trim();
+    delete next.place; delete next.placeLabel; delete next.address;
+    if (plc) { next.place = plc; next.placeLabel = plc; }
+  }
+  const empty = !next.date && !next.place && !next.address;
+  if (i >= 0) { if (empty) owner.events.splice(i, 1); else owner.events[i] = next; }
+  else if (!empty) { if (type === 'birth') owner.events.unshift(next); else owner.events.push(next); }
+}
+
+const firstOf = (p, type) => (p.events || []).find((x) => x?.type === type) || null;
+
+/**
+ * Make the changes ({ field: { from, to } }, from diffFields) to the person `p` (in place), with
+ * its events. p.birth / p.death follow the events when the tree is put together.
+ */
+export function applyFields(p, changes, { livingCutoff = 1926 } = {}) {
+  const to = (k) => changes[k].to;
+  const has = (...ks) => ks.some((k) => k in changes);
+  p.name ||= {};
+  for (const k of ['given', 'surname', 'marriedSurname', 'nickname']) {
+    if (!(k in changes)) continue;
+    if (to(k)) p.name[k] = to(k); else delete p.name[k];
+  }
+  if (has('given', 'surname')) p.name.full = [p.name.given, p.name.surname].filter(Boolean).join(' ');
+  if (has('sex')) p.sex = to('sex');
+  if (has('birthDate', 'birthPlace')) setEvent(p, 'birth', { ...(has('birthDate') ? { date: to('birthDate') } : {}), ...(has('birthPlace') ? { place: to('birthPlace') } : {}) });
+  if (has('deathDate', 'deathPlace')) setEvent(p, 'death', { ...(has('deathDate') ? { date: to('deathDate') } : {}), ...(has('deathPlace') ? { place: to('deathPlace') } : {}) });
+  if (has('birthDate', 'birthPlace', 'deathDate', 'deathPlace', 'deceased')) {
+    const born = firstOf(p, 'birth')?.date?.year;
+    p.isDeceased = Boolean(firstOf(p, 'death')) || (has('deceased') ? to('deceased') : Boolean(p.isDeceased));
+    p.probablyLiving = !p.isDeceased && !(born != null && born < livingCutoff);
+  }
+  if (has('occupation')) {
+    // the occupation the form shows is the last one recorded: change it, or add one
+    const evs = (p.events ||= []);
+    let i = -1;
+    for (let j = evs.length - 1; j >= 0; j--) if (evs[j]?.type === 'occupation' && evs[j].value) { i = j; break; }
+    if (i >= 0) { if (to('occupation')) evs[i] = { ...evs[i], value: to('occupation') }; else evs.splice(i, 1); }
+    else if (to('occupation')) evs.push({ type: 'occupation', value: to('occupation') });
+  }
+  if (has('about')) p.about = to('about') || null;
+  return p;
+}
+
+/** The editable fields of a person, as the edit form shows them. */
+export function fieldsOf(p) {
+  const about = typeof p.about === 'string' ? p.about : Array.isArray(p.about) ? p.about.join('\n\n') : '';
+  const birth = firstOf(p, 'birth') || p.birth, death = firstOf(p, 'death') || p.death;
+  const lastOcc = [...(p.events || [])].reverse().find((x) => x?.type === 'occupation' && x.value);
+  return {
+    given: p.name?.given || '',
+    surname: p.name?.surname || '',
+    marriedSurname: p.name?.marriedSurname || '',
+    nickname: p.name?.nickname || '',
+    sex: ['M', 'F'].includes(p.sex) ? p.sex : 'U',
+    birthDate: dateInput(birth?.date), birthPlace: birth?.placeLabel || birth?.place || '',
+    deathDate: dateInput(death?.date), deathPlace: death?.placeLabel || death?.place || '',
+    deceased: Boolean(p.isDeceased || death),
+    occupation: lastOcc?.value || '',
+    about: about.trim(),
+  };
+}
+
+export const FIELD_LABEL = {
+  given: 'given names', surname: 'surname', marriedSurname: 'married surname', nickname: 'nickname', sex: 'sex',
+  birthDate: 'birth date', birthPlace: 'birth place', deathDate: 'death date', deathPlace: 'death place',
+  deceased: 'has died', occupation: 'occupation', about: 'about',
+};
+const LIMIT = { given: 200, surname: 200, marriedSurname: 200, nickname: 200, birthPlace: 300, deathPlace: 300, occupation: 200, about: 20000 };
+
+/**
+ * Compare what the form sent with the person as they are now.
+ * Returns { changes: { field: { from, to } } }. Throws (status 400) when a field is not valid.
+ */
+export function diffFields(current, sent) {
+  const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
+  const changes = {};
+  // text as the form stores it: one line with single spaces, or (about) trimmed
+  const tidy = (k, v) => { v = String(v ?? '').replace(/\r\n/g, '\n'); return k === 'about' ? v.trim() : v.replace(/\s+/g, ' ').trim(); };
+  for (const k of Object.keys(FIELD_LABEL)) {
+    if (!(k in sent)) continue;
+    let v = sent[k];
+    if (k === 'deceased') v = Boolean(v);
+    else if (k === 'sex') { v = String(v || 'U'); if (!['M', 'F', 'U'].includes(v)) throw bad('Sex must be M, F or U.'); }
+    else {
+      v = tidy(k, v);
+      if (v.length > LIMIT[k]) throw bad(`The ${FIELD_LABEL[k]} can be at most ${LIMIT[k]} characters.`);
+    }
+    // what the person has now, tidied the same way: stray spaces in imported text are no change
+    if (v === (typeof current[k] === 'string' ? tidy(k, current[k]) : current[k])) continue;
+    // only a changed date is read: one the form cannot write (a range) stays as it was
+    if (k.endsWith('Date') && v) { try { parseDate(v); } catch (e) { throw bad(`The ${FIELD_LABEL[k]}: ${e.message}`); } }
+    changes[k] = { from: current[k], to: v };
+  }
+  return { changes };
+}

@@ -20,6 +20,7 @@
 //     no dates, places, events, photos, attributes, about text, notes, sources, other names
 //   - marriage/divorce details are removed from families where a spouse may be living
 //   - remote media URLs (often signed links) and street-level event addresses are dropped
+//   - who added or edited a person on the site is dropped
 
 import { openImage } from '../server/image.mjs';
 import fs from 'node:fs';
@@ -110,6 +111,8 @@ for (const p of Object.values(obj(out.people))) {
     const c = obj(p.contact);
     if (arr(c.emails).length || arr(c.phones).length || arr(c.addresses).length) contactsRemoved++;
     delete p.contact;
+    // who changed what on the site names the family's own accounts
+    delete p.edited; delete p.addedBy;
     if (livingIds.has(p.id)) {
       redacted++;
       const first = String(p?.name?.given || '').trim().split(/\s+/)[0] || '';
@@ -139,6 +142,7 @@ for (const p of Object.values(obj(out.people))) {
 for (const f of Object.values(obj(out.families))) {
   if (MODE === 'public') {
     if ([f.husband, f.wife].some((id) => livingIds.has(id))) { f.events = []; f.media = []; }
+    delete f.addedBy;
     for (const e of arr(f.events)) delete e.address;
     f.media = arr(f.media).map((m) => { const { url, uploadedBy, album, ...rest } = m; return rest; }).filter((m) => !showsLiving(m));
   }

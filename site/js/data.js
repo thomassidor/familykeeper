@@ -10,6 +10,7 @@ let T = null;          // raw tree
 let S = { title: null, locale: 'en', history: [] };   // data/site.json (core/site-config.mjs)
 let searchIndex = null;
 let surnameIndex = null;
+let dataVersion = 0;   // goes up each time the tree is loaded again (after an edit): views with caches check it
 
 const arr = (x) => (Array.isArray(x) ? x : []);
 const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
@@ -23,6 +24,7 @@ export async function loadTree() {
       if (!res.ok) throw new Error(`HTTP ${res.status} loading tree.json`);
       const json = JSON.parse(await res.text());
       T = { meta: obj(json.meta), people: obj(json.people), families: obj(json.families), research: obj(json.research), albums: obj(json.albums) };
+      searchIndex = null; surnameIndex = null; dataVersion++;
       setTextFixes(T.meta.textFixes);
       try {
         const r = await fetch(`${DATA_BASE}site.json`, { cache: 'no-cache' });
@@ -38,6 +40,7 @@ export async function loadTree() {
 }
 
 export const meta = () => T.meta;
+export const version = () => dataVersion;
 export const site = () => S;
 export const locale = () => S.locale || 'en';
 export const history = () => arr(S.history);

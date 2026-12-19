@@ -1,14 +1,16 @@
 // Admin → Change log: every change, who made it and what it was, newest first. Filter by person who
-// made it or by kind of change. Data: /api/admin/log
+// made it, by kind of change, or by a person in the tree (#/admin/log?person=<id>). Data: /api/admin/log
 import { html } from '../util.js';
 import * as D from '../data.js';
 import { api } from '../api.js';
 import { adminNav } from './admin-nav.js';
+import { personChange } from './person-edit.js';
 
 const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
-const KINDS = [['', 'All changes'], ['photo.', 'Photos'], ['user.', 'Users'], ['auth.', 'Sign-in and codes'],
+const KINDS = [['', 'All changes'], ['person.', 'People'], ['tree.', 'The whole tree'], ['photo.', 'Photos'], ['user.', 'Users'], ['auth.', 'Sign-in and codes'],
   ['settings.', 'Settings'], ['files', 'Data folder'], ['import.', 'Imports'], ['research.', 'Research'], ['backup', 'Backups']];
 const ACTIONS = {
+  'tree.store': 'moved the tree into the database', 'tree.store.file': 'kept a research file', 'tree.export': 'exported the tree as GEDCOM',
   'files.upload': 'uploaded a file', 'files.remove': 'removed a file', 'files.put': 'stored a file', 'import.gedcom': 'imported a GEDCOM', 'research.import': 'stored research',
   'settings.set': 'changed a setting', 'settings.unset': 'removed a setting', 'auth.code.change': 'changed a shared code', 'auth.code.off': 'turned off a shared code',
   'auth.signin': 'signed in', 'backup.download': 'downloaded a backup', 'photo.tag.add': 'placed a person in a photo', 'photo.tag.update': 'changed a photo tag',
@@ -19,6 +21,12 @@ const ROLE = { viewer: 'Viewer', contributor: 'Contributor', admin: 'Admin' };
 
 function describe(r) {
   const d = r.detail || {};
+  if (r.action.startsWith('person.')) {
+    const p = D.person(r.entity_id);
+    const c = personChange(r);
+    const who = p ? html`<a href="#/person/${encodeURIComponent(p.id)}">${D.displayName(p)}</a>` : html`${d.name || r.entity_id}${r.action === 'person.delete' ? '' : html` <span class="muted small">(not in the tree now)</span>`}`;
+    return html`${who} ${c.what}${c.changes}`;
+  }
   const what = ACTIONS[r.action] || r.action;
   if (r.action === 'auth.signin') return html`${what}`;
   if (r.entity === 'user') {
@@ -40,7 +48,7 @@ export async function renderAdminLog(app, params) {
 
   app.innerHTML = String(html`<section class="adm adm-data adm-log" aria-labelledby="lg-h">
     <header class="adm-head">${adminNav('log')}<h1 id="lg-h" tabindex="-1">Change log</h1>
-      <p class="muted">Every change to the photos, the data, the settings and the users: who made it, when, and what it was. Nothing is ever taken out of this log.</p>
+      <p class="muted">Every change to the people in the tree, the photos, the data, the settings and the users: who made it, when, and what it was. Nothing is ever taken out of this log.</p>
       <form class="adm-controls lg-filters" role="search" aria-label="Filter the log">
         <label>Who <select name="actor"><option value="">Anyone</option></select></label>
         <label>What <select name="action">${KINDS.map(([v, l]) => html`<option value="${v}" ${v === filter.action ? 'selected' : ''}>${l}</option>`)}</select></label>
