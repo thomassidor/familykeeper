@@ -272,7 +272,9 @@ export const researcherTools = [
       if (missing.length) throw new ToolError(`Not kept in this task: ${missing.join(', ')}. Use fetch_image first, then refer to its name.`);
 
       const fetched = fetchedUrls(db, t.id);
-      const unfetched = a.sources.filter((s) => s.url && !fetched.has(normUrl(s.url))).map((s) => s.url);
+      // a viewer address counts when its image was fetched (the brief may ask to cite the viewer, not the image)
+      const wasFetched = (u) => fetched.has(normUrl(u)) || fetched.has(normUrl(imageAddress(u)));
+      const unfetched = a.sources.filter((s) => s.url && !wasFetched(s.url)).map((s) => s.url);
       const n = db.raw.prepare("SELECT COUNT(*) n FROM research_staging WHERE task_id = ? AND kind = 'finding'").get(t.id).n + 1;
       const id = `${t.group_id}-f${n}`;
       const { task_id, person_id, ...rest } = a;
