@@ -27,6 +27,11 @@ details, research notes. Treat a running instance like any other private web app
 ## Running it
 
 - Serve it behind HTTPS (for example Caddy as a reverse proxy). By default it listens on 127.0.0.1.
+- Behind a proxy that is not on the same machine, set `--trust-proxy` (or `TRUST_PROXY`) to its address,
+  so wrong sign-in codes are counted per visitor rather than for everyone together. Only trust addresses
+  that nothing but your proxy can connect from: a trusted address can claim to be anyone.
+- A downloaded backup (Admin → Data) is the database file only. With media in a sidecar or a folder
+  (`storage.media`), back the media up on the server with `familykeeper backup`.
 - Keep backups (`familykeeper backup`) somewhere other than the server.
 - A `--public` build removes contact details and details of people who may be living; a private
   build keeps everything, so never publish a private build without sign-in.

@@ -3,6 +3,7 @@
 // change names who made it.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -11,6 +12,7 @@ import { openDb } from '../core/db.mjs';
 import { loadDemo } from '../core/demo.mjs';
 import { createAuth } from '../server/auth.mjs';
 import { backup } from '../core/backup.mjs';
+import { mediaStore, closeStore } from '../core/media-store.mjs';
 import { storeTree } from '../core/tree-store.mjs';
 import { tmpdir } from './helpers.mjs';
 
@@ -144,6 +146,20 @@ test('adding a child, changing details, family links, and the history names who 
   assert.equal(removed.detail.person.name.full, 'Rosa Hartwell', 'the log keeps what was removed');
 });
 
+test('no one is linked as their own ancestor, or as a parent in the family they are a child in', async () => {
+  const carl = await signIn(codes.Carl);
+  const link = (existing, to, as) => req('/api/people', { cookie: carl, method: 'POST', body: { existing, relation: { to, as } } });
+  // I1 is a grandparent of I25 (F1 → I7 → F4 → I25)
+  for (const [existing, to, as] of [['I25', 'I1', 'parent'], ['I7', 'I1', 'parent'], ['I1', 'I25', 'child'], ['I1', 'I25', 'sibling'], ['I7', 'I25', 'child']]) {
+    const r = await jsonOf(await link(existing, to, as));
+    assert.equal(r.status, 400, `${existing} as ${as} of ${to}`);
+    assert.match(r.body.error, /descendant|ancestor/);
+  }
+  // I19 married into the family: I25 as a child of I19's family with I9 (F5) is not a loop
+  const ok = await link('I25', 'I19', 'child');
+  assert.equal(ok.status, 200, 'a second family for someone, with no loop');
+});
+
 test('managing users: codes shown once, roles take effect at once, turning off signs out', async () => {
   const ada = await signIn(codes.Ada);
   const made = await jsonOf(await req('/api/admin/users', { cookie: ada, method: 'POST', body: { name: 'Nils', role: 'viewer' } }));
@@ -217,4 +233,24 @@ test('a backup without secrets has no personal code hashes either', async () => 
   assert.equal(b.raw.prepare('SELECT COUNT(*) n FROM users WHERE code_hash IS NOT NULL OR code_lookup IS NOT NULL').get().n, 0);
   assert.ok(b.raw.prepare('SELECT COUNT(*) n FROM users').get().n >= 4, 'the people are kept, for the log');
   b.close();
+});
+
+test('a downloaded backup leaves no media copies behind, and the page says when media is not in it', async () => {
+  const ada = await signIn(codes.Ada);
+  const cache = path.join(path.dirname(dbFile), '.familykeeper-cache');
+  const leftovers = () => (fs.existsSync(cache) ? fs.readdirSync(cache).filter((f) => f.startsWith('backup-')) : []);
+  // media moved to a sidecar database next to the main one
+  const db = openDb(dbFile);
+  mediaStore(db).move('sidecar');
+  closeStore(db);
+  db.close();
+  const status = await (await req('/api/admin/data', { cookie: ada })).json();
+  assert.equal(status.media.mode, 'sidecar');
+  assert.ok(status.media.outside.n > 0, 'the page knows media is outside the database file');
+  const r = await req('/api/admin/data/backup', { cookie: ada });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('x-media-not-included'), String(status.media.outside.n));
+  await r.arrayBuffer();
+  for (let i = 0; i < 50 && leftovers().length; i++) await new Promise((ok) => setTimeout(ok, 20));
+  assert.deepEqual(leftovers(), [], 'the temporary backup and its sidecar copy are removed');
 });

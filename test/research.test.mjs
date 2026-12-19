@@ -11,7 +11,7 @@ import { openDb } from '../core/db.mjs';
 import { dbVfs } from '../core/vfs.mjs';
 import * as S from '../core/research/store.mjs';
 import * as O from '../core/research/orchestrator.mjs';
-import { fetchForTask, ToolError } from '../core/research/fetcher.mjs';
+import { fetchForTask, ToolError, privateIp } from '../core/research/fetcher.mjs';
 import { callTool } from '../core/research/tools.mjs';
 import { serveMcp } from '../core/research/mcp.mjs';
 import { runTask } from '../core/research/runner-api.mjs';
@@ -181,7 +181,15 @@ test('forbidden, owner-only and local addresses are refused without a request', 
   db.setSetting('research.allowPrivateHosts', '0');
   await assert.rejects(fetchForTask(db, { url: `${base}/record/1`, fetchImpl: spy }), /Local network/);
   await assert.rejects(fetchForTask(db, { url: 'http://localhost:5181/api/admin/data', fetchImpl: spy }), /Local network/);
+  // the same machine and the LAN spelled as IPv6: IPv4-mapped (URL writes it in hex), IPv4-compatible,
+  // NAT64, unique local, link-local
+  for (const host of ['[::ffff:127.0.0.1]', '[::ffff:7f00:1]', '[0:0:0:0:0:ffff:c0a8:101]', '[::7f00:1]', '[64:ff9b::a00:1]', '[fd00::1]', '[fe80::1]', '[::1]', '0x7f.1']) {
+    await assert.rejects(fetchForTask(db, { url: `http://${host}:5181/api/admin/data`, fetchImpl: spy }), /Local network/, host);
+  }
   assert.equal(calls, 0);
+  assert.equal(privateIp('8.8.8.8'), false);
+  assert.equal(privateIp('::ffff:808:808'), false, 'a public address written IPv4-mapped');
+  assert.equal(privateIp('2606:4700::1111'), false);
   db.close();
 });
 

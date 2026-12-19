@@ -4,6 +4,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
+import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -148,6 +149,48 @@ test('every answer carries the security headers', async () => {
     assert.match(h.get('content-security-policy') || '', /script-src 'self'/, p);
     assert.match(h.get('x-robots-tag') || '', /noindex/, p);
   }
+});
+
+/** A request with exactly these headers (fetch would refuse or rewrite some of them). */
+const rawReq = (p, { method = 'GET', headers = {}, body = null } = {}) => new Promise((ok, fail) => {
+  const r = http.request(base + p, { method, headers }, (res) => { res.resume(); res.on('end', () => ok(res.statusCode)); });
+  r.on('error', fail);
+  r.end(body);
+});
+
+test('odd headers are refused, and the server keeps running', async () => {
+  // "Origin: null" comes from sandboxed frames and file:// pages
+  assert.equal(await rawReq('/api/login', { method: 'POST', headers: { Origin: 'null', 'Content-Type': 'application/json' }, body: '{"code":"x"}' }), 403);
+  assert.equal(await rawReq('/api/logout', { method: 'POST', headers: { Origin: 'not a url at all' } }), 403);
+  // a cookie whose signature has the right length as a string but not in bytes (a Latin-1 character)
+  const sig = `${'a'.repeat(42)}é`;
+  assert.equal(await rawReq('/api/me', { headers: { Cookie: `ft_session=viewer.9999999999999.1.${sig}` } }), 200);
+  assert.equal(await rawReq('/data/tree.json', { headers: { Cookie: `ft_session=viewer.9999999999999.1.${sig}` } }), 401);
+  assert.equal(await rawReq('/api/admin/%E0%A4%A', {}), 400, 'a bad escape before sign-in');
+  assert.equal((await req('/api/me')).status, 200, 'still running');
+});
+
+test('a photo whose key is a file path opens on the admin photo page', async () => {
+  const cookie = await signIn(ADMIN);
+  const key = 'media/photos/hartwell-family-1880.jpg';
+  const r = await req(`/api/admin/photos/${encodeURIComponent(key)}`, { cookie });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).photo.key, key);
+  assert.equal((await req('/api/admin/photos/%E0%A4%A', { cookie })).status, 400, 'a bad escape is a bad request');
+});
+
+test('wrong codes sent all at once are counted; behind a proxy each address has its own count', async () => {
+  const from = (ip) => ({ 'X-Forwarded-For': ip });
+  const answers = await Promise.all(Array.from({ length: 30 }, (_, i) =>
+    req('/api/login', { method: 'POST', body: JSON.stringify({ code: `parallel-${i}` }), headers: from('203.0.113.5') })));
+  const codes = answers.map((r) => r.status);
+  assert.ok(codes.filter((c) => c === 401).length <= 10, `at most 10 guesses checked (${codes.filter((c) => c === 401).length})`);
+  assert.equal(codes.filter((c) => c === 429).length, 30 - codes.filter((c) => c === 401).length);
+  // the server is on 127.0.0.1, which counts as a trusted proxy by default: another forwarded address,
+  // and the proxy itself, are not blocked
+  assert.equal((await req('/api/login', { method: 'POST', body: JSON.stringify({ code: VIEWER }), headers: from('203.0.113.6') })).status, 200);
+  assert.equal((await req('/api/login', { method: 'POST', body: JSON.stringify({ code: VIEWER }) })).status, 200);
+  assert.equal((await req('/api/login', { method: 'POST', body: JSON.stringify({ code: VIEWER }), headers: from('203.0.113.5') })).status, 429);
 });
 
 test('wrong codes are rate limited', async () => {

@@ -62,6 +62,7 @@ export async function renderAdminData(app, params = {}) {
         <p>A consistent copy of the whole database, made while the site keeps running. Keep copies on another disk or in the cloud.</p>
         <p class="dt-row"><a class="btn btn-primary" href="/api/admin/data/backup" download>Download backup</a>
           <a class="btn" href="/api/admin/data/backup?secrets=0" download>Without sign-in secrets</a></p>
+        ${status.media?.outside?.n ? html`<p class="dt-bad">${plural(status.media.outside.n, 'media file')} (${mb(status.media.outside.bytes)}) ${status.media.outside.n === 1 ? 'is' : 'are'} kept outside the database file (storage.media = ${status.media.mode}), so ${status.media.outside.n === 1 ? 'it is' : 'they are'} not in this download. Back them up on the server with <code>familykeeper backup &lt;file&gt;</code>${status.media.mode === 'folder' ? html` and <code>--with-media &lt;folder&gt;</code>` : ''}.</p>` : ''}
         <p class="muted small">"Without sign-in secrets" leaves out the code hashes and session key, for a copy you hand to someone else. Restore with <code>familykeeper restore &lt;file&gt;</code>.</p>
       </section>
       ${status.stored ? html`<section class="panel" aria-labelledby="dt-g"><h2 id="dt-g">GEDCOM</h2>

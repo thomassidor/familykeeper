@@ -12,6 +12,7 @@ import { storedInfo, treeRevision } from '../core/tree-store.mjs';
 import { treeToGedcom } from '../core/gedcom-export.mjs';
 import { withImpact } from '../core/impact.mjs';
 import { backup } from '../core/backup.mjs';
+import { storagePaths } from '../core/media-store.mjs';
 import { isSecretKey } from '../core/db.mjs';
 import { cleanRel } from '../core/vfs.mjs';
 import { kindOf } from '../core/validate.mjs';
@@ -50,6 +51,12 @@ function lastDataChange(db) {
   return db.raw.prepare(`SELECT MAX(at) at FROM audit_log WHERE action LIKE 'files%' OR action LIKE 'import.%' OR action LIKE 'research.import%' OR action LIKE 'settings.%' OR action LIKE 'person.%' OR action LIKE 'tree.%'`).get().at || null;
 }
 
+/** Remove a temporary backup and the media copies backup() wrote beside it. */
+function removeBackup(file, media) {
+  const side = storagePaths(file).sidecar;
+  for (const f of [file, media?.sidecar || side, media?.manifest || `${side.replace(/\.fkdb$/, '')}.json`]) fs.rm(f, { force: true }, () => {});
+}
+
 function distInfo(distDir) {
   const f = path.join(distDir, 'data', 'tree.json');
   if (!fs.existsSync(f)) return null;
@@ -63,6 +70,12 @@ export function createDataApi({ svc, config, auth, dev, json, send, headers }) {
   const { db, vfs } = svc;
   const outcome = (res, r) => json(res, 200, { report: r.report, warnings: r.warnings, written: r.written, removed: r.removed, dryRun: r.dryRun });
   const rejected = (res, e) => json(res, 422, { error: 'Not stored: a check failed.', errors: e.errors, warnings: e.warnings });
+  /** Media kept outside the database file (a sidecar or a folder): not in a downloaded backup. */
+  const mediaOutside = () => {
+    const { mode, byStore } = vfs.store.summary();
+    const out = ['sidecar', 'folder'].map((k) => byStore[k] || { n: 0, bytes: 0 });
+    return { mode, outside: { n: out[0].n + out[1].n, bytes: out[0].bytes + out[1].bytes } };
+  };
 
   return async function handle(req, res, seg, q, who) {
     const actor = who?.actor || 'admin';
@@ -84,6 +97,7 @@ export function createDataApi({ svc, config, auth, dev, json, send, headers }) {
         codes: auth.sharedCodes(),
         site: dev ? { mode: 'dev' } : { mode: 'dist', dist: distInfo(config.distDir), lastDataChange: lastDataChange(db) },
         imports: db.importHistory(15),
+        media: mediaOutside(),
       });
     }
 
@@ -119,7 +133,11 @@ export function createDataApi({ svc, config, auth, dev, json, send, headers }) {
           // refused before reading when the size is known; a chunked upload stops at the limit
           if (Number(req.headers['content-length']) > maxBytes) throw Object.assign(new Error(`larger than ${maxBytes / 1048576} MB (storage.maxUploadMB)`), { status: 413 });
           const up = await vfs.store.putStream(req, { maxBytes });
-          const r = applyChanges(db, [{ path: rel, sha: up.sha }], { actor, action: 'files.upload', dryRun, force });
+          // the bytes are stored before the change is checked: a preview, or a change that is
+          // refused, leaves them with nothing referring to them, so they go again
+          let r;
+          try { r = applyChanges(db, [{ path: rel, sha: up.sha }], { actor, action: 'files.upload', dryRun, force }); }
+          catch (e) { vfs.store.dropOrphans(); throw e; }
           if (dryRun) vfs.store.dropOrphans();
           return outcome(res, r);
         }
@@ -169,12 +187,19 @@ export function createDataApi({ svc, config, auth, dev, json, send, headers }) {
       const noSecrets = q.get('secrets') === '0';
       fs.mkdirSync(config.cacheDir, { recursive: true });
       const tmp = path.join(config.cacheDir, `backup-${crypto.randomBytes(6).toString('hex')}.fkdb`);
-      const info = backup(db, tmp, { noSecrets });
-      db.audit(actor, 'backup.download', null, null, { bytes: info.bytes, noSecrets });
+      // backup() also writes the sidecar media (<tmp>.media.fkdb) or the folder's list (<tmp>.media.json)
+      // next to the file. Only the database file is sent: those copies are removed with it, and the
+      // page says that media kept outside the database is not in the download.
+      let info;
+      try { info = backup(db, tmp, { noSecrets }); } catch (e) { removeBackup(tmp, null); throw e; }
+      const outside = mediaOutside().outside;
+      db.audit(actor, 'backup.download', null, null, { bytes: info.bytes, noSecrets, mediaNotIncluded: outside.n || undefined });
       const name = `familykeeper-${new Date().toISOString().slice(0, 10)}${noSecrets ? '-no-secrets' : ''}.fkdb`;
-      res.writeHead(200, { ...headers, 'Content-Type': 'application/vnd.sqlite3', 'Content-Length': info.bytes, 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
+      res.writeHead(200, { ...headers, 'Content-Type': 'application/vnd.sqlite3', 'Content-Length': info.bytes, 'Content-Disposition': `attachment; filename="${name}"`,
+        'Cache-Control': 'no-store', 'X-Media-Not-Included': String(outside.n) });
       const stream = fs.createReadStream(tmp);
-      const done = () => fs.rm(tmp, { force: true }, () => {});
+      let removed = false;
+      const done = () => { if (!removed) { removed = true; removeBackup(tmp, info.media); } };
       stream.on('close', done); res.on('close', () => { stream.destroy(); done(); });
       return stream.pipe(res);
     }
