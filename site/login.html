@@ -8,28 +8,40 @@
   <meta name="color-scheme" content="light dark">
   <title>Sign in · Family tree</title>
   <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+  <script src="js/theme-early.js"></script>
   <style>
-    :root { --bg: #f7f3ec; --surface: #fffdf9; --text: #2a2521; --muted: #6d645b; --border: #ddd3c4; --accent: #7a4e2d; --accent-text: #fff; --bad: #a23a2a; }
+    /* the Archive look, kept in step with css/styles.css (this page is shown before sign-in, so it carries its own copy) */
+    @font-face { font-family: "Cormorant Garamond"; font-weight: 300 700; font-display: swap; src: url(fonts/cormorant-garamond-latin-wght-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+    @font-face { font-family: "Cormorant Garamond"; font-weight: 300 700; font-display: swap; src: url(fonts/cormorant-garamond-latin-ext-wght-normal.woff2) format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF, U+2C60-2C7F, U+A720-A7FF; }
+    @font-face { font-family: "Hanken Grotesk"; font-weight: 100 900; font-display: swap; src: url(fonts/hanken-grotesk-latin-wght-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+    @font-face { font-family: "Hanken Grotesk"; font-weight: 100 900; font-display: swap; src: url(fonts/hanken-grotesk-latin-ext-wght-normal.woff2) format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF, U+2C60-2C7F, U+A720-A7FF; }
+    :root { --bg: #f6f3ec; --surface: #fffdf8; --text: #141c26; --muted: #566170; --border: #ddd5c4; --accent: #1e3452; --accent-2: #2c4a72; --accent-text: #fff;
+      --gold: #b08a45; --focus: #7f5f27; --bad: #b8443a; color-scheme: light; }
     @media (prefers-color-scheme: dark) {
-      :root { --bg: #16181d; --surface: #21252d; --text: #ece7df; --muted: #a59d92; --border: #343a45; --accent: #d39a6a; --accent-text: #1a1410; --bad: #f08a7a; }
+      :root:not([data-theme="light"]) { --bg: #0f1620; --surface: #17212d; --text: #ece6da; --muted: #a3abb6; --border: #2a3645; --accent: #c9a35c; --accent-2: #d8b877; --accent-text: #0f1620;
+        --gold: #c9a35c; --focus: #e6c88a; --bad: #f08a7a; color-scheme: dark; }
     }
+    :root[data-theme="dark"] { --bg: #0f1620; --surface: #17212d; --text: #ece6da; --muted: #a3abb6; --border: #2a3645; --accent: #c9a35c; --accent-2: #d8b877; --accent-text: #0f1620;
+      --gold: #c9a35c; --focus: #e6c88a; --bad: #f08a7a; color-scheme: dark; }
     * { box-sizing: border-box; }
     body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--text);
-      font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 1rem; }
-    main { width: min(22rem, 100%); background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 2rem 1.75rem; box-shadow: 0 6px 24px rgb(0 0 0 / .08); }
-    h1 { font: 600 1.5rem Georgia, "Iowan Old Style", serif; margin: .75rem 0 .25rem; }
+      font: 16px/1.6 "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif; padding: 1rem; }
+    main { width: min(23rem, 100%); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 2.25rem 2rem 1.5rem; }
+    h1 { font: 500 2.1rem/1.1 "Cormorant Garamond", Garamond, Georgia, serif; margin: 1rem 0 .6rem; padding-bottom: .6rem; border-bottom: 1px solid var(--gold); text-wrap: balance; }
     p { color: var(--muted); margin: 0 0 1.25rem; }
-    label { display: block; font-weight: 600; margin-bottom: .35rem; }
-    input { width: 100%; font: inherit; font-size: 1.15rem; letter-spacing: .08em; padding: .6rem .75rem; border-radius: 9px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
-    input:focus-visible, button:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
-    button { margin-top: 1rem; width: 100%; font: inherit; font-weight: 600; padding: .65rem; border: 0; border-radius: 9px; background: var(--accent); color: var(--accent-text); cursor: pointer; }
+    label { display: block; font-weight: 600; font-size: .95rem; margin-bottom: .35rem; }
+    input { width: 100%; min-height: 2.75rem; font: inherit; font-size: 1.15rem; letter-spacing: .08em; padding: .55rem .75rem; border-radius: 2px; border: 1px solid var(--muted); background: var(--bg); color: var(--text); }
+    input:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+    button { margin-top: 1rem; width: 100%; min-height: 2.75rem; font: inherit; font-weight: 600; padding: .6rem; border: 1px solid var(--accent); border-radius: 2px; background: var(--accent); color: var(--accent-text); cursor: pointer; }
+    button:hover { background: var(--accent-2); border-color: var(--accent-2); }
     button[disabled] { opacity: .6; cursor: wait; }
     .error { color: var(--bad); margin: .75rem 0 0; min-height: 1.5em; }
+    .by { margin: 0; font-size: .8rem; text-align: center; }
   </style>
 </head>
 <body>
   <main>
-    <img src="img/favicon.svg" alt="" width="40" height="40">
+    <img src="img/favicon.svg" alt="" width="48" height="48">
     <h1>Family tree</h1>
     <p>This site is private to the family. Enter your code to come in.</p>
     <form id="f">
@@ -38,6 +50,7 @@
       <button type="submit">Sign in</button>
       <p class="error" id="err" role="alert"></p>
     </form>
+    <p class="by">Built with familykeeper</p>
   </main>
   <script src="js/login.js"></script>
 </body>

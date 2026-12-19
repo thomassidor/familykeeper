@@ -58,6 +58,15 @@ test('signed out: the site sends you to the sign-in page and the data is closed'
   assert.deepEqual(await (await req('/api/me')).json(), { role: null });
 });
 
+test('signed out: the sign-in page gets its fonts, and only the font files are open', async () => {
+  const font = await req('/fonts/cormorant-garamond-latin-wght-normal.woff2');
+  assert.equal(font.status, 200);
+  assert.equal(font.headers.get('content-type'), 'font/woff2');
+  for (const p of ['/fonts/OFL-hanken-grotesk.txt', '/fonts/%2e%2e/css/styles.css', '/fonts/..%2fjs/app.js', '/css/styles.css', '/img/mark.svg']) {
+    assert.ok([401, 403, 404].includes((await req(p)).status), `${p} is closed`);
+  }
+});
+
 test('the cookie is HttpOnly and SameSite; a tampered cookie is refused', async () => {
   const r = await req('/api/login', { method: 'POST', body: JSON.stringify({ code: VIEWER }) });
   const set = r.headers.get('set-cookie');

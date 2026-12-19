@@ -56,6 +56,8 @@ const mounts = DEV
   ? [['/', path.join(ROOT, 'site')]]
   : [['/', CONFIG.distDir]];
 const PUBLIC = new Set(['/login.html', '/js/login.js', '/js/theme-early.js', '/img/favicon.svg']);
+// the site's own fonts, which the sign-in page uses too; they hold nothing of the family
+const PUBLIC_FONT = /^\/fonts\/[a-z0-9-]+\.woff2$/;
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -285,7 +287,7 @@ const server = http.createServer(async (req, res) => {
   const role = who?.role || null;
   try {
     if (urlPath.startsWith('/api/')) return await api(req, res, urlPath, who);
-    if (PUBLIC.has(urlPath)) return sendFile(req, res, urlPath);
+    if (PUBLIC.has(urlPath) || PUBLIC_FONT.test(urlPath)) return sendFile(req, res, urlPath);
     if (!role) {
       if (urlPath === '/' || urlPath === '/index.html') return send(res, 302, '', { Location: '/login.html' });
       return send(res, 401, 'Sign in first.');

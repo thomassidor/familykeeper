@@ -6,10 +6,12 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f7f3ec" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#16181d" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#fffdf8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#17212d" media="(prefers-color-scheme: dark)">
   <title>Family tree</title>
   <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/cormorant-garamond-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/hanken-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/styles.css">
   <script src="js/theme-early.js"></script>
   <script type="module" src="js/app.js"></script>
@@ -17,7 +19,7 @@
 <body>
   <a class="skip-link" href="#app">Skip to content</a>
   <header class="site-header">
-    <a class="brand" href="#/"><img src="img/favicon.svg" alt="" width="28" height="28"><span class="brand-name">Family tree</span></a>
+    <a class="brand" href="#/"><img class="mark-light" src="img/mark.svg" alt="" width="48" height="28"><img class="mark-dark" src="img/mark-on-dark.svg" alt="" width="48" height="28"><span class="brand-name">Family tree</span></a>
     <nav class="site-nav" aria-label="Main">
       <a href="#/">Home</a>
       <a href="#/tree">Tree</a>
