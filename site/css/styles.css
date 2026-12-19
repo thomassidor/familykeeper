@@ -814,3 +814,25 @@ button.chip { font: inherit; cursor: pointer; }
 .films { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; }
 .films video { width: 100%; max-width: 640px; border-radius: 8px; background: #000; display: block; }
 .films audio { width: 100%; max-width: 640px; }
+
+/* ---------- forms on the admin pages, the signed-in name ---------- */
+.whoami { font-size: .85rem; color: var(--muted); white-space: nowrap; max-width: 10rem; overflow: hidden; text-overflow: ellipsis; }
+.pe-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .6rem 1rem; }
+.pe-field { display: grid; gap: .2rem; margin: 0; min-width: 0; align-content: start; }
+.pe-field > span { font-weight: 600; font-size: .9rem; }
+.pe-grid .wide { grid-column: 1 / -1; }
+.us-add input, .us-add select, .us-role { font: inherit; padding: .4rem .55rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); width: 100%; box-sizing: border-box; }
+.us-role { width: auto; padding: .2rem .4rem; }
+
+/* ---------- Admin → Users, Change log ---------- */
+.us-reveal:empty { display: none; }
+.us-reveal { margin: 0 clamp(.75rem, 3vw, 2rem); }
+.us-code { border-left: 4px solid var(--accent); }
+.us-code-value code { font-size: 1.5rem; letter-spacing: .08em; padding: .2rem .6rem; background: var(--bg-2); border-radius: 8px; }
+.us-off td { color: var(--muted); }
+.us-add { margin-bottom: .5rem; }
+.us-shared-list { list-style: none; padding: 0; margin: 0 0 .5rem; display: grid; gap: .6rem; }
+.us-shared-list form { margin-top: .3rem; }
+.lg-filters select { font: inherit; padding: .25rem .4rem; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); margin-left: .3rem; }
+.lg-when { white-space: nowrap; }
+.lg-table td:nth-child(2) { white-space: nowrap; }

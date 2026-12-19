@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// The familykeeper web server: sign-in with a viewer or admin code, the site, and the admin API.
+// The familykeeper web server: sign-in (personal codes with a role, or the shared viewer/admin codes),
+// the site, and the admin API.
 //
 //   node server/server.mjs            serves the built site (dist/)
 //   node server/server.mjs --dev      serves site/ from the source folder and /data/ from the database
@@ -7,7 +8,8 @@
 //            devices; put it behind HTTPS before exposing it to the internet)
 //
 // The database is found as described in core/config.mjs. Everything under /data/ (the tree, photos,
-// research files) comes from it. Set the codes with: node bin/familykeeper.mjs set-code viewer|admin <code>
+// research files) comes from it. Add people who sign in with: familykeeper user add <name> --role admin,
+// or on Admin → Users.
 
 import http from 'node:http';
 import fs from 'node:fs';
@@ -16,6 +18,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createService } from './service.mjs';
 import { createAuth, createLimiter } from './auth.mjs';
+import { createUsersApi } from './admin-users.mjs';
 import { resolveConfig } from '../core/config.mjs';
 import { createDataApi } from './admin-data.mjs';
 import { cleanRel } from '../core/vfs.mjs';
@@ -66,6 +69,7 @@ const BASE_HEADERS = {
 };
 let researchApi = null;
 let dataApi = null;   // made on first use (needs json/send, defined below)
+let usersApi = null;
 
 function resolveFile(urlPath) {
   for (const [prefix, dir] of mounts) {
@@ -152,19 +156,24 @@ const clientIp = (req) => req.socket.remoteAddress || 'unknown';
 
 const running = new Set();   // photos being analysed right now
 
-async function api(req, res, urlPath, role) {
+async function api(req, res, urlPath, who) {
   const m = req.method;
+  const role = who?.role || null;
   if (urlPath === '/api/login' && m === 'POST') {
     const ip = clientIp(req);
     if (limiter.blocked(ip)) return json(res, 429, { error: 'Too many wrong codes. Wait 15 minutes and try again.' });
     const { code } = await readJson(req);
-    const r = auth.roleForCode(String(code || '').trim());
-    if (!r) { limiter.fail(ip); await new Promise((ok) => setTimeout(ok, 400)); return json(res, 401, { error: 'That code is not right.' }); }
+    const p = auth.signIn(String(code || '').trim());
+    if (!p) { limiter.fail(ip); await new Promise((ok) => setTimeout(ok, 400)); return json(res, 401, { error: 'That code is not right.' }); }
     limiter.ok(ip);
-    return json(res, 200, { role: r }, { 'Set-Cookie': auth.cookieFor(r, isSecure(req)) });
+    svc.db.audit(p.actor, 'auth.signin', p.userId ? 'user' : 'role', p.userId ?? p.role);
+    return json(res, 200, { role: p.role, name: p.name }, { 'Set-Cookie': auth.cookieFor(p, isSecure(req)) });
   }
   if (urlPath === '/api/logout' && m === 'POST') return json(res, 200, { ok: true }, { 'Set-Cookie': auth.clearCookie(isSecure(req)) });
-  if (urlPath === '/api/me') return json(res, 200, { role });
+  if (urlPath === '/api/me') {
+    if (!who) return json(res, 200, { role: null });
+    return json(res, 200, { role, name: who.name, userId: who.userId, shared: who.shared });
+  }
   // the sign-in page shows the site's name (only when the owner set one: site.title)
   if (urlPath === '/api/title') return json(res, 200, { title: svc.db.setting('site.title') || null });
   if (!role) return json(res, 401, { error: 'Sign in first.' });
@@ -174,10 +183,17 @@ async function api(req, res, urlPath, role) {
   if (!urlPath.startsWith('/api/admin/')) return json(res, 404, { error: 'Not found' });
   if (role !== 'admin') return json(res, 403, { error: 'Only for admins.' });
   const seg = urlPath.slice('/api/admin/'.length).split('/').map(decodeURIComponent);
+  const query = new URL(req.url, 'http://x').searchParams;
 
   if (seg[0] === 'data') {
     dataApi ||= createDataApi({ svc, config: CONFIG, auth, root: ROOT, dev: DEV, json, send, headers: BASE_HEADERS });
-    const handled = await dataApi(req, res, seg, new URL(req.url, 'http://x').searchParams);
+    const handled = await dataApi(req, res, seg, query, who);
+    if (handled !== null) return handled;
+    return json(res, 404, { error: 'Not found' });
+  }
+  if (seg[0] === 'users' || seg[0] === 'log') {
+    usersApi ||= createUsersApi({ svc, auth, json, readJson });
+    const handled = await usersApi(req, res, seg, query, who);
     if (handled !== null) return handled;
     return json(res, 404, { error: 'Not found' });
   }
@@ -191,7 +207,7 @@ async function api(req, res, urlPath, role) {
   }
   if (seg[0] === 'research' && m !== 'GET') {
     researchApi ||= (await import('./admin-research.mjs')).createResearchApi({ svc, json, readJson });
-    const handled = await researchApi(req, res, seg);
+    const handled = await researchApi(req, res, seg, who);
     if (handled !== null) return handled;
   }
   if (seg[0] === 'research' && m === 'GET') {
@@ -211,9 +227,9 @@ async function api(req, res, urlPath, role) {
       const d = svc.photoDetail(key);
       return d ? json(res, 200, d) : json(res, 404, { error: 'Unknown photo' });
     }
-    if (seg[2] === 'tags' && m === 'POST') return json(res, 200, { id: svc.addTag(key, await readJson(req)), detail: svc.photoDetail(key) });
-    if (seg[2] === 'date' && m === 'PUT') { svc.setDate(key, await readJson(req)); return json(res, 200, svc.photoDetail(key)); }
-    if (seg[2] === 'date' && m === 'DELETE') { svc.clearDate(key); return json(res, 200, svc.photoDetail(key)); }
+    if (seg[2] === 'tags' && m === 'POST') return json(res, 200, { id: svc.addTag(key, await readJson(req), who.actor), detail: svc.photoDetail(key) });
+    if (seg[2] === 'date' && m === 'PUT') { svc.setDate(key, await readJson(req), who.actor); return json(res, 200, svc.photoDetail(key)); }
+    if (seg[2] === 'date' && m === 'DELETE') { svc.clearDate(key, who.actor); return json(res, 200, svc.photoDetail(key)); }
     if (seg[2] === 'analyze' && m === 'POST') {
       if (running.has(key)) return json(res, 409, { error: 'This photo is being analysed already.' });
       if (running.size >= 3) return json(res, 429, { error: 'Three photos are being analysed; try again in a moment.' });
@@ -227,8 +243,8 @@ async function api(req, res, urlPath, role) {
     const id = Number(seg[1]);
     const key = svc.db.tag(id)?.media_key;
     if (!key) return json(res, 404, { error: 'Unknown tag' });
-    if (m === 'PATCH') { svc.updateTag(id, await readJson(req)); return json(res, 200, svc.photoDetail(key)); }
-    if (m === 'DELETE') { svc.deleteTag(id); return json(res, 200, svc.photoDetail(key)); }
+    if (m === 'PATCH') { svc.updateTag(id, await readJson(req), who.actor); return json(res, 200, svc.photoDetail(key)); }
+    if (m === 'DELETE') { svc.deleteTag(id, who.actor); return json(res, 200, svc.photoDetail(key)); }
   }
   return json(res, 404, { error: 'Not found' });
 }
@@ -250,9 +266,10 @@ const server = http.createServer(async (req, res) => {
     const origin = req.headers.origin;
     if (origin && new URL(origin).host !== req.headers.host) return send(res, 403, 'Cross-site request refused');
   }
-  const role = auth.roleFromRequest(req);
+  const who = auth.principalFromRequest(req);
+  const role = who?.role || null;
   try {
-    if (urlPath.startsWith('/api/')) return await api(req, res, urlPath, role);
+    if (urlPath.startsWith('/api/')) return await api(req, res, urlPath, who);
     if (PUBLIC.has(urlPath)) return sendFile(req, res, urlPath);
     if (!role) {
       if (urlPath === '/' || urlPath === '/index.html') return send(res, 302, '', { Location: '/login.html' });

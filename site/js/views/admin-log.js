@@ -1,0 +1,85 @@
+// Admin → Change log: every change, who made it and what it was, newest first. Filter by person who
+// made it or by kind of change. Data: /api/admin/log
+import { html } from '../util.js';
+import * as D from '../data.js';
+import { api } from '../api.js';
+import { adminNav } from './admin-nav.js';
+
+const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+const KINDS = [['', 'All changes'], ['photo.', 'Photos'], ['user.', 'Users'], ['auth.', 'Sign-in and codes'],
+  ['settings.', 'Settings'], ['files', 'Data folder'], ['import.', 'Imports'], ['research.', 'Research'], ['backup', 'Backups']];
+const ACTIONS = {
+  'files.upload': 'uploaded a file', 'files.remove': 'removed a file', 'files.put': 'stored a file', 'import.gedcom': 'imported a GEDCOM', 'research.import': 'stored research',
+  'settings.set': 'changed a setting', 'settings.unset': 'removed a setting', 'auth.code.change': 'changed a shared code', 'auth.code.off': 'turned off a shared code',
+  'auth.signin': 'signed in', 'backup.download': 'downloaded a backup', 'photo.tag.add': 'placed a person in a photo', 'photo.tag.update': 'changed a photo tag',
+  'photo.tag.delete': 'removed a photo tag', 'photo.date.set': 'set a photo date', 'photo.date.clear': 'cleared a photo date',
+  'user.add': 'added a user', 'user.update': 'changed a user', 'user.disable': 'turned off a user', 'user.enable': 'turned on a user', 'user.code.reset': 'made a new code for a user',
+};
+const ROLE = { viewer: 'Viewer', contributor: 'Contributor', admin: 'Admin' };
+
+function describe(r) {
+  const d = r.detail || {};
+  const what = ACTIONS[r.action] || r.action;
+  if (r.action === 'auth.signin') return html`${what}`;
+  if (r.entity === 'user') {
+    const ch = d.changes ? Object.entries(d.changes).map(([k, v]) => `${k}: ${k === 'role' ? ROLE[v.from] || v.from : v.from ?? '(empty)'} → ${k === 'role' ? ROLE[v.to] || v.to : v.to ?? '(empty)'}`).join(', ') : d.role ? ROLE[d.role] : '';
+    return html`${what}: <strong>${d.name || r.entity_id}</strong>${ch ? html` <span class="muted">(${ch})</span>` : ''}`;
+  }
+  if (r.entity === 'setting') return html`${what}: <code>${r.entity_id}</code>${'to' in d ? html` <span class="muted">→ ${String(d.to ?? '').slice(0, 80)}</span>` : ''}`;
+  if (r.entity === 'role') return html`${what}: ${r.entity_id}`;
+  if (r.entity === 'photo' || r.entity === 'photo_tag') {
+    const key = r.entity === 'photo' ? r.entity_id : d.after?.media || d.before?.media;
+    return html`${what}${key ? html`: <a href="#/admin/photo/${encodeURIComponent(key)}">${key}</a>` : ''}`;
+  }
+  return html`${what}${r.entity_id ? html`: <code>${r.entity_id}</code>` : ''}`;
+}
+
+export async function renderAdminLog(app, params) {
+  const filter = { actor: params.get('actor') || '', action: params.get('action') || '', person: params.get('person') || '' };
+  let rows = [], actors = [], more = false;
+
+  app.innerHTML = String(html`<section class="adm adm-data adm-log" aria-labelledby="lg-h">
+    <header class="adm-head">${adminNav('log')}<h1 id="lg-h" tabindex="-1">Change log</h1>
+      <p class="muted">Every change to the photos, the data, the settings and the users: who made it, when, and what it was. Nothing is ever taken out of this log.</p>
+      <form class="adm-controls lg-filters" role="search" aria-label="Filter the log">
+        <label>Who <select name="actor"><option value="">Anyone</option></select></label>
+        <label>What <select name="action">${KINDS.map(([v, l]) => html`<option value="${v}" ${v === filter.action ? 'selected' : ''}>${l}</option>`)}</select></label>
+        <span class="lg-person"></span>
+      </form></header>
+    <section class="panel"><div class="lg-body"><p class="muted">Loading…</p></div>
+      <p class="dt-row"><button type="button" class="btn lg-more" hidden>Show older changes</button></p></section>
+  </section>`);
+  const $ = (s) => app.querySelector(s);
+
+  const query = (before) => {
+    const q = new URLSearchParams({ limit: '100' });
+    for (const [k, v] of Object.entries(filter)) if (v) q.set(k, v);
+    if (before) q.set('before', before);
+    return `/api/admin/log?${q}`;
+  };
+  function syncHash() {
+    const q = new URLSearchParams(Object.entries(filter).filter(([, v]) => v));
+    history.replaceState(null, '', `#/admin/log${q.toString() ? `?${q}` : ''}`);
+  }
+  function render() {
+    $('[name=actor]').innerHTML = String(html`<option value="">Anyone</option>${actors.map((a) => html`<option value="${a.actor}" ${a.actor === filter.actor ? 'selected' : ''}>${a.name}</option>`)}`);
+    const p = filter.person && D.person(filter.person);
+    $('.lg-person').innerHTML = String(filter.person ? html`About <strong>${p ? D.displayName(p) : filter.person}</strong> <button type="button" class="btn btn-small btn-quiet lg-clear">Show everyone</button>` : '');
+    $('.lg-clear')?.addEventListener('click', () => { filter.person = ''; load(); });
+    $('.lg-body').innerHTML = String(rows.length ? html`<table class="dt-table dt-audit lg-table"><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead><tbody>
+      ${rows.map((r) => html`<tr><td class="lg-when">${when(r.at)}</td><td>${r.actorName}</td><td>${describe(r)}</td></tr>`)}</tbody></table>`
+      : html`<p class="muted">No changes match.</p>`);
+    $('.lg-more').hidden = !more;
+  }
+  async function load(append = false) {
+    const r = await api(query(append && rows.length ? rows.at(-1).id : null));
+    actors = r.actors;
+    rows = append ? [...rows, ...r.log] : r.log;
+    more = r.log.length === 100;
+    syncHash();
+    render();
+  }
+  $('.lg-filters').addEventListener('change', (e) => { filter[e.target.name] = e.target.value; load(); });
+  $('.lg-more').addEventListener('click', () => load(true));
+  await load();
+}

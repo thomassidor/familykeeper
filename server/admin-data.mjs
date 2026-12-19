@@ -1,5 +1,6 @@
 // /api/admin/data/…: the Admin → Data page. Status, the data folder (browse, download, upload, remove),
-// GEDCOM import, settings, sign-in codes, backup download, the audit log and the import history.
+// GEDCOM import, settings, backup download, the audit log and the import history. (Who can sign in,
+// and the shared codes, are on Admin → Users: server/admin-users.mjs.)
 // Every change goes through core/imports.mjs (checked, previewed with ?dryRun=1, audited).
 
 import fs from 'node:fs';
@@ -58,11 +59,11 @@ function distInfo(root) {
 
 export function createDataApi({ svc, config, auth, root, dev, json, send, headers }) {
   const { db, vfs } = svc;
-  const actor = 'admin';
   const outcome = (res, r) => json(res, 200, { report: r.report, warnings: r.warnings, written: r.written, removed: r.removed, dryRun: r.dryRun });
   const rejected = (res, e) => json(res, 422, { error: 'Not stored: a check failed.', errors: e.errors, warnings: e.warnings });
 
-  return async function handle(req, res, seg, q) {
+  return async function handle(req, res, seg, q, who) {
+    const actor = who?.actor || 'admin';
     const m = req.method;
     const sub = seg[1] || '';
 
@@ -77,7 +78,7 @@ export function createDataApi({ svc, config, auth, root, dev, json, send, header
         tree: t,
         settings: db.settings(),
         known: KNOWN_SETTINGS,
-        codes: { viewer: Boolean(db.setting('code_viewer')), admin: Boolean(db.setting('code_admin')) },
+        codes: auth.sharedCodes(),
         site: dev ? { mode: 'dev' } : { mode: 'dist', dist: distInfo(root), lastDataChange: lastDataChange(db) },
         imports: db.importHistory(15),
       });
@@ -157,7 +158,7 @@ export function createDataApi({ svc, config, auth, root, dev, json, send, header
       const body = JSON.parse((await readRaw(req, 4096)).toString('utf8') || '{}');
       try { auth.setCode(body.role, body.code); } catch (e) { return json(res, 400, { error: e.message }); }
       db.audit(actor, 'auth.code.change', 'role', body.role);   // never the code
-      return json(res, 200, { ok: true, signedOut: body.role === 'admin' });
+      return json(res, 200, { ok: true, signedOut: who?.shared && who.role === body.role });
     }
 
     // ---------- backup ----------
@@ -176,7 +177,7 @@ export function createDataApi({ svc, config, auth, root, dev, json, send, header
     }
 
     // ---------- history ----------
-    if (sub === 'log' && m === 'GET') return json(res, 200, { log: db.auditLog(Math.min(500, Number(q.get('limit')) || 100)) });
+    if (sub === 'log' && m === 'GET') return json(res, 200, { log: db.auditLog(Math.min(500, Number(q.get('limit')) || 100)).map((r) => ({ ...r, actorName: auth.actorName(r.actor) })) });
     if (sub === 'imports' && m === 'GET') return json(res, 200, { imports: db.importHistory(100) });
 
     return null;

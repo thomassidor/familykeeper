@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Personal accounts with roles**: viewer, contributor (for editing people on the site, which comes
+  next), admin. Admin → Users adds people, makes and
+  resets their codes (shown once), changes roles and turns accounts off; `familykeeper user …` does the
+  same on the command line. The shared viewer and admin codes keep working until they are turned off.
+- **A change log that names who did what**: Admin → Change log (filter by who and by kind of change).
+  Photo, settings, data and research changes now name the person who made them, instead of "admin".
+- Schema version 5 (a `users` table); older databases are upgraded when they are opened.
+
 ## 0.1.0 (2026-12-19)
 
 First public version.

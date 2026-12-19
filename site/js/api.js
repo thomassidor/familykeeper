@@ -1,7 +1,7 @@
 // Talks to the family-tree server (server/server.mjs). When the site is opened from a plain
 // static server there is no API: then everything works read-only, without sign-in or admin pages.
 
-let role = null, server = false;
+let me = { role: null }, server = false;
 
 export async function api(path, { method = 'GET', body } = {}) {
   const res = await fetch(path, {
@@ -22,15 +22,18 @@ export async function connect() {
   try {
     const res = await fetch('/api/me', { credentials: 'same-origin', cache: 'no-store' });
     if (!res.ok || !(res.headers.get('content-type') || '').includes('json')) return false;
-    role = (await res.json()).role;
+    me = await res.json();
     server = true;
     return true;
   } catch { return false; }
 }
 
+export const ROLE_LABEL = { viewer: 'Viewer', contributor: 'Contributor', admin: 'Admin' };
 export const hasServer = () => server;
-export const currentRole = () => role;
-export const isAdmin = () => role === 'admin';
+export const currentRole = () => me.role;
+/** { role, name, userId, shared } from /api/me. */
+export const whoAmI = () => me;
+export const isAdmin = () => me.role === 'admin';
 export async function signOut() {
   await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
   location.href = '/login.html';

@@ -22,9 +22,8 @@ const POLICY_KEYS = { minIntervalSec: [1, 3600], maxPerTask: [1, 2000], maxParal
 export function createResearchApi({ svc, json, readJson }) {
   const db = svc.db;
   let running = null;   // the round the built-in runner is working on
-  const actor = 'admin';
-
-  return async function handle(req, res, seg) {
+  return async function handle(req, res, seg, who) {
+    const actor = who?.actor || 'admin';
     const m = req.method;
     const [, a, b, c] = seg;
     const body = m === 'POST' || m === 'PUT' ? await readJson(req).catch(() => ({})) : {};

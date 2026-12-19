@@ -5,12 +5,18 @@ details, research notes. Treat a running instance like any other private web app
 
 ## What it does to protect that
 
-- **Sign-in codes**, not accounts: a viewer code for the family and an admin code. Only their hashes
-  are stored (scrypt), in a table that `backup --no-secrets` leaves out. Changing a code signs out
-  everyone who used the old one. Sign-in attempts are rate limited.
+- **Personal sign-in codes** with a role (viewer, contributor, admin), made by an admin and shown once.
+  Codes are random (about 59 bits), stored as an HMAC (to find the account) and a scrypt hash; the role
+  is read on every request, so a change of role or a turned-off account takes effect at once. Resetting
+  a code or turning an account off signs its sessions out. The older shared viewer and admin codes are
+  stored as scrypt hashes and can be turned off. `backup --no-secrets` leaves every code hash out.
+  Sign-in attempts are rate limited.
+- **Roles are checked on the server**: viewers and contributors only read; only admins reach the admin
+  API and change anything.
 - **Session cookies** are signed, `HttpOnly` and `SameSite=Lax` (and `Secure` behind HTTPS).
 - **Requests that change something** must come from the site's own origin.
-- **Every change** to the data is checked before it is stored, previewed, and written to an audit log.
+- **Every change** to the data is checked before it is stored, previewed, and written to an audit log
+  that names who made it and keeps the values before and after. Codes never go into the log.
 - **Uploads** are limited in size (`storage.maxUploadMB`) and streamed, never held whole in memory.
 - **Paths** in the data folder are normalised; anything outside it is refused.
 - **Pages** are sent with `noindex` and a Content-Security-Policy that allows scripts only from the site.

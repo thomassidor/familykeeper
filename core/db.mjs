@@ -4,6 +4,8 @@
 //                     (path -> sha256 -> bytes; read it through core/vfs.mjs dbVfs)
 //   materialized      the tree built from those files (core/materialize.mjs); a cache
 //   settings          configuration;  secrets: sign-in code hashes and the session secret
+//   users             the people who sign in, each with a role and a personal code (hashed)
+//   audit_log         every change: who made it, what it was, before and after
 //   photo_tags, photo_dates, dating_runs   edits made in the browser and AI observations
 //
 // The schema is versioned (schema_migrations); openDb applies what is missing.
@@ -152,6 +154,25 @@ const MIGRATIONS = [
     `CREATE TABLE IF NOT EXISTS blob_chunks (sha256 TEXT NOT NULL, n INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (sha256, n))`,
     `CREATE INDEX IF NOT EXISTS blobs_store ON blobs(store)`,
   ] },
+  // personal sign-in: one row per person, with a role (viewer, contributor, admin). The code is kept
+  // as an HMAC (to find the row) and a scrypt hash (to check it); both are secrets (backup --no-secrets).
+  // Users are disabled, never deleted, so the audit log can always name who made a change.
+  { version: 5, name: 'users and roles', sql: [
+    `CREATE TABLE IF NOT EXISTS users (
+       id INTEGER PRIMARY KEY,
+       name TEXT NOT NULL,
+       role TEXT NOT NULL,
+       note TEXT,
+       code_lookup TEXT UNIQUE,
+       code_hash TEXT,
+       session_version INTEGER NOT NULL DEFAULT 1,
+       created_at TEXT NOT NULL,
+       created_by TEXT,
+       disabled_at TEXT,
+       last_seen_at TEXT)`,
+    `CREATE INDEX IF NOT EXISTS audit_actor ON audit_log(actor, id)`,
+    `CREATE INDEX IF NOT EXISTS audit_entity ON audit_log(entity, entity_id, id)`,
+  ] },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
 
@@ -177,6 +198,7 @@ export function openDb(file) {
     addImport: q('INSERT INTO imports (kind, label, path, sha256, imported_at, actor, stats) VALUES (?, ?, ?, ?, ?, ?, ?)'),
     imports: q('SELECT * FROM imports ORDER BY id DESC LIMIT ?'),
     getSecret: q('SELECT value FROM secrets WHERE key = ?'),
+    delSecret: q('DELETE FROM secrets WHERE key = ?'),
     setSecret: q('INSERT INTO secrets (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at'),
     tagsFor: q('SELECT * FROM photo_tags WHERE media_key = ? ORDER BY id'),
     allTags: q('SELECT * FROM photo_tags ORDER BY media_key, id'),
@@ -207,11 +229,27 @@ export function openDb(file) {
     setting: (k) => (isSecretKey(k) ? st.getSecret.get(k) : st.getSetting.get(k))?.value ?? null,
     setSetting: (k, v) => (isSecretKey(k) ? st.setSecret.run(k, String(v), now()) : st.setSetting.run(k, String(v))),
     settings: () => Object.fromEntries(st.allSettings.all().map((r) => [r.key, r.value])),
-    deleteSetting: (k) => st.delSetting.run(k).changes > 0,
+    deleteSetting: (k) => (isSecretKey(k) ? st.delSecret : st.delSetting).run(k).changes > 0,
     /** Record a change. actor: 'cli', 'admin', 'agent:<name>'… detail: any JSON (never secrets). */
     audit: (actor, action, entity = null, entityId = null, detail = null) =>
       st.audit.run(now(), String(actor), action, entity, entityId == null ? null : String(entityId), detail == null ? null : JSON.stringify(detail)),
     auditLog: (limit = 50) => st.auditRecent.all(limit).map((r) => ({ ...r, detail: r.detail ? JSON.parse(r.detail) : null })),
+    /**
+     * The audit log, newest first, with filters: actor (exact), action (a prefix such as "person."),
+     * entity + entityId, beforeId (paging: rows older than this id), hideDone (leave out the
+     * "….done" summary rows). Returns at most `limit` rows.
+     */
+    auditQuery({ limit = 100, actor = null, action = null, entity = null, entityId = null, beforeId = null, hideDone = true } = {}) {
+      const where = [], args = [];
+      if (actor) { where.push('actor = ?'); args.push(String(actor)); }
+      if (action) { where.push("action LIKE ? ESCAPE '\\'"); args.push(`${String(action).replace(/[\\%_]/g, (c) => `\\${c}`)}%`); }
+      if (entity) { where.push('entity = ?'); args.push(String(entity)); }
+      if (entityId != null) { where.push('entity_id = ?'); args.push(String(entityId)); }
+      if (beforeId) { where.push('id < ?'); args.push(Number(beforeId)); }
+      if (hideDone) where.push("action NOT LIKE '%.done'");
+      const sql = `SELECT * FROM audit_log${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY id DESC LIMIT ?`;
+      return db.prepare(sql).all(...args, Math.max(1, Math.min(1000, Number(limit) || 100))).map((r) => ({ ...r, detail: r.detail ? JSON.parse(r.detail) : null }));
+    },
     recordImport: (kind, { label = null, path = null, sha256 = null, actor = 'cli', stats = null } = {}) =>
       Number(st.addImport.run(kind, label, path, sha256, now(), actor, stats == null ? null : JSON.stringify(stats)).lastInsertRowid),
     importHistory: (limit = 50) => st.imports.all(limit).map((r) => ({ ...r, stats: r.stats ? JSON.parse(r.stats) : null })),
