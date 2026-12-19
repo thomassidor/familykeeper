@@ -3,6 +3,8 @@
 // Data: /api/admin/research (server/research.mjs); changes: server/admin-research.mjs.
 import { html, raw, esc, plural } from '../util.js';
 import { api } from '../api.js';
+import { loadTree } from '../data.js';
+import { refreshOverlay } from '../app.js';
 import { adminNav } from './admin-nav.js';
 
 const STATE = {
@@ -188,10 +190,13 @@ export async function renderAdminResearch(app) {
       <ul class="rs-proposals">${o.proposals.map((p) => html`<li class="rs-prop k-${p.kind}">
         <div class="rs-q-head"><span class="rs-tag">${PROPOSAL[p.kind] || p.kind}</span> <strong>${p.title}</strong> <span class="muted small">${when(p.created_at)}${p.from_task ? ` · task ${p.from_task}` : ''}</span></div>
         ${p.payload?.conflict ? html`<p>${p.payload.conflict}${p.payload.person ? html` — ${person(p.payload.person)}` : ''} <span class="muted small">(${p.payload.finding}, ${p.payload.confidence})</span></p>` : ''}
+        ${p.changeText ? html`<p class="small"><strong>Proposed correction:</strong> ${p.changeText}</p>` : ''}
         ${p.payload?.why ? html`<p class="small">${p.payload.why}</p>` : ''}${p.payload?.where ? html`<p class="small"><strong>Where:</strong> ${p.payload.where}</p>` : ''}
         ${p.payload?.reason ? html`<p class="small">${p.payload.reason}</p>` : ''}
         <p>${p.kind === 'question' ? html`<button type="button" class="btn btn-quiet" data-act="approve" data-id="${p.id}">Done</button> <button type="button" class="btn btn-quiet" data-act="reject" data-id="${p.id}">Not possible</button>`
-          : p.kind === 'tree-fix' ? html`<button type="button" class="btn btn-quiet" data-act="approve" data-id="${p.id}">Accept (then add the correction)</button> <button type="button" class="btn btn-quiet" data-act="reject" data-id="${p.id}">Keep the tree as it is</button>`
+          : p.kind === 'tree-fix' ? (p.changeText
+            ? html`<button type="button" class="btn btn-quiet" data-act="approve" data-id="${p.id}">Accept and correct the tree</button> <button type="button" class="btn btn-quiet" data-act="accept-only" data-id="${p.id}">Accept, correct it myself</button> <button type="button" class="btn btn-quiet" data-act="reject" data-id="${p.id}">Keep the tree as it is</button>`
+            : html`<button type="button" class="btn btn-quiet" data-act="approve" data-id="${p.id}">Accept (then correct it on the person page)</button> <button type="button" class="btn btn-quiet" data-act="reject" data-id="${p.id}">Keep the tree as it is</button>`)
           : html`<button type="button" class="btn btn-quiet" data-act="approve" data-id="${p.id}">Approve</button> <button type="button" class="btn btn-quiet" data-act="reject" data-id="${p.id}">Reject</button>`}</p>
       </li>`)}</ul>` : ''}
 
@@ -279,7 +284,8 @@ export async function renderAdminResearch(app) {
     let r;
     try { r = await fn(); } catch (e) { say(e.message, true); app.querySelectorAll('button[data-act]').forEach((x) => { x.disabled = false; }); return; }
     await renderAdminResearch(app);
-    if (okMsg) say(typeof okMsg === 'function' ? okMsg(r) : okMsg);
+    const msg = typeof okMsg === 'function' ? okMsg(r) : okMsg;
+    if (msg) say(msg);
   };
   app.querySelector('.rs').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-act]');
@@ -290,7 +296,9 @@ export async function renderAdminResearch(app) {
     else if (a === 'round') act(() => api('/api/admin/research/round', { method: 'POST', body: {} }), (r) => (r.round ? `Round ${r.round} started.` : r.message));
     else if (a === 'close-round') { if (confirm('End the round? Running tasks stop; what they recorded is stored.')) act(() => api('/api/admin/research/round/close', { method: 'POST', body: {} })); else b.disabled = false; }
     else if (a === 'stop') act(() => api(`/api/admin/research/tasks/${id}/stop`, { method: 'POST', body: {} }), `Task ${id} stopped.`);
-    else if (a === 'approve' || a === 'reject') act(() => api(`/api/admin/research/proposals/${id}/${a}`, { method: 'POST', body: {} }));
+    // a tree fix that corrected the tree: load the tree again, so the person pages show it
+    else if (a === 'approve' || a === 'reject') act(async () => { const r = await api(`/api/admin/research/proposals/${id}/${a}`, { method: 'POST', body: {} }); if (r?.applied?.lines?.length) { await loadTree(); await refreshOverlay(); } return r; }, (r) => (r?.applied?.lines?.length ? `Corrected: ${r.applied.lines.join('; ')}.` : r?.hint || null));
+    else if (a === 'accept-only') act(() => api(`/api/admin/research/proposals/${id}/approve`, { method: 'POST', body: { apply: false } }), 'Accepted; the tree is unchanged.');
   });
   app.querySelector('select[data-act="mode"]')?.addEventListener('change', (e) => act(() => api('/api/admin/research/mode', { method: 'PUT', body: { mode: e.target.value } }), `Mode: ${e.target.value}.`));
   app.querySelectorAll('.rs-src-form').forEach((f) => f.addEventListener('submit', (e) => {

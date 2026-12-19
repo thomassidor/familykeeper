@@ -35,6 +35,10 @@ A row changed on the site records when and by whom (`updated_at`, `updated_by`; 
 one), and the tree shows it as `person.edited` / `person.addedBy` (`{ at, by }`, the name). A public
 build leaves those out. People and families added on the site get ids starting with `P-` and `PF-`.
 
+The site, the command line (`familykeeper person …`) and an approved tree fix all change these rows
+through `core/tree-edit.mjs`, so every change has the same checks and the same audit rows
+(`person.update`, `person.add`, `person.link`, `family.update`).
+
 ## GEDCOM
 
 GEDCOM 5.5 and 5.5.1, in UTF-8, UTF-16, ANSEL, CP437 or Windows-1252 (read from the `CHAR` line).
@@ -143,6 +147,23 @@ Research results go in the database. These files are how they are written and re
 - **`research/<group>.json`**: a research group. Findings per person, each with sources, a
   confidence (`confirmed`, `probable`, `possible`) and optional facts (occupations, homes). The
   research orchestrator writes these. `familykeeper research import` stores one from a file.
+  A finding that differs from the tree says how in `conflictsWith`, and may carry the correction the
+  record supports in `change`; it becomes a tree fix in the research queue, and approving it makes
+  the change in the tree kept in the database:
+
+  ```json
+  "change": {
+    "fields": { "birthDate": "1871-03-02", "deathDate": "1938-10-14" },
+    "spouse": { "given": "Anna", "surname": "Berg", "sex": "F", "birthDate": "about 1870" },
+    "marriage": { "date": "1895-05-20", "place": "Bath" }
+  }
+  ```
+
+  `fields` are the edit form's fields (`given`, `surname`, `marriedSurname`, `nickname`, `sex`,
+  `birthDate`, `birthPlace`, `deathDate`, `deathPlace`, `deceased`, `occupation`, `about`), dates
+  written as the form reads them (`1871-03-02`, `1871`, `about 1870`, `2 March 1871`).
+  `spouse` is the id of someone in the tree, or the fields of a new person, who is then added as a
+  partner. `marriage` goes on the couple's family. Every part is optional.
 - **`additions.json`**: people the research found that no imported tree has (ids start with `R-`),
   and families linking them. A family whose id is already in the tree can only gain children found
   by the research.

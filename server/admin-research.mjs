@@ -6,7 +6,7 @@
 //   POST   round                          start a round with the built-in runner (Claude API), in the background
 //   POST   round/close                    end the running round (tasks stop, what they recorded is kept)
 //   POST   tasks/:id/stop                 stop one task
-//   POST   proposals/:id/approve|reject   the needs-you queue   {note}
+//   POST   proposals/:id/approve|reject   the needs-you queue   {note, apply?: false (a tree fix: only record it)}
 //   PUT    sources/:id     {state, access, policy, canary, notes}
 //   PUT    leads/:id       {state}
 
@@ -75,7 +75,7 @@ export function createResearchApi({ svc, json, readJson }) {
       return json(res, 200, { ok: true });
     }
     if (a === 'proposals' && b && (c === 'approve' || c === 'reject') && m === 'POST') {
-      try { return json(res, 200, O.decide(db, Number(b), c === 'approve', { by: actor, note: body.note || null })); }
+      try { return json(res, 200, O.decide(db, Number(b), c === 'approve', { by: actor, note: body.note || null, apply: body.apply !== false })); }
       catch (e) { return json(res, 409, { error: e.message }); }
     }
     if (a === 'sources' && b && m === 'PUT') {
