@@ -5,7 +5,7 @@
 //                                            The site is for the family only; do not host it openly.
 //   node scripts/build-site.mjs --public     privacy-filtered data, for a site anyone could see
 //   node scripts/build-site.mjs --private    same as the default
-//   options: --out <dir> (default dist)  --no-thumbs (skip thumbnail generation)  --db <file>
+//   options: --out <dir> (default: the "dist" setting in familykeeper.json, else dist/)  --no-thumbs (skip thumbnail generation)  --db <file>
 //
 // The tree and the photos come from the database (core/config.mjs says which one);
 // thumbnails are cached by content hash in the cache folder next to it.
@@ -38,11 +38,12 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : d; };
 const MODE = args.includes('--public') ? 'public' : 'private';
-const OUT = path.resolve(ROOT, opt('out', 'dist'));
+const CONFIG = resolveConfig();
+// --out is relative to the familykeeper folder, as it always was; else the "dist" setting (core/config.mjs)
+const OUT = opt('out') ? path.resolve(ROOT, opt('out')) : CONFIG.distDir;
 const THUMBS = !args.includes('--no-thumbs');
 const THUMB_SIZE = 480;
 const SITE = path.join(ROOT, 'site');
-const CONFIG = resolveConfig();
 const DB = openDb(CONFIG.db);
 const vfs = dbVfs(DB);
 const CACHE = path.join(CONFIG.cacheDir, 'thumbs');

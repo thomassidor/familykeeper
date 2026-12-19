@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **`"dist"` in `familykeeper.json`**: where `familykeeper build` writes the site and where `serve`
+  serves it from (relative to the file). Without it, `dist/` inside the familykeeper folder as before.
 - **The tree can be kept in the database.** `familykeeper tree store` moves it in once, checked
   against the tree built from the files, as people, families, family members, events and photo links.
   From then on it is changed on the site and no longer built from the imported files, which stay as the

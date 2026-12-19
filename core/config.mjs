@@ -4,7 +4,9 @@
 //
 // familykeeper.json is looked for in the current folder, then in the familykeeper folder itself.
 // Relative paths in it are relative to the file. The cache (thumbnails, scratch for agent
-// tasks) goes next to the database unless "cacheDir" says otherwise.
+// tasks) goes next to the database unless "cacheDir" says otherwise. The built site goes to the
+// dist/ folder inside familykeeper unless "dist" says otherwise (keep it next to your own data when
+// familykeeper is a checkout you do not want family files in).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,5 +27,6 @@ export function resolveConfig({ argv = process.argv.slice(2), env = process.env,
       : json.db ? path.resolve(base, json.db)
         : path.resolve(cwd, 'family.fkdb');
   const cacheDir = json.cacheDir ? path.resolve(base, json.cacheDir) : path.join(path.dirname(db), '.familykeeper-cache');
-  return { db, cacheDir, configFile: file, appRoot: APP_ROOT };
+  const distDir = json.dist ? path.resolve(base, json.dist) : path.join(APP_ROOT, 'dist');
+  return { db, cacheDir, distDir, configFile: file, appRoot: APP_ROOT };
 }

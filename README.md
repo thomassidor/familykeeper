@@ -103,7 +103,9 @@ stored rows must give back exactly the tree the files built, or nothing is kept.
 
 One file: the database. Which one is decided in this order: `--db <file>`, the `FAMILYKEEPER_DB`
 environment variable, `"db"` in `familykeeper.json` (in the current folder or the familykeeper folder;
-see `familykeeper.example.json`), else `./family.fkdb`.
+see `familykeeper.example.json`), else `./family.fkdb`. `familykeeper build` writes the site to `dist/`
+in the familykeeper folder, or to `"dist"` in `familykeeper.json`: set that when familykeeper is a
+checkout (a git submodule, say) that should never hold the family's own files.
 
 Inside it:
 

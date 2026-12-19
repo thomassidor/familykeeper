@@ -30,11 +30,12 @@ import { siteConfig } from '../core/site-config.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : d; };
-const DEV = args.includes('--dev') || !fs.existsSync(path.join(ROOT, 'dist', 'index.html'));
+const CONFIG = resolveConfig();
+// without a build (familykeeper build) the site is served straight from site/ and the database
+const DEV = args.includes('--dev') || !fs.existsSync(path.join(CONFIG.distDir, 'index.html'));
 const PORT = Number(opt('port', process.env.PORT || 5175));
 const HOST = opt('host', process.env.HOST || '127.0.0.1');
 
-const CONFIG = resolveConfig();
 const svc = createService(CONFIG.db);
 const auth = createAuth(svc.db);
 const limiter = createLimiter();
@@ -53,7 +54,7 @@ if (!auth.hasCodes()) {
 
 const mounts = DEV
   ? [['/', path.join(ROOT, 'site')]]
-  : [['/', path.join(ROOT, 'dist')]];
+  : [['/', CONFIG.distDir]];
 const PUBLIC = new Set(['/login.html', '/js/login.js', '/js/theme-early.js', '/img/favicon.svg']);
 
 const TYPES = {
@@ -200,7 +201,7 @@ async function api(req, res, urlPath, who) {
   const query = new URL(req.url, 'http://x').searchParams;
 
   if (seg[0] === 'data') {
-    dataApi ||= createDataApi({ svc, config: CONFIG, auth, root: ROOT, dev: DEV, json, send, headers: BASE_HEADERS });
+    dataApi ||= createDataApi({ svc, config: CONFIG, auth, dev: DEV, json, send, headers: BASE_HEADERS });
     const handled = await dataApi(req, res, seg, query, who);
     if (handled !== null) return handled;
     return json(res, 404, { error: 'Not found' });

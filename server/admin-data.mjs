@@ -50,8 +50,8 @@ function lastDataChange(db) {
   return db.raw.prepare(`SELECT MAX(at) at FROM audit_log WHERE action LIKE 'files%' OR action LIKE 'import.%' OR action LIKE 'research.import%' OR action LIKE 'settings.%' OR action LIKE 'person.%' OR action LIKE 'tree.%'`).get().at || null;
 }
 
-function distInfo(root) {
-  const f = path.join(root, 'dist', 'data', 'tree.json');
+function distInfo(distDir) {
+  const f = path.join(distDir, 'data', 'tree.json');
   if (!fs.existsSync(f)) return null;
   try {
     const t = JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -59,7 +59,7 @@ function distInfo(root) {
   } catch { return { builtAt: fs.statSync(f).mtime.toISOString(), mode: null }; }
 }
 
-export function createDataApi({ svc, config, auth, root, dev, json, send, headers }) {
+export function createDataApi({ svc, config, auth, dev, json, send, headers }) {
   const { db, vfs } = svc;
   const outcome = (res, r) => json(res, 200, { report: r.report, warnings: r.warnings, written: r.written, removed: r.removed, dryRun: r.dryRun });
   const rejected = (res, e) => json(res, 422, { error: 'Not stored: a check failed.', errors: e.errors, warnings: e.warnings });
@@ -82,7 +82,7 @@ export function createDataApi({ svc, config, auth, root, dev, json, send, header
         settings: db.settings(),
         known: KNOWN_SETTINGS,
         codes: auth.sharedCodes(),
-        site: dev ? { mode: 'dev' } : { mode: 'dist', dist: distInfo(root), lastDataChange: lastDataChange(db) },
+        site: dev ? { mode: 'dev' } : { mode: 'dist', dist: distInfo(config.distDir), lastDataChange: lastDataChange(db) },
         imports: db.importHistory(15),
       });
     }
