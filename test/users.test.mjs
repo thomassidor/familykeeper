@@ -66,7 +66,9 @@ test('a personal code signs in as that person, typed in any case and with or wit
   const me = await (await req('/api/me', { cookie })).json();
   assert.equal(me.name, 'Carl');
   assert.equal(me.role, 'contributor');
-  assert.equal((await req('/api/login', { method: 'POST', body: { code: codes.Carl.slice(0, -1) + 'x' } })).status, 401);
+  // one character off (a code may end in any letter, so pick one it does not end in)
+  const wrong = codes.Carl.slice(0, -1) + (codes.Carl.endsWith('x') ? 'y' : 'x');
+  assert.equal((await req('/api/login', { method: 'POST', body: { code: wrong } })).status, 401);
 });
 
 test('what each role may do', async () => {
