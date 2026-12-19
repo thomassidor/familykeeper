@@ -295,8 +295,20 @@ const server = http.createServer(async (req, res) => {
     return sendFile(req, res, urlPath);
   } catch (e) {
     console.error(e);
-    // a refused upload may still be arriving: answer, then close the connection instead of reading on
-    if (!res.headersSent) json(res, e.status || 500, { error: e.status ? e.message : String(e?.message || e) }, e.status === 413 ? { Connection: 'close' } : {});
+    if (res.headersSent) return;
+    const answer = () => { if (!res.headersSent) json(res, e.status || 500, { error: e.status ? e.message : String(e?.message || e) }, e.status === 413 ? { Connection: 'close' } : {}); };
+    // a refused upload may still be arriving. One of a known, modest size is read to the end and thrown
+    // away first, so the client gets the answer rather than a reset connection (a browser would show a
+    // network error); a bigger one, or one of unknown size, is answered at once and the connection closed.
+    const declared = Number(req.headers['content-length']) || 0;
+    if (e.status === 413 && !req.complete && !req.destroyed && declared > 0 && declared <= 64 * 1048576) {
+      req.on('end', answer);
+      req.on('close', answer);
+      req.on('error', () => {});
+      req.resume();
+      return;
+    }
+    answer();
   }
 });
 
