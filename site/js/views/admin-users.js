@@ -7,7 +7,7 @@ import { adminNav } from './admin-nav.js';
 const when = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 const ROLE_HELP = {
   viewer: 'sees the whole site',
-  contributor: 'will add people and change their details once editing is on the site (until then, as a viewer)',
+  contributor: 'also adds people, changes their details and their family links',
   admin: 'also manages users, photos, research and data',
 };
 

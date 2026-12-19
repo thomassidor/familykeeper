@@ -4,6 +4,18 @@ import { html, raw, tidy, formatDate, dateKey, ageBetween, humanize, cap } from 
 import * as D from '../data.js';
 import { openLightbox } from '../lightbox.js';
 import { researchPanel, researchTimelineEvents, confidenceBadge, dataNotesPanel, correctionsPanel } from './research.js';
+import * as API from '../api.js';
+
+const shortWhen = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+
+/** "Added on the site by Anna, 3 Dec 2026 · last changed by Ben, …" */
+function editedLine(p) {
+  const bits = [];
+  if (p.addedBy) bits.push(`Added on the site${p.addedBy.by ? ` by ${p.addedBy.by}` : ''}${p.addedBy.at ? `, ${shortWhen(p.addedBy.at)}` : ''}`);
+  if (p.edited) bits.push(`${bits.length ? 'last changed' : 'Changed on the site'}${p.edited.by ? ` by ${p.edited.by}` : ''}, ${shortWhen(p.edited.at)}`);
+  if (!bits.length) return '';
+  return html`<p class="muted small edited-line">${bits.join(' · ')}${API.canEdit() ? html` · <button type="button" class="btn-link" data-history>History</button>` : ''}</p>`;
+}
 
 const arr = (x) => (Array.isArray(x) ? x : []);
 
@@ -343,8 +355,11 @@ export function renderPerson(app, id) {
         <p class="life">${D.lifeYears(p)}${age != null ? html` <span class="muted">(aged ${age})</span>` : ''}</p>
         ${!priv && birth?.placeLabel ? html`<p class="muted">Born in ${tidy(birth.placeLabel)}</p>` : ''}
         ${!priv && occupation ? html`<p class="muted">${tidy(occupation)}</p>` : ''}
+        ${editedLine(p)}
         <div class="actions">
           <a class="btn" href="#/tree/${encodeURIComponent(p.id)}">View in tree</a>
+          ${API.canEdit() ? html`<button type="button" class="btn" data-edit>Edit details</button>
+            <button type="button" class="btn" data-add-relative>Add relative</button>` : ''}
           ${priv ? '' : arr(p.links).filter((l) => /^https?:\/\//.test(l?.url || '')).map((l) => html`<a class="btn btn-ghost" href="${l.url}" target="_blank" rel="noopener noreferrer">${l.system === 'web' ? l.label : `On ${l.label}`} ↗</a>`)}
         </div>
       </div>
@@ -381,5 +396,11 @@ export function renderPerson(app, id) {
     const el = document.getElementById(`finding-${a.dataset.finding}`);
     if (el) { el.closest('details')?.setAttribute('open', ''); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); }
   }));
+  if (API.canEdit()) {
+    const load = () => import('./person-edit.js');
+    app.querySelector('[data-edit]')?.addEventListener('click', async (e) => (await load()).openEditPerson(p, e.currentTarget));
+    app.querySelector('[data-add-relative]')?.addEventListener('click', async (e) => (await load()).openAddRelative(p, e.currentTarget));
+    app.querySelector('[data-history]')?.addEventListener('click', async (e) => (await load()).openHistory(p, e.currentTarget));
+  }
   document.title = `${D.displayName(p)} · ${document.body.dataset.siteTitle || 'Family tree'}`;
 }

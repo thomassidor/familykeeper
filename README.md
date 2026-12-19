@@ -57,7 +57,7 @@ Everyone signs in with their own code, and has one of three roles:
 | role | may |
 |---|---|
 | **Viewer** | see the whole site |
-| **Contributor** | for people who will add and change people on the site (editing comes next); until then the same as a viewer |
+| **Contributor** | also add people, link relatives, take wrong family links out and change details (names, dates, places, occupation, about), once the tree is kept in the database (below) |
 | **Admin** | also manage users, photos, research, data and settings |
 
 Add people on **Admin → Users**, or with `familykeeper user add "Anna" --role contributor`. The code is
@@ -70,7 +70,34 @@ keep working until you turn them off on **Admin → Users** (or change them with
 viewer|admin <code>`). Changes made with the shared admin code are logged as "Shared admin code".
 
 **Every change is logged**: who made it, when, and what it was, with the value before and after. See it
-on **Admin → Change log** (filter by who made it and by kind of change) or with `familykeeper log`.
+on **Admin → Change log** (filter by who made it, by kind of change, or by a person in the tree), on a
+person's page (**History**), or with `familykeeper log`.
+
+## Keeping the tree in the database
+
+A new familykeeper builds its tree from what you import: a GEDCOM export, your adapters, enrichment
+files, corrections. That suits a family whose tree is kept somewhere else and imported again from time
+to time. When the site is to become *the* place the tree is kept, move it into the database once:
+
+```sh
+familykeeper backup before-the-move.fkdb
+familykeeper tree store --check      # tries it and changes nothing
+familykeeper tree store
+```
+
+The tree is stored as people, families, family members, events and photo links, and checked: the
+stored rows must give back exactly the tree the files built, or nothing is kept. From then on:
+
+- contributors and admins add people, link relatives, take wrong family links out and change details on
+  each person's page (**Edit details**, **Add relative**); each change goes straight into the rows and
+  the change log. With `serve --dev` it shows at once; a built site shows it after the next
+  `familykeeper build`.
+- research is still attached from the research files on every build, as before.
+- the imported files stay in the data folder as the record of where the tree came from. A new GEDCOM,
+  corrections, additions, enrichment or external tree is refused, since it would no longer change
+  anything.
+- `familykeeper export gedcom family.ged` (or **Admin → Data → Download the tree as GEDCOM**) takes
+  the tree to another genealogy program.
 
 ## Where the data lives
 
@@ -83,9 +110,10 @@ Inside it:
 - **a data folder**: path → content, each distinct file stored once (`familykeeper files ls`).
   `sources/*.ged`, `media/…`, `enrichment/*.json`, `external/*.json`, `corrections.json`,
   `additions.json`, `research/*.json`. [docs/formats.md](docs/formats.md) describes each format.
-- **the tree**: built from those files by `core/pipeline.mjs` and cached. Any change to a file, a
-  pipeline setting or the code rebuilds it on the next read. `familykeeper materialize` rebuilds it now
-  and shows the log.
+- **the tree**: built from those files by `core/pipeline.mjs` and cached, or, once it is kept in the
+  database, put together from its own tables (`core/tree-store.mjs`) with the research attached from
+  the files. Any change to a file, a pipeline setting, the stored tree or the code rebuilds it on the
+  next read. `familykeeper materialize` rebuilds it now and shows the log.
 - **tables**: who is where in which photo, dates set by hand, the AI's photo observations, the research
   plan and its log, settings, the audit log and import history. The sign-in code hashes and session
   secret have a table of their own, which `backup --no-secrets` leaves out.
@@ -279,3 +307,5 @@ test/                      node:test
 - Only the first parent family of a person is used for the tree (others appear on the person page).
 - Search covers names and years, not places.
 - The interface is in English only.
+- A change made on the site has no undo button yet; the change log keeps the values before it.
+- A tree starts from an import (a GEDCOM file); the first person of an empty tree cannot be added on the site.

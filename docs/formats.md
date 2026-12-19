@@ -15,6 +15,26 @@ built from those files every time one of them changes, in this order:
 Every file is checked before it is stored: a file that does not match its format is refused, with
 the reasons, and nothing changes. `familykeeper import … --dry-run` shows what a file would change.
 
+Once the tree is kept in the database (`familykeeper tree store`, see the README), steps 1 to 5 and
+the additions and corrections of step 6 no longer run: their result is stored as rows and changed on
+the site. Only the research groups and photo-dating results are still attached from the files, on
+every build. Files of the other kinds are then refused.
+
+### The stored tree (`core/tree-store.mjs`)
+
+| table | holds |
+|---|---|
+| `tree_people` | one row per person; `data` is everything without a table of its own (names, notes, links, …), with copies of the name, sex and "has died" for queries |
+| `tree_families` | one row per family; `data` likewise |
+| `tree_members` | who is husband, wife or child in which family, in the family's order and the person's own order |
+| `tree_events` | each person's and family's events in order (birth and death are events; `person.birth` is the first birth event), with copies of type, date, year and place for queries |
+| `tree_media` | each person's and family's photo links in order |
+| `tree_meta` | the rest of the tree document (`doc.meta`, `doc.albums`, `doc.corrections`), when it was stored, and a revision every change raises |
+
+A row changed on the site records when and by whom (`updated_at`, `updated_by`; `created_*` for a new
+one), and the tree shows it as `person.edited` / `person.addedBy` (`{ at, by }`, the name). A public
+build leaves those out. People and families added on the site get ids starting with `P-` and `PF-`.
+
 ## GEDCOM
 
 GEDCOM 5.5 and 5.5.1, in UTF-8, UTF-16, ANSEL, CP437 or Windows-1252 (read from the `CHAR` line).

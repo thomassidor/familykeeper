@@ -815,14 +815,40 @@ button.chip { font: inherit; cursor: pointer; }
 .films video { width: 100%; max-width: 640px; border-radius: 8px; background: #000; display: block; }
 .films audio { width: 100%; max-width: 640px; }
 
-/* ---------- forms on the admin pages, the signed-in name ---------- */
+/* ---------- editing people (person-edit.js) ---------- */
 .whoami { font-size: .85rem; color: var(--muted); white-space: nowrap; max-width: 10rem; overflow: hidden; text-overflow: ellipsis; }
+.edited-line { margin: .2rem 0 0; }
+.pe-dialog { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); padding: 0; width: min(44rem, calc(100vw - 1.5rem)); max-height: calc(100vh - 2rem); box-shadow: var(--shadow); }
+.pe-dialog::backdrop { background: rgb(10 10 12 / .55); }
+.pe-dialog [hidden] { display: none !important; }
+.pe-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.25rem .25rem; position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.pe-head h2 { margin: 0; font-size: 1.3rem; }
+.pe-dialog > :not(.pe-head) { padding: 0 1.25rem; }
+.pe-dialog > :last-child { padding-bottom: 1.25rem; }
+.pe-form { display: grid; gap: .75rem; }
 .pe-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .6rem 1rem; }
 .pe-field { display: grid; gap: .2rem; margin: 0; min-width: 0; align-content: start; }
-.pe-field > span { font-weight: 600; font-size: .9rem; }
+.pe-field > span, .pe-field legend { font-weight: 600; font-size: .9rem; }
+.pe-field small { font-size: .78rem; }
 .pe-grid .wide { grid-column: 1 / -1; }
-.us-add input, .us-add select, .us-role { font: inherit; padding: .4rem .55rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); width: 100%; box-sizing: border-box; }
+.pe-dialog input:not([type=radio]):not([type=checkbox]), .pe-dialog select, .pe-dialog textarea, .us-add input, .us-add select, .us-role {
+  font: inherit; padding: .4rem .55rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); width: 100%; box-sizing: border-box; }
 .us-role { width: auto; padding: .2rem .4rem; }
+.pe-dialog textarea { resize: vertical; min-height: 5rem; }
+.pe-sex, .pe-mode { border: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; align-items: center; }
+.pe-sex legend, .pe-mode legend { padding: 0; margin-bottom: .2rem; width: 100%; }
+.pe-check { display: flex; gap: .5rem; align-items: center; }
+.pe-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; position: sticky; bottom: 0; background: var(--surface); padding: .6rem 0; border-top: 1px solid var(--border); }
+.pe-spacer { flex: 1; }
+.pe-found { list-style: none; margin: .3rem 0 0; padding: 0; border: 1px solid var(--border); border-radius: 8px; max-height: 14rem; overflow: auto; }
+.pe-found:empty { display: none; }
+.pe-found li { padding: .4rem .6rem; cursor: pointer; }
+.pe-found li:hover, .pe-found li:focus, .pe-found li[aria-selected="true"] { background: var(--bg-2); outline: none; }
+.pe-found li[aria-selected="true"] { font-weight: 600; }
+.pe-history { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: .6rem; }
+.pe-history > li { border-left: 3px solid var(--border); padding-left: .75rem; }
+.pe-changes { margin: .2rem 0 0; padding-left: 1.1rem; font-size: .88rem; color: var(--muted); }
+.pe-changes strong { color: var(--text); font-weight: 600; }
 
 /* ---------- Admin → Users, Change log ---------- */
 .us-reveal:empty { display: none; }

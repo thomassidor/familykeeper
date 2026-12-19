@@ -1,5 +1,6 @@
-// Users, roles and the change log, through the real server on a demo database: personal codes,
-// what each role may do, and that every change names who made it.
+// Users, roles and the change log, through the real server on a demo database whose tree is kept in
+// the database: personal codes, what each role may do, adding and editing people, and that every
+// change names who made it.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
@@ -10,6 +11,7 @@ import { openDb } from '../core/db.mjs';
 import { loadDemo } from '../core/demo.mjs';
 import { createAuth } from '../server/auth.mjs';
 import { backup } from '../core/backup.mjs';
+import { storeTree } from '../core/tree-store.mjs';
 import { tmpdir } from './helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -23,6 +25,7 @@ before(async () => {
   dbFile = path.join(tmpdir('users'), 'demo.fkdb');
   const db = openDb(dbFile);
   loadDemo(db);
+  storeTree(db);
   const auth = createAuth(db);
   auth.setCode('admin', ADMIN);
   for (const [name, role] of [['Vera', 'viewer'], ['Carl', 'contributor'], ['Cleo', 'contributor'], ['Ada', 'admin']]) codes[name] = auth.addUser({ name, role }, 'test').code;
@@ -75,10 +78,70 @@ test('what each role may do', async () => {
   const vera = await signIn(codes.Vera), carl = await signIn(codes.Carl), ada = await signIn(codes.Ada);
   assert.equal((await req('/data/tree.json', { cookie: vera })).status, 200);
   assert.equal((await req('/data/tree.json', { cookie: carl })).status, 200);
+  assert.equal((await req('/api/people/I1', { cookie: vera })).status, 403, 'a viewer cannot open the edit form');
+  assert.equal((await req('/api/people', { cookie: vera, method: 'POST', body: { fields: { given: 'X' } } })).status, 403);
+  assert.equal((await req('/api/people/I1', { cookie: carl })).status, 200, 'a contributor can');
+  assert.equal((await (await req('/api/me', { cookie: vera })).json()).canEdit, false);
+  assert.equal((await (await req('/api/me', { cookie: carl })).json()).canEdit, true);
   assert.equal((await req('/api/admin/users', { cookie: vera })).status, 403, 'a viewer is no admin');
   assert.equal((await req('/api/admin/users', { cookie: carl })).status, 403, 'a contributor is no admin');
   assert.equal((await req('/api/admin/log', { cookie: carl })).status, 403);
   assert.equal((await req('/api/admin/users', { cookie: ada })).status, 200);
+});
+
+test('adding a child, changing details, family links, and the history names who did it', async () => {
+  const carl = await signIn(codes.Carl), cleo = await signIn(codes.Cleo), ada = await signIn(codes.Ada);
+  const add = await jsonOf(await req('/api/people', { cookie: carl, method: 'POST', body: {
+    fields: { given: 'Rosa', surname: 'Hartwell', sex: 'F', birthDate: '2 March 1885', birthPlace: 'Bristol' },
+    relation: { to: 'I1', as: 'child' },
+  } }));
+  assert.equal(add.status, 200, JSON.stringify(add.body));
+  const id = add.body.id;
+  assert.match(id, /^P-/);
+  let tree = await (await req('/data/tree.json', { cookie: carl })).json();
+  const rosa = tree.people[id];
+  assert.equal(rosa.name.full, 'Rosa Hartwell');
+  assert.equal(rosa.birth.date.iso, '1885-03-02');
+  assert.equal(rosa.addedBy.by, 'Carl');
+  assert.ok(rosa.childOf.some((f) => [tree.families[f].husband, tree.families[f].wife].includes('I1')), 'a child of I1');
+
+  const edit = await jsonOf(await req(`/api/people/${id}`, { cookie: carl, method: 'PUT', body: { fields: { birthDate: '1886', about: 'Kept the shop.' } } }));
+  assert.equal(edit.status, 200);
+  assert.deepEqual(Object.keys(edit.body.changes).sort(), ['about', 'birthDate']);
+  assert.equal((await req(`/api/people/${id}`, { cookie: carl, method: 'PUT', body: { fields: { birthDate: 'soon' } } })).status, 400);
+  assert.equal((await req(`/api/people/${id}`, { cookie: carl, method: 'PUT', body: { fields: { given: '', surname: ' ' } } })).status, 400, 'no one is left without a name');
+
+  // an imported person: changed in place, and the tree says who changed them
+  assert.equal((await req('/api/people/I1', { cookie: carl, method: 'PUT', body: { fields: { nickname: 'Tom' } } })).status, 200);
+  tree = await (await req('/data/tree.json', { cookie: carl })).json();
+  assert.equal(tree.people.I1.name.nickname, 'Tom');
+  assert.equal(tree.people.I1.edited.by, 'Carl');
+
+  // linking someone already in the tree as a partner, then taking the link out again
+  const info = await (await req('/api/people/I7', { cookie: carl })).json();
+  const link = await jsonOf(await req('/api/people', { cookie: carl, method: 'POST', body: { existing: 'I6', relation: { to: 'I7', as: 'partner' } } }));
+  assert.equal(link.status, 200, JSON.stringify(link.body));
+  const after = await (await req('/api/people/I6', { cookie: carl })).json();
+  const l = after.links.find((x) => x.family === link.body.family);
+  assert.match(l.label, /^partner of /);
+  assert.equal((await req(`/api/people/I6/links/${link.body.family}/${l.role}`, { cookie: carl, method: 'DELETE' })).status, 200);
+  tree = await (await req('/data/tree.json', { cookie: carl })).json();
+  assert.equal(tree.families[link.body.family], undefined, 'the family left with one person went');
+  assert.equal((await (await req('/api/people/I7', { cookie: carl })).json()).links.length, info.links.length);
+
+  // removing: not someone else's addition, not an imported person; yes for whoever added them or an admin
+  assert.equal((await req(`/api/people/${id}`, { cookie: cleo, method: 'DELETE' })).status, 403);
+  assert.equal((await req('/api/people/I2', { cookie: carl, method: 'DELETE' })).status, 403);
+  assert.equal((await (await req(`/api/people/${id}`, { cookie: carl })).json()).canDelete, true);
+  const { history } = await (await req(`/api/people/${id}/history`, { cookie: carl })).json();
+  assert.deepEqual(history.map((h) => h.action), ['person.update', 'person.add']);
+  assert.ok(history.every((h) => h.actorName === 'Carl'));
+  assert.deepEqual(history[0].detail.changes.birthDate, { from: '1885-03-02', to: '1886' });
+  assert.equal((await req(`/api/people/${id}`, { cookie: carl, method: 'DELETE' })).status, 200);
+  tree = await (await req('/data/tree.json', { cookie: carl })).json();
+  assert.equal(tree.people[id], undefined);
+  const removed = (await (await req(`/api/admin/log?person=${id}`, { cookie: ada })).json()).log.find((r) => r.action === 'person.delete');
+  assert.equal(removed.detail.person.name.full, 'Rosa Hartwell', 'the log keeps what was removed');
 });
 
 test('managing users: codes shown once, roles take effect at once, turning off signs out', async () => {
@@ -133,7 +196,7 @@ test('the change log names everyone, filters by who and by kind, and holds no co
   const { log, actors } = await (await req('/api/admin/log?limit=500', { cookie: ada })).json();
   const names = new Set(log.map((r) => r.actorName));
   for (const n of ['Carl', 'Ada', 'Shared admin code']) assert.ok(names.has(n), `${n} is in the log`);
-  for (const a of ['settings.set', 'user.add', 'user.update', 'user.disable', 'user.code.reset', 'auth.code.off', 'auth.signin']) {
+  for (const a of ['person.add', 'person.update', 'person.link', 'person.unlink', 'person.delete', 'settings.set', 'user.add', 'user.update', 'user.disable', 'user.code.reset', 'auth.code.off', 'auth.signin']) {
     assert.ok(log.some((r) => r.action === a), `${a} is logged`);
   }
   assert.equal(log.find((r) => r.action === 'settings.set').actorName, 'Ada', 'admin-page changes name who made them');

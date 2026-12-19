@@ -14,7 +14,7 @@ const birthYear = (p) => D.birthEvent(p)?.date?.year ?? null;
 let cached = null;
 
 function computeLayout() {
-  if (cached) return cached;
+  if (cached && cached.version === D.version()) return cached;
   const rootId = D.rootId();
 
   // ----- generation of every person, by walking out from the root -----
@@ -238,7 +238,7 @@ function computeLayout() {
     return { g, y: yOf(g), h: rowH.get(g), title: genName(g), range, count: nodes.filter((n) => n.g === g).length };
   });
 
-  cached = { nodes, paths, labels, minX, gens };
+  cached = { nodes, paths, labels, minX, gens, version: D.version() };
   return cached;
 }
 

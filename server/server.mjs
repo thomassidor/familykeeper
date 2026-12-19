@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The familykeeper web server: sign-in (personal codes with a role, or the shared viewer/admin codes),
-// the site, and the admin API.
+// the site, editing people (contributors and admins, once the tree is kept in the database), and the
+// admin API.
 //
 //   node server/server.mjs            serves the built site (dist/)
 //   node server/server.mjs --dev      serves site/ from the source folder and /data/ from the database
@@ -17,7 +18,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createService } from './service.mjs';
-import { createAuth, createLimiter } from './auth.mjs';
+import { createAuth, createLimiter, atLeast } from './auth.mjs';
+import { createPeopleApi } from './people.mjs';
+import { isStored } from '../core/tree-store.mjs';
 import { createUsersApi } from './admin-users.mjs';
 import { resolveConfig } from '../core/config.mjs';
 import { createDataApi } from './admin-data.mjs';
@@ -69,7 +72,7 @@ const BASE_HEADERS = {
 };
 let researchApi = null;
 let dataApi = null;   // made on first use (needs json/send, defined below)
-let usersApi = null;
+let usersApi = null, peopleApi = null;
 
 function resolveFile(urlPath) {
   for (const [prefix, dir] of mounts) {
@@ -172,13 +175,24 @@ async function api(req, res, urlPath, who) {
   if (urlPath === '/api/logout' && m === 'POST') return json(res, 200, { ok: true }, { 'Set-Cookie': auth.clearCookie(isSecure(req)) });
   if (urlPath === '/api/me') {
     if (!who) return json(res, 200, { role: null });
-    return json(res, 200, { role, name: who.name, userId: who.userId, shared: who.shared });
+    // canEdit: may add and change people (needs the tree kept in the database); live: the site reads the
+    // tree from the database, so a change shows at once (not in a built dist/)
+    return json(res, 200, { role, name: who.name, userId: who.userId, shared: who.shared, canEdit: atLeast(role, 'contributor') && isStored(svc.db), live: DEV });
   }
   // the sign-in page shows the site's name (only when the owner set one: site.title)
   if (urlPath === '/api/title') return json(res, 200, { title: svc.db.setting('site.title') || null });
   if (!role) return json(res, 401, { error: 'Sign in first.' });
 
   if (urlPath === '/api/overlay' && m === 'GET') return json(res, 200, svc.overlay());
+
+  // adding people and changing their details: contributors and admins
+  if (urlPath === '/api/people' || urlPath.startsWith('/api/people/')) {
+    if (!atLeast(role, 'contributor')) return json(res, 403, { error: 'Only contributors and admins can change the tree.' });
+    peopleApi ||= createPeopleApi({ svc, json, readJson, actorName: (a) => auth.actorName(a) });
+    const handled = await peopleApi(req, res, urlPath.slice(1).split('/').slice(1).map(decodeURIComponent), who);
+    if (handled !== null) return handled;
+    return json(res, 404, { error: 'Not found' });
+  }
 
   if (!urlPath.startsWith('/api/admin/')) return json(res, 404, { error: 'Not found' });
   if (role !== 'admin') return json(res, 403, { error: 'Only for admins.' });

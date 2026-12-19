@@ -16,6 +16,26 @@ export function loadCorrections(json) {
 
 import { mediaId, primarySystemOf } from '../tree-shape.mjs';
 
+/**
+ * What the research needs from the corrections without applying them: ids merged away (aliases),
+ * findings a correction resolves, and the data-note rules. The same values applyCorrections returns,
+ * for a tree whose corrections are already in it (a tree kept in the database).
+ */
+export function correctionRules(list) {
+  const aliases = {}, resolved = new Map(), noteRules = [];
+  for (const c of list || []) {
+    for (const op of c.ops || []) {
+      if (op.op === 'removeChild') noteRules.push({ person: op.person, test: /parent|famil|child (of|in)/i, title: c.title });
+      else if (op.op === 'merge') {
+        aliases[op.remove] = op.keep;
+        noteRules.push({ person: op.keep, test: new RegExp(`${op.remove}|duplicate|two .{0,40}records`, 'i'), title: c.title });
+      }
+    }
+    for (const fid of c.resolves || []) resolved.set(fid, c.title);
+  }
+  return { aliases, resolved, noteRules };
+}
+
 const nameOf = (tree, id) => tree.people[id]?.name?.full || id;
 const sameDate = (a, b) => (a?.iso || a?.raw || null) === (b?.iso || b?.raw || null);
 

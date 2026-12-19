@@ -2,8 +2,8 @@
 // import, upload and research import, so nothing changes the family tree unseen.
 
 import { overlayVfs, dbVfs } from './vfs.mjs';
-import { buildTree } from './pipeline.mjs';
-import { pipelineOptions, treeJson, treeStatus, materialize } from './materialize.mjs';
+import { buildCurrent, treeJson, treeStatus, materialize } from './materialize.mjs';
+import { isStored } from './tree-store.mjs';
 
 function summarize(tree, warnings) {
   const people = new Map(Object.values(tree.people).map((p) => [p.id, p]));
@@ -44,7 +44,7 @@ export function compareTrees(before, after) {
 const EMPTY = { meta: {}, people: {}, families: {} };
 function current(db) {
   // a new database has no GEDCOM yet: everything a change brings is new
-  if (!dbVfs(db).list('sources').some((f) => /\.ged$/i.test(f))) return summarize(EMPTY, []);
+  if (!isStored(db) && !dbVfs(db).list('sources').some((f) => /\.ged$/i.test(f))) return summarize(EMPTY, []);
   const tree = JSON.parse(treeJson(db).json);
   return summarize(tree, treeStatus(db)?.warnings);
 }
@@ -57,7 +57,7 @@ export function preview(db, change, opts = {}) {
   const before = current(db);
   const ov = overlayVfs(dbVfs(db));
   change(ov);
-  const r = buildTree(ov, { ...pipelineOptions(db), ...opts });
+  const r = buildCurrent(db, ov, opts);
   return { report: withOrphans(db, compareTrees(before, summarize(r.tree, r.warnings)), r.tree, before.tree), tree: r.tree, warnings: r.warnings, vfs: ov };
 }
 
