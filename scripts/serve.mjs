@@ -11,6 +11,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveConfig } from '../core/config.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -20,7 +21,7 @@ const PORT = Number(opt('port', process.env.PORT || 5173));
 const HOST = opt('host', '127.0.0.1');
 
 const mounts = DIST
-  ? [['/', path.join(ROOT, 'dist')]]
+  ? [['/', resolveConfig().distDir]]
   : [['/data/', path.join(ROOT, 'data')], ['/', path.join(ROOT, 'site')]];
 
 const TYPES = {
