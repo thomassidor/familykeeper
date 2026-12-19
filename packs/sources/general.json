@@ -1,0 +1,42 @@
+{
+ "pack": "general",
+ "title": "International sites",
+ "note": "Archives and indexes with what is known about their limits. access: open (the research tools may fetch) | owner (only the owner, in their own browser) | login | forbidden (never fetched).",
+ "sources": [
+  {
+   "id": "familysearch",
+   "name": "FamilySearch",
+   "domains": [
+    "familysearch.org"
+   ],
+   "match": [
+    "familysearch"
+   ],
+   "access": "owner"
+  },
+  {
+   "id": "myheritage",
+   "name": "MyHeritage",
+   "domains": [
+    "myheritage.com",
+    "myheritage.dk",
+    "myheritage.pl"
+   ],
+   "match": [
+    "myheritage"
+   ],
+   "access": "login"
+  },
+  {
+   "id": "geni",
+   "name": "Geni",
+   "domains": [
+    "geni.com"
+   ],
+   "match": [
+    "geni.com"
+   ],
+   "access": "forbidden"
+  }
+ ]
+}

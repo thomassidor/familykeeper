@@ -1,0 +1,97 @@
+// The tree, built from the files in the database and kept there as a cache.
+//
+// inputsHash covers every file (path + content hash), the pipeline settings, the pipeline
+// version and the source code that builds the tree (so an upgrade rebuilds it), so any change to
+// an input rebuilds the tree on the next read and nothing else does.
+
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { APP_ROOT } from './config.mjs';
+import { dbVfs } from './vfs.mjs';
+import { buildTree, PIPELINE_VERSION } from './pipeline.mjs';
+import { adapterSignature, adapters } from './adapters.mjs';
+
+/** A hash of the code the tree is built with: core/, importers/, packs/ and the loaded adapters. */
+const CODE = (() => {
+  const h = crypto.createHash('sha256');
+  const walk = (dir) => {
+    if (!fs.existsSync(dir)) return;
+    for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const abs = path.join(dir, e.name);
+      if (e.isDirectory()) walk(abs);
+      else if (/\.(mjs|js|json)$/.test(e.name)) h.update(`${path.relative(APP_ROOT, abs)}\n`).update(fs.readFileSync(abs));
+    }
+  };
+  for (const d of ['core', 'importers', 'packs']) walk(path.join(APP_ROOT, d));
+  for (const a of adapters()) walk(a.dir);
+  return h.digest('hex').slice(0, 16);
+})();
+
+const PIPELINE_SETTING = (k) => k.startsWith('pipeline.') || k.startsWith('tree.') || k.startsWith('privacy.');
+
+const KEY = 'tree';
+
+export function inputsHash(db) {
+  const h = crypto.createHash('sha256');
+  // the year: living heuristics count back from it
+  h.update(`pipeline ${PIPELINE_VERSION}\ncode ${CODE}\nadapters ${adapterSignature()}\nyear ${new Date().getFullYear()}\n`);
+  for (const [k, v] of Object.entries(db.settings())) if (PIPELINE_SETTING(k)) h.update(`setting ${k}=${v}\n`);
+  for (const r of db.raw.prepare('SELECT path, sha256 FROM files ORDER BY path').all()) h.update(`${r.path} ${r.sha256}\n`);
+  return h.digest('hex');
+}
+
+/** Pipeline options stored in settings: pipeline.gedcom, pipeline.adapters (JSON list), and every
+ *  pipeline.* / tree.* setting for the steps and adapters that read their own. */
+export function pipelineOptions(db) {
+  const s = db.settings();
+  let adapters = null;
+  try { adapters = s['pipeline.adapters'] ? JSON.parse(s['pipeline.adapters']) : null; } catch { throw new Error('setting pipeline.adapters is not a JSON list'); }
+  return {
+    gedcom: s['pipeline.gedcom'] || undefined,
+    adapters,
+    settings: Object.fromEntries(Object.entries(s).filter(([k]) => PIPELINE_SETTING(k))),
+  };
+}
+
+/**
+ * Build the tree now and store it. Returns { json, tree, hash, log, warnings, builtAt }.
+ * The stored JSON is compact; the site reads it as it read data/tree.json.
+ */
+export function materialize(db, { now = new Date() } = {}) {
+  const hash = inputsHash(db);
+  const r = buildTree(dbVfs(db), { ...pipelineOptions(db), now });
+  const json = JSON.stringify(r.tree);
+  const builtAt = now.toISOString();
+  db.raw.prepare(`INSERT INTO materialized (key, inputs_hash, built_at, data, log) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(key) DO UPDATE SET inputs_hash = excluded.inputs_hash, built_at = excluded.built_at, data = excluded.data, log = excluded.log`)
+    .run(KEY, hash, builtAt, json, JSON.stringify({ log: r.log, warnings: r.warnings }));
+  return { json, tree: r.tree, hash, log: r.log, warnings: r.warnings, builtAt };
+}
+
+/** Metadata of the stored tree without loading it: { hash, builtAt, log, warnings, fresh }. */
+export function treeStatus(db) {
+  const row = db.raw.prepare('SELECT inputs_hash, built_at, log FROM materialized WHERE key = ?').get(KEY);
+  if (!row) return null;
+  const { log, warnings } = JSON.parse(row.log || '{}');
+  return { hash: row.inputs_hash, builtAt: row.built_at, log: log || [], warnings: warnings || [], fresh: row.inputs_hash === inputsHash(db) };
+}
+
+/**
+ * The current tree as JSON text, rebuilt first when an input changed.
+ * Keeps the last one in memory per database handle, keyed by the inputs hash.
+ */
+const memo = new WeakMap();
+export function treeJson(db) {
+  const hash = inputsHash(db);
+  const m = memo.get(db);
+  if (m && m.hash === hash) return m;
+  const row = db.raw.prepare('SELECT inputs_hash, built_at, data FROM materialized WHERE key = ?').get(KEY);
+  const cur = row && row.inputs_hash === hash
+    ? { hash, json: row.data, builtAt: row.built_at }
+    : (({ json, builtAt }) => ({ hash, json, builtAt }))(materialize(db));
+  // the ETag: the content's own hash (two builds of the same inputs by different code differ)
+  cur.etag = crypto.createHash('sha256').update(cur.json).digest('hex').slice(0, 32);
+  memo.set(db, cur);
+  return cur;
+}

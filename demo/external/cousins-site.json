@@ -1,0 +1,95 @@
+{
+  "format": "familykeeper-external-tree",
+  "version": 1,
+  "system": "cousins-site",
+  "label": "the Lindqvist cousins' site",
+  "url": "https://example.org/lindqvist-cousins/",
+  "attribution": "The Lindqvist cousins (demo)",
+  "people": [
+    {
+      "id": "C1",
+      "sameAs": "I5",
+      "url": "https://example.org/lindqvist-cousins/lars"
+    },
+    {
+      "id": "C2",
+      "sameAs": "I15",
+      "url": "https://example.org/lindqvist-cousins/p2"
+    },
+    {
+      "id": "C3",
+      "name": "Ebba Holm",
+      "sex": "F",
+      "birth": {
+        "date": "1874",
+        "place": "Gävle, Sweden"
+      },
+      "death": {
+        "date": "1950",
+        "place": "Gävle, Sweden"
+      }
+    },
+    {
+      "id": "C4",
+      "name": "Nils Lindqvist",
+      "sex": "M",
+      "birth": {
+        "date": "1899",
+        "place": "Gävle, Sweden"
+      },
+      "death": {
+        "date": "1971"
+      },
+      "notes": [
+        "Ran the family shop."
+      ]
+    },
+    {
+      "id": "C5",
+      "name": "Greta Lindqvist",
+      "sex": "F",
+      "birth": {
+        "date": "1902",
+        "place": "Gävle, Sweden"
+      },
+      "death": {
+        "date": "1988"
+      }
+    }
+  ],
+  "families": [
+    {
+      "id": "CF1",
+      "husband": "C2",
+      "wife": "C3",
+      "children": [
+        "C4",
+        "C5"
+      ],
+      "marriage": {
+        "date": "1898",
+        "place": "Gävle, Sweden"
+      }
+    }
+  ],
+  "albums": [
+    {
+      "id": "shop",
+      "title": "The shop in Gävle"
+    }
+  ],
+  "media": [
+    {
+      "id": "CM1",
+      "file": "media/external/cousins/shop-1910.jpg",
+      "caption": "The shop, about 1910",
+      "date": "ca. 1910",
+      "album": "shop",
+      "tagged": [
+        "C2",
+        "C3",
+        "C4"
+      ]
+    }
+  ]
+}

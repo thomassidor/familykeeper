@@ -1,0 +1,59 @@
+// What the site needs besides the tree, from settings (served as data/site.json, and written by the
+// static build): the title, the language for sorting names, and the history shown on the timeline.
+//
+//   site.title          default: "<root person's surname> family tree", worked out by the site
+//   site.locale         BCP 47 language for sorting and capitals (default "en")
+//   site.historyPacks   JSON list of packs/history/<name>.json (default ["world"])
+//   site.historyExtra   JSON list of more events: [{ from, to?, title, text? }]
+//
+// Packs are looked for in <folder of familykeeper.json>/packs/history, then in familykeeper's own.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { resolveConfig, APP_ROOT } from './config.mjs';
+
+const json = (s, fallback) => { try { return s ? JSON.parse(s) : fallback; } catch { return fallback; } };
+
+function packDirs() {
+  const dirs = [];
+  try { const { configFile } = resolveConfig(); if (configFile) dirs.push(path.join(path.dirname(configFile), 'packs', 'history')); } catch { /* none */ }
+  dirs.push(path.join(APP_ROOT, 'packs', 'history'));
+  return [...new Set(dirs)];
+}
+
+/** The history packs there are: [{ pack, title, events: n }]. */
+export function historyPacks() {
+  const seen = new Map();
+  for (const dir of packDirs()) {
+    if (!fs.existsSync(dir)) continue;
+    for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json'))) {
+      const name = f.replace(/\.json$/, '');
+      if (seen.has(name)) continue;
+      try { const p = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); seen.set(name, { pack: name, title: p.title || name, events: p.events || [], file: path.join(dir, f) }); } catch { /* skip a broken pack */ }
+    }
+  }
+  return [...seen.values()];
+}
+
+/** Events of the chosen packs plus the extra ones; the same event from two packs becomes one. */
+export function historyEvents(names = ['world'], extra = []) {
+  const packs = new Map(historyPacks().map((p) => [p.pack, p]));
+  const out = new Map();
+  for (const e of [...names.flatMap((n) => packs.get(n)?.events || []), ...extra]) {
+    if (!e || !Number.isInteger(e.from) || !e.title) continue;
+    const k = `${e.from}|${e.to ?? ''}|${e.title.toLowerCase()}`;
+    const had = out.get(k);
+    if (had) { if (e.text && !(had.text || '').includes(e.text)) had.text = [had.text, e.text].filter(Boolean).join(' '); }
+    else out.set(k, { from: e.from, ...(e.to ? { to: e.to } : {}), title: e.title, ...(e.text ? { text: e.text } : {}) });
+  }
+  return [...out.values()].sort((a, b) => a.from - b.from || (a.to ?? a.from) - (b.to ?? b.from));
+}
+
+export function siteConfig(db) {
+  const s = db.settings();
+  return {
+    title: s['site.title'] || null,
+    locale: s['site.locale'] || 'en',
+    history: historyEvents(json(s['site.historyPacks'], ['world']), json(s['site.historyExtra'], [])),
+  };
+}

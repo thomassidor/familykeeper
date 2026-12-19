@@ -1,0 +1,185 @@
+// Admin: every photo on one timeline, with a bar for the span of years it was probably taken in.
+// Faint band = years that are possible at all (people alive, before upload); bar = the estimate,
+// coloured by confidence; dot = best year; ◆ = the source's date; │ = uploaded.
+import { html } from '../util.js';
+import * as D from '../data.js';
+import { api } from '../api.js';
+import { adminNav } from './admin-nav.js';
+
+const NOW = new Date().getFullYear();
+const CONF_LABEL = { confirmed: 'Confirmed', probable: 'Probable', possible: 'Possible' };
+const FILTERS = [
+  ['open', 'Not confirmed'], ['review', 'Needs review'], ['undated', 'Undated'],
+  ['possible', 'Possible'], ['probable', 'Probable'], ['confirmed', 'Confirmed'], ['all', 'All'],
+];
+
+function mediaIndex() {
+  const idx = new Map();
+  for (const p of D.allPeople()) for (const m of D.photos(p)) { const k = D.mediaKey(m); if (k && !idx.has(k)) idx.set(k, m); }
+  return idx;
+}
+const conf = (ph) => (ph.status === 'not-a-photo' ? 'not' : ph.estimate?.confidence || 'undated');
+const needsReview = (ph) => ph.status !== 'not-a-photo' && ph.status !== 'manual'
+  && (!ph.estimate || ph.estimate.confidence === 'possible' || ph.conflicts > 0 || ph.split);
+const centre = (ph) => ph.estimate?.year ?? (ph.hard ? (ph.hard.from + ph.hard.to) / 2 : 9999);
+
+export async function renderAdminDating(app, params) {
+  const [list, status] = await Promise.all([api('/api/admin/photos'), api('/api/admin/status')]);
+  let photos = list;
+  const media = mediaIndex();
+  const state = {
+    filter: params.get('f') || sessionStorage.getItem('adm.filter') || 'open',
+    sort: sessionStorage.getItem('adm.sort') || 'year',
+    px: Number(sessionStorage.getItem('adm.px')) || 0,   // 0 = fit the window
+  };
+  let stop = false, busy = false;
+
+  app.innerHTML = String(html`<section class="adm adm-dating" aria-labelledby="adm-h">
+    <header class="adm-head">
+      <div>
+        ${adminNav('dating')}
+        <h1 id="adm-h" tabindex="-1">Photo dating</h1>
+        <p class="muted adm-summary"></p>
+      </div>
+      <div class="adm-controls">
+        <div class="chips" role="group" aria-label="Show">${FILTERS.map(([k, l]) => html`<button type="button" class="chip" data-f="${k}" aria-pressed="false">${l} <span class="chip-n"></span></button>`)}</div>
+        <label class="adm-sort">Sort <select>
+          <option value="year">by year</option><option value="width">most uncertain first</option><option value="name">by name</option>
+        </select></label>
+        <span class="adm-zoom"><button type="button" class="btn btn-icon" data-z="-1" aria-label="Zoom out">−</button><button type="button" class="btn btn-icon" data-z="1" aria-label="Zoom in">+</button></span>
+        <button type="button" class="btn btn-primary adm-ai" hidden></button>
+        <span class="adm-progress" role="status"></span>
+      </div>
+      ${status.aiCredentials ? '' : html`<p class="notice adm-note">AI analysis needs Claude API credentials on the server: run <code>ant auth login</code> or set
+        <code>ANTHROPIC_API_KEY</code>, then restart the server. Without them, Claude Code agents can do the same job:
+        <code>familykeeper make-tasks</code>, then <code>familykeeper import-answers</code>.</p>`}
+      <ul class="adm-legend" aria-label="Legend">
+        <li><span class="lg lg-hard"></span> possible years (alive, before upload)</li>
+        <li><span class="lg lg-confirmed"></span> confirmed</li><li><span class="lg lg-probable"></span> probable</li><li><span class="lg lg-possible"></span> possible</li>
+        <li><span class="lg-dot"></span> best year</li><li><span class="lg-src">◆</span> the source's date (hollow: a scan date)</li><li><span class="lg-up">│</span> uploaded</li>
+      </ul>
+    </header>
+    <div class="adm-tl" tabindex="0" aria-label="Photos on a timeline"><div class="adm-axis" aria-hidden="true"></div><ol class="adm-rows"></ol></div>
+  </section>`);
+
+  const $ = (s) => app.querySelector(s);
+  $('.adm-sort select').value = state.sort;
+
+  function visible() {
+    let v = photos.filter((ph) => {
+      const c = conf(ph);
+      switch (state.filter) {
+        case 'open': return c !== 'confirmed' && c !== 'not';
+        case 'review': return needsReview(ph);
+        case 'undated': return c === 'undated';
+        case 'all': return true;
+        default: return c === state.filter;
+      }
+    });
+    const nm = (ph) => (ph.people[0]?.name || ph.title || '').toLowerCase();
+    const width = (ph) => (ph.estimate ? ph.estimate.to - ph.estimate.from : 1000 + (ph.hard ? ph.hard.to - ph.hard.from : 0));
+    v = v.sort(state.sort === 'width' ? (a, b) => width(b) - width(a) : state.sort === 'name' ? (a, b) => nm(a).localeCompare(nm(b)) : (a, b) => centre(a) - centre(b));
+    return v;
+  }
+
+  function render() {
+    const counts = { open: 0, review: 0, undated: 0, possible: 0, probable: 0, confirmed: 0, all: photos.length };
+    for (const ph of photos) {
+      const c = conf(ph);
+      if (c !== 'confirmed' && c !== 'not') counts.open++;
+      if (needsReview(ph)) counts.review++;
+      if (counts[c] != null) counts[c]++;
+    }
+    app.querySelectorAll('.chip').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.f === state.filter));
+      b.querySelector('.chip-n').textContent = counts[b.dataset.f] ?? '';
+    });
+    const ai = photos.filter((p) => p.ai).length;
+    $('.adm-summary').textContent = `${photos.length} photos · ${counts.confirmed} confirmed, ${counts.probable} probable, ${counts.possible} possible, ${counts.undated} undated · ${ai} analysed by the AI · ${photos.reduce((a, p) => a + p.tags.placed, 0)} people placed in photos`;
+
+    const rows = visible();
+    sessionStorage.setItem('adm.order', JSON.stringify(rows.map((r) => r.key)));
+    const years = rows.flatMap((ph) => [ph.hard?.from, ph.estimate?.from].filter((y) => y && y > 1700));
+    const start = Math.max(1840, Math.floor((Math.min(...years, NOW - 30) - 5) / 10) * 10);
+    const end = NOW + 2;
+    const avail = $('.adm-tl').clientWidth - $('.adm-label')?.offsetWidth || $('.adm-tl').clientWidth - 280;
+    const px = state.px || Math.max(3, Math.floor((avail - 16) / (end - start)));
+    const W = (end - start) * px;
+    const x = (y) => (Math.min(end, Math.max(start, y)) - start) * px;
+
+    const ticks = [];
+    const step = px >= 20 ? 5 : px >= 8 ? 10 : 20;
+    for (let y = Math.ceil(start / step) * step; y <= end; y += step) ticks.push(y);
+    $('.adm-axis').innerHTML = String(html`<div class="adm-axis-track" style="width:${W}px">${ticks.map((y) => html`<span style="left:${x(y)}px">${y}</span>`)}</div>`);
+
+    $('.adm-rows').innerHTML = String(html`${rows.map((ph) => {
+      const m = media.get(ph.key);
+      const thumb = m ? D.thumbUrl(m) : `data/${ph.local}`;
+      const names = ph.people.map((p) => p.name.split(' ')[0]);
+      const who = names.length > 3 ? `${names.slice(0, 3).join(', ')} +${names.length - 3}` : names.join(', ') || ph.title || 'Photo';
+      const c = conf(ph);
+      const e = ph.estimate;
+      const href = `#/admin/photo/${encodeURIComponent(ph.key)}`;
+      const tip = e ? `${e.label} (${e.from}–${e.to}), ${e.confidence}: ${e.basis}` : ph.status === 'not-a-photo' ? 'Not a photograph' : 'No estimate yet';
+      return html`<li class="adm-row c-${c}">
+        <a class="adm-label" href="${href}">
+          <img src="${thumb}" alt="" loading="lazy" decoding="async">
+          <span class="adm-who">${who}</span>
+          <span class="adm-date">${e ? html`<strong>${e.label}</strong> <span class="badge b-${c}">${CONF_LABEL[c] || ''}${ph.status === 'manual' ? ' · by hand' : ''}</span>` : html`<span class="badge b-${c}">${c === 'not' ? 'Not a photo' : 'Undated'}</span>`}
+            ${ph.ai ? '' : html`<span class="adm-flag" title="Not analysed by the AI yet">no AI</span>`}
+            ${ph.conflicts ? html`<span class="adm-flag warn" title="Some evidence disagrees">⚠ ${ph.conflicts}</span>` : ''}
+            ${ph.tags.suggested ? html`<span class="adm-flag" title="Tags suggested by the AI to review">${ph.tags.suggested} to review</span>` : ''}</span>
+        </a>
+        <a class="adm-track" href="${href}" style="width:${W}px" title="${tip}" tabindex="-1" aria-hidden="true">
+          ${ph.hard ? html`<span class="adm-hard" style="left:${x(ph.hard.from)}px;width:${Math.max(2, x(ph.hard.to + 1) - x(ph.hard.from))}px"></span>` : ''}
+          ${e ? html`<span class="adm-bar" style="left:${x(e.from)}px;width:${Math.max(4, x(e.to + 1) - x(e.from))}px"></span><span class="adm-dot" style="left:${x(e.year + 0.5)}px"></span>` : ''}
+          ${ph.sourceDate?.year ? html`<span class="adm-src ${ph.sourceDatePlausible === false ? 'scan' : ''}" style="left:${x(ph.sourceDate.year + 0.5)}px" title="Date given by ${ph.sourceLabel}: ${ph.sourceDate.raw}">◆</span>` : ''}
+          ${ph.uploadedYear ? html`<span class="adm-up" style="left:${x(ph.uploadedYear + 0.5)}px"></span>` : ''}
+        </a>
+      </li>`;
+    })}`);
+    if (!rows.length) $('.adm-rows').innerHTML = '<li class="adm-empty muted">No photos in this group.</li>';
+    $('.adm-tl').style.setProperty('--px', `${px}px`);
+    $('.adm-tl').style.setProperty('--grid-start', `${-((start % 10) * px)}px`);
+
+    const todo = photos.filter((p) => !p.ai && p.status !== 'manual' && p.status !== 'not-a-photo');
+    const btn = $('.adm-ai');
+    btn.hidden = !status.aiCredentials || (!todo.length && !busy);
+    btn.textContent = busy ? 'Stop' : `Analyse ${todo.length} photo${todo.length === 1 ? '' : 's'} with AI`;
+  }
+
+  app.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => { state.filter = b.dataset.f; sessionStorage.setItem('adm.filter', state.filter); render(); }));
+  $('.adm-sort select').addEventListener('change', (e) => { state.sort = e.target.value; sessionStorage.setItem('adm.sort', state.sort); render(); });
+  app.querySelectorAll('[data-z]').forEach((b) => b.addEventListener('click', () => {
+    const tl = $('.adm-tl'), cur = Number(tl.style.getPropertyValue('--px').replace('px', '')) || 6;
+    const mid = (tl.scrollLeft + tl.clientWidth / 2) / cur;
+    state.px = Math.min(40, Math.max(3, Math.round(cur * (b.dataset.z > 0 ? 1.4 : 1 / 1.4))));
+    sessionStorage.setItem('adm.px', state.px); render();
+    tl.scrollLeft = mid * state.px - tl.clientWidth / 2;
+  }));
+  $('.adm-ai').addEventListener('click', async () => {
+    if (busy) { stop = true; return; }
+    const todo = photos.filter((p) => !p.ai && p.status !== 'manual' && p.status !== 'not-a-photo');
+    if (!todo.length) return;
+    if (!confirm(`Send ${todo.length} photo(s) to the Claude API (${status.model}) for analysis?\nThis costs roughly $0.05–0.20 per photo.`)) return;
+    busy = true; stop = false; render();
+    let n = 0, failed = 0;
+    for (const ph of todo) {
+      if (stop) break;
+      $('.adm-progress').textContent = `Analysing ${++n} of ${todo.length}…`;
+      try { await api(`/api/admin/photos/${encodeURIComponent(ph.key)}/analyze`, { method: 'POST' }); }
+      catch (e) {
+        failed++;
+        $('.adm-progress').textContent = e.message;
+        if (e.status === 502 && /credentials/i.test(e.message)) break;
+      }
+      photos = await api('/api/admin/photos');
+      render();
+    }
+    busy = false;
+    $('.adm-progress').textContent = `${n - failed} analysed${failed ? `, ${failed} failed` : ''}${stop ? ' (stopped)' : ''}.`;
+    D.applyOverlay(await api('/api/overlay'));
+    render();
+  });
+  render();
+}

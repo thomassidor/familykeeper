@@ -1,0 +1,205 @@
+// Ties the photo catalogue (the tree), the database and the dating engine together.
+// Used by the web server and the command line.
+
+import { createCatalog } from './catalog.mjs';
+import { openDb } from '../core/db.mjs';
+import { dbVfs } from '../core/vfs.mjs';
+import { treeJson } from '../core/materialize.mjs';
+import { datePhoto } from './dating/rules.mjs';
+
+const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
+
+/** dbFile: the familykeeper database (core/config.mjs resolveConfig().db). */
+export function createService(dbFile) {
+  const db = openDb(dbFile);
+  const vfs = dbVfs(db);
+  const catalog = createCatalog({ tree: () => treeJson(db), vfs });
+  let cache = new Map(), cacheVersion = null;
+
+  function invalidate(key) { if (key) cache.delete(key); else cache.clear(); }
+
+  function ctxFor(photo) {
+    return {
+      life: catalog.life, familiesAsParent: catalog.familiesAsParent, people: catalog.people, families: catalog.families,
+      tags: db.tagsFor(photo.key), exif: catalog.exifOf(photo),
+      model: db.setting('ai.model') || undefined, familyContext: db.setting('ai.familyContext') || undefined,
+    };
+  }
+
+  function dating(key) {
+    const v = catalog.version();
+    if (v !== cacheVersion) { cache.clear(); cacheVersion = v; }
+    if (cache.has(key)) return cache.get(key);
+    const photo = catalog.get(key);
+    if (!photo) return null;
+    const r = datePhoto({
+      photo, exif: catalog.exifOf(photo), tags: db.tagsFor(key), manual: db.dateFor(key), run: db.latestRun(key),
+      life: catalog.life, familiesAsParent: catalog.familiesAsParent,
+    });
+    cache.set(key, r);
+    return r;
+  }
+
+  const name = (id) => catalog.life(id)?.name || id;
+
+  /** For every signed-in visitor: positions of people in photos and the current dates. */
+  function overlay() {
+    const tags = {}, removed = {};
+    for (const t of db.allTags()) {
+      if (t.status === 'rejected' && t.person_id) (removed[t.media_key] ||= []).push(t.person_id);
+      if (t.status !== 'confirmed') continue;
+      (tags[t.media_key] ||= []).push({ id: t.id, person: t.person_id, label: t.label, x: t.x, y: t.y, w: t.w, h: t.h });
+    }
+    const dates = {};
+    for (const p of catalog.list()) {
+      const r = dating(p.key);
+      if (!r) continue;
+      if (r.status === 'not-a-photo') { dates[p.key] = { notAPhoto: true }; continue; }
+      dates[p.key] = r.estimate
+        ? { ...r.estimate, sourceDatePlausible: r.sourceDatePlausible }
+        : { undated: true, hard: r.hard, sourceDatePlausible: r.sourceDatePlausible };
+    }
+    return { tags, removed, dates };
+  }
+
+  /** Admin overview: every photo with its date, span and limits. */
+  function photoList() {
+    const runs = db.latestRuns();
+    return catalog.list().map((p) => {
+      const r = dating(p.key);
+      const tags = db.tagsFor(p.key);
+      return {
+        key: p.key, title: p.title, local: p.local, thumb: p.thumb, album: p.album,
+        people: p.sourceTagged.map((id) => ({ id, name: name(id), birth: catalog.life(id)?.birth })),
+        sourceDate: p.sourceDate, sourceLabel: p.sourceLabel, uploadedYear: p.uploadedYear,
+        status: r.status, estimate: r.estimate, hard: r.hard, conflicts: r.conflicts || 0, split: Boolean(r.split), sourceDatePlausible: r.sourceDatePlausible ?? null,
+        ai: runs.has(p.key) ? { at: runs.get(p.key).created_at, model: runs.get(p.key).model } : null,
+        tags: { placed: tags.filter((t) => t.status === 'confirmed' && t.x != null).length, suggested: tags.filter((t) => t.status === 'suggested').length },
+      };
+    });
+  }
+
+  function photoDetail(key) {
+    const p = catalog.get(key);
+    if (!p) return null;
+    const r = dating(key);
+    const tags = db.tagsFor(key).map((t) => ({ ...t, name: t.person_id ? name(t.person_id) : null }));
+    const run = db.latestRun(key);
+    // candidates for tagging: tagged at the source first, then their close family
+    const cand = new Map();
+    const addC = (id, why) => { if (id && catalog.life(id) && !cand.has(id)) cand.set(id, { ...catalog.life(id), why }); };
+    p.sourceTagged.forEach((id) => addC(id, 'tagged'));
+    for (const id of p.sourceTagged) {
+      for (const f of catalog.familiesAsParent(id)) { f.parents.forEach((x) => addC(x, 'spouse')); f.children.forEach((c) => addC(c.id, 'child')); }
+      for (const fid of catalog.people()[id]?.childOf || []) {
+        const f = catalog.families()[fid];
+        if (f) { addC(f.husband, 'parent'); addC(f.wife, 'parent'); (f.children || []).forEach((c) => addC(c, 'sibling')); }
+      }
+    }
+    return {
+      photo: { ...p, bytes: undefined, exif: catalog.exifOf(p), sourceTaggedNames: p.sourceTagged.map((id) => ({ id, name: name(id) })) },
+      dating: r, tags, manual: db.dateFor(key),
+      run: run && { id: run.id, at: run.created_at, model: run.model, promptVersion: run.prompt_version, observations: run.observations, usage: run.usage },
+      runs: db.runsFor(key),
+      candidates: [...cand.values()],
+    };
+  }
+
+  // ---------- edits ----------
+  const clean = (t) => {
+    const num = (v) => (v == null || v === '' ? null : Math.min(1, Math.max(0, Number(v))));
+    const out = {};
+    if ('person_id' in t) out.person_id = t.person_id ? String(t.person_id) : null;
+    if ('label' in t) out.label = t.label ? String(t.label).slice(0, 120) : null;
+    for (const k of ['x', 'y', 'w', 'h']) if (k in t) out[k] = num(t[k]);
+    if ('status' in t) { if (!['confirmed', 'suggested', 'rejected'].includes(t.status)) throw bad('bad status'); out.status = t.status; }
+    if ('note' in t) out.note = t.note ? String(t.note).slice(0, 500) : null;
+    if (out.person_id && !catalog.life(out.person_id)) throw bad('unknown person');
+    return out;
+  };
+  // `actor` goes to the audit log: 'admin' for the admin pages, 'cli' for the command line
+  const tagView = (t) => t && { media: t.media_key, person: t.person_id, label: t.label, status: t.status, box: t.x == null ? null : [t.x, t.y, t.w, t.h].map((v) => Math.round(v * 1000) / 1000) };
+  function addTag(key, t, actor = 'admin') {
+    if (!catalog.get(key)) throw bad('unknown photo');
+    const id = db.addTag(key, { source: 'manual', status: 'confirmed', ...clean(t) });
+    db.audit(actor, 'photo.tag.add', 'photo_tag', id, { after: tagView(db.tag(id)) });
+    invalidate(key);
+    return id;
+  }
+  function updateTag(id, t, actor = 'admin') {
+    const old = db.tag(id);
+    if (!old) throw bad('unknown tag');
+    db.updateTag(id, clean(t));
+    db.audit(actor, 'photo.tag.update', 'photo_tag', id, { before: tagView(old), after: tagView(db.tag(id)) });
+    invalidate(old.media_key);
+  }
+  function deleteTag(id, actor = 'admin') {
+    const old = db.tag(id);
+    if (!old) return;
+    db.deleteTag(id);
+    db.audit(actor, 'photo.tag.delete', 'photo_tag', id, { before: tagView(old) });
+    invalidate(old.media_key);
+  }
+  function setDate(key, d, actor = 'admin') {
+    if (!catalog.get(key)) throw bad('unknown photo');
+    const n = (v) => (v == null || v === '' ? null : Math.round(Number(v)));
+    const year = n(d.year), from = n(d.from) ?? year, to = n(d.to) ?? year;
+    if (![year, from, to].every((v) => v != null && v >= 1800 && v <= new Date().getFullYear())) throw bad('give a year (and optionally a range) between 1800 and now');
+    if (from > to || year < from || year > to) throw bad('the year must lie within the range');
+    const value = { year, from, to, note: d.note ? String(d.note).slice(0, 500) : null, source: d.source === 'accepted' ? 'accepted' : 'manual' };
+    db.setDate(key, value);
+    db.audit(actor, 'photo.date.set', 'photo', key, value);
+    invalidate(key);
+  }
+  function clearDate(key, actor = 'admin') { db.clearDate(key); db.audit(actor, 'photo.date.clear', 'photo', key); invalidate(key); }
+
+  /** Store an AI run and turn its boxes into suggested tags for review. */
+  function storeRun(key, run) {
+    const id = db.addRun(key, run);
+    if (run.observations) suggestTags(key, run.observations);
+    invalidate(key);
+    return id;
+  }
+  function suggestTags(key, obs) {
+    const iou = (a, b) => {
+      const x1 = Math.max(a.x, b.x), y1 = Math.max(a.y, b.y), x2 = Math.min(a.x + a.w, b.x + b.w), y2 = Math.min(a.y + a.h, b.y + b.h);
+      const i = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+      return i / (a.w * a.h + b.w * b.h - i || 1);
+    };
+    db.transaction(() => {
+      db.clearSuggestions(key);
+      const existing = db.tagsFor(key);
+      const placed = new Set(existing.filter((t) => t.status === 'confirmed' && t.x != null && t.person_id).map((t) => t.person_id));
+      const rejected = new Set(existing.filter((t) => t.status === 'rejected' && t.person_id).map((t) => t.person_id));
+      for (const p of obs.people || []) {
+        const b = p.boxNorm;
+        if (!b || b.w <= 0 || b.h <= 0) continue;
+        if (existing.some((t) => t.x != null && t.status !== 'suggested' && iou(t, b) > 0.3)) continue;
+        let pid = p.ref && p.identification !== 'unknown' ? obs.refs?.[p.ref] || null : null;
+        if (pid && (placed.has(pid) || rejected.has(pid))) pid = null;
+        const age = p.ageMin != null ? ` about ${p.ageMin === p.ageMax ? p.ageMin : `${p.ageMin}–${p.ageMax}`}` : '';
+        db.addTag(key, {
+          person_id: pid, label: pid ? null : `${p.sex === 'M' ? 'Man/boy' : p.sex === 'F' ? 'Woman/girl' : 'Person'}${age}`,
+          x: b.x, y: b.y, w: b.w, h: b.h, source: 'ai', status: 'suggested',
+          note: `${p.identification}${p.how ? `: ${p.how}` : ''}${age ? ` · looks${age}` : ''}`,
+        });
+      }
+    });
+  }
+
+  async function analyze(key) {
+    const photo = catalog.get(key);
+    if (!photo) throw bad('unknown photo');
+    const { analyzePhoto } = await import('./dating/analyze.mjs');
+    try {
+      const run = await analyzePhoto(photo, ctxFor(photo));
+      storeRun(key, run);
+      return run;
+    } catch (e) {
+      db.addRun(key, { error: String(e?.message || e).slice(0, 1000) });
+      throw e;
+    }
+  }
+
+  return { catalog, db, vfs, tree: () => treeJson(db), dating, overlay, photoList, photoDetail, addTag, updateTag, deleteTag, setDate, clearDate, storeRun, analyze, ctxFor, invalidate };
+}

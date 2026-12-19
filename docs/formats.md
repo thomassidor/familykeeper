@@ -1,0 +1,160 @@
+# Data formats
+
+Everything familykeeper knows lives in one SQLite file: the database. Inside it, a *data folder*
+holds files under paths like `sources/family.ged` or `media/photos/…`. The tree the site shows is
+built from those files every time one of them changes, in this order:
+
+1. **GEDCOM** (`sources/*.ged`, or the file named by the setting `pipeline.gedcom`).
+2. **Media files**: each `OBJE`/`FILE` in the GEDCOM is linked to a file in the data folder
+   (`media/<FILE>`, then `<FILE>`).
+3. **Adapters**: your own code for sources familykeeper does not know (see below).
+4. **Enrichment files** (`enrichment/*.json`): more about people and photos already in the tree.
+5. **External trees** (`external/*.json`): another family tree joined to this one.
+6. **Research**: `additions.json`, `corrections.json` and research groups (`research/*.json`).
+
+Every file is checked before it is stored: a file that does not match its format is refused, with
+the reasons, and nothing changes. `familykeeper import … --dry-run` shows what a file would change.
+
+## GEDCOM
+
+GEDCOM 5.5 and 5.5.1, in UTF-8, UTF-16, ANSEL, CP437 or Windows-1252 (read from the `CHAR` line).
+Supported beyond the basics:
+
+- dates with ranges and qualifiers: `ABT`, `BEF`, `AFT`, `EST`, `CAL`, `BET … AND …`,
+  `FROM … TO …`, `INT … (…)`, dual years (`1731/32`);
+- ids from `_UID`, `REFN`, `RFN` and `_FSFTID`; web links from `WWW`, `_URL` and `_LINK`;
+- shared `OBJE`, `NOTE` and `SOUR` records; photos, documents, films and sound recordings;
+- *dialects* for exports from particular sites, picked from the header. Set `pipeline.gedcomDialect`
+  to force one.
+
+People with no death date who were born less than `privacy.assumeDeceasedAfterYears` years ago
+(default 100) count as possibly living. The site is private, so this only affects wording and what
+research may ask about.
+
+## Enrichment (`enrichment/<name>.json`)
+
+Details a GEDCOM export leaves out: photo dates, captions, who is in a photo, albums, longer life
+stories, links. Each photo is matched by its id, its file name or URL in the GEDCOM, or its path in
+the data folder.
+
+```json
+{
+  "format": "familykeeper-enrichment",
+  "version": 1,
+  "system": "family-album",
+  "label": "the family album",
+  "people": {
+    "I1": {
+      "about": "Thomas was a carpenter who built most of the houses on his street.",
+      "links": [{ "url": "https://example.org/thomas", "label": "Thomas on example.org" }],
+      "notes": ["…"]
+    }
+  },
+  "media": [
+    {
+      "match": "photos/hartwell-family-1880.jpg",
+      "caption": "The Hartwells outside the house",
+      "date": "ca. 1880",
+      "dateKind": "taken",
+      "album": "Old prints",
+      "tagged": ["I1", "I2", "I7"],
+      "uploadedBy": "Ruth"
+    }
+  ]
+}
+```
+
+| field | meaning |
+|---|---|
+| `system` | a short id for where the details come from: lower-case letters, digits and dashes |
+| `label` | how the site names it ("Shared on *the family album*") |
+| `media[].match` | the photo: media id, the GEDCOM's file name or URL, or a data-folder path |
+| `media[].owner`, `media[].file` | when nothing matches: add the photo (`file`) to this person |
+| `media[].date` | `1931-05-02`, `1931`, `ca. 1930` or any text with a year |
+| `media[].dateKind` | `taken` (default), `scan` or `upload`: what the date says |
+| `media[].tagged` | people in the photo, by tree id; the photo appears on each one's page |
+| `media[].album` | puts the photo in that album (albums are grouped under `label`) |
+| also | `title`, `location`, `event`, `attribution`, `uploaded` |
+
+Applying the same file again changes nothing.
+
+## External tree (`external/<name>.json`)
+
+Another family tree, such as a relative's website, joined to this one. You say which people are the
+same (`sameAs`); everyone else is added with the id `<system>:<id>`.
+
+```json
+{
+  "format": "familykeeper-external-tree",
+  "version": 1,
+  "system": "cousins-site",
+  "label": "the cousins' site",
+  "url": "https://example.org/cousins/",
+  "attribution": "The cousins",
+  "people": [
+    { "id": "C1", "sameAs": "I5", "url": "https://example.org/cousins/lars" },
+    { "id": "C3", "name": "Ebba Holm", "sex": "F",
+      "birth": { "date": "1874", "place": "Gävle, Sweden" },
+      "death": { "date": "1950" },
+      "events": [{ "type": "occupation", "value": "shopkeeper", "date": "1900" }],
+      "notes": ["…"], "url": "https://example.org/cousins/ebba" }
+  ],
+  "families": [
+    { "id": "F1", "husband": "C1", "wife": "C3", "children": ["C4", "I9"],
+      "marriage": { "date": "1898", "place": "Gävle, Sweden" } }
+  ],
+  "albums": [{ "id": "shop", "title": "The shop" }],
+  "media": [
+    { "id": "M1", "file": "media/external/cousins/shop-1910.jpg", "caption": "The shop",
+      "date": "ca. 1910", "album": "shop", "tagged": ["C1", "C3"] }
+  ]
+}
+```
+
+- `sameAs` adds a link to that page on the person already in the tree, nothing else.
+- Families may mix ids from this file and tree ids.
+- Photos must be in the data folder (`familykeeper import folder <dir> media/external/<name>`).
+- Applying the file again first takes out what the last run added.
+
+## Research
+
+Research results go in the database. These files are how they are written and read:
+
+- **`research/<group>.json`**: a research group. Findings per person, each with sources, a
+  confidence (`confirmed`, `probable`, `possible`) and optional facts (occupations, homes). The
+  research orchestrator writes these. `familykeeper research import` stores one from a file.
+- **`additions.json`**: people the research found that no imported tree has (ids start with `R-`),
+  and families linking them. A family whose id is already in the tree can only gain children found
+  by the research.
+- **`corrections.json`**: fixes to imported data, each kept with what the data said before:
+  `date`, `name`, `otherName`, `place`, `removeChild`, `merge`. See
+  `core/research/corrections.mjs` for every field.
+
+## Packs (`packs/`)
+
+- `packs/history/<name>.json`: historical events for the timeline. Pick packs with the setting
+  `site.historyPacks` (a JSON list, default `["world"]`). Add your own events in `site.historyExtra`.
+- `packs/sources/<name>.json`: archives and websites research may use, with each one's rules
+  (how fast to go, daily limits, sites that are off limits). Turn on a pack with
+  `familykeeper research pack <name>`.
+
+## Adapters
+
+An adapter is code for one family's own sources, in `adapters/<name>/index.mjs` next to your
+`familykeeper.json` (or in a folder named by `FAMILYKEEPER_ADAPTERS`). Adapters stay in your
+private copy; the public repository has none. `core/adapters.mjs` documents the interface. An
+adapter can:
+
+- change the tree at its place in the order above (`run`),
+- declare its own file kinds with checks (`files`) and settings (`settings`),
+- add a `familykeeper import <name>` command (`importCommand`).
+
+If you can write your source as an enrichment file or an external tree instead, do that: you need
+no code, and the file is checked when you store it.
+
+## Media storage
+
+Photos and films are stored in the database by default. For big collections, move them out with
+`familykeeper storage move sidecar` (a second SQLite file next to the database) or
+`familykeeper storage move folder` (one file per photo, named by its hash). Every copy is checked
+against its hash before the switch. `familykeeper backup --with-media` copies the media too.

@@ -1,0 +1,21 @@
+{
+  "name": "familykeeper",
+  "version": "0.1.0",
+  "description": "A private family history website and research workbench. Everything lives in one SQLite file.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "bin": { "familykeeper": "bin/familykeeper.mjs" },
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "start": "node bin/familykeeper.mjs serve",
+    "dev": "node bin/familykeeper.mjs serve --dev",
+    "build": "node bin/familykeeper.mjs build"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "sharp": "^0.35.6",
+    "zod": "^4.6.7"
+  }
+}

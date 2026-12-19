@@ -1,0 +1,148 @@
+// The security pass: the real server, started on a demo database, probed from outside.
+// Sign-in and its rate limit, tampered and outdated cookies, roles, path traversal, cross-site
+// requests, upload limits, secrets in admin answers, and the headers every answer carries.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import net from 'node:net';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { openDb } from '../core/db.mjs';
+import { loadDemo } from '../core/demo.mjs';
+import { createAuth } from '../server/auth.mjs';
+import { tmpdir } from './helpers.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const VIEWER = 'viewer-test-code', ADMIN = 'admin-test-code';
+let server, base, dbFile;
+
+const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
+
+before(async () => {
+  dbFile = path.join(tmpdir('security'), 'demo.fkdb');
+  const db = openDb(dbFile);
+  loadDemo(db);
+  const auth = createAuth(db);
+  auth.setCode('viewer', VIEWER);
+  auth.setCode('admin', ADMIN);
+  db.setSetting('storage.maxUploadMB', '1');
+  db.close();
+  const port = await freePort();
+  base = `http://127.0.0.1:${port}`;
+  server = spawn(process.execPath, [path.join(ROOT, 'bin/familykeeper.mjs'), 'serve', '--dev', '--db', dbFile, '--port', String(port)], { stdio: ['ignore', 'pipe', 'pipe'] });
+  await new Promise((ok, fail) => {
+    const t = setTimeout(() => fail(new Error('the server did not start')), 20000);
+    server.stdout.on('data', (d) => { if (String(d).includes('familykeeper at')) { clearTimeout(t); ok(); } });
+    server.on('exit', (c) => fail(new Error(`the server stopped (${c})`)));
+  });
+});
+after(() => server?.kill());
+
+const req = (p, { cookie, method = 'GET', headers = {}, body } = {}) => fetch(base + p, {
+  method, redirect: 'manual', body,
+  headers: { ...(cookie ? { Cookie: cookie } : {}), ...(body && typeof body === 'string' ? { 'Content-Type': 'application/json' } : {}), ...headers },
+});
+async function signIn(code) {
+  const r = await req('/api/login', { method: 'POST', body: JSON.stringify({ code }) });
+  assert.equal(r.status, 200, `sign in with ${code === ADMIN ? 'the admin' : 'the viewer'} code`);
+  return r.headers.get('set-cookie').split(';')[0];
+}
+
+test('signed out: the site sends you to the sign-in page and the data is closed', async () => {
+  assert.equal((await req('/')).status, 302);
+  assert.equal((await req('/')).headers.get('location'), '/login.html');
+  assert.equal((await req('/login.html')).status, 200);
+  for (const p of ['/data/tree.json', '/data/site.json', '/data/media/video/lake-erie-1962.mp4', '/js/app.js', '/api/overlay', '/api/admin/data']) {
+    assert.ok([401, 403].includes((await req(p)).status), `${p} is closed`);
+  }
+  assert.deepEqual(await (await req('/api/me')).json(), { role: null });
+});
+
+test('the cookie is HttpOnly and SameSite; a tampered cookie is refused', async () => {
+  const r = await req('/api/login', { method: 'POST', body: JSON.stringify({ code: VIEWER }) });
+  const set = r.headers.get('set-cookie');
+  assert.match(set, /HttpOnly/);
+  assert.match(set, /SameSite=(Lax|Strict)/);
+  const cookie = set.split(';')[0];
+  assert.equal((await req('/data/tree.json', { cookie })).status, 200);
+  const [name, value] = cookie.split('=');
+  const flipped = value.slice(0, -1) + (value.at(-1) === 'a' ? 'b' : 'a');
+  assert.equal((await req('/data/tree.json', { cookie: `${name}=${flipped}` })).status, 401, 'a changed signature');
+  // a viewer cookie rewritten to say admin, with the old signature
+  const [body, sig] = value.split('.');
+  const forged = Buffer.from(Buffer.from(body, 'base64url').toString().replace('viewer', 'admin')).toString('base64url');
+  assert.notEqual((await req('/api/admin/data', { cookie: `${name}=${forged}.${sig}` })).status, 200, 'a forged role');
+});
+
+test('a viewer reads the site but not the admin pages', async () => {
+  const cookie = await signIn(VIEWER);
+  assert.equal((await req('/data/tree.json', { cookie })).status, 200);
+  assert.equal((await req('/api/admin/data', { cookie })).status, 403);
+  assert.equal((await req('/api/admin/data/file?path=sources/family.ged', { cookie })).status, 403);
+  assert.equal((await req('/api/admin/data/file?path=x.txt', { cookie, method: 'PUT', body: 'x' })).status, 403);
+});
+
+test('changing a code signs out everyone who used the old one', async () => {
+  const cookie = await signIn(VIEWER);
+  assert.equal((await req('/data/tree.json', { cookie })).status, 200);
+  const db = openDb(dbFile);
+  createAuth(db).setCode('viewer', VIEWER);   // the same code, set again: a new code version
+  db.close();
+  assert.equal((await req('/data/tree.json', { cookie })).status, 401);
+});
+
+test('paths outside the site and the data folder are refused', async () => {
+  const cookie = await signIn(ADMIN);
+  const probes = ['/../package.json', '/%2e%2e/package.json', '/js/..%2f..%2fpackage.json', '/data/../../package.json',
+    '/data/..%2f..%2fpackage.json', '/data/%2e%2e%2f%2e%2e%2fpackage.json', '/js/%5c..%5c..%5cpackage.json', '/data/C:%5cWindows%5cwin.ini'];
+  for (const p of probes) {
+    const r = await req(p, { cookie });
+    const text = r.status === 200 ? await r.text() : '';
+    assert.ok(!text.includes('"dependencies"'), `${p} must not serve package.json (${r.status})`);
+  }
+  for (const p of ['../package.json', '/etc/passwd', 'C:\\Windows\\win.ini', '..\\..\\package.json']) {
+    const r = await req(`/api/admin/data/file?path=${encodeURIComponent(p)}`, { cookie });
+    assert.ok(r.status >= 400, `admin file read of ${p} is refused (${r.status})`);
+  }
+});
+
+test('requests that change something from another site are refused', async () => {
+  const cookie = await signIn(ADMIN);
+  const r = await req('/api/admin/data/file?path=notes/x.txt', { cookie, method: 'PUT', body: 'hello', headers: { Origin: 'https://evil.example' } });
+  assert.equal(r.status, 403);
+  const ok = await req('/api/admin/data/file?path=notes/x.txt&dryRun=1', { cookie, method: 'PUT', body: 'hello', headers: { Origin: base } });
+  assert.equal(ok.status, 200);
+});
+
+test('uploads larger than storage.maxUploadMB are refused', async () => {
+  const cookie = await signIn(ADMIN);
+  const big = Buffer.alloc(1.5 * 1048576, 7);
+  const r = await req('/api/admin/data/file?path=media/big.bin', { cookie, method: 'PUT', body: big, headers: { 'Content-Type': 'application/octet-stream' } });
+  assert.equal(r.status, 413);
+});
+
+test('admin answers never contain the sign-in code hashes or the session secret', async () => {
+  const cookie = await signIn(ADMIN);
+  const text = await (await req('/api/admin/data', { cookie })).text();
+  const db = openDb(dbFile);
+  const secrets = db.raw.prepare('SELECT value FROM secrets').all().map((r) => String(r.value)).filter((v) => v.length > 8);
+  db.close();
+  assert.ok(secrets.length >= 2, 'the secrets table holds the hashes');
+  for (const s of secrets) assert.ok(!text.includes(s), 'a secret appears in /api/admin/data');
+});
+
+test('every answer carries the security headers', async () => {
+  for (const p of ['/', '/login.html', '/api/me']) {
+    const h = (await req(p)).headers;
+    assert.equal(h.get('x-content-type-options'), 'nosniff', p);
+    assert.equal(h.get('x-frame-options'), 'DENY', p);
+    assert.match(h.get('content-security-policy') || '', /script-src 'self'/, p);
+    assert.match(h.get('x-robots-tag') || '', /noindex/, p);
+  }
+});
+
+test('wrong codes are rate limited', async () => {
+  let last;
+  for (let i = 0; i < 12; i++) last = await req('/api/login', { method: 'POST', body: JSON.stringify({ code: `wrong-${i}` }) });
+  assert.equal(last.status, 429);
+});

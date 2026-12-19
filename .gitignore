@@ -1,0 +1,18 @@
+node_modules/
+dist/
+.cache/
+.familykeeper-cache/
+.env
+
+# your database and its media: back them up with `familykeeper backup`, never commit them
+*.fkdb
+*.fkdb-wal
+*.fkdb-shm
+*.media/
+*.media.json
+
+# where your database is (see familykeeper.example.json)
+familykeeper.json
+
+# your own adapters stay private (see docs/formats.md)
+adapters/

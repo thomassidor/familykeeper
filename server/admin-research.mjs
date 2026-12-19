@@ -1,0 +1,116 @@
+// /api/admin/research/… changes: the controls on Admin → Research. Reads are in server/research.mjs.
+//
+//   POST   pause | resume                 the pause switch
+//   PUT    mode            {mode}         manual | supervised | autonomous
+//   PUT    budget          {key: value}   research.budget.* settings
+//   POST   round                          start a round with the built-in runner (Claude API), in the background
+//   POST   round/close                    end the running round (tasks stop, what they recorded is kept)
+//   POST   tasks/:id/stop                 stop one task
+//   POST   proposals/:id/approve|reject   the needs-you queue   {note}
+//   PUT    sources/:id     {state, access, policy, canary, notes}
+//   PUT    leads/:id       {state}
+
+import * as O from '../core/research/orchestrator.mjs';
+import * as S from '../core/research/store.mjs';
+import { policy, MODES } from '../core/research/policy.mjs';
+
+const BUDGET_KEYS = ['tasksPerRound', 'requestsPerRound', 'requestsPerDay', 'usdPerTask', 'usdPerRound', 'usdPerDay'];
+const LEAD_STATES = ['ready', 'waiting', 'blocked', 'needs-human', 'done', 'dropped'];
+const ACCESS = ['open', 'owner', 'login', 'forbidden'];
+const POLICY_KEYS = { minIntervalSec: [1, 3600], maxPerTask: [1, 2000], maxParallelTasks: [1, 10], cooldownSec: [0, 86400 * 7], dailyCap: [1, 100000] };
+
+export function createResearchApi({ svc, json, readJson }) {
+  const db = svc.db;
+  let running = null;   // the round the built-in runner is working on
+  const actor = 'admin';
+
+  return async function handle(req, res, seg) {
+    const m = req.method;
+    const [, a, b, c] = seg;
+    const body = m === 'POST' || m === 'PUT' ? await readJson(req).catch(() => ({})) : {};
+
+    if ((a === 'pause' || a === 'resume') && m === 'POST') {
+      db.setSetting('research.paused', a === 'pause' ? '1' : '0');
+      if (a === 'pause') db.setSetting('research.pausedSince', new Date().toISOString().slice(0, 10));
+      db.audit(actor, `research.${a}`);
+      S.logEvent(db, a, `Research ${a === 'pause' ? 'paused' : 'resumed'} on the admin page.`);
+      return json(res, 200, { paused: a === 'pause' });
+    }
+    if (a === 'mode' && m === 'PUT') {
+      if (!MODES.includes(body.mode)) return json(res, 400, { error: `mode is one of ${MODES.join(', ')}` });
+      db.setSetting('research.mode', body.mode);
+      db.audit(actor, 'settings.set', 'setting', 'research.mode', { value: body.mode });
+      return json(res, 200, { mode: body.mode });
+    }
+    if (a === 'budget' && m === 'PUT') {
+      for (const [k, v] of Object.entries(body)) {
+        if (!BUDGET_KEYS.includes(k) || !(Number(v) > 0)) return json(res, 400, { error: `${k}: a positive number` });
+        db.setSetting(`research.budget.${k}`, String(Number(v)));
+      }
+      db.audit(actor, 'settings.set', 'setting', 'research.budget', body);
+      return json(res, 200, policy(db).budget);
+    }
+    if (a === 'round' && !b && m === 'POST') {
+      if (running) return json(res, 409, { error: 'A round is running already.' });
+      const { runRound } = await import('../core/research/runner-api.mjs');
+      let started;
+      const ready = new Promise((resolve) => { started = resolve; });
+      running = runRound(db, { trigger: 'admin', actor, max: body.max ? Number(body.max) : null, onStart: started })
+        .catch((e) => { started({ error: e.message }); S.logEvent(db, 'round-failed', `The built-in runner stopped: ${e.message}`); })
+        .finally(() => { running = null; });
+      const r = await ready;
+      if (r.error) return json(res, 409, { error: r.error });
+      if (!r.round) return json(res, 200, { round: null, message: r.message, skipped: r.skipped.map((x) => ({ lead: x.lead.id, reason: x.reason })) });
+      return json(res, 202, { round: r.round, tasks: r.tasks });
+    }
+    if (a === 'round' && b === 'close' && m === 'POST') {
+      const r = O.runningRound(db);
+      if (!r) return json(res, 404, { error: 'No round is running.' });
+      const md = O.closeRound(db, r.id, { reason: 'closed on the admin page' });
+      db.audit(actor, 'research.round.close', 'research_round', r.id);
+      return json(res, 200, { report: md });
+    }
+    if (a === 'tasks' && b && c === 'stop' && m === 'POST') {
+      O.stopTask(db, Number(b), 'stopped on the admin page');
+      db.audit(actor, 'research.task.stop', 'research_task', b);
+      return json(res, 200, { ok: true });
+    }
+    if (a === 'proposals' && b && (c === 'approve' || c === 'reject') && m === 'POST') {
+      try { return json(res, 200, O.decide(db, Number(b), c === 'approve', { by: actor, note: body.note || null })); }
+      catch (e) { return json(res, 409, { error: e.message }); }
+    }
+    if (a === 'sources' && b && m === 'PUT') {
+      const s = S.getSource(db, b);
+      if (!s) return json(res, 404, { error: 'No such source' });
+      const patch = {};
+      if (body.state) { if (!['ok', 'blocked', 'new'].includes(body.state)) return json(res, 400, { error: 'state: ok, blocked or new' }); patch.state = body.state; if (body.state !== 'blocked') patch.blocked_until = null; }
+      if (body.blocked_until !== undefined) patch.blocked_until = body.blocked_until || null;
+      if (body.access) { if (!ACCESS.includes(body.access)) return json(res, 400, { error: `access: ${ACCESS.join(', ')}` }); patch.access = body.access; }
+      if (body.policy) {
+        patch.policy = { ...s.policy };
+        for (const [k, v] of Object.entries(body.policy)) {
+          const r = POLICY_KEYS[k];
+          if (!r || !(Number(v) >= r[0] && Number(v) <= r[1])) return json(res, 400, { error: `${k}: a number from ${r?.[0]} to ${r?.[1]}` });
+          patch.policy[k] = Number(v);
+        }
+      }
+      if (body.canary !== undefined) {
+        if (body.canary && body.canary.url && !/^https?:\/\//.test(body.canary.url)) return json(res, 400, { error: 'canary url: an http(s) address' });
+        for (const r of body.canary?.mustMatch || []) { try { new RegExp(r); } catch { return json(res, 400, { error: `not a valid pattern: ${r}` }); } }
+        patch.canary = body.canary;
+      }
+      if (body.notes !== undefined) patch.notes = String(body.notes);
+      const v = S.upsertSource(db, { ...s, ...patch });
+      db.audit(actor, 'research.source.update', 'source', b, patch);
+      return json(res, 200, v);
+    }
+    if (a === 'leads' && b && m === 'PUT') {
+      if (!LEAD_STATES.includes(body.state)) return json(res, 400, { error: `state: ${LEAD_STATES.join(', ')}` });
+      if (!S.getLead(db, b)) return json(res, 404, { error: 'No such lead' });
+      S.setLeadState(db, b, body.state, { note: body.note || null, waitUntil: body.waitUntil || null });
+      db.audit(actor, 'research.lead.state', 'lead', b, { state: body.state });
+      return json(res, 200, S.getLead(db, b));
+    }
+    return null;
+  };
+}

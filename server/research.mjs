@@ -1,0 +1,67 @@
+// The research overview for #/admin/research: the research plan, sources, proposals and log (tables,
+// core/research/store.mjs), the orchestrator's state, and a summary of every research group file.
+
+import { planShape, logShape } from '../core/research/store.mjs';
+import { overview } from '../core/research/orchestrator.mjs';
+
+const text = (x) => (typeof x === 'string' ? x : x && typeof x === 'object' ? [x.source, x.query, x.note, x.question, x.text].filter(Boolean).join(' — ') || JSON.stringify(x) : String(x ?? ''));
+
+const NOT_ROUNDS = new Set(['log.json', 'plan.json']);
+
+// what the tree still lacks for a person: the gaps a research area could fill
+function gapsOf(p) {
+  if (!p) return ['not in the tree'];
+  const g = [];
+  if (!p.birth?.date?.year) g.push('birth date');
+  if (!p.birth?.placeLabel && !p.birth?.place) g.push('birthplace');
+  if (p.isDeceased && !p.death?.date?.year) g.push('death date');
+  if (!(p.childOf || []).length) g.push('parents');
+  return g;
+}
+
+export function researchOverview({ db, vfs, people = {}, nameOf = () => null }) {
+  const dir = 'research';
+  const read = (f) => vfs.json(`${dir}/${f}`);
+  const log = logShape(db);
+  const lineOf = (g) => (log.lines || []).find((l) => (l.groups || []).some((p) => g === p || g.startsWith(p)))?.id || 'other';
+  const groups = [];
+  for (const f of vfs.list(dir).filter((f) => f.endsWith('.json') && !NOT_ROUNDS.has(f)).sort()) {
+    let j; try { j = read(f); } catch (e) { groups.push({ group: f.replace(/\.json$/, ''), error: e.message }); continue; }
+    const people = [], conf = { confirmed: 0, probable: 0, possible: 0 };
+    let findings = 0, images = 0, conflicts = 0;
+    for (const [id, p] of Object.entries(j.people || {})) {
+      const fs_ = p.findings || [];
+      findings += fs_.length;
+      for (const x of fs_) { conf[x.confidence] = (conf[x.confidence] || 0) + 1; images += (x.images || []).length; if (x.conflictsWith) conflicts++; }
+      people.push({ id, name: nameOf(id) || id, findings: fs_.length });
+    }
+    people.sort((a, b) => b.findings - a.findings);
+    const group = j.group || f.replace(/\.json$/, '');
+    groups.push({
+      group, line: lineOf(group), researchedAt: j.researchedAt || null, summary: j.summary || '',
+      findings, confidence: conf, images, conflicts, people,
+      openQuestions: (j.openQuestions || []).map(text),
+      searchedWithoutResult: (j.searchedWithoutResult || []).map(text),
+      duplicates: (j.duplicatesInTree || []).length,
+      report: vfs.exists(`${dir}/${group}.md`) ? `${group}.md` : null,
+    });
+  }
+  groups.sort((a, b) => String(a.researchedAt).localeCompare(String(b.researchedAt)) || a.group.localeCompare(b.group, undefined, { numeric: true }));
+  const plan = planShape(db);
+  const orchestrator = overview(db);
+  // tree gaps for the people of each area
+  const tree = { people };
+  const gaps = {};
+  const planPeople = (plan?.areas || []).flatMap((a) => [...(a.people || []), ...(a.leads || []).flatMap((l) => l.people || [])]);
+  if (tree) for (const id of new Set(planPeople)) gaps[id] = gapsOf(tree.people[id]);
+  const names = {};
+  const proposalPeople = orchestrator.proposals.flatMap((p) => [p.payload?.person, ...(p.payload?.people || [])]).filter(Boolean);
+  for (const id of new Set([...(log.treeFixes || []), ...(log.lines || [])].flatMap((x) => x.people || []).concat(planPeople, proposalPeople))) names[id] = nameOf(id) || tree?.people[id]?.name?.full || id;
+  return { log, plan, groups, names, gaps, orchestrator };
+}
+
+/** One group's readable report (the .md), for the admin page. */
+export function researchReport(vfs, group) {
+  if (!/^[a-z0-9-]+$/.test(group)) return null;
+  return vfs.text(`research/${group}.md`);
+}

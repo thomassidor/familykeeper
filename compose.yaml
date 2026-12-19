@@ -1,0 +1,10 @@
+services:
+  familykeeper:
+    build: .
+    ports:
+      - "127.0.0.1:5175:5175"   # put a reverse proxy with HTTPS in front before opening it up
+    volumes:
+      - familykeeper-data:/data
+    restart: unless-stopped
+volumes:
+  familykeeper-data:

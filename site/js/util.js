@@ -1,0 +1,97 @@
+// Small shared helpers: escaping, text normalisation, dates.
+
+// ---------- HTML escaping / templating ----------
+const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
+
+class Raw { constructor(s) { this.s = s; } toString() { return this.s; } }
+export const raw = (s) => new Raw(String(s ?? ''));
+
+/** Tagged template: interpolations are escaped unless wrapped in raw() or are arrays of raw. */
+export function html(strings, ...vals) {
+  let out = strings[0];
+  vals.forEach((v, i) => { out += render(v) + strings[i + 1]; });
+  return raw(out);
+}
+function render(v) {
+  if (v == null || v === false) return '';
+  if (v instanceof Raw) return v.s;
+  if (Array.isArray(v)) return v.map(render).join('');
+  return esc(v);
+}
+
+// ---------- text normalisation ----------
+// Some old data was typed through a Nordic DOS code page (CP865) and shows up as CP437 glyphs:
+// "¥" is really "Ø", "¢" is "ø". Only repaired when the import says its data has
+// this slip (tree meta.textFixes includes "dos-nordic"; the Geni GEDCOM dialect sets it).
+let dosNordic = false;
+export function setTextFixes(list) { dosNordic = Array.isArray(list) && list.includes('dos-nordic'); }
+export function fixMojibake(s) {
+  if (!s || !dosNordic) return s;
+  return String(s).replace(/¥/g, 'Ø').replace(/¢/g, 'ø');
+}
+
+/** Title-case words that are written in ALL CAPS (GEDCOM convention for surnames/places). */
+export function tidy(s) {
+  if (!s) return s;
+  const t = fixMojibake(String(s));
+  const shouting = t === t.toUpperCase();   // all of it in capitals: every word gets tidied
+  return t.replace(/[\p{L}][\p{L}'’]*/gu, (w) => {
+    if (w.length < 2 || w !== w.toUpperCase() || w === w.toLowerCase()) return w;
+    if (/^[IVXLC]+$/.test(w) && w.length <= 4) return w; // roman numerals
+    if (!shouting && w.length <= 3) return w;            // an abbreviation among normal words: USA, UK, NY
+    return w[0] + w.slice(1).toLowerCase();
+  });
+}
+
+/** Accent/variant-insensitive key for searching: "Møller" -> "moller", "Ærø" -> "aro". */
+export function fold(s) {
+  if (!s) return '';
+  let t = fixMojibake(String(s)).toLowerCase()
+    .replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/å/g, 'aa').replace(/ł/g, 'l')
+    .replace(/đ/g, 'd').replace(/ð/g, 'd').replace(/þ/g, 'th').replace(/ß/g, 'ss').replace(/œ/g, 'oe').replace(/ı/g, 'i').replace(/ħ/g, 'h').replace(/ŧ/g, 't');
+  t = t.normalize('NFD').replace(/[̀-ͯ]/g, '');
+  // collapse common Scandinavian transliterations so "Aarhus"/"Århus", "Moeller"/"Møller" meet
+  t = t.replace(/aa/g, 'a').replace(/ae/g, 'a').replace(/oe/g, 'o');
+  return t.replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+export function cap(s) { return s ? s[0].toUpperCase() + s.slice(1) : s; }
+export function humanize(key) { return cap(String(key).replace(/_/g, ' ')); }
+
+// ---------- dates ----------
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const QUAL = { about: 'c.', estimated: 'est.', calculated: 'calc.', before: 'before', after: 'after' };
+
+export function formatDate(d, { short = false } = {}) {
+  if (!d) return '';
+  if (!d.year) return d.raw || '';
+  const parts = [];
+  if (d.day && d.month && !short) parts.push(`${d.day} ${MONTHS[d.month - 1]} ${d.year}`);
+  else if (d.month && !short) parts.push(`${MONTHS[d.month - 1]} ${d.year}`);
+  else parts.push(String(d.year));
+  const q = d.qualifier && QUAL[d.qualifier];
+  return q ? `${q} ${parts[0]}` : parts[0];
+}
+
+export function yearOf(ev) { return ev?.date?.year ?? null; }
+
+/** Sort key for an event date; undated events get null. */
+export function dateKey(d) {
+  if (!d?.year) return null;
+  return d.year * 10000 + (d.month || 0) * 100 + (d.day || 0);
+}
+
+export function ageBetween(a, b) {
+  if (!a?.year || !b?.year) return null;
+  let age = b.year - a.year;
+  if (a.month && b.month && (b.month < a.month || (b.month === a.month && a.day && b.day && b.day < a.day))) age--;
+  return age >= 0 && age < 130 ? age : null;
+}
+
+export function debounce(fn, ms) {
+  let t;
+  return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
+}
+
+export function plural(n, one, many = one + 's') { return `${n} ${n === 1 ? one : many}`; }

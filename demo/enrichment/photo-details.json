@@ -1,0 +1,96 @@
+{
+  "format": "familykeeper-enrichment",
+  "version": 1,
+  "system": "family-album",
+  "label": "the family album",
+  "people": {
+    "I1": {
+      "about": "Thomas Hartwell was a carpenter who built most of the houses on his street."
+    }
+  },
+  "media": [
+    {
+      "match": "photos/hartwell-family-1880.jpg",
+      "caption": "The Hartwells outside the house in Clifton",
+      "date": "ca. 1880",
+      "album": "Old prints",
+      "tagged": [
+        "I1",
+        "I2",
+        "I7",
+        "I8",
+        "I9"
+      ],
+      "uploadedBy": "Ruth (demo)"
+    },
+    {
+      "match": "photos/varga-wedding-1872.jpg",
+      "caption": "Ferenc and Erzsébet on their wedding day",
+      "date": "1872",
+      "album": "Old prints",
+      "tagged": [
+        "I3",
+        "I4"
+      ],
+      "uploadedBy": "Ruth (demo)"
+    },
+    {
+      "match": "photos/william-and-anna-1898.jpg",
+      "caption": "William and Anna, Cleveland",
+      "date": "1898",
+      "album": "Ohio",
+      "tagged": [
+        "I7",
+        "I12"
+      ],
+      "uploadedBy": "Ruth (demo)"
+    },
+    {
+      "match": "photos/ohio-children-1912.jpg",
+      "caption": "The four Hartwell children",
+      "date": "1912",
+      "album": "Ohio",
+      "tagged": [
+        "I25",
+        "I26",
+        "I27",
+        "I28"
+      ],
+      "uploadedBy": "Ruth (demo)"
+    },
+    {
+      "match": "photos/sigrid-1921.jpg",
+      "caption": "Sigrid before she sailed",
+      "date": "May 1921",
+      "album": "Ohio",
+      "tagged": [
+        "I23"
+      ],
+      "uploadedBy": "Ruth (demo)"
+    },
+    {
+      "match": "photos/picnic-1962.jpg",
+      "caption": "Lake Erie picnic",
+      "date": "1962",
+      "album": "Summers",
+      "tagged": [
+        "I29",
+        "I30",
+        "I31"
+      ],
+      "uploadedBy": "Ruth (demo)"
+    },
+    {
+      "match": "photos/george-and-grandchildren-1966.jpg",
+      "caption": "George with two of his grandchildren",
+      "date": "1966",
+      "album": "Summers",
+      "tagged": [
+        "I25",
+        "I39",
+        "I40"
+      ],
+      "uploadedBy": "Ruth (demo)"
+    }
+  ]
+}

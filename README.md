@@ -1,0 +1,261 @@
+# familykeeper
+
+A private family history website and research workbench. You give it a GEDCOM export from any
+genealogy program, your photos and films, and whatever else you know. It gives you a fast site for
+the family behind a sign-in, with a tree, life stories, photo albums, a timeline and tools for dating
+photos and doing research. **Everything lives in one SQLite file**, so a backup is one file.
+
+| | |
+|---|---|
+| ![Home page of the demo family](docs/screenshots/home.jpg) | ![A person's page](docs/screenshots/person.jpg) |
+| ![The tree](docs/screenshots/tree.jpg) | ![Photo dating](docs/screenshots/photo-dating.jpg) |
+
+*The made-up demo family (`familykeeper init --demo`).*
+
+```
+familykeeper database (family.fkdb)
+  files   sources/*.ged, photos, films, enrichment/, external/, corrections, research   --+
+  tables  sign-in, photo tags, photo dates, AI observations, research plan, settings       |
+                                                                                           v
+          core/pipeline.mjs: GEDCOM -> media files -> adapters -> enrichment -> external trees -> research
+                                                                                           |
+                         the tree, cached in the database; rebuilt when any input changes <-+
+                              |                                   |
+               familykeeper serve (site + admin)     familykeeper build -> dist/
+```
+
+## Quick start
+
+Requires Node 22.13+ (tested with Node 24; the database uses the built-in `node:sqlite`).
+
+```sh
+npm install
+node bin/familykeeper.mjs init --demo        # a database with a made-up demo family; prints two sign-in codes once
+node bin/familykeeper.mjs serve --dev        # http://127.0.0.1:5175/
+```
+
+With your own family instead:
+
+```sh
+node bin/familykeeper.mjs init               # an empty database; note the sign-in codes it prints
+node bin/familykeeper.mjs import gedcom my-family.ged --dry-run   # what it would add
+node bin/familykeeper.mjs import gedcom my-family.ged
+node bin/familykeeper.mjs import folder photos/ media             # the files the GEDCOM's OBJE/FILE lines name
+node bin/familykeeper.mjs config set site.title "The Hartwell family"
+node bin/familykeeper.mjs serve --dev
+```
+
+Run `node bin/familykeeper.mjs` alone for every command. `npm test` runs the tests.
+
+Sign-in: there is a viewer code (the family) and an admin code (you). `init` prints both once. Change
+them with `familykeeper set-code viewer|admin <code>`; changing a code signs out everyone who used the
+old one. `--host 0.0.0.0` makes the server reachable from other devices; put it behind HTTPS before
+exposing it to the internet.
+
+## Where the data lives
+
+One file: the database. Which one is decided in this order: `--db <file>`, the `FAMILYKEEPER_DB`
+environment variable, `"db"` in `familykeeper.json` (in the current folder or the familykeeper folder;
+see `familykeeper.example.json`), else `./family.fkdb`.
+
+Inside it:
+
+- **a data folder**: path → content, each distinct file stored once (`familykeeper files ls`).
+  `sources/*.ged`, `media/…`, `enrichment/*.json`, `external/*.json`, `corrections.json`,
+  `additions.json`, `research/*.json`. [docs/formats.md](docs/formats.md) describes each format.
+- **the tree**: built from those files by `core/pipeline.mjs` and cached. Any change to a file, a
+  pipeline setting or the code rebuilds it on the next read. `familykeeper materialize` rebuilds it now
+  and shows the log.
+- **tables**: who is where in which photo, dates set by hand, the AI's photo observations, the research
+  plan and its log, settings, the audit log and import history. The sign-in code hashes and session
+  secret have a table of their own, which `backup --no-secrets` leaves out.
+
+### Changing the data
+
+Every change is checked first (a GEDCOM must parse, corrections need known operations, a research finding
+needs sources, …) and reports what it does to the tree: people added, removed or changed, warnings, photo
+tags that no longer attach. Add `--dry-run` to see that without storing anything. Every change is in the
+audit log (`familykeeper log`), imports in the import history (`familykeeper history`).
+
+```sh
+familykeeper import gedcom newer-export.ged        # corrections, research, tags and dates stay
+familykeeper import enrichment album-details.json  # photo dates, captions, tags, albums, links
+familykeeper import external-tree cousins.json     # a relative's tree joined to yours
+familykeeper files put corrections.json corrections.json
+```
+
+The same is on **Admin → Data**: status, backup download, GEDCOM import, the data folder (download,
+replace, upload, remove), settings, sign-in codes and recent changes. Each change shows a preview before
+it is stored.
+
+### Photos, films and big collections
+
+Photos and films are stored in the database by default. For a big collection, keep the bytes next to it:
+
+```sh
+familykeeper storage                 # where media lives now, and how much
+familykeeper storage move sidecar    # a second SQLite file next to the database (family.media.fkdb)
+familykeeper storage move folder     # one file per photo, named by its hash (family.media/)
+familykeeper check --media           # read every stored file back and check its hash
+```
+
+Every copy is checked against its hash before the switch, and an interrupted move picks up where it
+stopped. Files over 8 MB are stored in 1 MB chunks, so films stream and seek without being read whole.
+Uploads through the admin page stream to the store (limit: `storage.maxUploadMB`, default 4096).
+
+### Settings
+
+`familykeeper config list | get <key> | set <key> <value>`, or **Admin → Data → Settings**. The ones you
+are most likely to want:
+
+| setting | what it does |
+|---|---|
+| `site.title` | the site's name (default: "*surname* family tree" from the root person) |
+| `site.locale` | how names sort and fold, e.g. `en`, `da`, `de` |
+| `site.historyPacks` | timeline packs from `packs/history/`, e.g. `["world","dk"]` |
+| `site.historyExtra` | your own timeline events, `[{"from":1893,"to":1914,"title":"…","text":"…"}]` |
+| `tree.rootPerson` | who the site starts from (a person id) |
+| `privacy.assumeDeceasedAfterYears` | people born longer ago than this count as deceased (default 100) |
+| `ai.model`, `ai.familyContext` | the model for photo dating, and a sentence about the family it is told |
+| `pipeline.gedcom`, `pipeline.gedcomDialect`, `pipeline.adapters` | which GEDCOM, how to read it, which adapters must be there |
+| `storage.media` | `inline`, `sidecar` or `folder` (use `storage move` to change it) |
+
+### Research
+
+The research orchestrator runs rounds of research agents over the research plan (areas and leads, in the
+database). It is plain code: it picks the ready leads, writes each task's brief, and gives the agents
+only its own tools. Those tools enforce each source's rules for every agent together: seconds between
+requests, requests per task and per day, how many tasks at once, no logins, no off-limits sites, nothing
+about people who may be living. Every request is logged; a finding citing a page the task never opened is
+flagged; an archive that refuses requests is blocked and its tasks stop. Results come back as research
+groups, checked like any other change, and as proposals for you (tree fixes, plan changes, questions).
+
+```sh
+familykeeper research pack dk                # the archives of a region pack (packs/sources/), with their rules
+familykeeper research status                 # what the next round takes, what waits and why
+familykeeper research round --runner api     # run a round here with the Claude API (needs credentials)
+familykeeper research queue                  # what waits for you;  research approve 12 / reject 12
+familykeeper research sources                # the sources and their limits;  research source <id> --interval 30
+familykeeper research pause                  # stop everything;  research resume
+```
+
+From Claude Code, add the tools as an MCP server and ask it to run a round:
+
+```sh
+claude mcp add familykeeper -- node /path/to/familykeeper/bin/familykeeper.mjs mcp --db /path/to/family.fkdb
+```
+
+It calls `start_round` and starts one sub-agent per task; each sub-agent may use only the familykeeper
+tools (and web search to find pages). The same controls are on **Admin → Research**.
+
+For a one-off task without the orchestrator, an agent can work in a scratch folder:
+
+```sh
+familykeeper research brief hartwell-1881 --people I1,I2 --out /tmp/hartwell-1881
+#   the agent reads TASK.md and BRIEF.md there and writes hartwell-1881.json, .md and images/
+familykeeper research import /tmp/hartwell-1881 --dry-run
+familykeeper research import /tmp/hartwell-1881
+```
+
+### Your own sources: adapters
+
+If a source fits neither GEDCOM, an enrichment file nor an external tree, write an adapter: a folder
+`adapters/<name>/index.mjs` next to your `familykeeper.json`. It runs at its place in the pipeline, can
+declare its own file kinds, checks and settings, and can add a `familykeeper import <name>` command.
+`core/adapters.mjs` documents the interface. Adapters stay in your private copy.
+
+### Backups
+
+`familykeeper backup <file>` writes a consistent copy even while the server runs (SQLite `VACUUM INTO`).
+With media in a sidecar, the sidecar is copied next to the backup; with `--with-media <dir>`, media in a
+folder is copied too, only the files the target does not have yet. `familykeeper restore <file>` puts one
+back (stop the server first) and upgrades it if it is from an older version. `familykeeper check <file>`
+tests a backup without changing anything. Keep copies on another drive.
+
+## Admin: photo dating and tagging
+
+Sign in with the admin code and open **Admin**.
+
+- **Photo dating** shows every photo on one timeline: a faint band for the years that are possible at all
+  (the tagged people alive, before the upload), a bar for the span the photo was probably taken in
+  (green confirmed, amber probable, purple possible), a dot for the best year, ◆ the source's date (hollow
+  when it is a scan date) and │ the upload. Filter by confidence, sort by uncertainty, zoom.
+- **A photo's page**: drag a box around a face and say who it is; move or resize boxes; review the AI's
+  suggested boxes; mark tags from the source that are wrong as "not in photo". On the right: the date,
+  every piece of evidence with its span and whether it was used, and what the AI saw. Set a date by hand
+  or accept the estimate. Family members see the boxes as names in the photo viewer.
+
+How a date is worked out (`server/dating/`):
+
+1. **The AI observes** (`prompt.md`, `analyze.mjs`): who is who and where (head boxes), apparent ages,
+   written dates, whether it is a copy of an older print, the print type, clothes and setting, the occasion.
+   It does not decide the date.
+2. **Rules deduce** (`rules.mjs`), each with a strength: facts that must hold (born before, died after,
+   uploaded after, the file existed), written dates, camera dates, birth year + apparent age per person,
+   *a family photo without the youngest children was probably taken before the first of them was born*,
+   wedding and confirmation photos, the source's date, print type and setting. The years with the most
+   weight win; disagreeing evidence is shown, not hidden.
+3. **A date set by hand** always wins.
+
+```sh
+familykeeper ai-date --undated        # through the Claude API; also a button on the admin page
+familykeeper make-tasks --undated     # or: task files for Claude Code agents, no API key needed
+familykeeper import-answers           #     then store their answers
+```
+
+The API needs credentials on the server: `ant auth login` (or `ANTHROPIC_API_KEY`). Expect roughly
+$0.05–0.20 per photo.
+
+## Features
+
+- **Tree** (`#/tree/<id>`): ancestors above, the person with siblings (left) and spouses (right),
+  descendants with their spouses below. Drag, pinch or scroll to pan and zoom; keyboard too.
+- **Person page**: life events with places and ages, family as cards, photos with a lightbox, films and
+  recordings that play in the page, life story and notes, links to the person on other sites, sources,
+  research findings, and what was corrected.
+- **Albums**, **timeline** (with the history packs you chose), **image cloud**, **search** (accent- and
+  spelling-insensitive: `Muller` finds `Müller`), **surname index**, **home** with counts and highlights.
+- Light/dark theme, responsive layout, keyboard- and screen-reader-friendly.
+
+Data quirks handled on display only: ALL-CAPS surnames and places are title-cased (short abbreviations
+such as USA stay), stray GEDCOM slashes and repeated words in names are removed.
+
+## Privacy: public vs private builds
+
+`familykeeper build` copies `site/` to `dist/` with the tree, the photos it uses and thumbnails.
+
+- **private** (the default): everything, living people and contact details included. Serve it with
+  `familykeeper serve`, behind sign-in. Do not publish it openly.
+- **`--public`**: removes all contact data, and treats a person as possibly living unless there is evidence
+  otherwise (a death or burial, or a birth year, own or estimated from relatives, older than
+  `privacy.assumeDeceasedAfterYears`). Possibly living people keep only first name, birth surname, sex and
+  family links, and show as "Living".
+
+## Deploying
+
+Run `familykeeper serve` on a machine that has `dist/` and the database, behind HTTPS (a reverse proxy
+such as Caddy). `dist/` alone works on any static host, but without sign-in and admin pages, so only do
+that for a `--public` build.
+
+## Layout
+
+```
+bin/familykeeper.mjs       the command line
+core/                      database, data folder, media store, pipeline, cache, imports, checks, backup,
+                           demo, adapters loader, site config; research/ (orchestrator and its tools)
+importers/                 gedcom/ (GEDCOM + dialects, media files), enrichment.mjs, external-tree.mjs
+packs/                     history/ (timeline events), sources/ (archives and their rules)
+server/                    web server, admin APIs, photo catalog, dating/ (AI prompt, rules)
+site/                      the site: vanilla JS modules + CSS, no build step
+scripts/                   build-site.mjs and helpers
+demo/                      the made-up demo family (make-demo.mjs writes it)
+docs/formats.md            every file format
+test/                      node:test
+```
+
+## Known gaps
+
+- The dev preview loads full-size photos (no thumbnails); only builds have thumbnails.
+- Only the first parent family of a person is used for the tree (others appear on the person page).
+- Search covers names and years, not places.
+- The interface is in English only.

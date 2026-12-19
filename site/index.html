@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f7f3ec" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#16181d" media="(prefers-color-scheme: dark)">
+  <title>Family tree</title>
+  <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/styles.css">
+  <script src="js/theme-early.js"></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#app">Skip to content</a>
+  <header class="site-header">
+    <a class="brand" href="#/"><img src="img/favicon.svg" alt="" width="28" height="28"><span class="brand-name">Family tree</span></a>
+    <nav class="site-nav" aria-label="Main">
+      <a href="#/">Home</a>
+      <a href="#/tree">Tree</a>
+      <a href="#/full-tree">Full tree</a>
+      <a href="#/timeline">Timeline</a>
+      <a href="#/cloud">Image cloud</a>
+      <a href="#/albums">Albums</a>
+      <a href="#/surnames">Surnames</a>
+      <a href="#/research">Research</a>
+    </nav>
+    <form id="search-form" class="search" role="search" autocomplete="off">
+      <label for="search-q" class="sr-only">Search people</label>
+      <input id="search-q" type="search" placeholder="Search names…  ( / )" role="combobox"
+        aria-autocomplete="list" aria-expanded="false" aria-controls="search-suggest">
+      <ul id="search-suggest" role="listbox" aria-label="Matching people" hidden></ul>
+    </form>
+    <button id="theme-toggle" class="btn btn-icon" type="button" aria-pressed="false" aria-label="Switch to dark theme">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.5 5.5 0 0 1-7.54-7.54A9.4 9.4 0 0 0 12 3z"/></svg>
+    </button>
+  </header>
+  <p id="build-badge" class="build-badge" hidden></p>
+  <main id="app" tabindex="-1">
+    <div class="loading" role="status"><span class="spinner" aria-hidden="true"></span> Loading family tree…</div>
+  </main>
+  <footer class="site-footer">
+    <p><span id="footer-meta"></span><span id="footer-source"></span></p>
+  </footer>
+  <noscript><p class="panel">This site needs JavaScript to show the family tree.</p></noscript>
+</body>
+</html>

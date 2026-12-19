@@ -1,0 +1,268 @@
+// The research plan, the source registry, proposals and the research log, as tables.
+// Functions take the database wrapper (core/db.mjs) or the raw DatabaseSync.
+//
+// importLegacyResearch(raw) runs once (schema migration 3): research/plan.json and research/log.json
+// from the data folder become rows, and leave the data folder (their bytes stay in the import history).
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { resolveConfig, APP_ROOT } from '../config.mjs';
+
+const R = (db) => db.raw || db;
+const now = () => new Date().toISOString();
+const J = (v) => (v == null ? null : JSON.stringify(v));
+const P = (s, d = null) => { if (s == null) return d; try { return JSON.parse(s); } catch { return d; } };
+
+/** What an unknown site gets: slow and short. */
+export const DEFAULT_POLICY = Object.freeze({ minIntervalSec: 10, maxPerTask: 30, maxParallelTasks: 1, cooldownSec: 0, dailyCap: 300 });
+
+// Source packs (packs/sources/<pack>.json, also in <folder of familykeeper.json>/packs/sources):
+// archives and indexes with what is known about their limits. They are used to recognise a site
+// (its domains and names) and give it known limits; `familykeeper research pack <name>` adds a pack's
+// sources to the registry. access: open (the tools may fetch) | owner (only the owner, in their own
+// browser) | login | forbidden (never fetched, whatever the settings say).
+function loadPacks() {
+  const dirs = [];
+  try { const { configFile } = resolveConfig(); if (configFile) dirs.push(path.join(path.dirname(configFile), 'packs', 'sources')); } catch { /* none */ }
+  dirs.push(path.join(APP_ROOT, 'packs', 'sources'));
+  const out = [], seen = new Set();
+  for (const dir of [...new Set(dirs)]) {
+    if (!fs.existsSync(dir)) continue;
+    for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) {
+      try {
+        const p = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+        const pack = p.pack || f.replace(/\.json$/, '');
+        for (const s of p.sources || []) if (!seen.has(s.id)) { seen.add(s.id); out.push({ ...s, pack }); }
+      } catch { /* skip a broken pack */ }
+    }
+  }
+  return out;
+}
+export const KNOWN_SOURCES = loadPacks();
+export const sourcePacks = () => [...new Set(KNOWN_SOURCES.map((s) => s.pack))];
+
+const slug = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'source';
+const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return null; } };
+
+// ---------- sources ----------
+
+function rowToSource(r) {
+  if (!r) return null;
+  return { ...r, domains: P(r.domains, []), policy: { ...DEFAULT_POLICY, ...P(r.policy, {}) }, canary: P(r.canary), match: P(r.domains, []) };
+}
+export const listSources = (db) => R(db).prepare('SELECT * FROM sources ORDER BY name').all().map(rowToSource);
+export const getSource = (db, id) => rowToSource(R(db).prepare('SELECT * FROM sources WHERE id = ?').get(id));
+
+/** The source a URL belongs to (longest matching domain), or null. */
+export function sourceForHost(db, host) {
+  host = String(host || '').toLowerCase().replace(/^www\./, '');
+  let best = null, len = 0;
+  for (const s of listSources(db)) for (const d of s.domains) {
+    if ((host === d || host.endsWith(`.${d}`)) && d.length > len) { best = s; len = d.length; }
+  }
+  return best;
+}
+
+export function upsertSource(db, s) {
+  const r = R(db);
+  const id = s.id || slug(s.name);
+  const old = getSource(db, id);
+  const v = { ...(old || {}), ...s, id };
+  r.prepare(`INSERT INTO sources (id, name, url, domains, state, blocked_until, access, policy, canary, notes, pack, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET name = excluded.name, url = excluded.url, domains = excluded.domains, state = excluded.state,
+      blocked_until = excluded.blocked_until, access = excluded.access, policy = excluded.policy, canary = excluded.canary,
+      notes = excluded.notes, pack = excluded.pack, updated_at = excluded.updated_at`)
+    .run(id, v.name, v.url ?? null, J(v.domains || []), v.state || 'ok', v.blocked_until ?? null, v.access || 'open',
+      J({ ...DEFAULT_POLICY, ...(v.policy || {}) }), J(v.canary ?? null), v.notes ?? null, v.pack ?? null, now());
+  return getSource(db, id);
+}
+
+export function setSourceState(db, id, state, { blockedUntil = null, note = null } = {}) {
+  R(db).prepare('UPDATE sources SET state = ?, blocked_until = ?, updated_at = ? WHERE id = ?').run(state, blockedUntil, now(), id);
+  if (note) R(db).prepare('INSERT INTO source_checks (source_id, at, ok, detail) VALUES (?, ?, ?, ?)').run(id, now(), state === 'ok' ? 1 : 0, note);
+}
+
+// ---------- plan ----------
+
+const rowToArea = (r) => r && ({ ...P(r.data, {}), id: r.id, line: r.line, kind: r.kind, title: r.title, question: r.question, status: r.status, summary: r.summary });
+const rowToLead = (r) => r && ({ ...P(r.data, {}), id: r.id, area: r.area_id, state: r.state, priority: r.priority, waitUntil: r.wait_until || undefined });
+
+export const listAreas = (db) => R(db).prepare('SELECT * FROM research_areas ORDER BY pos, id').all().map(rowToArea);
+export const listLeads = (db, areaId = null) => (areaId
+  ? R(db).prepare('SELECT * FROM research_leads WHERE area_id = ? ORDER BY pos, id').all(areaId)
+  : R(db).prepare('SELECT * FROM research_leads ORDER BY pos, id').all()).map(rowToLead);
+export const getLead = (db, id) => rowToLead(R(db).prepare('SELECT * FROM research_leads WHERE id = ?').get(id));
+export const getArea = (db, id) => rowToArea(R(db).prepare('SELECT * FROM research_areas WHERE id = ?').get(id));
+export const leadSources = (db, leadId) => R(db).prepare('SELECT source_id FROM lead_sources WHERE lead_id = ?').all(leadId).map((r) => r.source_id);
+
+export function upsertArea(db, a, pos = null) {
+  const { id, line = null, kind = null, title, question = null, status = 'open', summary = null, leads, ...rest } = a;
+  R(db).prepare(`INSERT INTO research_areas (id, line, kind, title, question, status, summary, pos, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET line = excluded.line, kind = excluded.kind, title = excluded.title, question = excluded.question,
+      status = excluded.status, summary = excluded.summary, data = excluded.data${pos == null ? '' : ', pos = excluded.pos'}`)
+    .run(id, line, kind, title, question, status, summary, pos ?? 0, J(rest));
+}
+
+export function upsertLead(db, areaId, l, pos = null) {
+  const { id, state = 'ready', priority = 2, waitUntil = null, area, ...rest } = l;
+  R(db).prepare(`INSERT INTO research_leads (id, area_id, state, priority, wait_until, pos, data) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET area_id = excluded.area_id, state = excluded.state, priority = excluded.priority,
+      wait_until = excluded.wait_until, data = excluded.data${pos == null ? '' : ', pos = excluded.pos'}`)
+    .run(id, areaId, state, Number(priority) || 2, waitUntil || null, pos ?? 0, J(rest));
+  linkLeadSources(db, id, `${rest.where || ''} ${rest.how || ''} ${rest.title || ''}`);
+}
+
+export function setLeadState(db, id, state, { waitUntil = null, note = null } = {}) {
+  const lead = getLead(db, id);
+  if (!lead) throw new Error(`no lead ${id}`);
+  const data = { ...lead };
+  for (const k of ['id', 'area', 'state', 'priority', 'waitUntil']) delete data[k];
+  if (note) data.stateNote = note;
+  R(db).prepare('UPDATE research_leads SET state = ?, wait_until = ?, data = ? WHERE id = ?').run(state, waitUntil, J(data), id);
+}
+
+/** Which registered sources a lead's text names (domains and known names). */
+export function linkLeadSources(db, leadId, text) {
+  const t = String(text).toLowerCase();
+  R(db).prepare('DELETE FROM lead_sources WHERE lead_id = ?').run(leadId);
+  for (const s of listSources(db)) {
+    const known = KNOWN_SOURCES.find((k) => k.id === s.id);
+    const words = [...s.domains, ...(known?.match || [])];
+    if (words.some((w) => t.includes(w.toLowerCase()))) R(db).prepare('INSERT OR IGNORE INTO lead_sources (lead_id, source_id) VALUES (?, ?)').run(leadId, s.id);
+  }
+}
+
+// ---------- proposals, events, notes ----------
+
+export function addProposal(db, { kind, title, payload = null, fromTask = null, state = 'open', note = null }) {
+  return Number(R(db).prepare('INSERT INTO proposals (kind, title, payload, from_task, state, created_at, note) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(kind, title, J(payload), fromTask, state, now(), note).lastInsertRowid);
+}
+export const listProposals = (db, state = null) => (state
+  ? R(db).prepare('SELECT * FROM proposals WHERE state = ? ORDER BY id DESC').all(state)
+  : R(db).prepare('SELECT * FROM proposals ORDER BY id DESC LIMIT 300').all()).map((p) => ({ ...p, payload: P(p.payload) }));
+export const getProposal = (db, id) => { const p = R(db).prepare('SELECT * FROM proposals WHERE id = ?').get(id); return p && { ...p, payload: P(p.payload) }; };
+export function decideProposal(db, id, state, by, note = null) {
+  R(db).prepare('UPDATE proposals SET state = ?, decided_at = ?, decided_by = ?, note = COALESCE(?, note) WHERE id = ?').run(state, now(), by, note, id);
+}
+
+export function logEvent(db, kind, text, { roundId = null, taskId = null, at = null } = {}) {
+  R(db).prepare('INSERT INTO research_events (at, round_id, task_id, kind, text) VALUES (?, ?, ?, ?, ?)').run(at || now(), roundId, taskId, kind, text);
+}
+export const listEvents = (db, limit = 100) => R(db).prepare('SELECT * FROM research_events ORDER BY id DESC LIMIT ?').all(limit);
+export const listNotes = (db, kind = null) => (kind ? R(db).prepare('SELECT * FROM research_notes WHERE kind = ? ORDER BY id').all(kind) : R(db).prepare('SELECT * FROM research_notes ORDER BY id').all()).map((n) => ({ ...n, data: P(n.data) }));
+export const listLines = (db) => R(db).prepare('SELECT * FROM research_lines ORDER BY pos, id').all().map((l) => ({ ...P(l.data, {}), id: l.id, title: l.title }));
+
+// ---------- the shapes the admin research page reads (plan.json / log.json before) ----------
+
+export function planShape(db) {
+  const leads = listLeads(db);
+  const byArea = new Map();
+  for (const l of leads) (byArea.get(l.area) || byArea.set(l.area, []).get(l.area)).push(l);
+  const meta = P(R(db).prepare("SELECT data FROM research_notes WHERE kind = 'plan-meta'").get()?.data, {});
+  return { ...meta, lines: listLines(db), areas: listAreas(db).map((a) => ({ ...a, leads: (byArea.get(a.id) || []).map(({ area, ...l }) => l) })) };
+}
+
+export function logShape(db, settingsOf) {
+  const st = settingsOf || ((k) => R(db).prepare('SELECT value FROM settings WHERE key = ?').get(k)?.value ?? null);
+  const paused = st('research.paused') === '1';
+  const STATE = { forbidden: 'off-limits', login: 'login', owner: 'ok' };
+  return {
+    status: { state: paused ? 'paused' : 'active', since: st('research.pausedSince') || null, note: st('research.statusNote') || null, mode: st('research.mode') || 'manual' },
+    archives: listSources(db).map((s) => ({
+      id: s.id, name: s.name, url: s.url, state: s.access !== 'open' ? STATE[s.access] : (s.state === 'blocked' ? 'blocked' : s.state === 'ok' ? 'ok' : s.state),
+      blockedUntil: s.blocked_until, checked: s.updated_at?.slice(0, 10),
+      rules: rulesText(s), note: s.notes,
+    })),
+    lines: listLines(db),
+    treeFixes: listProposals(db).filter((p) => p.kind === 'tree-fix').map((p) => ({ ...(p.payload || {}), id: p.id, title: p.title, state: p.state === 'approved' ? 'applied' : p.state, applied: p.decided_at?.slice(0, 10) })),
+    decisions: listNotes(db, 'decision').map((n) => ({ date: n.date, text: n.text })),
+    events: R(db).prepare('SELECT * FROM research_events ORDER BY id').all().map((e) => ({ date: e.at.slice(0, 10), text: e.text })),
+  };
+}
+
+export function rulesText(s) {
+  if (s.access === 'forbidden') return 'Never fetched: off limits.';
+  if (s.access === 'owner') return 'Only the owner, in their own signed-in browser. The research tools never fetch it.';
+  if (s.access === 'login') return 'Needs a login: the research tools never fetch it.';
+  const p = s.policy;
+  return `At least ${p.minIntervalSec} s between requests, at most ${p.maxPerTask} per task, ${p.maxParallelTasks} task${p.maxParallelTasks === 1 ? '' : 's'} at once${p.cooldownSec ? `, ${Math.round(p.cooldownSec / 60)} min pause after a round` : ''}, ${p.dailyCap} a day. Enforced by the fetch tools.`;
+}
+
+// ---------- one-time move from the data folder ----------
+
+function fileJson(raw, rel) {
+  const r = raw.prepare('SELECT f.sha256, b.data FROM files f JOIN blobs b ON b.sha256 = f.sha256 WHERE f.path = ?').get(rel);
+  if (!r) return null;
+  try { return { sha: r.sha256, json: JSON.parse(Buffer.from(r.data).toString('utf8')) }; } catch { return null; }
+}
+
+export function importLegacyResearch(raw) {
+  const plan = fileJson(raw, 'research/plan.json');
+  const log = fileJson(raw, 'research/log.json');
+  if (!plan && !log) return;
+  const at = now();
+  const history = (rel, sha, stats) => raw.prepare('INSERT INTO imports (kind, label, path, sha256, imported_at, actor, stats) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run('research.legacy', rel.split('/').pop(), rel, sha, at, 'migration', J(stats));
+
+  // sources first, so leads can be linked to them
+  if (log) {
+    const archives = log.json.archives || [];
+    const seen = new Set();
+    for (const a of archives) {
+      const host = hostOf(a.url);
+      const known = KNOWN_SOURCES.find((k) => k.domains.some((d) => host === d || host?.endsWith(`.${d}`)));
+      const id = known?.id || slug(a.name);
+      seen.add(id);
+      const blocked = a.state === 'blocked';
+      const until = blocked ? (String(a.rules || '').match(/(\d{4}-\d{2}-\d{2})/)?.[1] || null) : null;
+      upsertSource(raw, {
+        id, name: known?.name || a.name, url: a.url, domains: known?.domains || (host ? [host] : []), pack: known?.pack || null,
+        access: known?.access || (a.state === 'off-limits' ? 'forbidden' : a.state === 'login' ? 'login' : /owner/i.test(a.name) ? 'owner' : 'open'),
+        state: blocked ? 'blocked' : 'ok', blocked_until: until ? `${until}T00:00:00.000Z` : null,
+        policy: known?.policy || {},
+        notes: [a.note, a.rules ? `Rules as written before: ${a.rules}` : null].filter(Boolean).join('\n'),
+        // a blocked index needs a test query before it is trusted again; the owner sets it
+        canary: blocked ? { url: null, mustMatch: [], note: 'Set a test query whose results show the parish and surname searched; decoys fail it.' } : null,
+      });
+    }
+    for (const k of KNOWN_SOURCES.filter((x) => x.access === 'forbidden' && !seen.has(x.id))) upsertSource(raw, { ...k, state: 'ok' });
+
+    const L = log.json;
+    if (L.status?.state === 'paused') {
+      raw.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run('research.paused', '1');
+      if (L.status.since) raw.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run('research.pausedSince', L.status.since);
+      if (L.status.note) raw.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run('research.statusNote', L.status.note);
+    }
+    for (const d of L.decisions || []) raw.prepare('INSERT INTO research_notes (kind, date, text) VALUES (?, ?, ?)').run('decision', d.date || null, d.text);
+    for (const e of L.events || []) logEvent(raw, 'legacy', e.text, { at: `${e.date || at.slice(0, 10)}T12:00:00.000Z` });
+    for (const f of L.treeFixes || []) {
+      const { title, state, applied, ...payload } = f;
+      raw.prepare('INSERT INTO proposals (kind, title, payload, state, created_at, decided_at, decided_by) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run('tree-fix', title, J(payload), state === 'applied' ? 'approved' : state || 'open', at, applied ? `${applied}T12:00:00.000Z` : null, applied ? 'owner' : null);
+    }
+    history('research/log.json', log.sha, { archives: archives.length, treeFixes: (L.treeFixes || []).length, events: (L.events || []).length });
+  }
+
+  if (plan) {
+    const p = plan.json;
+    const lines = new Map();
+    for (const l of [...(p.lines || []), ...(log?.json.lines || [])]) lines.set(l.id, { ...(lines.get(l.id) || {}), ...l });
+    let i = 0;
+    for (const l of lines.values()) { const { id, title, ...rest } = l; raw.prepare('INSERT OR REPLACE INTO research_lines (id, title, pos, data) VALUES (?, ?, ?, ?)').run(id, title || id, i++, J(rest)); }
+    const { areas = [], lines: _l, ...meta } = p;
+    raw.prepare('INSERT INTO research_notes (kind, text, data) VALUES (?, ?, ?)').run('plan-meta', 'plan.json header', J(meta));
+    let leads = 0;
+    areas.forEach((a, ai) => {
+      upsertArea(raw, a, ai);
+      (a.leads || []).forEach((l, li) => { upsertLead(raw, a.id, l, li); leads++; });
+    });
+    history('research/plan.json', plan.sha, { areas: areas.length, leads });
+  } else if (log?.json.lines) {
+    log.json.lines.forEach((l, i) => { const { id, title, ...rest } = l; raw.prepare('INSERT OR REPLACE INTO research_lines (id, title, pos, data) VALUES (?, ?, ?, ?)').run(id, title || id, i, J(rest)); });
+  }
+  raw.prepare("DELETE FROM files WHERE path IN ('research/plan.json', 'research/log.json')").run();
+  raw.prepare('INSERT INTO audit_log (at, actor, action, entity, entity_id, detail) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(at, 'migration', 'research.legacy.import', 'file', 'research/plan.json, research/log.json', J({ plan: Boolean(plan), log: Boolean(log) }));
+}

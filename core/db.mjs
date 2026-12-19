@@ -1,0 +1,277 @@
+// The familykeeper database: one SQLite file (Node's built-in node:sqlite) that holds everything.
+//
+//   files + blobs     the data folder: GEDCOM, captures, corrections, research, photos, scans
+//                     (path -> sha256 -> bytes; read it through core/vfs.mjs dbVfs)
+//   materialized      the tree built from those files (core/materialize.mjs); a cache
+//   settings          configuration;  secrets: sign-in code hashes and the session secret
+//   photo_tags, photo_dates, dating_runs   edits made in the browser and AI observations
+//
+// The schema is versioned (schema_migrations); openDb applies what is missing.
+
+import { DatabaseSync } from 'node:sqlite';
+import { importLegacyResearch } from './research/store.mjs';
+import { closeStore } from './media-store.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+
+// Version 1 is the schema of the old family.db (photo edits, AI runs, settings) plus the data folder.
+// Never change a migration once it has shipped; add the next one.
+const MIGRATIONS = [
+  { version: 1, name: 'one file for everything', sql: [
+  `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+  // A person (or an unknown person with a label) in a photo. x/y/w/h are fractions (0–1) of the
+  // image's width and height; null when the person is in the photo but not placed yet.
+  // status: confirmed | suggested (from the AI, waiting for review) | rejected (not in this photo)
+  `CREATE TABLE IF NOT EXISTS photo_tags (
+     id INTEGER PRIMARY KEY,
+     media_key TEXT NOT NULL,
+     person_id TEXT,
+     label TEXT,
+     x REAL, y REAL, w REAL, h REAL,
+     source TEXT NOT NULL DEFAULT 'manual',
+     status TEXT NOT NULL DEFAULT 'confirmed',
+     note TEXT,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS photo_tags_media ON photo_tags(media_key)`,
+  // A date decided by a person: typed in, or an estimate accepted as it was.
+  `CREATE TABLE IF NOT EXISTS photo_dates (
+     media_key TEXT PRIMARY KEY,
+     year INTEGER, from_year INTEGER, to_year INTEGER,
+     note TEXT,
+     source TEXT NOT NULL DEFAULT 'manual',
+     updated_at TEXT NOT NULL)`,
+  // What the AI saw in a photo (observations only; the rules engine turns them into a date).
+  `CREATE TABLE IF NOT EXISTS dating_runs (
+     id INTEGER PRIMARY KEY,
+     media_key TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     model TEXT,
+     prompt_version TEXT,
+     image_size TEXT,
+     observations TEXT,
+     usage TEXT,
+     error TEXT)`,
+  `CREATE INDEX IF NOT EXISTS dating_runs_media ON dating_runs(media_key, id)`,
+    `CREATE TABLE IF NOT EXISTS secrets (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+    // the data folder: content-addressed, so a photo in two places is stored once
+    `CREATE TABLE IF NOT EXISTS blobs (sha256 TEXT PRIMARY KEY, size INTEGER NOT NULL, data BLOB NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS files (
+       path TEXT PRIMARY KEY,
+       sha256 TEXT NOT NULL REFERENCES blobs(sha256),
+       size INTEGER NOT NULL,
+       mime TEXT,
+       updated_at TEXT NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS files_sha ON files(sha256)`,
+    // generated documents (the tree); rebuilt when inputs_hash no longer matches
+    `CREATE TABLE IF NOT EXISTS materialized (
+       key TEXT PRIMARY KEY,
+       inputs_hash TEXT NOT NULL,
+       built_at TEXT NOT NULL,
+       data TEXT NOT NULL,
+       log TEXT)`,
+    // secrets lived in settings in the old family.db
+    `INSERT OR IGNORE INTO secrets (key, value, updated_at)
+       SELECT key, value, datetime('now') FROM settings WHERE key = 'session_secret' OR key LIKE 'code\\_%' ESCAPE '\\'`,
+    `DELETE FROM settings WHERE key = 'session_secret' OR key LIKE 'code\\_%' ESCAPE '\\'`,
+  ] },
+  { version: 2, name: 'audit log and import history', sql: [
+    // who changed what: one row per change made in the browser or with the command line
+    `CREATE TABLE IF NOT EXISTS audit_log (
+       id INTEGER PRIMARY KEY,
+       at TEXT NOT NULL,
+       actor TEXT NOT NULL,
+       action TEXT NOT NULL,
+       entity TEXT,
+       entity_id TEXT,
+       detail TEXT)`,
+    `CREATE INDEX IF NOT EXISTS audit_at ON audit_log(at)`,
+    // every import (GEDCOM, captures, research groups, photos); the imported bytes stay in blobs
+    // while a row refers to them, so an earlier import can be looked at or restored
+    `CREATE TABLE IF NOT EXISTS imports (
+       id INTEGER PRIMARY KEY,
+       kind TEXT NOT NULL,
+       label TEXT,
+       path TEXT,
+       sha256 TEXT,
+       imported_at TEXT NOT NULL,
+       actor TEXT NOT NULL,
+       stats TEXT)`,
+    `CREATE INDEX IF NOT EXISTS imports_kind ON imports(kind, imported_at)`,
+  ] },
+  { version: 3, name: 'research orchestrator', sql: [
+    `CREATE TABLE IF NOT EXISTS research_lines (id TEXT PRIMARY KEY, title TEXT NOT NULL, pos INTEGER NOT NULL DEFAULT 0, data TEXT)`,
+    // research areas (family branches, people, events, themes) and their leads, as in plan.json before
+    `CREATE TABLE IF NOT EXISTS research_areas (
+       id TEXT PRIMARY KEY, line TEXT, kind TEXT, title TEXT NOT NULL, question TEXT, status TEXT NOT NULL DEFAULT 'open',
+       summary TEXT, pos INTEGER NOT NULL DEFAULT 0, data TEXT)`,
+    `CREATE TABLE IF NOT EXISTS research_leads (
+       id TEXT PRIMARY KEY, area_id TEXT REFERENCES research_areas(id) ON DELETE CASCADE,
+       state TEXT NOT NULL DEFAULT 'ready', priority INTEGER NOT NULL DEFAULT 2, wait_until TEXT,
+       pos INTEGER NOT NULL DEFAULT 0, data TEXT)`,
+    `CREATE INDEX IF NOT EXISTS research_leads_state ON research_leads(state, priority)`,
+    `CREATE TABLE IF NOT EXISTS lead_sources (lead_id TEXT NOT NULL, source_id TEXT NOT NULL, PRIMARY KEY (lead_id, source_id))`,
+    // archives and web sites, with the rules the fetch tools enforce
+    `CREATE TABLE IF NOT EXISTS sources (
+       id TEXT PRIMARY KEY, name TEXT NOT NULL, url TEXT, domains TEXT NOT NULL,
+       state TEXT NOT NULL DEFAULT 'ok', blocked_until TEXT, access TEXT NOT NULL DEFAULT 'open',
+       policy TEXT NOT NULL, canary TEXT, notes TEXT, pack TEXT, updated_at TEXT NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS source_checks (id INTEGER PRIMARY KEY, source_id TEXT NOT NULL, at TEXT NOT NULL, ok INTEGER NOT NULL, detail TEXT)`,
+    // every request a research tool made: the rate limiter's memory and the provenance record
+    `CREATE TABLE IF NOT EXISTS source_requests (
+       id INTEGER PRIMARY KEY, task_id INTEGER, source_id TEXT NOT NULL, kind TEXT NOT NULL, url TEXT NOT NULL,
+       at TEXT NOT NULL, status INTEGER, bytes INTEGER, blob_sha TEXT, note TEXT)`,
+    `CREATE INDEX IF NOT EXISTS source_requests_src ON source_requests(source_id, at)`,
+    `CREATE INDEX IF NOT EXISTS source_requests_task ON source_requests(task_id)`,
+    `CREATE TABLE IF NOT EXISTS research_rounds (
+       id INTEGER PRIMARY KEY, started_at TEXT NOT NULL, ended_at TEXT, mode TEXT, trigger TEXT, runner TEXT,
+       status TEXT NOT NULL DEFAULT 'running', usage TEXT, cost_usd REAL, report_md TEXT)`,
+    `CREATE TABLE IF NOT EXISTS research_tasks (
+       id INTEGER PRIMARY KEY, round_id INTEGER REFERENCES research_rounds(id), lead_id TEXT, group_id TEXT,
+       runner TEXT, model TEXT, status TEXT NOT NULL DEFAULT 'ready', brief_md TEXT,
+       started_at TEXT, ended_at TEXT, usage TEXT, cost_usd REAL, error TEXT,
+       last_tool TEXT, last_tool_at TEXT, result TEXT, transcript_sha TEXT)`,
+    // what a researcher recorded so far (kept if the task stops early); images point to blobs
+    `CREATE TABLE IF NOT EXISTS research_staging (
+       id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL, kind TEXT NOT NULL, payload TEXT NOT NULL, sha256 TEXT, created_at TEXT NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS research_staging_task ON research_staging(task_id)`,
+    // the needs-you queue: tree fixes, questions, plan changes, sources to review
+    `CREATE TABLE IF NOT EXISTS proposals (
+       id INTEGER PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, payload TEXT, from_task INTEGER,
+       state TEXT NOT NULL DEFAULT 'open', created_at TEXT NOT NULL, decided_at TEXT, decided_by TEXT, note TEXT)`,
+    `CREATE INDEX IF NOT EXISTS proposals_state ON proposals(state)`,
+    `CREATE TABLE IF NOT EXISTS research_events (
+       id INTEGER PRIMARY KEY, at TEXT NOT NULL, round_id INTEGER, task_id INTEGER, kind TEXT NOT NULL, text TEXT NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS research_notes (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, date TEXT, text TEXT NOT NULL, data TEXT)`,
+  ],
+  // plan.json and log.json from the data folder become rows (core/research/store.mjs)
+  js: (raw) => importLegacyResearch(raw) },
+  // where the bytes of each blob live (core/media-store.mjs); large files in chunks
+  { version: 4, name: 'media store', sql: [
+    `ALTER TABLE blobs ADD COLUMN store TEXT NOT NULL DEFAULT 'inline'`,
+    `CREATE TABLE IF NOT EXISTS blob_chunks (sha256 TEXT NOT NULL, n INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (sha256, n))`,
+    `CREATE INDEX IF NOT EXISTS blobs_store ON blobs(store)`,
+  ] },
+];
+export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
+
+/** Settings that are secrets: kept in their own table, left out of `backup --no-secrets`. */
+export const isSecretKey = (k) => k === 'session_secret' || k.startsWith('code_');
+
+const now = () => new Date().toISOString();
+
+export function openDb(file) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const db = new DatabaseSync(file);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  migrate(db);
+
+  const q = (sql) => db.prepare(sql);
+  const st = {
+    getSetting: q('SELECT value FROM settings WHERE key = ?'),
+    setSetting: q('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'),
+    allSettings: q('SELECT key, value FROM settings ORDER BY key'),
+    delSetting: q('DELETE FROM settings WHERE key = ?'),
+    audit: q('INSERT INTO audit_log (at, actor, action, entity, entity_id, detail) VALUES (?, ?, ?, ?, ?, ?)'),
+    auditRecent: q('SELECT * FROM audit_log ORDER BY id DESC LIMIT ?'),
+    addImport: q('INSERT INTO imports (kind, label, path, sha256, imported_at, actor, stats) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+    imports: q('SELECT * FROM imports ORDER BY id DESC LIMIT ?'),
+    getSecret: q('SELECT value FROM secrets WHERE key = ?'),
+    setSecret: q('INSERT INTO secrets (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at'),
+    tagsFor: q('SELECT * FROM photo_tags WHERE media_key = ? ORDER BY id'),
+    allTags: q('SELECT * FROM photo_tags ORDER BY media_key, id'),
+    tag: q('SELECT * FROM photo_tags WHERE id = ?'),
+    insTag: q(`INSERT INTO photo_tags (media_key, person_id, label, x, y, w, h, source, status, note, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+    updTag: q(`UPDATE photo_tags SET person_id = ?, label = ?, x = ?, y = ?, w = ?, h = ?, status = ?, note = ?, updated_at = ? WHERE id = ?`),
+    delTag: q('DELETE FROM photo_tags WHERE id = ?'),
+    delSuggested: q(`DELETE FROM photo_tags WHERE media_key = ? AND status = 'suggested'`),
+    dateFor: q('SELECT * FROM photo_dates WHERE media_key = ?'),
+    allDates: q('SELECT * FROM photo_dates'),
+    setDate: q(`INSERT INTO photo_dates (media_key, year, from_year, to_year, note, source, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(media_key) DO UPDATE SET year = excluded.year, from_year = excluded.from_year, to_year = excluded.to_year,
+                note = excluded.note, source = excluded.source, updated_at = excluded.updated_at`),
+    delDate: q('DELETE FROM photo_dates WHERE media_key = ?'),
+    insRun: q(`INSERT INTO dating_runs (media_key, created_at, model, prompt_version, image_size, observations, usage, error)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
+    latestRun: q(`SELECT * FROM dating_runs WHERE media_key = ? AND error IS NULL ORDER BY id DESC LIMIT 1`),
+    latestRuns: q(`SELECT r.* FROM dating_runs r JOIN (SELECT media_key, MAX(id) id FROM dating_runs WHERE error IS NULL GROUP BY media_key) l ON l.id = r.id`),
+    runsFor: q('SELECT id, created_at, model, prompt_version, error FROM dating_runs WHERE media_key = ? ORDER BY id DESC'),
+  };
+
+  const parseRun = (r) => (r ? { ...r, observations: r.observations ? JSON.parse(r.observations) : null, usage: r.usage ? JSON.parse(r.usage) : null } : null);
+
+  const handle = {
+    raw: db,
+    file,
+    setting: (k) => (isSecretKey(k) ? st.getSecret.get(k) : st.getSetting.get(k))?.value ?? null,
+    setSetting: (k, v) => (isSecretKey(k) ? st.setSecret.run(k, String(v), now()) : st.setSetting.run(k, String(v))),
+    settings: () => Object.fromEntries(st.allSettings.all().map((r) => [r.key, r.value])),
+    deleteSetting: (k) => st.delSetting.run(k).changes > 0,
+    /** Record a change. actor: 'cli', 'admin', 'agent:<name>'… detail: any JSON (never secrets). */
+    audit: (actor, action, entity = null, entityId = null, detail = null) =>
+      st.audit.run(now(), String(actor), action, entity, entityId == null ? null : String(entityId), detail == null ? null : JSON.stringify(detail)),
+    auditLog: (limit = 50) => st.auditRecent.all(limit).map((r) => ({ ...r, detail: r.detail ? JSON.parse(r.detail) : null })),
+    recordImport: (kind, { label = null, path = null, sha256 = null, actor = 'cli', stats = null } = {}) =>
+      Number(st.addImport.run(kind, label, path, sha256, now(), actor, stats == null ? null : JSON.stringify(stats)).lastInsertRowid),
+    importHistory: (limit = 50) => st.imports.all(limit).map((r) => ({ ...r, stats: r.stats ? JSON.parse(r.stats) : null })),
+    schemaVersion: () => currentVersion(db),
+
+    tagsFor: (key) => st.tagsFor.all(key),
+    allTags: () => st.allTags.all(),
+    tag: (id) => st.tag.get(id) || null,
+    addTag(key, t) {
+      const r = st.insTag.run(key, t.person_id ?? null, t.label ?? null, t.x ?? null, t.y ?? null, t.w ?? null, t.h ?? null,
+        t.source || 'manual', t.status || 'confirmed', t.note ?? null, now(), now());
+      return Number(r.lastInsertRowid);
+    },
+    updateTag(id, t) {
+      const old = st.tag.get(id);
+      if (!old) return false;
+      const v = { ...old, ...t };
+      st.updTag.run(v.person_id ?? null, v.label ?? null, v.x ?? null, v.y ?? null, v.w ?? null, v.h ?? null, v.status, v.note ?? null, now(), id);
+      return true;
+    },
+    deleteTag: (id) => st.delTag.run(id).changes > 0,
+    clearSuggestions: (key) => st.delSuggested.run(key),
+
+    dateFor: (key) => st.dateFor.get(key) || null,
+    allDates: () => st.allDates.all(),
+    setDate: (key, d) => st.setDate.run(key, d.year ?? null, d.from ?? null, d.to ?? null, d.note ?? null, d.source || 'manual', now()),
+    clearDate: (key) => st.delDate.run(key),
+
+    addRun(key, run) {
+      const r = st.insRun.run(key, now(), run.model ?? null, run.promptVersion ?? null, run.imageSize ? JSON.stringify(run.imageSize) : null,
+        run.observations ? JSON.stringify(run.observations) : null, run.usage ? JSON.stringify(run.usage) : null, run.error ?? null);
+      return Number(r.lastInsertRowid);
+    },
+    latestRun: (key) => parseRun(st.latestRun.get(key)),
+    latestRuns: () => new Map(st.latestRuns.all().map((r) => [r.media_key, parseRun(r)])),
+    runsFor: (key) => st.runsFor.all(key),
+    transaction(fn) {
+      db.exec('BEGIN');
+      try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
+    },
+    close: () => { closeStore(handle); db.close(); },
+  };
+  return handle;
+}
+
+function currentVersion(db) {
+  db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, name TEXT, applied_at TEXT NOT NULL)');
+  return db.prepare('SELECT MAX(version) v FROM schema_migrations').get().v || 0;
+}
+
+function migrate(db) {
+  const have = currentVersion(db);
+  if (have > SCHEMA_VERSION) throw new Error(`This database has schema version ${have}; this familykeeper knows up to ${SCHEMA_VERSION}. Update familykeeper.`);
+  for (const m of MIGRATIONS.filter((x) => x.version > have)) {
+    db.exec('BEGIN');
+    try {
+      for (const sql of m.sql) db.exec(sql);
+      m.js?.(db);
+      db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)').run(m.version, m.name, now());
+      db.exec('COMMIT');
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+  }
+}

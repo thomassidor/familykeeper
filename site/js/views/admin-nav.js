@@ -1,0 +1,6 @@
+// Tabs shared by the admin pages.
+import { html } from '../util.js';
+
+const TABS = [['dating', 'Photo dating', '#/admin/dating'], ['research', 'Research', '#/admin/research'], ['data', 'Data', '#/admin/data']];
+export const adminNav = (current) => html`<nav class="adm-tabs" aria-label="Admin pages"><span class="eyebrow">Admin</span>${TABS.map(([id, label, href]) =>
+  html`<a href="${href}" ${id === current ? html`aria-current="page"` : ''}>${label}</a>`)}</nav>`;

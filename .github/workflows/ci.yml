@@ -1,0 +1,42 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: ['22.13', '24']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: A new database with the demo family builds a site
+        shell: bash
+        run: |
+          node bin/familykeeper.mjs init --demo --db "$RUNNER_TEMP/demo.fkdb" > /dev/null
+          node bin/familykeeper.mjs check --media --db "$RUNNER_TEMP/demo.fkdb"
+          node bin/familykeeper.mjs build --db "$RUNNER_TEMP/demo.fkdb" --out dist
+          test -s dist/data/tree.json
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t familykeeper .
+      - name: The image creates the demo and serves the sign-in page
+        run: |
+          docker volume create fk-data
+          docker run --rm -v fk-data:/data familykeeper node bin/familykeeper.mjs init --demo > /dev/null
+          docker run -d --name fk -p 5175:5175 -v fk-data:/data familykeeper
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:5175/login.html > /dev/null && break; sleep 2; done
+          curl -fs http://127.0.0.1:5175/login.html | grep -q "Sign in"
+          docker logs fk

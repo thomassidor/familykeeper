@@ -1,0 +1,58 @@
+{
+ "pack": "dk",
+ "title": "Denmark",
+ "note": "Archives and indexes with what is known about their limits. access: open (the research tools may fetch) | owner (only the owner, in their own browser) | login | forbidden (never fetched).",
+ "sources": [
+  {
+   "id": "arkivalieronline",
+   "name": "Arkivalieronline (Rigsarkivet)",
+   "domains": [
+    "arkivalieronline.rigsarkivet.dk",
+    "sa.dk",
+    "rigsarkivet.dk"
+   ],
+   "match": [
+    "arkivalieronline",
+    "rigsarkivet"
+   ],
+   "policy": {
+    "minIntervalSec": 30,
+    "maxPerTask": 60,
+    "maxParallelTasks": 2,
+    "cooldownSec": 3600,
+    "dailyCap": 400
+   }
+  },
+  {
+   "id": "ddd",
+   "name": "Dansk Demografisk Database",
+   "domains": [
+    "ddd.dda.dk"
+   ],
+   "match": [
+    "ddd.dda",
+    "dansk demografisk"
+   ],
+   "policy": {
+    "minIntervalSec": 15,
+    "maxPerTask": 60,
+    "maxParallelTasks": 1,
+    "cooldownSec": 0,
+    "dailyCap": 300
+   }
+  },
+  {
+   "id": "danishfamilysearch",
+   "name": "Danish Family Search",
+   "domains": [
+    "danishfamilysearch.com",
+    "danishfamilysearch.dk"
+   ],
+   "match": [
+    "danish family search",
+    "danishfamilysearch"
+   ],
+   "access": "owner"
+  }
+ ]
+}

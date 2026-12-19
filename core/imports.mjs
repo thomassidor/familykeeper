@@ -1,0 +1,148 @@
+// Every change to the data folder goes through here: the command line, the import commands,
+// research import and the admin page. Each change is
+//   1. checked (core/validate.mjs) against the folder as it will be afterwards,
+//   2. previewed (dryRun) or applied in one transaction,
+//   3. reported: what it did to the tree (core/impact.mjs),
+//   4. written to the audit log, and imports to the import history.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { dbVfs, cleanRel, sha256 } from './vfs.mjs';
+import { validateFile, kindOf } from './validate.mjs';
+import { preview, withImpact } from './impact.mjs';
+import { gedcomToTree } from '../importers/gedcom/gedcom.mjs';
+
+export class ChangeRejected extends Error {
+  constructor(errors, warnings = []) {
+    super(`Not stored:\n  ${errors.join('\n  ')}`);
+    this.errors = errors; this.warnings = warnings;
+  }
+}
+
+/**
+ * changes: [{ path, bytes } | { path, remove: true }]
+ * Returns { report, warnings, written, removed, dryRun }. Throws ChangeRejected when a check fails.
+ * options.settings: settings to set in the same transaction (e.g. pipeline.gedcom).
+ * options.before(db) / options.after(db): extra work inside the transaction, before and after the
+ *   file changes (import history rows).
+ */
+export function applyChanges(db, changes, { actor = 'cli', action = 'files.put', dryRun = false, settings = {}, before = null, after = null, force = false } = {}) {
+  const norm = changes.map((c) => {
+    const p = cleanRel(c.path);
+    if (!p) throw new ChangeRejected([`bad path: ${c.path}`]);
+    if (c.remove) return { path: p, remove: true };
+    if (c.sha) {
+      // bytes streamed into the store already (large media); only files without a check may come this way
+      if (kindOf(p)) throw new ChangeRejected([`${p}: this kind of file is checked, so it must be sent whole`]);
+      const info = dbVfs(db).store.info(c.sha);
+      if (!info) throw new ChangeRejected([`${p}: the uploaded bytes are missing`]);
+      return { path: p, sha: c.sha, size: info.size };
+    }
+    return { path: p, bytes: Buffer.isBuffer(c.bytes) ? c.bytes : Buffer.from(String(c.bytes), 'utf8') };
+  });
+  const store = dbVfs(db).store;
+  const shaOf = (c) => c.sha || sha256(c.bytes);
+  const opts = settings['pipeline.gedcom'] ? { gedcom: settings['pipeline.gedcom'] } : {};
+  const pv = preview(db, (ov) => {
+    for (const c of norm) {
+      if (c.remove) ov.remove(c.path);
+      else if (c.sha) ov.link(c.path, { sha256: c.sha, size: c.size, read: () => store.get(c.sha) });
+      else ov.write(c.path, c.bytes);
+    }
+  }, opts);
+
+  const errors = [], warnings = [];
+  for (const c of norm) {
+    if (c.remove || c.sha) continue;
+    const r = validateFile(c.path, c.bytes, { vfs: pv.vfs });
+    errors.push(...r.errors.map((e) => `${c.path}: ${e}`));
+    warnings.push(...r.warnings.map((w) => `${c.path}: ${w}`));
+  }
+  if (errors.length && !force) throw new ChangeRejected(errors, warnings);
+  // only what really changes: same bytes are not a write, a missing file is not a removal
+  const vfs = dbVfs(db);
+  const written = norm.filter((c) => !c.remove && vfs.meta(c.path)?.sha256 !== shaOf(c)).map((c) => c.path);
+  const removed = norm.filter((c) => c.remove && vfs.exists(c.path)).map((c) => c.path);
+  if (dryRun) return { report: pv.report, warnings, written, removed, dryRun: true };
+
+  const { report } = withImpact(db, () => {
+    before?.(db);
+    for (const c of norm) {
+      const before = vfs.meta(c.path);
+      if (c.remove) {
+        if (vfs.remove(c.path)) db.audit(actor, `${action}.remove`, 'file', c.path, { sha256: before?.sha256 });
+      } else if (before?.sha256 !== shaOf(c)) {
+        const sha = c.sha ? vfs.link(c.path, c.sha) : vfs.write(c.path, c.bytes);
+        db.audit(actor, action, 'file', c.path, { sha256: sha, size: c.size ?? c.bytes.length, previous: before?.sha256 || null });
+      }
+    }
+    for (const [k, v] of Object.entries(settings)) {
+      if (db.setting(k) !== v) { db.audit(actor, 'settings.set', 'setting', k, { from: db.setting(k), to: v }); db.setSetting(k, v); }
+    }
+    after?.(db);
+    db.audit(actor, `${action}.done`, null, null, { written, removed, files: norm.length });
+  });
+  return { report, warnings, written, removed, dryRun: false };
+}
+
+// ---------- GEDCOM ----------
+
+/**
+ * Replace the GEDCOM import. The new file becomes sources/<name>; other .ged files leave the data
+ * folder (their bytes stay, referenced by the import history). Corrections, additions, research,
+ * photo tags and dates are kept: they attach by id, and the report shows what no longer attaches.
+ */
+export function importGedcom(db, { name, bytes, actor = 'cli', dryRun = false }) {
+  name = path.basename(String(name || 'export.ged')).replace(/[^\w.\- ]+/g, '_');
+  if (!/\.ged$/i.test(name)) name += '.ged';
+  const target = `sources/${name}`;
+  const vfs = dbVfs(db);
+  const others = vfs.list('sources').filter((f) => /\.ged$/i.test(f) && `sources/${f}` !== target).map((f) => `sources/${f}`);
+  const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes);
+  let stats = null;
+  try {
+    const t = gedcomToTree(buf, { source: name });
+    stats = { people: Object.keys(t.people).length, families: Object.keys(t.families).length };
+  } catch (e) { throw new ChangeRejected([`${target}: could not be read as GEDCOM: ${e.message}`]); }
+  const sha = sha256(buf);
+  const r = applyChanges(db, [{ path: target, bytes: buf }, ...others.map((p) => ({ path: p, remove: true }))], {
+    actor, action: 'import.gedcom', dryRun, settings: { 'pipeline.gedcom': target },
+    // a history row for each file being replaced, written first so its bytes are kept
+    before: (d) => { for (const p of others) { const m = vfs.meta(p); if (m) d.recordImport('gedcom.replaced', { label: path.basename(p), path: p, sha256: m.sha256, actor }); } },
+    after: (d) => d.recordImport('gedcom', { label: name, path: target, sha256: sha, actor, stats }),
+  });
+  return { ...r, stats, replaced: others };
+}
+
+// ---------- folders: captures, photos ----------
+
+export function walkDir(dir, base = dir, out = []) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const abs = path.join(dir, e.name);
+    if (e.isDirectory()) walkDir(abs, base, out);
+    else if (e.isFile()) out.push(path.relative(base, abs).split(path.sep).join('/'));
+  }
+  return out.sort();
+}
+
+/**
+ * Put a folder from disk into the data folder under `prefix`. replace: also remove files under
+ * `prefix` that the folder no longer has (for a new capture of the same source).
+ */
+export function importFolder(db, dir, prefix, { kind = 'folder', replace = false, actor = 'cli', dryRun = false, filter = () => true, label = null }) {
+  const p = cleanRel(prefix);
+  if (!p) throw new ChangeRejected([`bad folder: ${prefix}`]);
+  if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) throw new ChangeRejected([`no folder ${dir}`]);
+  const files = walkDir(dir).filter(filter);
+  const changes = files.map((rel) => ({ path: `${p}/${rel}`, bytes: fs.readFileSync(path.join(dir, rel)) }));
+  if (replace) {
+    const keep = new Set(changes.map((c) => c.path));
+    for (const old of dbVfs(db).paths().filter((x) => x.startsWith(`${p}/`) && !keep.has(x))) changes.push({ path: old, remove: true });
+  }
+  return applyChanges(db, changes, {
+    actor, action: `import.${kind}`, dryRun,
+    after: (d) => d.recordImport(kind, { label: label || path.basename(path.resolve(dir)), path: p, actor, stats: { files: files.length } }),
+  });
+}
+
+export const IMAGE = /\.(jpe?g|png|gif|bmp|webp|tiff?)$/i;

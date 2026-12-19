@@ -1,0 +1,41 @@
+{
+ "pack": "pl",
+ "title": "Poland",
+ "note": "Archives and indexes with what is known about their limits. access: open (the research tools may fetch) | owner (only the owner, in their own browser) | login | forbidden (never fetched).",
+ "sources": [
+  {
+   "id": "metryki",
+   "name": "metryki.genealodzy.pl",
+   "domains": [
+    "metryki.genealodzy.pl"
+   ],
+   "match": [
+    "metryki"
+   ],
+   "policy": {
+    "minIntervalSec": 10,
+    "maxPerTask": 120,
+    "maxParallelTasks": 1,
+    "cooldownSec": 0,
+    "dailyCap": 600
+   }
+  },
+  {
+   "id": "geneteka",
+   "name": "Geneteka (Polish parish index)",
+   "domains": [
+    "geneteka.genealodzy.pl"
+   ],
+   "match": [
+    "geneteka"
+   ],
+   "policy": {
+    "minIntervalSec": 30,
+    "maxPerTask": 10,
+    "maxParallelTasks": 1,
+    "cooldownSec": 3600,
+    "dailyCap": 40
+   }
+  }
+ ]
+}

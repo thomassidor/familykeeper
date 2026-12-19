@@ -1,0 +1,6 @@
+# Keep LF everywhere so JSON and test fixtures stay byte-identical on every OS
+* text=auto eol=lf
+*.ged -text
+*.jpg binary
+*.png binary
+*.mp4 binary

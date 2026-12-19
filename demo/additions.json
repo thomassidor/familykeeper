@@ -1,0 +1,32 @@
+{
+  "people": [
+    {
+      "id": "R-demo-1",
+      "name": {
+        "given": "Rose",
+        "surname": "Hartwell"
+      },
+      "sex": "F",
+      "birth": {
+        "date": "1870",
+        "place": "Bristol, Gloucestershire, England"
+      },
+      "death": {
+        "date": "1871",
+        "place": "Bristol, Gloucestershire, England"
+      },
+      "note": "A daughter who died as a baby; only in the parish records (demo).",
+      "findings": [
+        "demo-hartwell-2"
+      ]
+    }
+  ],
+  "families": [
+    {
+      "id": "F1",
+      "children": [
+        "R-demo-1"
+      ]
+    }
+  ]
+}

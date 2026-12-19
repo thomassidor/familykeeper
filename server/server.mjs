@@ -1,0 +1,273 @@
+#!/usr/bin/env node
+// The familykeeper web server: sign-in with a viewer or admin code, the site, and the admin API.
+//
+//   node server/server.mjs            serves the built site (dist/)
+//   node server/server.mjs --dev      serves site/ from the source folder and /data/ from the database
+//   options: --db <file>  --port 5175  --host 127.0.0.1   (use --host 0.0.0.0 to reach it from other
+//            devices; put it behind HTTPS before exposing it to the internet)
+//
+// The database is found as described in core/config.mjs. Everything under /data/ (the tree, photos,
+// research files) comes from it. Set the codes with: node bin/familykeeper.mjs set-code viewer|admin <code>
+
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { createService } from './service.mjs';
+import { createAuth, createLimiter } from './auth.mjs';
+import { resolveConfig } from '../core/config.mjs';
+import { createDataApi } from './admin-data.mjs';
+import { cleanRel } from '../core/vfs.mjs';
+import { siteConfig } from '../core/site-config.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const args = process.argv.slice(2);
+const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : d; };
+const DEV = args.includes('--dev') || !fs.existsSync(path.join(ROOT, 'dist', 'index.html'));
+const PORT = Number(opt('port', process.env.PORT || 5175));
+const HOST = opt('host', process.env.HOST || '127.0.0.1');
+
+const CONFIG = resolveConfig();
+const svc = createService(CONFIG.db);
+const auth = createAuth(svc.db);
+const limiter = createLimiter();
+
+// First start: make two random codes and write them to a private file (never printed).
+if (!auth.hasCodes()) {
+  const make = () => crypto.randomBytes(6).toString('base64url').replace(/[-_]/g, '').slice(0, 8).toLowerCase();
+  const codes = { viewer: make(), admin: make() };
+  auth.setCode('viewer', codes.viewer);
+  auth.setCode('admin', codes.admin);
+  const file = path.join(CONFIG.cacheDir, 'sign-in-codes.txt');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `Sign-in codes made on first start. Read them, then delete this file.\nChange them with: node bin/familykeeper.mjs set-code viewer|admin <code>\nviewer: ${codes.viewer}\nadmin:  ${codes.admin}\n`);
+  console.log(`No sign-in codes were set: made two and wrote them to ${file} (read them, then delete the file)`);
+}
+
+const mounts = DEV
+  ? [['/', path.join(ROOT, 'site')]]
+  : [['/', path.join(ROOT, 'dist')]];
+const PUBLIC = new Set(['/login.html', '/js/login.js', '/js/theme-early.js', '/img/favicon.svg']);
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
+  '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.ogv': 'video/ogg',
+  '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '.ogg': 'audio/ogg',
+  '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.pdf': 'application/pdf', '.woff2': 'font/woff2',
+};
+const BASE_HEADERS = {
+  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
+  'X-Robots-Tag': 'noindex, nofollow',
+  // scripts only from the site itself; photos may also come from the sites a GEDCOM links to
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+};
+let researchApi = null;
+let dataApi = null;   // made on first use (needs json/send, defined below)
+
+function resolveFile(urlPath) {
+  for (const [prefix, dir] of mounts) {
+    if (!urlPath.startsWith(prefix)) continue;
+    const file = path.resolve(dir, '.' + path.posix.sep + urlPath.slice(prefix.length));
+    if (file !== dir && !file.startsWith(dir + path.sep)) return null;
+    return file;
+  }
+  return null;
+}
+
+// /data/<path> in --dev: the tree and the data folder from the database
+function sendData(req, res, urlPath) {
+  const rel = cleanRel(urlPath.slice('/data/'.length));
+  if (!rel) return send(res, 403, 'Forbidden');
+  const type = TYPES[path.extname(rel).toLowerCase()] || 'application/octet-stream';
+  if (rel === 'tree.json') {
+    const t = svc.tree();
+    return sendBytes(req, res, { etag: t.etag || t.hash, type, size: Buffer.byteLength(t.json), body: () => Buffer.from(t.json, 'utf8') });
+  }
+  if (rel === 'site.json') {
+    const body = Buffer.from(JSON.stringify(siteConfig(svc.db)), 'utf8');
+    return sendBytes(req, res, { etag: crypto.createHash('sha256').update(body).digest('hex').slice(0, 32), type, size: body.length, body: () => body });
+  }
+  const meta = svc.vfs.meta(rel);
+  if (!meta) return send(res, 404, 'Not found');
+  return sendBytes(req, res, { etag: meta.sha256, type, size: meta.size, stream: (range) => svc.vfs.stream(rel, range) });
+}
+
+/** Bytes with an ETag (the content hash), 304s and Range requests (206), streamed a chunk at a time. */
+function sendBytes(req, res, { etag, type, size, body = null, stream = null }) {
+  const headers = { ...BASE_HEADERS, ETag: `"${etag}"`, 'Cache-Control': 'private, no-cache', 'Accept-Ranges': 'bytes', 'Content-Type': type };
+  if (req.headers['if-none-match'] === `"${etag}"`) { res.writeHead(304, headers); return res.end(); }
+  let start = 0, end = size - 1, code = 200;
+  const range = req.headers.range;
+  const ifRange = req.headers['if-range'];
+  if (range && (!ifRange || ifRange === `"${etag}"`)) {
+    const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+    if (m && (m[1] || m[2])) {
+      if (m[1]) { start = Number(m[1]); end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1; }
+      else { start = Math.max(0, size - Number(m[2])); end = size - 1; }
+      if (start > end || start >= size) { res.writeHead(416, { ...headers, 'Content-Range': `bytes */${size}` }); return res.end(); }
+      code = 206;
+      headers['Content-Range'] = `bytes ${start}-${end}/${size}`;
+    }
+  }
+  res.writeHead(code, { ...headers, 'Content-Length': size === 0 ? 0 : end - start + 1 });
+  if (req.method === 'HEAD' || size === 0) return res.end();
+  if (body) return res.end(body().subarray(start, end + 1));
+  const s = stream({ start, end });
+  s.on('error', () => res.destroy());
+  s.pipe(res);
+}
+
+function sendFile(req, res, urlPath) {
+  let file = resolveFile(urlPath);
+  if (!file) return send(res, 403, 'Forbidden');
+  try { if (fs.statSync(file).isDirectory()) file = path.join(file, 'index.html'); } catch { /* below */ }
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) return send(res, 404, 'Not found');
+    // Range requests too, so videos in a built site seek
+    sendBytes(req, res, { etag: `${st.size.toString(36)}-${Math.round(st.mtimeMs).toString(36)}`, type: TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream',
+      size: st.size, stream: ({ start, end }) => fs.createReadStream(file, { start, end }) });
+  });
+}
+function send(res, code, text, headers = {}) {
+  res.writeHead(code, { ...BASE_HEADERS, 'Content-Type': 'text/plain; charset=utf-8', ...headers });
+  res.end(text);
+}
+function json(res, code, body, headers = {}) {
+  res.writeHead(code, { ...BASE_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
+  res.end(JSON.stringify(body));
+}
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', (c) => { size += c.length; if (size > 64 * 1024) { reject(Object.assign(new Error('too large'), { status: 413 })); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch { reject(Object.assign(new Error('bad JSON'), { status: 400 })); } });
+    req.on('error', reject);
+  });
+}
+const isSecure = (req) => req.socket.encrypted || String(req.headers['x-forwarded-proto'] || '').startsWith('https');
+const clientIp = (req) => req.socket.remoteAddress || 'unknown';
+
+const running = new Set();   // photos being analysed right now
+
+async function api(req, res, urlPath, role) {
+  const m = req.method;
+  if (urlPath === '/api/login' && m === 'POST') {
+    const ip = clientIp(req);
+    if (limiter.blocked(ip)) return json(res, 429, { error: 'Too many wrong codes. Wait 15 minutes and try again.' });
+    const { code } = await readJson(req);
+    const r = auth.roleForCode(String(code || '').trim());
+    if (!r) { limiter.fail(ip); await new Promise((ok) => setTimeout(ok, 400)); return json(res, 401, { error: 'That code is not right.' }); }
+    limiter.ok(ip);
+    return json(res, 200, { role: r }, { 'Set-Cookie': auth.cookieFor(r, isSecure(req)) });
+  }
+  if (urlPath === '/api/logout' && m === 'POST') return json(res, 200, { ok: true }, { 'Set-Cookie': auth.clearCookie(isSecure(req)) });
+  if (urlPath === '/api/me') return json(res, 200, { role });
+  // the sign-in page shows the site's name (only when the owner set one: site.title)
+  if (urlPath === '/api/title') return json(res, 200, { title: svc.db.setting('site.title') || null });
+  if (!role) return json(res, 401, { error: 'Sign in first.' });
+
+  if (urlPath === '/api/overlay' && m === 'GET') return json(res, 200, svc.overlay());
+
+  if (!urlPath.startsWith('/api/admin/')) return json(res, 404, { error: 'Not found' });
+  if (role !== 'admin') return json(res, 403, { error: 'Only for admins.' });
+  const seg = urlPath.slice('/api/admin/'.length).split('/').map(decodeURIComponent);
+
+  if (seg[0] === 'data') {
+    dataApi ||= createDataApi({ svc, config: CONFIG, auth, root: ROOT, dev: DEV, json, send, headers: BASE_HEADERS });
+    const handled = await dataApi(req, res, seg, new URL(req.url, 'http://x').searchParams);
+    if (handled !== null) return handled;
+    return json(res, 404, { error: 'Not found' });
+  }
+
+  if (seg[0] === 'status' && m === 'GET') {
+    const home = process.env.USERPROFILE || process.env.HOME || '';
+    return json(res, 200, {
+      aiCredentials: Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || fs.existsSync(path.join(home, '.config', 'anthropic'))),
+      model: svc.db.setting('ai.model') || (await import('./dating/analyze.mjs')).MODEL,
+    });
+  }
+  if (seg[0] === 'research' && m !== 'GET') {
+    researchApi ||= (await import('./admin-research.mjs')).createResearchApi({ svc, json, readJson });
+    const handled = await researchApi(req, res, seg);
+    if (handled !== null) return handled;
+  }
+  if (seg[0] === 'research' && m === 'GET') {
+    const R = await import('./research.mjs');
+    if (seg.length === 1) return json(res, 200, R.researchOverview({ db: svc.db, vfs: svc.vfs, people: svc.catalog.people(), nameOf: (id) => svc.catalog.life(id)?.name }));
+    if (seg[1] === 'transcript' && seg[2]) {
+      const t = svc.db.raw.prepare('SELECT transcript_sha FROM research_tasks WHERE id = ?').get(Number(seg[2]));
+      const b = t?.transcript_sha && svc.vfs.store.get(t.transcript_sha);
+      return b ? send(res, 200, b, { 'Content-Type': 'application/json; charset=utf-8' }) : json(res, 404, { error: 'No transcript' });
+    }
+    if (seg[1] === 'report' && seg[2]) { const md = R.researchReport(svc.vfs, seg[2]); return md == null ? json(res, 404, { error: 'No report' }) : send(res, 200, md, { 'Content-Type': 'text/markdown; charset=utf-8' }); }
+  }
+  if (seg[0] === 'photos' && seg.length === 1 && m === 'GET') return json(res, 200, svc.photoList());
+  if (seg[0] === 'photos' && seg[1]) {
+    const key = seg[1];
+    if (seg.length === 2 && m === 'GET') {
+      const d = svc.photoDetail(key);
+      return d ? json(res, 200, d) : json(res, 404, { error: 'Unknown photo' });
+    }
+    if (seg[2] === 'tags' && m === 'POST') return json(res, 200, { id: svc.addTag(key, await readJson(req)), detail: svc.photoDetail(key) });
+    if (seg[2] === 'date' && m === 'PUT') { svc.setDate(key, await readJson(req)); return json(res, 200, svc.photoDetail(key)); }
+    if (seg[2] === 'date' && m === 'DELETE') { svc.clearDate(key); return json(res, 200, svc.photoDetail(key)); }
+    if (seg[2] === 'analyze' && m === 'POST') {
+      if (running.has(key)) return json(res, 409, { error: 'This photo is being analysed already.' });
+      if (running.size >= 3) return json(res, 429, { error: 'Three photos are being analysed; try again in a moment.' });
+      running.add(key);
+      try { await svc.analyze(key); return json(res, 200, svc.photoDetail(key)); }
+      catch (e) { return json(res, 502, { error: aiError(e), detail: svc.photoDetail(key) }); }
+      finally { running.delete(key); }
+    }
+  }
+  if (seg[0] === 'tags' && seg[1]) {
+    const id = Number(seg[1]);
+    const key = svc.db.tag(id)?.media_key;
+    if (!key) return json(res, 404, { error: 'Unknown tag' });
+    if (m === 'PATCH') { svc.updateTag(id, await readJson(req)); return json(res, 200, svc.photoDetail(key)); }
+    if (m === 'DELETE') { svc.deleteTag(id); return json(res, 200, svc.photoDetail(key)); }
+  }
+  return json(res, 404, { error: 'Not found' });
+}
+
+function aiError(e) {
+  const n = e?.constructor?.name || '';
+  if (/Authentication/.test(n) || /credentials|api key|apiKey|authToken/i.test(e?.message || '')) {
+    return 'No working Claude API credentials on the server. Sign in with `ant auth login` or set ANTHROPIC_API_KEY, then restart the server.';
+  }
+  if (/RateLimit/.test(n)) return 'The Claude API is rate-limiting; wait a minute and try again.';
+  return String(e?.message || e);
+}
+
+const server = http.createServer(async (req, res) => {
+  let urlPath;
+  try { urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { return send(res, 400, 'Bad request'); }
+  // refuse cross-site requests that change things
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    const origin = req.headers.origin;
+    if (origin && new URL(origin).host !== req.headers.host) return send(res, 403, 'Cross-site request refused');
+  }
+  const role = auth.roleFromRequest(req);
+  try {
+    if (urlPath.startsWith('/api/')) return await api(req, res, urlPath, role);
+    if (PUBLIC.has(urlPath)) return sendFile(req, res, urlPath);
+    if (!role) {
+      if (urlPath === '/' || urlPath === '/index.html') return send(res, 302, '', { Location: '/login.html' });
+      return send(res, 401, 'Sign in first.');
+    }
+    if (urlPath === '/login.html') return send(res, 302, '', { Location: '/' });
+    if (DEV && urlPath.startsWith('/data/')) return sendData(req, res, urlPath);
+    return sendFile(req, res, urlPath);
+  } catch (e) {
+    console.error(e);
+    // a refused upload may still be arriving: answer, then close the connection instead of reading on
+    if (!res.headersSent) json(res, e.status || 500, { error: e.status ? e.message : String(e?.message || e) }, e.status === 413 ? { Connection: 'close' } : {});
+  }
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`familykeeper at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}/  (${DEV ? 'site/ + data from the database, --dev' : 'built site in dist/'}; database ${CONFIG.db})`);
+});

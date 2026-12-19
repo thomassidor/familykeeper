@@ -1,0 +1,298 @@
+#!/usr/bin/env node
+// Build a deployable static site into dist/.
+//
+//   node scripts/build-site.mjs              private build (default): everything, living people included.
+//                                            The site is for the family only; do not host it openly.
+//   node scripts/build-site.mjs --public     privacy-filtered data, for a site anyone could see
+//   node scripts/build-site.mjs --private    same as the default
+//   options: --out <dir> (default dist)  --no-thumbs (skip thumbnail generation)  --db <file>
+//
+// The tree and the photos come from the database (core/config.mjs says which one);
+// thumbnails are cached by content hash in the cache folder next to it.
+// What it does:
+//   1. copies site/ to <out>/
+//   2. writes a filtered <out>/data/tree.json (minified)
+//   3. copies only the photos that are still referenced after filtering, plus small thumbnails
+//
+// Public mode:
+//   - removes contact data (emails, phones, addresses) for everyone
+//   - people who are (or may be) living keep only first name + surname, sex and family links;
+//     no dates, places, events, photos, attributes, about text, notes, sources, other names
+//   - marriage/divorce details are removed from families where a spouse may be living
+//   - remote media URLs (often signed links) and street-level event addresses are dropped
+
+import { openImage } from '../server/image.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { resolveConfig } from '../core/config.mjs';
+import { pipeline } from 'node:stream/promises';
+import { openDb } from '../core/db.mjs';
+import { siteConfig } from '../core/site-config.mjs';
+import { livingCutoff } from '../core/research/policy.mjs';
+import { dbVfs } from '../core/vfs.mjs';
+import { treeJson } from '../core/materialize.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const args = process.argv.slice(2);
+const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : d; };
+const MODE = args.includes('--public') ? 'public' : 'private';
+const OUT = path.resolve(ROOT, opt('out', 'dist'));
+const THUMBS = !args.includes('--no-thumbs');
+const THUMB_SIZE = 480;
+const SITE = path.join(ROOT, 'site');
+const CONFIG = resolveConfig();
+const DB = openDb(CONFIG.db);
+const vfs = dbVfs(DB);
+const CACHE = path.join(CONFIG.cacheDir, 'thumbs');
+
+if (OUT === ROOT || OUT === SITE || !OUT.startsWith(ROOT)) {
+  console.error(`Refusing to build into ${OUT}`); process.exit(1);
+}
+
+const arr = (x) => (Array.isArray(x) ? x : []);
+const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+const thisYear = new Date().getFullYear();
+
+// ---------- load ----------
+const tree = JSON.parse(treeJson(DB).json);
+const people = obj(tree.people);
+const families = obj(tree.families);
+
+// ---------- living heuristic (conservative) ----------
+// Someone is treated as possibly living unless we have evidence they are not:
+//   - a death/burial event or isDeceased flag, or
+//   - a known birth year before BORN_BEFORE_DECEASED (default: this year − privacy.assumeDeceasedAfterYears, 100), or
+//   - an estimated latest-possible birth year (from relatives) before that year.
+// Override with --born-before <year>.
+const bbIdx = process.argv.indexOf('--born-before');
+const BORN_BEFORE_DECEASED = bbIdx >= 0 ? Number(process.argv[bbIdx + 1]) : livingCutoff(DB);
+const byear = (p) => p?.birth?.date?.year ?? arr(p?.events).find((e) => e?.type === 'birth')?.date?.year ?? null;
+const deceased = (p) => Boolean(p?.isDeceased || p?.death || arr(p?.events).some((e) => ['death', 'burial', 'cremation'].includes(e?.type)));
+const famsAsChild = (p) => arr(p?.childOf).map((id) => families[id]).filter(Boolean);
+const famsAsSpouse = (p) => arr(p?.spouseIn).map((id) => families[id]).filter(Boolean);
+
+// latest plausible birth year for each person, derived from relatives (iterated to propagate)
+const latest = new Map();
+for (const p of Object.values(people)) { const y = byear(p); if (y) latest.set(p.id, y); }
+for (let pass = 0; pass < 6; pass++) {
+  let changed = false;
+  for (const p of Object.values(people)) {
+    if (byear(p)) continue;
+    const cands = [];
+    // a parent was born at least 12 years before any child
+    for (const f of famsAsSpouse(p)) for (const c of arr(f.children)) if (latest.has(c)) cands.push(latest.get(c) - 12);
+    // a child was born at most 60 years after a parent's (latest possible) birth
+    for (const f of famsAsChild(p)) for (const par of [f.husband, f.wife]) if (latest.has(par)) cands.push(latest.get(par) + 60);
+    // a spouse is within ~30 years
+    for (const f of famsAsSpouse(p)) for (const s of [f.husband, f.wife]) if (s !== p.id && latest.has(s)) cands.push(latest.get(s) + 30);
+    if (!cands.length) continue;
+    const v = Math.min(...cands);
+    if (latest.get(p.id) !== v && (!latest.has(p.id) || v < latest.get(p.id))) { latest.set(p.id, v); changed = true; }
+  }
+  if (!changed) break;
+}
+function mayBeLiving(p) {
+  if (deceased(p)) return false;
+  const y = byear(p) ?? latest.get(p.id) ?? null;
+  if (y == null) return true;               // no evidence at all -> treat as living
+  return y >= BORN_BEFORE_DECEASED;
+}
+
+// ---------- filter ----------
+const out = structuredClone(tree);
+let redacted = 0, contactsRemoved = 0;
+const livingIds = new Set(Object.values(people).filter(mayBeLiving).map((p) => p.id));
+const showsLiving = (m) => arr(m.tagged).some((id) => livingIds.has(id));
+
+for (const p of Object.values(obj(out.people))) {
+  if (MODE === 'public') {
+    const c = obj(p.contact);
+    if (arr(c.emails).length || arr(c.phones).length || arr(c.addresses).length) contactsRemoved++;
+    delete p.contact;
+    if (livingIds.has(p.id)) {
+      redacted++;
+      const first = String(p?.name?.given || '').trim().split(/\s+/)[0] || '';
+      const sur = String(p?.name?.surname || '').trim();
+      out.people[p.id] = {
+        id: p.id,
+        name: { full: [first, sur].filter(Boolean).join(' ') || 'Living person', given: first, surname: sur },
+        sex: p.sex || 'U',
+        redacted: true,
+        probablyLiving: true,
+        isDeceased: false,
+        birth: null, death: null, events: [], otherNames: [], about: null, attributes: {}, notes: [], media: [], sources: [],
+        childOf: arr(p.childOf), spouseIn: arr(p.spouseIn),
+      };
+      continue;
+    }
+    for (const e of arr(p.events)) delete e.address;
+    for (const k of ['birth', 'death']) if (p[k]) delete p[k].address;
+    // uploader/album name living contributors; the URL may be a signed link to the source site
+    p.media = arr(p.media).map((m) => { const { url, uploadedBy, album, ...rest } = m; return rest; });
+    p.media = p.media.filter((m) => m.kind !== 'file' || m.local); // remote-only files are useless publicly
+    p.media = p.media.filter((m) => !showsLiving(m));               // a photo of a living relative stays private
+    if (p.geni) p.geni = { documents: arr(p.geni.documents) }; // a capture's infoText can hold current locations etc.
+    for (const k of ['occupations', 'residences']) if (p[k]) { p[k] = arr(p[k]).filter((x) => !x.privateDetails); if (!p[k].length) delete p[k]; }
+  }
+}
+for (const f of Object.values(obj(out.families))) {
+  if (MODE === 'public') {
+    if ([f.husband, f.wife].some((id) => livingIds.has(id))) { f.events = []; f.media = []; }
+    for (const e of arr(f.events)) delete e.address;
+    f.media = arr(f.media).map((m) => { const { url, uploadedBy, album, ...rest } = m; return rest; }).filter((m) => !showsLiving(m));
+  }
+}
+
+// photo albums (tree.albums): a public build keeps only photos whose tagged people are all deceased
+for (const set of Object.values(obj(out.albums))) {
+  for (const al of arr(set?.albums)) {
+    al.photos = arr(al.photos).map((m) => {
+      const n = arr(m.tagged).filter((id) => out.people[id]);
+      return { ...m, tagged: n };
+    });
+    if (MODE === 'public') al.photos = al.photos.filter((m) => m.tagged.length && !m.tagged.some((id) => livingIds.has(id)));
+  }
+}
+
+// research working notes (open questions, negative searches) stay out of public builds;
+// research on living people is already gone because their records were replaced above
+if (MODE === 'public' && out.research && typeof out.research === 'object') {
+  for (const g of Object.values(obj(out.research.groups))) {
+    delete g.openQuestions;
+    delete g.searchedWithoutResult;
+    g.people = arr(g.people).filter((id) => !livingIds.has(id));
+  }
+}
+
+// Research on a deceased person can still mention a living relative ("daughter Anna born 19 Feb 1937").
+// In public builds, drop findings that name a living close relative, and cut such sentences from free text.
+let researchImagesHidden = 0, researchScrubbed = 0;
+if (MODE === 'public') {
+  const fams = obj(tree.families);
+  const relIds = (id) => {
+    const p = people[id] || {}, ids = new Set();
+    for (const fid of arr(p.spouseIn)) { const f = fams[fid] || {}; [f.husband, f.wife, ...arr(f.children)].forEach((x) => x && ids.add(x));
+      for (const c of arr(f.children)) for (const cf of arr(people[c]?.spouseIn)) arr(fams[cf]?.children).forEach((g) => ids.add(g)); }
+    for (const fid of arr(p.childOf)) { const f = fams[fid] || {}; [f.husband, f.wife, ...arr(f.children)].forEach((x) => x && ids.add(x)); }
+    ids.delete(id);
+    return ids;
+  };
+  const nameRe = (ids) => {
+    const names = [...ids].filter((x) => livingIds.has(x)).map((x) => String(people[x]?.name?.given || '').trim().split(/\s+/)[0]).filter((n) => n.length > 2);
+    return names.length ? new RegExp(`(^|[^\\p{L}])(${[...new Set(names)].map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}])`, 'u') : null;
+  };
+  const scrubText = (t, re) => {
+    if (!re || typeof t !== 'string') return t;
+    return t.split(/\n{2,}/).map((para) => para.split(/(?<=[.!?])\s+/).filter((s) => { const hit = re.test(s); if (hit) researchScrubbed++; return !hit; }).join(' ')).filter(Boolean).join('\n\n');
+  };
+  const mentions = (f, re) => re && re.test(JSON.stringify([f.title, f.description, f.quote, f.relative?.name, f.conflictsWith]));
+  for (const p of Object.values(obj(out.people))) {
+    if (!p.research) continue;
+    const re = nameRe(relIds(p.id));
+    const before = arr(p.research.findings).length;
+    p.research.findings = arr(p.research.findings).filter((f) => !f.privateDetails && !mentions(f, re)
+      && !(f.relative?.inTreeId && livingIds.has(f.relative.inTreeId)));
+    researchScrubbed += before - p.research.findings.length;
+    p.research.narrative = scrubText(p.research.narrative, re);
+    // record images: anything from the cut-off year on may show living people unless the agent said it does not
+    for (const f of p.research.findings) {
+      const n = arr(f.images).length;
+      f.images = arr(f.images).filter((im) => {
+        const y = parseInt(String(im.date || f.date?.iso || ''), 10);
+        return im.showsLivingPeople !== true && (im.showsLivingPeople === false || (y && y < BORN_BEFORE_DECEASED));
+      });
+      researchImagesHidden += n - f.images.length;
+    }
+  }
+  for (const g of Object.values(obj(out.research?.groups))) {
+    const ids = new Set(arr(g.people).flatMap((id) => [...relIds(id)]));
+    g.summary = scrubText(g.summary, nameRe(ids));
+  }
+  for (const c of arr(out.research?.context)) {
+    const ids = new Set(arr(c.appliesTo).flatMap((id) => [...relIds(id)]));
+    c.text = scrubText(c.text, nameRe(ids));
+  }
+}
+
+// ---------- copy site ----------
+fs.rmSync(OUT, { recursive: true, force: true });
+fs.cpSync(SITE, OUT, { recursive: true });
+fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
+
+// ---------- photos + thumbnails ----------
+const media = [...Object.values(obj(out.people)), ...Object.values(obj(out.families))].flatMap((x) => arr(x.media));
+// images saved by research agents (record scans, gravestones, photos)
+for (const p of Object.values(obj(out.people))) for (const f of arr(p.research?.findings)) media.push(...arr(f.images));
+// photo albums: the same photo also sits on every tagged person, so each file is copied once
+for (const set of Object.values(obj(out.albums))) for (const al of arr(set?.albums)) media.push(...arr(al.photos));
+let copied = 0, missing = 0, bytes = 0;
+const thumbJobs = [];
+const done = new Set();
+for (const m of media) {
+  if (!m.local) continue;
+  const meta = vfs.meta(m.local);
+  if (!meta) { delete m.local; missing++; continue; }
+  if (!done.has(m.local)) {
+    done.add(m.local);
+    const dest = path.join(OUT, 'data', m.local);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    // large files (videos) a chunk at a time, never whole in memory
+    if (meta.size > 8 * 1048576) await pipeline(vfs.stream(m.local), fs.createWriteStream(dest));
+    else fs.writeFileSync(dest, vfs.read(m.local));
+    copied++; bytes += meta.size;
+  }
+  if (THUMBS && /\.(jpe?g|png|gif|bmp|webp)$/i.test(m.local)) {
+    const name = path.basename(m.local).replace(/\.[^.]+$/, '') + '.jpg';
+    const cached = path.join(CACHE, `${meta.sha256}.jpg`);
+    thumbJobs.push({ m, src: m.local, cached, rel: `media/thumbs/${name}` });
+  }
+}
+
+let thumbsMade = 0;
+if (thumbJobs.length) {
+  fs.mkdirSync(CACHE, { recursive: true });
+  const todo = [...new Map(thumbJobs.filter((j) => !fs.existsSync(j.cached)).map((j) => [j.cached, j])).values()];
+  if (todo.length) await makeThumbs(todo.map((j) => ({ src: j.src, dest: j.cached, size: THUMB_SIZE })));
+  for (const j of thumbJobs) {
+    if (!fs.existsSync(j.cached)) continue;
+    const dest = path.join(OUT, 'data', j.rel);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(j.cached, dest);
+    j.m.thumb = j.rel;
+    thumbsMade++;
+  }
+}
+
+async function makeThumbs(jobs) {
+  let failed = 0;
+  for (const j of jobs) {
+    try { await openImage(vfs.read(j.src)).rotate().resize(j.size, j.size, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toFile(j.dest); }
+    catch (e) { failed++; console.warn(`thumbnail failed: ${j.src}: ${e.message}`); }
+  }
+  if (failed) console.warn(`${failed} thumbnails failed; those photos are shown full size.`);
+}
+
+// ---------- write data ----------
+out.meta = {
+  ...obj(out.meta),
+  build: { mode: MODE, builtAt: new Date().toISOString(), redactedPeople: redacted },
+};
+if (MODE === 'public') { delete out.meta.problems; }
+fs.mkdirSync(path.join(OUT, 'data'), { recursive: true });
+fs.writeFileSync(path.join(OUT, 'data', 'tree.json'), JSON.stringify(out));
+fs.writeFileSync(path.join(OUT, 'data', 'site.json'), JSON.stringify(siteConfig(DB)));
+
+// ---------- report ----------
+const size = (n) => (n > 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
+console.log(`Built ${MODE} site into ${path.relative(ROOT, OUT) || OUT}/`);
+console.log(`  people: ${Object.keys(obj(out.people)).length}, families: ${Object.keys(obj(out.families)).length}`);
+if (MODE === 'public') {
+  console.log(`  living/possibly living people redacted: ${redacted}`);
+  console.log(`  people with contact data removed: ${contactsRemoved}`);
+  console.log(`  research findings/sentences hidden for naming living relatives: ${researchScrubbed}`);
+  console.log(`  research images kept private (may show living people): ${researchImagesHidden}`);
+} else {
+  console.log('  PRIVATE build: contains contact details and full data for living people. Do not publish openly.');
+}
+console.log(`  photos copied: ${copied} (${size(bytes)}), thumbnails: ${thumbsMade}${missing ? `, referenced but missing locally: ${missing}` : ''}`);

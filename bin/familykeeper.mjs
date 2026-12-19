@@ -1,0 +1,507 @@
+#!/usr/bin/env node
+// familykeeper: the command line.
+//
+//   familykeeper init [--demo] [--force]         a new database (the demo family with --demo); prints sign-in codes once
+//   familykeeper status                          the database in numbers
+//   familykeeper serve [--dev] [--port N] [--host H]   the web server (server/server.mjs)
+//   familykeeper build [--public] [--out dir]    a static site from the database (scripts/build-site.mjs)
+//   familykeeper materialize                     rebuild the tree now and show the pipeline log
+//   familykeeper backup <file> [--no-secrets] [--force] [--with-media <dir>]   a consistent copy, safe while it runs
+//   familykeeper restore <file> [--force]        put a backup in place (stop the server first)
+//   familykeeper check [file] [--media]          integrity and schema check; --media hashes every stored file
+//   familykeeper storage [status] | move inline|sidecar|folder | gc   where media bytes live (core/media-store.mjs)
+//   familykeeper files ls [folder]               the data folder inside the database
+//   familykeeper files get <path> [out-file]     copy a file out (to stdout without out-file)
+//   familykeeper files put <file> <path>         add or replace a file: checked, then the tree is rebuilt
+//   familykeeper files rm <path>                 remove a file
+//   familykeeper export-files <dir>              write the whole data folder (and tree.json) to disk
+//
+//   familykeeper import gedcom <file.ged>        replace the GEDCOM import; corrections, research, tags stay
+//   familykeeper import enrichment <file.json>   photo details, tags and links for people already in the tree
+//   familykeeper import external-tree <file.json>   another family tree joined on (docs/formats.md)
+//   familykeeper import <adapter-command> …      an installed adapter's own import (adapters/<name>)
+//   familykeeper import photos <dir> [--into media/photos]   add photo files
+//   familykeeper import folder <dir> <path> [--replace]      put a folder from disk into the data folder
+//
+//   familykeeper research list                   the research groups
+//   familykeeper research brief <group> --people id,id --out <dir> [--note "…"]   a workspace for an agent
+//   familykeeper research import <dir> [--group g]   check and store a workspace's results
+//
+//   familykeeper research status                 the orchestrator: what the next round takes, what waits, queue
+//   familykeeper research round [--runner api] [--max N]   start a round (api: run it here with the Claude API)
+//   familykeeper research tasks [round]          a round's tasks;  research task <id> [--brief]
+//   familykeeper research stop <task> | close-round   stop a task (keeps what it recorded) | end the round
+//   familykeeper research plan                   areas and leads;  research lead <id> <state>
+//   familykeeper research sources                the source registry and its limits
+//   familykeeper research pack <name>            add a source pack's archives (packs/sources/<name>.json)
+//   familykeeper research source <id> [--state ok|blocked] [--access open|owner|login|forbidden]
+//                                     [--interval S] [--per-task N] [--parallel N] [--daily N] [--cooldown S]
+//                                     [--canary-url U --canary-match regex]
+//   familykeeper research queue                  proposals and questions;  approve <id> | reject <id> [--note]
+//   familykeeper research pause | resume | mode manual|supervised|autonomous
+//   familykeeper research requests [--limit N]   the request log (what every task fetched, when)
+//   familykeeper mcp                             the research tools as an MCP server (stdio) for Claude Code
+//
+//   familykeeper config [list] | get <key> | set <key> <value> | unset <key>   settings
+//   familykeeper history [--limit N]             the import history
+//   familykeeper log [--limit N]                 the audit log: who changed what
+//   familykeeper migrate-legacy <project-dir>    one-time import of a pre-familykeeper project folder
+//   familykeeper set-code viewer|admin <code>    sign-in codes
+//
+// Changes take --dry-run (check and show what it would do to the tree, store nothing) and
+// --force (store even when a check fails).
+//   familykeeper ai-date | make-tasks | import-answers   photo dating (see server/cli.mjs)
+//
+// Every command takes --db <file>; otherwise the database is found as described in core/config.mjs.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { resolveConfig } from '../core/config.mjs';
+
+const argv = process.argv.slice(2);
+const flags = new Set(argv.filter((a) => a.startsWith('--')));
+const VALUE_FLAGS = ['--db', '--port', '--host', '--out', '--born-before', '--limit', '--key', '--people', '--note', '--group', '--into',
+  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model'];
+const words = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && VALUE_FLAGS.includes(argv[i - 1])));
+const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : null; };
+const dryRun = flags.has('--dry-run'), force = flags.has('--force');
+const [cmd, ...rest] = words;
+const config = resolveConfig();
+const mb = (n) => `${(n / 1048576).toFixed(1)} MB`;
+const adapterList = async () => (await import('../core/adapters.mjs')).adapters().filter((a) => a.importCommand);
+const adapterCommands = cmd === 'import' ? await adapterList() : [];
+const adapterImport = (name) => adapterCommands.find((a) => a.importCommand.name === name)?.importCommand || null;
+
+async function db() {
+  const { openDb } = await import('../core/db.mjs');
+  if (!fs.existsSync(config.db) && !['migrate-legacy', 'restore', 'init'].includes(cmd)) {
+    throw new Error(`No database at ${config.db}. Create one with: familykeeper init [--demo]`);
+  }
+  return openDb(config.db);
+}
+
+/** Print the outcome of a change (core/imports.mjs). */
+async function report(r, what) {
+  const { formatReport } = await import('../core/impact.mjs');
+  if (r.warnings?.length) console.log(`Warnings:\n  ${r.warnings.join('\n  ')}`);
+  console.log(`${r.dryRun ? 'Dry run, nothing stored. It would change' : `Stored ${what}. Changed`}: ${r.written.length} file(s) written, ${r.removed.length} removed.`);
+  console.log(formatReport(r.report));
+}
+
+/** Run a change; print a rejected change's reasons instead of a stack trace. */
+async function change(fn, what) {
+  const { ChangeRejected } = await import('../core/imports.mjs');
+  try { await report(await fn(), what); }
+  catch (e) {
+    if (!(e instanceof ChangeRejected)) throw e;
+    console.error(e.message);
+    if (e.warnings?.length) console.error(`Warnings:\n  ${e.warnings.join('\n  ')}`);
+    console.error('Nothing was stored. Fix the file, or use --force to store it anyway.');
+    process.exitCode = 1;
+  }
+}
+
+switch (cmd) {
+  case 'serve': await import('../server/server.mjs'); break;
+
+  case 'init': {
+    // a new database; --demo fills it with the made-up demo family. The sign-in codes are shown
+    // here once, on this terminal only (they are stored hashed).
+    if (fs.existsSync(config.db) && !force) throw new Error(`${config.db} exists already (use --force to start again; that deletes it)`);
+    for (const ext of ['', '-wal', '-shm']) fs.rmSync(config.db + ext, { force: true });
+    fs.mkdirSync(path.dirname(config.db), { recursive: true });
+    const d = await db();
+    d.audit('cli', 'init', 'file', config.db, { demo: flags.has('--demo') });
+    if (flags.has('--demo')) {
+      const { loadDemo } = await import('../core/demo.mjs');
+      const r = loadDemo(d);
+      console.log(`demo family: ${r.info.people} people from a GEDCOM, plus photos, a film, an enrichment file, an external tree and research (${r.files} files)`);
+    }
+    const crypto = await import('node:crypto');
+    const { createAuth } = await import('../server/auth.mjs');
+    const make = () => crypto.randomBytes(6).toString('base64url').replace(/[-_]/g, '').slice(0, 8).toLowerCase();
+    const codes = { viewer: make(), admin: make() };
+    const auth = createAuth(d);
+    auth.setCode('viewer', codes.viewer);
+    auth.setCode('admin', codes.admin);
+    console.log(`database: ${config.db}\nsign-in codes (shown once; change them with familykeeper set-code viewer|admin <code>):\n  viewer: ${codes.viewer}\n  admin:  ${codes.admin}`);
+    console.log(`next: familykeeper serve --dev${flags.has('--demo') ? '' : '   (and familykeeper import gedcom <file.ged>)'}`);
+    break;
+  }
+  case 'build': await import('../scripts/build-site.mjs'); break;
+  case 'set-code': case 'ai-date': case 'make-tasks': case 'import-answers': await import('../server/cli.mjs'); break;
+
+  case 'status': {
+    if (!fs.existsSync(config.db)) { console.log(`No database at ${config.db}. Create one with: familykeeper migrate-legacy <project-dir>`); break; }
+    const d = await db();
+    const { treeStatus } = await import('../core/materialize.mjs');
+    const n = (sql) => d.raw.prepare(sql).get();
+    const f = n('SELECT COUNT(*) files, COALESCE(SUM(size), 0) bytes FROM files');
+    const b = n('SELECT COUNT(*) blobs, COALESCE(SUM(size), 0) bytes FROM blobs');
+    const { mediaStore } = await import('../core/media-store.mjs');
+    const ms = mediaStore(d).summary();
+    console.log(`database   ${config.db} (${mb(fs.statSync(config.db).size)}, schema ${d.schemaVersion()})`);
+    console.log(`data       ${f.files} files, ${mb(f.bytes)} (${b.blobs} distinct, ${mb(b.bytes)})`);
+    console.log(`media      stored ${ms.mode}: ${Object.entries(ms.byStore).map(([k, v]) => `${v.n} ${k} (${mb(v.bytes)})`).join(', ')}`);
+    if (ms.mode === 'inline' && b.bytes > 10 * 1024 ** 3) console.log('           over 10 GB inline: consider familykeeper storage move sidecar (or folder)');
+    const t = treeStatus(d);
+    console.log(`tree       ${t ? `built ${t.builtAt}${t.fresh ? '' : ' (out of date: rebuilds on next read)'}, ${t.warnings.length} warnings` : 'not built yet'}`);
+    const tags = d.allTags();
+    console.log(`photos     ${tags.filter((x) => x.status === 'confirmed').length} tags confirmed, ${tags.filter((x) => x.status === 'suggested').length} suggested, ${d.allDates().length} dates set by hand, ${d.latestRuns().size} photos analysed by AI`);
+    console.log(`sign-in    ${d.setting('code_viewer') && d.setting('code_admin') ? 'viewer and admin codes set' : 'codes not set (the server makes them on first start)'}`);
+    break;
+  }
+
+  case 'materialize': {
+    const d = await db();
+    const { materialize } = await import('../core/materialize.mjs');
+    const t0 = Date.now();
+    const r = materialize(d);
+    console.log(r.log.join('\n'));
+    if (r.warnings.length) console.log(`Warnings:\n  ${r.warnings.join('\n  ')}`);
+    console.log(`tree built in ${Date.now() - t0} ms (${mb(r.json.length)})`);
+    break;
+  }
+
+  case 'backup': {
+    if (!rest[0]) throw new Error('usage: familykeeper backup <file> [--no-secrets] [--force] [--with-media <dir>]');
+    const { backup } = await import('../core/backup.mjs');
+    const d = await db();
+    const r = backup(d, rest[0], { noSecrets: flags.has('--no-secrets'), force, withMedia: opt('with-media') });
+    d.audit('cli', 'backup', 'file', r.file, { bytes: r.bytes, noSecrets: flags.has('--no-secrets'), media: r.media });
+    console.log(`backup written: ${r.file} (${mb(r.bytes)}), integrity ${r.integrity}, ${r.counts.files} files${flags.has('--no-secrets') ? ', without secrets' : ''}`);
+    if (r.media.sidecar) console.log(`media database: ${r.media.sidecar}`);
+    if (r.media.manifest) {
+      console.log(`media folder: ${r.media.folderFiles} files listed in ${r.media.manifest}`);
+      if (r.media.withMedia) console.log(`  copied ${r.media.copied} new file(s) (${mb(r.media.bytes)}) to ${r.media.withMedia}; ${r.media.kept} were there already`);
+      else console.log('  the media folder is NOT in this backup: copy it too (robocopy/rsync), or add --with-media <dir>');
+    }
+    break;
+  }
+  case 'restore': {
+    if (!rest[0]) throw new Error('usage: familykeeper restore <file> [--force]');
+    const { restore } = await import('../core/backup.mjs');
+    const r = restore(rest[0], config.db, { force });
+    const d = await db();
+    d.audit('cli', 'restore', 'file', path.resolve(rest[0]), { bytes: r.bytes, version: r.version });
+    console.log(`restored to ${r.file} (${mb(r.bytes)}), integrity ${r.integrity}, schema ${r.version}`);
+    break;
+  }
+  case 'check': {
+    const { check } = await import('../core/backup.mjs');
+    console.log(JSON.stringify(check(rest[0] || config.db), null, 2));
+    if (flags.has('--media')) {
+      const { mediaStore } = await import('../core/media-store.mjs');
+      const r = mediaStore(await db()).check();
+      console.log(`media (${r.mode}): ${r.total} blobs checked, ${r.bad.length} bad, ${r.missingRows.length} files without bytes`);
+      for (const b of r.bad.slice(0, 20)) console.log(`  bad ${b.sha256}: ${b.reason}`);
+      for (const m of r.missingRows.slice(0, 20)) console.log(`  missing ${m.path}`);
+      if (!r.ok) process.exitCode = 1;
+    }
+    break;
+  }
+
+  case 'storage': {
+    const { mediaStore, MODES } = await import('../core/media-store.mjs');
+    const d = await db();
+    const store = mediaStore(d);
+    const [sub, a] = rest;
+    if (!sub || sub === 'status') {
+      const s = store.summary();
+      console.log(`media is stored ${s.mode}`);
+      for (const [k, v] of Object.entries(s.byStore)) console.log(`  ${k.padEnd(8)} ${String(v.n).padStart(6)} blobs  ${mb(v.bytes)}`);
+      console.log(`  sidecar file: ${s.paths.sidecar}\n  folder:       ${s.paths.folder}`);
+    } else if (sub === 'move') {
+      if (!MODES.includes(a)) throw new Error(`usage: familykeeper storage move ${MODES.join('|')}`);
+      const t0 = Date.now();
+      const r = store.move(a, { onProgress: (p) => process.stdout.write(`\r  ${p.moved}/${p.total} moved (${mb(p.bytes)})   `) });
+      d.audit('cli', 'storage.move', 'storage', a, { moved: r.moved, bytes: r.bytes });
+      console.log(`\nmedia is now stored ${a}: ${r.moved} blob(s) moved, each copy checked against its hash, in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+      if (r.moved) console.log('Old bytes left behind (if any) are removed by: familykeeper storage gc (after a backup)');
+    } else if (sub === 'gc') {
+      const r = store.gc();
+      d.audit('cli', 'storage.gc', 'storage', store.mode, r);
+      console.log(`removed: ${r.folder} folder file(s), ${r.sidecar} sidecar blob(s), ${r.chunks} chunk set(s) nothing refers to`);
+    } else throw new Error('usage: familykeeper storage [status] | move inline|sidecar|folder | gc');
+    break;
+  }
+
+  case 'files': {
+    const { dbVfs } = await import('../core/vfs.mjs');
+    const { applyChanges } = await import('../core/imports.mjs');
+    const d = await db();
+    const vfs = dbVfs(d);
+    const [sub, a, b] = rest;
+    if (sub === 'ls') {
+      const dir = a || '';
+      for (const name of vfs.list(dir)) {
+        const rel = dir ? `${dir.replace(/\/$/, '')}/${name}` : name;
+        const m = vfs.meta(rel);
+        console.log(m ? `${String(m.size).padStart(10)}  ${rel}` : `${'folder'.padStart(10)}  ${rel}/`);
+      }
+    } else if (sub === 'get' && a) {
+      const buf = vfs.read(a);
+      if (!buf) throw new Error(`no file ${a}`);
+      if (b) fs.writeFileSync(b, buf); else process.stdout.write(buf);
+    } else if (sub === 'put' && a && b) {
+      await change(() => applyChanges(d, [{ path: b, bytes: fs.readFileSync(a) }], { dryRun, force }), b);
+    } else if (sub === 'rm' && a) {
+      if (!vfs.exists(a)) throw new Error(`no file ${a}`);
+      await change(() => applyChanges(d, [{ path: a, remove: true }], { action: 'files', dryRun }), `the removal of ${a}`);
+    } else throw new Error('usage: familykeeper files ls [folder] | get <path> [out] | put <file> <path> | rm <path>');
+    break;
+  }
+
+  case 'export-files': {
+    if (!rest[0]) throw new Error('usage: familykeeper export-files <dir>');
+    const d = await db();
+    const { dbVfs } = await import('../core/vfs.mjs');
+    const { treeJson } = await import('../core/materialize.mjs');
+    const vfs = dbVfs(d);
+    const out = path.resolve(rest[0]);
+    let n = 0;
+    for (const rel of vfs.paths()) {
+      const dest = path.join(out, rel);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, vfs.read(rel));
+      n++;
+    }
+    fs.writeFileSync(path.join(out, 'tree.json'), JSON.stringify(JSON.parse(treeJson(d).json), null, 2));
+    console.log(`wrote ${n} files and tree.json to ${out}`);
+    break;
+  }
+
+  case 'import': {
+    const I = await import('../core/imports.mjs');
+    const d = await db();
+    const [kind, a, b] = rest;
+    if (kind === 'gedcom' && a) {
+      await change(() => I.importGedcom(d, { name: path.basename(a), bytes: fs.readFileSync(a), dryRun }), `the GEDCOM ${path.basename(a)}`);
+    } else if ((kind === 'enrichment' || kind === 'external-tree') && a) {
+      // enrichment/<name>.json or external/<name>.json (formats in docs/formats.md)
+      const dir = kind === 'enrichment' ? 'enrichment' : 'external';
+      const rel = `${dir}/${path.basename(a).replace(/[^\w.\- ]+/g, '_').replace(/(\.json)?$/i, '.json')}`;
+      await change(() => I.applyChanges(d, [{ path: rel, bytes: fs.readFileSync(a) }], {
+        action: `import.${kind}`, dryRun, force,
+        after: (x) => x.recordImport(kind, { label: path.basename(a), path: rel, actor: 'cli' }),
+      }), `the ${kind === 'enrichment' ? 'enrichment file' : 'external tree'} ${rel}`);
+    } else if (adapterImport(kind) && a) {
+      await adapterImport(kind).run({ db: d, I: { ...I, readFile: (f) => fs.readFileSync(f) }, args: rest.slice(1), change, dryRun, force, opt });
+    } else if (kind === 'photos' && a) {
+      await change(() => I.importFolder(d, a, opt('into') || 'media/photos', { kind: 'photos', dryRun, force, filter: (rel) => I.IMAGE.test(rel) }), 'the photos');
+    } else if (kind === 'folder' && a && b) {
+      await change(() => I.importFolder(d, a, b, { kind: 'folder', replace: flags.has('--replace'), dryRun, force }), `the folder as ${b}/`);
+    } else throw new Error(`usage: familykeeper import gedcom <file> | enrichment <file> | external-tree <file> | photos <dir> | folder <dir> <path>${(await adapterList()).map((x) => ` | ${x.importCommand.usage}`).join('')} [--dry-run]`);
+    break;
+  }
+
+  case 'research': {
+    const W = await import('../core/research/workspace.mjs');
+    const d = await db();
+    const [sub, a] = rest;
+    if (sub === 'list') {
+      const { dbVfs } = await import('../core/vfs.mjs');
+      const vfs = dbVfs(d);
+      for (const f of vfs.list('research').filter((x) => x.endsWith('.json') && !['plan.json', 'log.json'].includes(x))) {
+        const r = vfs.json(`research/${f}`);
+        const n = Object.values(r.people || {}).reduce((s, p) => s + (p.findings?.length || 0), 0);
+        console.log(`${f.replace(/\.json$/, '').padEnd(28)} ${String(n).padStart(4)} findings  ${String(Object.keys(r.people || {}).length).padStart(3)} people  ${r.researchedAt || ''}`);
+      }
+    } else if (sub === 'brief' && a) {
+      const people = (opt('people') || '').split(',').map((x) => x.trim()).filter(Boolean);
+      const r = W.researchBrief(d, { group: a, people, out: opt('out'), note: opt('note') || '', force });
+      console.log(`Workspace for ${a} written to ${r.out}: ${r.people} people${r.copied ? `, ${r.copied} earlier file(s) of this group` : ''}.`);
+      console.log(`Give the agent TASK.md and BRIEF.md there. Store the results with: familykeeper research import "${r.out}"`);
+    } else if (sub === 'import' && a) {
+      await change(() => W.researchImport(d, a, { group: opt('group'), dryRun, force }), 'the research group');
+    } else if (sub) {
+      await researchCommand(d, rest);
+    } else throw new Error('usage: familykeeper research list | brief | import | status | round | tasks | task | stop | close-round | plan | lead | sources | source | queue | approve | reject | pause | resume | mode | requests');
+    break;
+  }
+
+  case 'mcp': {
+    const { serveMcp } = await import('../core/research/mcp.mjs');
+    const pkg = JSON.parse(fs.readFileSync(path.join(config.appRoot, 'package.json'), 'utf8'));
+    await serveMcp(await db(), { version: pkg.version });
+    break;
+  }
+
+  case 'config': {
+    const { isSecretKey } = await import('../core/db.mjs');
+    const d = await db();
+    const [sub, k, ...v] = rest;
+    if (k && isSecretKey(k)) throw new Error(`${k} is a secret; use set-code for sign-in codes`);
+    if (!sub || sub === 'list') for (const [key, val] of Object.entries(d.settings())) console.log(`${key} = ${val}`);
+    else if (sub === 'get' && k) console.log(d.setting(k) ?? '(not set)');
+    else if (sub === 'set' && k && v.length) {
+      const { withImpact, formatReport } = await import('../core/impact.mjs');
+      const value = v.join(' ');
+      const { report: rep } = withImpact(d, () => { d.audit('cli', 'settings.set', 'setting', k, { from: d.setting(k), to: value }); d.setSetting(k, value); });
+      console.log(`${k} = ${value}`);
+      if (k.startsWith('pipeline.')) console.log(formatReport(rep));
+    } else if (sub === 'unset' && k) {
+      d.audit('cli', 'settings.unset', 'setting', k, { from: d.setting(k) });
+      console.log(d.deleteSetting(k) ? `${k} removed` : `${k} was not set`);
+    } else throw new Error('usage: familykeeper config [list] | get <key> | set <key> <value> | unset <key>');
+    break;
+  }
+
+  case 'history': {
+    const d = await db();
+    for (const r of d.importHistory(Number(opt('limit')) || 30).reverse()) {
+      console.log(`${r.imported_at.slice(0, 19).replace('T', ' ')}  ${r.kind.padEnd(16)} ${(r.label || '').padEnd(32)} ${r.actor.padEnd(6)} ${r.stats ? JSON.stringify(r.stats) : ''}`);
+    }
+    break;
+  }
+  case 'log': {
+    const d = await db();
+    for (const r of d.auditLog(Number(opt('limit')) || 30).reverse()) {
+      console.log(`${r.at.slice(0, 19).replace('T', ' ')}  ${r.actor.padEnd(6)} ${r.action.padEnd(20)} ${r.entity_id || ''}${r.detail ? `  ${JSON.stringify(r.detail).slice(0, 120)}` : ''}`);
+    }
+    break;
+  }
+
+  case 'migrate-legacy': {
+    if (!rest[0]) throw new Error('usage: familykeeper migrate-legacy <project-dir>');
+    const { migrateLegacy } = await import('../core/migrate-legacy.mjs');
+    console.log(`database: ${config.db}`);
+    const d = await db();
+    migrateLegacy(d, rest[0]);
+    const { materialize } = await import('../core/materialize.mjs');
+    const r = materialize(d);
+    console.log(`tree built: ${r.log[0]}; ${r.warnings.length} warnings`);
+    break;
+  }
+
+  default:
+    console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('//')).map((l) => l.slice(3)).join('\n'));
+}
+
+async function researchCommand(d, [sub, a, b]) {
+  const O = await import('../core/research/orchestrator.mjs');
+  const S = await import('../core/research/store.mjs');
+  const { policy, MODES } = await import('../core/research/policy.mjs');
+  const actor = 'cli';
+  const num = (n) => (opt(n) == null ? undefined : Number(opt(n)));
+  switch (sub) {
+    case 'status': {
+      const { callTool } = await import('../core/research/tools.mjs');
+      console.log((await callTool(d, 'research_status', {})).text);
+      const q = S.listProposals(d, 'open');
+      if (q.length) console.log(`\nQueue (familykeeper research queue):\n${q.slice(0, 10).map((p) => `  #${p.id} ${p.kind}: ${p.title}`).join('\n')}`);
+      return;
+    }
+    case 'round': {
+      if (opt('runner') === 'api') {
+        const { runRound } = await import('../core/research/runner-api.mjs');
+        const r = await runRound(d, { max: num('max'), model: opt('model'), trigger: 'cli', actor, onStart: (x) => x.round && console.log(`Round ${x.round}: ${x.tasks.map((t) => `task ${t.id} ${t.lead}`).join(', ')}. Running…`) });
+        console.log(r.round ? r.report : r.message);
+        return;
+      }
+      const r = await O.startRound(d, { runner: 'claude-code', trigger: 'cli', max: num('max'), actor });
+      if (!r.round) { console.log(r.message); for (const x of r.skipped.slice(0, 15)) console.log(`  ${x.lead.id}: ${x.reason}`); return; }
+      console.log(`Round ${r.round} started:`);
+      for (const t of r.tasks) console.log(`  task ${t.id}  ${t.lead}  → ${t.group}`);
+      console.log('\nRun each task with an agent that has the familykeeper MCP tools: "Call get_task with task_id <id> and follow the brief."');
+      return;
+    }
+    case 'tasks': {
+      const id = a ? Number(a) : (O.runningRound(d) || d.raw.prepare('SELECT id FROM research_rounds ORDER BY id DESC LIMIT 1').get())?.id;
+      if (!id) { console.log('No rounds yet.'); return; }
+      for (const t of O.roundTasks(d, id)) console.log(`task ${t.id}  ${t.status.padEnd(8)} ${t.lead_id}  → ${t.group_id}${t.cost_usd ? `  $${t.cost_usd.toFixed(2)}` : ''}${t.error ? `  (${t.error})` : ''}`);
+      return;
+    }
+    case 'task': {
+      const t = O.getTask(d, Number(a));
+      if (!t) throw new Error(`no task ${a}`);
+      if (flags.has('--brief')) { console.log(t.brief_md); return; }
+      const { brief_md, ...rest } = t;
+      console.log(JSON.stringify(rest, null, 2));
+      for (const r of O.staging(d, t.id)) console.log(`  ${r.kind}: ${r.payload.finding?.title || r.payload.name || r.payload.query || r.payload.text || ''}`);
+      return;
+    }
+    case 'stop': O.stopTask(d, Number(a), opt('note') || 'stopped from the command line'); console.log(`Task ${a} stopped; what it recorded is kept. End it with: familykeeper research close-round`); return;
+    case 'close-round': {
+      const r = O.runningRound(d);
+      if (!r) { console.log('No round is running.'); return; }
+      console.log(O.closeRound(d, r.id, { reason: 'closed from the command line' }));
+      return;
+    }
+    case 'plan': {
+      const plan = S.planShape(d);
+      for (const ar of plan.areas) {
+        console.log(`\n${ar.id}  [${ar.status}]  ${ar.title}`);
+        for (const l of ar.leads) console.log(`  ${l.state.padEnd(11)} p${l.priority}  ${l.id}  ${l.title}`);
+      }
+      return;
+    }
+    case 'lead': {
+      const states = ['ready', 'waiting', 'blocked', 'needs-human', 'done', 'dropped'];
+      if (!states.includes(b)) throw new Error(`usage: familykeeper research lead <id> ${states.join('|')}`);
+      S.setLeadState(d, a, b, { note: opt('note') });
+      d.audit(actor, 'research.lead.state', 'lead', a, { state: b });
+      console.log(`Lead ${a}: ${b}`);
+      return;
+    }
+    case 'sources': {
+      for (const s of S.listSources(d)) console.log(`${s.id.padEnd(20)} ${s.access.padEnd(9)} ${s.state.padEnd(8)}${s.blocked_until ? ` until ${s.blocked_until.slice(0, 16)}` : ''}\n  ${s.domains.join(', ')}\n  ${S.rulesText(s)}`);
+      return;
+    }
+    case 'pack': {
+      // add a source pack's archives to the registry (packs/sources/<name>.json); existing entries keep their state
+      const list = S.KNOWN_SOURCES.filter((x) => x.pack === a);
+      if (!list.length) throw new Error(`no source pack ${a}; there are: ${S.sourcePacks().join(', ')}`);
+      for (const x of list) { const had = S.getSource(d, x.id); S.upsertSource(d, { ...x, state: had?.state || 'ok' }); }
+      d.audit('cli', 'research.pack', 'pack', a, { sources: list.map((x) => x.id) });
+      console.log(`${list.length} source(s) from the ${a} pack: ${list.map((x) => x.id).join(', ')}`);
+      return;
+    }
+    case 'source': {
+      const s = S.getSource(d, a);
+      if (!s) throw new Error(`no source ${a} (familykeeper research sources)`);
+      const pol = { ...s.policy };
+      for (const [f, k] of [['interval', 'minIntervalSec'], ['per-task', 'maxPerTask'], ['parallel', 'maxParallelTasks'], ['daily', 'dailyCap'], ['cooldown', 'cooldownSec']]) if (num(f) != null) pol[k] = num(f);
+      const patch = { policy: pol };
+      if (opt('state')) { patch.state = opt('state'); if (opt('state') === 'ok') patch.blocked_until = null; }
+      if (opt('access')) patch.access = opt('access');
+      if (opt('canary-url')) patch.canary = { url: opt('canary-url'), mustMatch: opt('canary-match') ? [opt('canary-match')] : [] };
+      const v = S.upsertSource(d, { ...s, ...patch });
+      d.audit(actor, 'research.source.update', 'source', a, patch);
+      console.log(`${v.id}: ${v.access}, ${v.state}. ${S.rulesText(v)}`);
+      return;
+    }
+    case 'queue': {
+      const q = S.listProposals(d, 'open');
+      if (!q.length) console.log('Nothing waits for you.');
+      for (const p of q) console.log(`#${p.id}  ${p.kind.padEnd(13)} ${p.title}${p.from_task ? `  (task ${p.from_task})` : ''}`);
+      return;
+    }
+    case 'approve': case 'reject': {
+      const p = O.decide(d, Number(a), sub === 'approve', { by: actor, note: opt('note') });
+      console.log(`#${p.id} ${p.state}: ${p.title}`);
+      return;
+    }
+    case 'pause': case 'resume': {
+      d.setSetting('research.paused', sub === 'pause' ? '1' : '0');
+      if (sub === 'pause') d.setSetting('research.pausedSince', new Date().toISOString().slice(0, 10));
+      d.audit(actor, `research.${sub}`, null, null, null);
+      S.logEvent(d, sub, `Research ${sub === 'pause' ? 'paused' : 'resumed'} from the command line.`);
+      console.log(`Research ${sub === 'pause' ? 'paused: no new rounds, running tasks are told to finish' : 'resumed'}.`);
+      return;
+    }
+    case 'mode': {
+      if (!MODES.includes(a)) throw new Error(`usage: familykeeper research mode ${MODES.join('|')}`);
+      d.setSetting('research.mode', a);
+      d.audit(actor, 'settings.set', 'setting', 'research.mode', { value: a });
+      console.log(`Research mode: ${a}. (paused: ${policy(d).paused ? 'yes' : 'no'})`);
+      return;
+    }
+    case 'requests': {
+      for (const r of d.raw.prepare('SELECT * FROM source_requests ORDER BY id DESC LIMIT ?').all(num('limit') || 30).reverse()) console.log(`${r.at.slice(0, 19).replace('T', ' ')}  task ${String(r.task_id ?? '-').padEnd(4)} ${r.source_id.padEnd(18)} ${String(r.status ?? '…').padEnd(4)} ${r.kind.padEnd(6)} ${r.url}`);
+      return;
+    }
+    default: throw new Error(`unknown research command: ${sub}`);
+  }
+}

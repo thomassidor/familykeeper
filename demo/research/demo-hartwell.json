@@ -1,0 +1,54 @@
+{
+  "group": "demo-hartwell",
+  "researchedAt": "2026-12-19",
+  "summary": "Records about the first Hartwells (all invented for the demo).",
+  "people": {
+    "I1": {
+      "narrative": "Thomas appears in every census from 1851 to 1901, always as a carpenter.",
+      "findings": [
+        {
+          "id": "demo-hartwell-1",
+          "title": "Census 1881: carpenter in Bristol",
+          "kind": "fact",
+          "confidence": "confirmed",
+          "date": {
+            "raw": "1881",
+            "iso": "1881"
+          },
+          "sources": [
+            {
+              "title": "Census of England and Wales, 1881 (demo)",
+              "url": "https://example.org/census/1881/bristol/2461/12"
+            }
+          ],
+          "facts": [
+            {
+              "type": "occupation",
+              "person": "I1",
+              "name": "Thomas Hartwell",
+              "title": "carpenter",
+              "place": "Bristol",
+              "date": "1881"
+            }
+          ]
+        },
+        {
+          "id": "demo-hartwell-2",
+          "title": "Baptism of Rose Hartwell, 1870",
+          "kind": "event",
+          "confidence": "probable",
+          "date": {
+            "raw": "1870",
+            "iso": "1870"
+          },
+          "sources": [
+            {
+              "title": "Parish register (demo)",
+              "citation": "Baptisms 1870, no. 112"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

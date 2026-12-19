@@ -1,0 +1,184 @@
+// /api/admin/data/…: the Admin → Data page. Status, the data folder (browse, download, upload, remove),
+// GEDCOM import, settings, sign-in codes, backup download, the audit log and the import history.
+// Every change goes through core/imports.mjs (checked, previewed with ?dryRun=1, audited).
+
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { applyChanges, importGedcom, ChangeRejected } from '../core/imports.mjs';
+import { treeStatus } from '../core/materialize.mjs';
+import { withImpact } from '../core/impact.mjs';
+import { backup } from '../core/backup.mjs';
+import { isSecretKey } from '../core/db.mjs';
+import { cleanRel } from '../core/vfs.mjs';
+import { kindOf } from '../core/validate.mjs';
+import { adapters } from '../core/adapters.mjs';
+
+const MAX_UPLOAD = 64 * 1024 * 1024;
+const SETTING_KEY = /^[a-z][a-z0-9_.-]{1,80}$/i;
+// settings the page explains; any other key can be set too
+export const KNOWN_SETTINGS = {
+  'site.title': 'The name of the site, in the header and the browser tab (default "Family tree").',
+  'site.historyPacks': 'History shown beside the timeline: a JSON list of packs from packs/history (default ["world"]).',
+  'tree.rootPerson': 'The id of the person the tree starts from (the home page and the "direct line" views).',
+  'privacy.assumeDeceasedAfterYears': 'Someone born more than this many years ago, with no death recorded, is taken to have died (default 100).',
+  'ai.model': 'The Claude model for photo dating and the research runner (default claude-opus-5-5).',
+  'ai.familyContext': 'A few lines about where the family lived and when, given to the photo-dating AI.',
+  'pipeline.gedcom': 'Which GEDCOM file in sources/ the tree is built from (when there are several).',
+  'pipeline.gedcomDialect': 'Read the GEDCOM in this dialect (generic, or the name of a site whose export it is), whatever its header says. Usually left empty.',
+  'pipeline.adapters': 'Adapters this data needs, as a JSON list; the tree is not built without them. Empty: the ones whose input is there.',
+  'storage.maxUploadMB': 'The largest media file an upload may be (default 4096).',
+  'storage.media': 'Where media bytes are kept (inline, sidecar, folder). Change it with: familykeeper storage move <mode>.',
+  ...Object.assign({}, ...adapters().map((a) => a.settings || {})),
+};
+
+function readRaw(req, limit = MAX_UPLOAD) {
+  return new Promise((resolve, reject) => {
+    if (Number(req.headers['content-length']) > limit) return reject(Object.assign(new Error(`larger than ${limit / 1048576} MB`), { status: 413 }));
+    let size = 0; const chunks = [];
+    req.on('data', (c) => { size += c.length; if (size > limit) { reject(Object.assign(new Error(`larger than ${limit / 1048576} MB`), { status: 413 })); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+/** The time of the last change that a built site (dist/) would not show yet. */
+function lastDataChange(db) {
+  return db.raw.prepare(`SELECT MAX(at) at FROM audit_log WHERE action LIKE 'files%' OR action LIKE 'import.%' OR action LIKE 'research.import%' OR action LIKE 'settings.%'`).get().at || null;
+}
+
+function distInfo(root) {
+  const f = path.join(root, 'dist', 'data', 'tree.json');
+  if (!fs.existsSync(f)) return null;
+  try {
+    const t = JSON.parse(fs.readFileSync(f, 'utf8'));
+    return { builtAt: t.meta?.build?.builtAt || t.meta?.build?.at || fs.statSync(f).mtime.toISOString(), mode: t.meta?.build?.mode || null };
+  } catch { return { builtAt: fs.statSync(f).mtime.toISOString(), mode: null }; }
+}
+
+export function createDataApi({ svc, config, auth, root, dev, json, send, headers }) {
+  const { db, vfs } = svc;
+  const actor = 'admin';
+  const outcome = (res, r) => json(res, 200, { report: r.report, warnings: r.warnings, written: r.written, removed: r.removed, dryRun: r.dryRun });
+  const rejected = (res, e) => json(res, 422, { error: 'Not stored: a check failed.', errors: e.errors, warnings: e.warnings });
+
+  return async function handle(req, res, seg, q) {
+    const m = req.method;
+    const sub = seg[1] || '';
+
+    if (sub === '' && m === 'GET') {
+      const n = (sql) => db.raw.prepare(sql).get();
+      const f = n('SELECT COUNT(*) files, COALESCE(SUM(size), 0) bytes FROM files');
+      const b = n('SELECT COUNT(*) n, COALESCE(SUM(size), 0) bytes FROM blobs');
+      const t = treeStatus(db);
+      return json(res, 200, {
+        db: { file: config.db, bytes: fs.statSync(config.db).size, schema: db.schemaVersion() },
+        files: { count: f.files, bytes: f.bytes, distinct: b.n, distinctBytes: b.bytes },
+        tree: t,
+        settings: db.settings(),
+        known: KNOWN_SETTINGS,
+        codes: { viewer: Boolean(db.setting('code_viewer')), admin: Boolean(db.setting('code_admin')) },
+        site: dev ? { mode: 'dev' } : { mode: 'dist', dist: distInfo(root), lastDataChange: lastDataChange(db) },
+        imports: db.importHistory(15),
+      });
+    }
+
+    // ---------- the data folder ----------
+    if (sub === 'files' && m === 'GET') {
+      const dir = cleanRel(q.get('dir') || '') ?? '';
+      const items = vfs.list(dir).map((name) => {
+        const rel = dir ? `${dir}/${name}` : name;
+        const meta = vfs.meta(rel);
+        if (!meta) return { name, path: rel, folder: true };
+        const row = db.raw.prepare('SELECT updated_at FROM files WHERE path = ?').get(rel);
+        return { name, path: rel, folder: false, size: meta.size, mime: meta.mime, updated: row?.updated_at };
+      });
+      items.sort((a, b) => (b.folder - a.folder));
+      return json(res, 200, { dir, items });
+    }
+    if (sub === 'file') {
+      const rel = cleanRel(q.get('path') || '');
+      if (!rel) return json(res, 400, { error: 'Give a path inside the data folder.' });
+      if (m === 'GET') {
+        const meta = vfs.meta(rel);
+        if (!meta) return json(res, 404, { error: 'No such file.' });
+        res.writeHead(200, { ...headers, 'Content-Type': meta.mime || 'application/octet-stream', 'Content-Length': meta.size,
+          'Content-Disposition': `attachment; filename="${path.posix.basename(rel).replace(/[^\w.\- ]/g, '_')}"`, 'Cache-Control': 'no-store' });
+        if (m === 'HEAD' || meta.size === 0) return res.end();
+        return vfs.stream(rel).pipe(res);
+      }
+      const dryRun = q.get('dryRun') === '1', force = q.get('force') === '1';
+      try {
+        if (m === 'PUT' && !kindOf(rel)) {
+          // media and other unchecked files stream into the store, never whole in memory
+          const maxBytes = (Number(db.setting('storage.maxUploadMB')) || 4096) * 1048576;
+          // refused before reading when the size is known; a chunked upload stops at the limit
+          if (Number(req.headers['content-length']) > maxBytes) throw Object.assign(new Error(`larger than ${maxBytes / 1048576} MB (storage.maxUploadMB)`), { status: 413 });
+          const up = await vfs.store.putStream(req, { maxBytes });
+          const r = applyChanges(db, [{ path: rel, sha: up.sha }], { actor, action: 'files.upload', dryRun, force });
+          if (dryRun) vfs.store.dropOrphans();
+          return outcome(res, r);
+        }
+        if (m === 'PUT') return outcome(res, applyChanges(db, [{ path: rel, bytes: await readRaw(req) }], { actor, action: 'files.upload', dryRun, force }));
+        if (m === 'DELETE') {
+          if (!vfs.exists(rel)) return json(res, 404, { error: 'No such file.' });
+          return outcome(res, applyChanges(db, [{ path: rel, remove: true }], { actor, action: 'files', dryRun }));
+        }
+      } catch (e) { if (e instanceof ChangeRejected) return rejected(res, e); throw e; }
+    }
+
+    // ---------- GEDCOM import ----------
+    if (sub === 'import-gedcom' && m === 'POST') {
+      try {
+        return outcome(res, importGedcom(db, { name: q.get('name') || 'export.ged', bytes: await readRaw(req), actor, dryRun: q.get('dryRun') === '1' }));
+      } catch (e) { if (e instanceof ChangeRejected) return rejected(res, e); throw e; }
+    }
+
+    // ---------- settings ----------
+    if (sub === 'settings' && seg[2]) {
+      const key = seg[2];
+      if (!SETTING_KEY.test(key) || isSecretKey(key)) return json(res, 400, { error: 'That setting cannot be changed here.' });
+      if (m === 'PUT') {
+        const body = JSON.parse((await readRaw(req, 64 * 1024)).toString('utf8') || '{}');
+        const value = String(body.value ?? '').trim();
+        if (!value || value.length > 2000) return json(res, 400, { error: 'Give a value (at most 2000 characters).' });
+        if (key === 'pipeline.gedcom' && !vfs.exists(value)) return json(res, 400, { error: `There is no file ${value} in the data folder.` });
+        const { report } = withImpact(db, () => { db.audit(actor, 'settings.set', 'setting', key, { from: db.setting(key), to: value }); db.setSetting(key, value); });
+        return json(res, 200, { report, settings: db.settings() });
+      }
+      if (m === 'DELETE') {
+        const { report } = withImpact(db, () => { db.audit(actor, 'settings.unset', 'setting', key, { from: db.setting(key) }); db.deleteSetting(key); });
+        return json(res, 200, { report, settings: db.settings() });
+      }
+    }
+
+    // ---------- sign-in codes ----------
+    if (sub === 'codes' && m === 'POST') {
+      const body = JSON.parse((await readRaw(req, 4096)).toString('utf8') || '{}');
+      try { auth.setCode(body.role, body.code); } catch (e) { return json(res, 400, { error: e.message }); }
+      db.audit(actor, 'auth.code.change', 'role', body.role);   // never the code
+      return json(res, 200, { ok: true, signedOut: body.role === 'admin' });
+    }
+
+    // ---------- backup ----------
+    if (sub === 'backup' && m === 'GET') {
+      const noSecrets = q.get('secrets') === '0';
+      fs.mkdirSync(config.cacheDir, { recursive: true });
+      const tmp = path.join(config.cacheDir, `backup-${crypto.randomBytes(6).toString('hex')}.fkdb`);
+      const info = backup(db, tmp, { noSecrets });
+      db.audit(actor, 'backup.download', null, null, { bytes: info.bytes, noSecrets });
+      const name = `familykeeper-${new Date().toISOString().slice(0, 10)}${noSecrets ? '-no-secrets' : ''}.fkdb`;
+      res.writeHead(200, { ...headers, 'Content-Type': 'application/vnd.sqlite3', 'Content-Length': info.bytes, 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
+      const stream = fs.createReadStream(tmp);
+      const done = () => fs.rm(tmp, { force: true }, () => {});
+      stream.on('close', done); res.on('close', () => { stream.destroy(); done(); });
+      return stream.pipe(res);
+    }
+
+    // ---------- history ----------
+    if (sub === 'log' && m === 'GET') return json(res, 200, { log: db.auditLog(Math.min(500, Number(q.get('limit')) || 100)) });
+    if (sub === 'imports' && m === 'GET') return json(res, 200, { imports: db.importHistory(100) });
+
+    return null;
+  };
+}

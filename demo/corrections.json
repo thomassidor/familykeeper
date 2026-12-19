@@ -1,0 +1,21 @@
+{
+  "corrections": [
+    {
+      "id": "demo-birth-year",
+      "title": "Mark's birth year",
+      "ops": [
+        {
+          "op": "date",
+          "person": "I27",
+          "event": "birth",
+          "date": {
+            "raw": "1904",
+            "year": 1904,
+            "iso": "1904"
+          }
+        }
+      ],
+      "note": "The baptism record gives the following year (demo)."
+    }
+  ]
+}
