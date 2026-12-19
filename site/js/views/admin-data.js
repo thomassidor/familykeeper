@@ -1,5 +1,6 @@
 // Admin → Data: the database at a glance, backups, GEDCOM import, the data folder (browse, download,
-// upload, remove), settings, sign-in codes and the history of changes. Every change is checked and
+// upload, remove), settings and the latest changes (the whole log is Admin → Change log; sign-in is
+// Admin → Users). Every change is checked and
 // previewed first ("what it does to the tree"), then stored. Data: /api/admin/data/…
 import { html, raw, plural } from '../util.js';
 import { api } from '../api.js';
@@ -13,6 +14,8 @@ const ACTIONS = {
   'auth.code.change': 'sign-in code changed', 'backup': 'backup', 'backup.download': 'backup downloaded', 'restore': 'restore',
   'photo.tag.add': 'person placed in photo', 'photo.tag.update': 'photo tag changed', 'photo.tag.delete': 'photo tag removed',
   'photo.date.set': 'photo date set', 'photo.date.clear': 'photo date cleared',
+  'user.add': 'user added', 'user.update': 'user changed', 'user.disable': 'user turned off', 'user.enable': 'user turned on', 'user.code.reset': 'new code for a user',
+  'auth.signin': 'signed in', 'auth.code.off': 'shared code turned off',
 };
 
 /** fetch with a raw body (uploads); same error handling as api(). */
@@ -65,16 +68,13 @@ export async function renderAdminData(app, params = {}) {
         <div class="dt-ged-out" aria-live="polite"></div>
       </section>
       <section class="panel dt-settings" aria-labelledby="dt-set"><h2 id="dt-set">Settings</h2><div class="dt-settings-body"></div></section>
-      <section class="panel" aria-labelledby="dt-c"><h2 id="dt-c">Sign-in codes</h2>
-        <form class="dt-code dt-row"><select name="role" aria-label="Which code"><option value="viewer">Viewer code</option><option value="admin">Admin code</option></select>
-          <input name="code" type="password" minlength="4" autocomplete="new-password" required aria-label="New code" placeholder="New code">
-          <button class="btn">Change</button></form>
-        <p class="muted small">Changing a code signs out everyone who used the old one. Changing the admin code signs you out too.</p>
-        <p class="dt-code-out" aria-live="polite"></p>
+      <section class="panel" aria-labelledby="dt-c"><h2 id="dt-c">Sign-in</h2>
+        <p>Personal codes, roles and the shared codes are on <a href="#/admin/users">Users</a>.</p>
       </section>
     </div>
     <section class="panel dt-files" aria-labelledby="dt-f"><h2 id="dt-f">Data folder</h2><div class="dt-files-body"></div><div class="dt-files-out" aria-live="polite"></div></section>
-    <section class="panel" aria-labelledby="dt-l"><h2 id="dt-l">Recent changes</h2><div class="dt-log-body"><p class="muted">Loading…</p></div></section>
+    <section class="panel" aria-labelledby="dt-l"><h2 id="dt-l">Recent changes</h2><div class="dt-log-body"><p class="muted">Loading…</p></div>
+      <p><a href="#/admin/log">The whole change log</a></p></section>
   </section>`);
   const $ = (s) => app.querySelector(s);
 
@@ -156,21 +156,6 @@ export async function renderAdminData(app, params = {}) {
   }
   renderSettings(status);
 
-  // ---------- codes ----------
-  $('.dt-code').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const f = new FormData(e.target);
-    const role = f.get('role');
-    if (role === 'admin' && !confirm('Change the admin code? You will be signed out and need the new code.')) return;
-    try {
-      const r = await api('/api/admin/data/codes', { method: 'POST', body: { role, code: f.get('code') } });
-      e.target.reset();
-      if (r.signedOut) { location.href = '/login.html'; return; }
-      $('.dt-code-out').textContent = `The ${role} code is changed.`;
-      loadLog();
-    } catch (err) { $('.dt-code-out').textContent = err.message; }
-  });
-
   // ---------- data folder ----------
   async function loadFiles() {
     const { items } = await api(`/api/admin/data/files?dir=${encodeURIComponent(dir)}`);
@@ -208,10 +193,10 @@ export async function renderAdminData(app, params = {}) {
 
   // ---------- log ----------
   async function loadLog() {
-    const { log } = await api('/api/admin/data/log?limit=100');
+    const { log } = await api('/api/admin/data/log?limit=30');
     const shown = log.filter((r) => !r.action.endsWith('.done'));
     $('.dt-log-body').innerHTML = String(shown.length ? html`<table class="dt-table dt-audit"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Which</th></tr></thead><tbody>
-      ${shown.map((r) => html`<tr><td>${when(r.at)}</td><td>${r.actor}</td><td>${ACTIONS[r.action] || r.action}</td><td><code>${r.entity_id || ''}</code></td></tr>`)}</tbody></table>`
+      ${shown.map((r) => html`<tr><td>${when(r.at)}</td><td>${r.actorName || r.actor}</td><td>${ACTIONS[r.action] || r.action}</td><td><code>${r.entity_id || ''}</code></td></tr>`)}</tbody></table>`
       : html`<p class="muted">No changes recorded yet.</p>`);
   }
   loadLog();

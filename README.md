@@ -47,10 +47,30 @@ node bin/familykeeper.mjs serve --dev
 
 Run `node bin/familykeeper.mjs` alone for every command. `npm test` runs the tests.
 
-Sign-in: there is a viewer code (the family) and an admin code (you). `init` prints both once. Change
-them with `familykeeper set-code viewer|admin <code>`; changing a code signs out everyone who used the
-old one. `--host 0.0.0.0` makes the server reachable from other devices; put it behind HTTPS before
-exposing it to the internet.
+`--host 0.0.0.0` makes the server reachable from other devices; put it behind HTTPS before exposing it
+to the internet.
+
+## Who signs in, and what they may do
+
+Everyone signs in with their own code, and has one of three roles:
+
+| role | may |
+|---|---|
+| **Viewer** | see the whole site |
+| **Contributor** | for people who will add and change people on the site (editing comes next); until then the same as a viewer |
+| **Admin** | also manage users, photos, research, data and settings |
+
+Add people on **Admin → Users**, or with `familykeeper user add "Anna" --role contributor`. The code is
+shown once (it is stored only as a hash); **New code** makes another. A new role takes effect at once;
+turning an account off signs that person out. Accounts are turned off, never deleted, so the change log
+can always say who did what.
+
+`init` also makes two *shared* codes, one for all viewers and one for all admins, the older way in. They
+keep working until you turn them off on **Admin → Users** (or change them with `familykeeper set-code
+viewer|admin <code>`). Changes made with the shared admin code are logged as "Shared admin code".
+
+**Every change is logged**: who made it, when, and what it was, with the value before and after. See it
+on **Admin → Change log** (filter by who made it and by kind of change) or with `familykeeper log`.
 
 ## Where the data lives
 
@@ -85,8 +105,8 @@ familykeeper files put corrections.json corrections.json
 ```
 
 The same is on **Admin → Data**: status, backup download, GEDCOM import, the data folder (download,
-replace, upload, remove), settings, sign-in codes and recent changes. Each change shows a preview before
-it is stored.
+replace, upload, remove), settings and recent changes. Each change shows a preview before it is
+stored.
 
 ### Photos, films and big collections
 

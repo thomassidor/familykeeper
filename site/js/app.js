@@ -83,7 +83,7 @@ function route() {
 // ---------- admin pages (loaded only for admins) ----------
 async function renderAdmin(rest, params) {
   if (!API.isAdmin()) {
-    app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Admins only</h1><p>Sign in with the admin code to use this page.</p></section>`);
+    app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Admins only</h1><p>Sign in with an admin code to use this page.</p></section>`);
     return;
   }
   app.innerHTML = '<div class="loading" role="status"><span class="spinner" aria-hidden="true"></span> Loading…</div>';
@@ -95,6 +95,14 @@ async function renderAdmin(rest, params) {
   } else if (page === 'research') {
     const { renderAdminResearch } = await import('./views/admin-research.js');
     await renderAdminResearch(app);
+  } else if (page === 'users') {
+    const { renderAdminUsers } = await import('./views/admin-users.js');
+    await renderAdminUsers(app);
+    document.title = `Users · Admin · ${document.body.dataset.siteTitle}`;
+  } else if (page === 'log') {
+    const { renderAdminLog } = await import('./views/admin-log.js');
+    await renderAdminLog(app, params);
+    document.title = `Change log · Admin · ${document.body.dataset.siteTitle}`;
   } else if (page === 'data') {
     const { renderAdminData } = await import('./views/admin-data.js');
     await renderAdminData(app, params);
@@ -200,11 +208,16 @@ document.addEventListener('keydown', (e) => {
   if (withServer) {
     const nav = document.querySelector('.site-nav');
     if (API.isAdmin()) nav.insertAdjacentHTML('beforeend', '<a href="#/admin/dating">Admin</a>');
+    const me = API.whoAmI();
     const out = document.createElement('button');
     out.type = 'button'; out.className = 'btn btn-quiet sign-out'; out.textContent = 'Sign out';
-    out.title = API.isAdmin() ? 'Signed in as admin' : 'Signed in';
+    out.title = `Signed in as ${me.name || API.ROLE_LABEL[me.role]} (${API.ROLE_LABEL[me.role] || me.role})`;
     out.addEventListener('click', API.signOut);
-    document.getElementById('theme-toggle').before(out);
+    const badge = document.createElement('span');
+    badge.className = 'whoami';
+    badge.textContent = me.shared ? API.ROLE_LABEL[me.role] : me.name;
+    badge.title = out.title;
+    document.getElementById('theme-toggle').before(badge, out);
   }
   addEventListener('hashchange', route);
   route();

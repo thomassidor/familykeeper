@@ -46,7 +46,9 @@
 //   familykeeper history [--limit N]             the import history
 //   familykeeper log [--limit N]                 the audit log: who changed what
 //   familykeeper migrate-legacy <project-dir>    one-time import of a pre-familykeeper project folder
-//   familykeeper set-code viewer|admin <code>    sign-in codes
+//   familykeeper user list | add <name> [--role viewer|contributor|admin] | role <id> <role>
+//                     | disable <id> | enable <id> | reset-code <id>   who can sign in (personal codes)
+//   familykeeper set-code viewer|admin <code>    the shared sign-in codes
 //
 // Changes take --dry-run (check and show what it would do to the tree, store nothing) and
 // --force (store even when a check fails).
@@ -62,7 +64,7 @@ import { resolveConfig } from '../core/config.mjs';
 const argv = process.argv.slice(2);
 const flags = new Set(argv.filter((a) => a.startsWith('--')));
 const VALUE_FLAGS = ['--db', '--port', '--host', '--out', '--born-before', '--limit', '--key', '--people', '--note', '--group', '--into',
-  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model'];
+  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role'];
 const words = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && VALUE_FLAGS.includes(argv[i - 1])));
 const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : null; };
 const dryRun = flags.has('--dry-run'), force = flags.has('--force');
@@ -130,7 +132,7 @@ switch (cmd) {
     break;
   }
   case 'build': await import('../scripts/build-site.mjs'); break;
-  case 'set-code': case 'ai-date': case 'make-tasks': case 'import-answers': await import('../server/cli.mjs'); break;
+  case 'set-code': case 'user': case 'ai-date': case 'make-tasks': case 'import-answers': await import('../server/cli.mjs'); break;
 
   case 'status': {
     if (!fs.existsSync(config.db)) { console.log(`No database at ${config.db}. Create one with: familykeeper migrate-legacy <project-dir>`); break; }
