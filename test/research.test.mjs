@@ -255,6 +255,12 @@ test('a finding citing a page the task never fetched is flagged', async () => {
   const staged = O.staging(db, id).filter((s) => s.kind === 'finding');
   assert.equal(staged[0].payload.finding.unverifiedSources, undefined);
   assert.deepEqual(staged[1].payload.finding.unverifiedSources, [`${base}/census/1880`]);
+  // an image fetched by its own address may be cited by its viewer address
+  db.raw.prepare("INSERT INTO source_requests (task_id, source_id, kind, url, at, status) VALUES (?, 'x', 'image', ?, ?, 200)").run(id, 'https://api.rigsarkivet.dk/ao/v1/images/222333', new Date().toISOString());
+  const viewer = await callTool(db, 'record_finding', { task_id: id, person_id: 'I3', title: 'Burial', kind: 'event', confidence: 'confirmed', sources: [{ url: 'https://arkivalieronline.rigsarkivet.dk/da/billedviser?bsid=111#111,222333' }] });
+  assert.doesNotMatch(viewer.text, /WARNING/);
+  const other = await callTool(db, 'record_finding', { task_id: id, person_id: 'I3', title: 'Burial', kind: 'event', confidence: 'confirmed', sources: [{ url: 'https://arkivalieronline.rigsarkivet.dk/da/billedviser?bsid=111#111,222334' }] });
+  assert.match(other.text, /WARNING: not fetched/, 'another image of the same volume is not covered');
   const none = await callTool(db, 'record_finding', { task_id: id, person_id: 'I3', title: 'No source', kind: 'event', confidence: 'possible', sources: [] });
   assert.ok(none.isError);
   db.close();
