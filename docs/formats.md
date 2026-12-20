@@ -163,7 +163,11 @@ Research results go in the database. These files are how they are written and re
   `birthDate`, `birthPlace`, `deathDate`, `deathPlace`, `deceased`, `occupation`, `about`), dates
   written as the form reads them (`1871-03-02`, `1871`, `about 1870`, `2 March 1871`).
   `spouse` is the id of someone in the tree, or the fields of a new person, who is then added as a
-  partner. `marriage` goes on the couple's family. Every part is optional.
+  partner. `marriage` goes on the couple's family. `family` says where the spouse goes: `"new"`, a
+  family of their own, or the id of a family of the person's, as the other parent of its children.
+  When the person is the only parent of children in the tree and `family` is not given, the change is
+  refused rather than guessing; approve it with `--family new|<id>` (or on Admin → Research,
+  **Accept, spouse in a family of their own**). Every part is optional.
 - **`additions.json`**: people the research found that no imported tree has (ids start with `R-`),
   and families linking them. A family whose id is already in the tree can only gain children found
   by the research.

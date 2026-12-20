@@ -196,7 +196,7 @@ export async function renderAdminResearch(app) {
         ${p.payload?.reason ? html`<p class="small">${p.payload.reason}</p>` : ''}
         <p>${p.kind === 'question' ? html`<button type="button" class="btn btn-quiet" data-act="approve" data-id="${p.id}">Done</button> <button type="button" class="btn btn-quiet" data-act="reject" data-id="${p.id}">Not possible</button>`
           : p.kind === 'tree-fix' ? (p.changeText
-            ? html`<button type="button" class="btn btn-quiet" data-act="approve" data-id="${p.id}">Accept and correct the tree</button> <button type="button" class="btn btn-quiet" data-act="accept-only" data-id="${p.id}">Accept, correct it myself</button> <button type="button" class="btn btn-quiet" data-act="reject" data-id="${p.id}">Keep the tree as it is</button>`
+            ? html`<button type="button" class="btn btn-quiet" data-act="approve" data-id="${p.id}">Accept and correct the tree</button>${p.payload.change.spouse && !p.payload.change.family ? html` <button type="button" class="btn btn-quiet" data-act="approve-new-family" data-id="${p.id}" title="The spouse is not the parent of the children already in the tree">Accept, spouse in a family of their own</button>` : ''} <button type="button" class="btn btn-quiet" data-act="accept-only" data-id="${p.id}">Accept, correct it myself</button> <button type="button" class="btn btn-quiet" data-act="reject" data-id="${p.id}">Keep the tree as it is</button>`
             : html`<button type="button" class="btn btn-quiet" data-act="approve" data-id="${p.id}">Accept (then correct it on the person page)</button> <button type="button" class="btn btn-quiet" data-act="reject" data-id="${p.id}">Keep the tree as it is</button>`)
           : html`<button type="button" class="btn btn-quiet" data-act="approve" data-id="${p.id}">Approve</button> <button type="button" class="btn btn-quiet" data-act="reject" data-id="${p.id}">Reject</button>`}</p>
       </li>`)}</ul>` : ''}
@@ -299,6 +299,7 @@ export async function renderAdminResearch(app) {
     else if (a === 'stop') act(() => api(`/api/admin/research/tasks/${id}/stop`, { method: 'POST', body: {} }), `Task ${id} stopped.`);
     // a tree fix that corrected the tree: load the tree again, so the person pages show it
     else if (a === 'approve' || a === 'reject') act(async () => { const r = await api(`/api/admin/research/proposals/${id}/${a}`, { method: 'POST', body: {} }); if (r?.applied?.lines?.length) { await loadTree(); await refreshOverlay(); } return r; }, (r) => (r?.applied?.lines?.length ? `Corrected: ${r.applied.lines.join('; ')}.` : r?.hint || null));
+    else if (a === 'approve-new-family') act(async () => { const r = await api(`/api/admin/research/proposals/${id}/approve`, { method: 'POST', body: { family: 'new' } }); if (r?.applied?.lines?.length) { await loadTree(); await refreshOverlay(); } return r; }, (r) => (r?.applied?.lines?.length ? `Corrected: ${r.applied.lines.join('; ')}.` : r?.hint || null));
     else if (a === 'accept-only') act(() => api(`/api/admin/research/proposals/${id}/approve`, { method: 'POST', body: { apply: false } }), 'Accepted; the tree is unchanged.');
   });
   app.querySelector('select[data-act="mode"]')?.addEventListener('change', (e) => act(() => api('/api/admin/research/mode', { method: 'PUT', body: { mode: e.target.value } }), `Mode: ${e.target.value}.`));

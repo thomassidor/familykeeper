@@ -8,7 +8,7 @@ import { openDb } from '../core/db.mjs';
 import { loadDemo } from '../core/demo.mjs';
 import { treeJson } from '../core/materialize.mjs';
 import { storeTree, changeTree, readTree, treeRevision } from '../core/tree-store.mjs';
-import { applyChange, changeFromPairs, checkChange, describeChange, linksOf } from '../core/tree-edit.mjs';
+import { applyChange, addPerson, changeFromPairs, checkChange, describeChange, linksOf } from '../core/tree-edit.mjs';
 import { decide } from '../core/research/orchestrator.mjs';
 import * as S from '../core/research/store.mjs';
 import { tmpdir } from './helpers.mjs';
@@ -148,5 +148,60 @@ test("a person's history holds their own changes, the relatives added to them an
   assert.equal(db.auditAboutPerson('I1').filter((x) => x.actor === 'cli:Test Owner').length, 0);
   // the tree names who made the change
   assert.equal(tree(db).people.I5.edited.by, 'Test Owner (command line)');
+  db.close();
+});
+
+test("a spouse added to someone who is the only parent of children goes where the change says, never into the children's family by default", () => {
+  const db = stored('edit-solo');
+  // a mother with a child and no other parent recorded
+  const { mother, child, fam } = changeTree(db, 'cli', (ed) => {
+    const m = addPerson(ed, { given: 'Edith', surname: 'Example', sex: 'F', birthDate: '1850' });
+    const c = addPerson(ed, { given: 'Iris', surname: 'Example', sex: 'F', birthDate: '1875' }, { to: m.id, as: 'child' });
+    return { mother: m.id, child: c.id, fam: c.family };
+  });
+  const later = { spouse: { given: 'Walter', surname: 'Grey', sex: 'M' }, marriage: { date: '1888-05-03' } };
+  assert.throws(() => changeTree(db, 'cli', (ed) => applyChange(ed, mother, later)),
+    (e) => e.status === 400 && new RegExp(`only parent in family ${fam}, with 1 child\\. Say whether Walter Grey is its other parent \\(family=${fam}\\) or gets a family of their own \\(family=new\\)`).test(e.message));
+  assert.ok(!tree(db).families[fam].husband, 'nothing was written');
+
+  // family 'new': a family of their own, with the marriage; the child keeps no father
+  const r = changeTree(db, 'cli', (ed) => applyChange(ed, mother, { ...later, family: 'new' }));
+  assert.notEqual(r.family, fam);
+  let t = tree(db);
+  assert.equal(t.families[r.family].husband, r.spouse);
+  assert.equal(t.families[r.family].events.find((e) => e.type === 'marriage').date.iso, '1888-05-03');
+  assert.ok(!t.families[fam].husband, "Walter is not Iris's father");
+  assert.deepEqual(t.families[r.family].children || [], []);
+
+  // a family id: the spouse joins it, as the children's other parent
+  const r2 = changeTree(db, 'cli', (ed) => applyChange(ed, mother, { spouse: { given: 'Frank', surname: 'Hale', sex: 'M' }, family: fam }));
+  assert.equal(r2.family, fam);
+  assert.equal(tree(db).families[fam].husband, r2.spouse);
+  assert.deepEqual(tree(db).families[fam].children, [child]);
+
+  // checks and words
+  assert.throws(() => checkChange({ fields: { sex: 'F' }, family: 'new' }), /family goes with a spouse/);
+  assert.deepEqual(changeFromPairs(['spouseGiven=Walter', 'family=new']), { spouse: { given: 'Walter' }, family: 'new' });
+  assert.match(describeChange({ spouse: { given: 'Walter', surname: 'Grey' }, family: 'new' }), /in a family of their own/);
+  db.close();
+});
+
+test('approving a tree fix that adds a spouse to a lone parent needs --family; the proposal stays open until then', () => {
+  const db = stored('edit-solo-approve');
+  const { mother, fam } = changeTree(db, 'cli', (ed) => {
+    const m = addPerson(ed, { given: 'Edith', surname: 'Example', sex: 'F' });
+    const c = addPerson(ed, { given: 'Iris', surname: 'Example', sex: 'F' }, { to: m.id, as: 'child' });
+    return { mother: m.id, fam: c.family };
+  });
+  const id = S.addProposal(db, { kind: 'tree-fix', title: 'Edith: a second marriage', payload: { person: mother, finding: 'ex-f2', group: 'ex', confidence: 'confirmed',
+    change: { spouse: { given: 'Hugo', surname: 'Stone', sex: 'M', birthDate: '1849-02-11' }, marriage: { date: '1890' } } } });
+  assert.throws(() => decide(db, id, true, { by: 'cli' }), /family=new/);
+  assert.equal(S.getProposal(db, id).state, 'open');
+  const done = decide(db, id, true, { by: 'cli', family: 'new' });
+  assert.equal(done.state, 'approved');
+  assert.notEqual(done.applied.family, fam);
+  assert.equal(S.getProposal(db, id).payload.change.family, 'new', 'the decision is kept with the change');
+  assert.ok(!tree(db).families[fam].husband);
+  assert.throws(() => decide(db, S.addProposal(db, { kind: 'tree-fix', title: 'x', payload: { person: mother, change: { fields: { sex: 'F' } } } }), true, { by: 'cli', family: 'new' }), /adds a spouse/);
   db.close();
 });

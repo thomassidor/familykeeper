@@ -120,7 +120,18 @@ function link(ed, { to, as, family = null }, pid, sex) {
   }
   if (as === 'partner') {
     for (const fid of anchor.spouseIn) { const f = ed.family(fid); if (f && [f.husband, f.wife].includes(pid)) throw bad('They are already partners in the tree.'); }
-    // a family where the anchor is the only parent gets the partner; otherwise a new family
+    // family 'new': a family of their own; a family id: join that family of the anchor's (as the
+    // other parent of its children); otherwise a family where the anchor is the only parent gets the
+    // partner, or else a new family
+    if (family === 'new') return { family: newFamily(ed, spouseRoles(to, anchor.sex, pid, sex)) };
+    if (family) {
+      const f = anchor.spouseIn.includes(family) ? ed.family(family) : null;
+      if (!f) throw bad(`${family} is not one of ${nameOf(anchor)}'s families.`);
+      const slot = !(f.husband && f.wife) && slotFor(sex, f);
+      if (!slot) throw bad(`${family} has no free place for a partner.`);
+      ed.link(f.id, pid, slot);
+      return { family: f.id };
+    }
     const open = anchor.spouseIn.map((id) => ed.family(id)).find((f) => f && !(f.husband && f.wife) && slotFor(sex, f));
     if (open) { ed.link(open.id, pid, slotFor(sex, open)); return { family: open.id }; }
     return { family: newFamily(ed, spouseRoles(to, anchor.sex, pid, sex)) };
@@ -211,12 +222,14 @@ export function setFamilyEvent(ed, familyId, type, e, { why = null } = {}) {
  * line writes it:
  *   { fields:   { birthDate: '1871-03-02', deathDate: '1938-10-14', given: …, … },   the person's own details
  *     spouse:   '<id of someone in the tree>' | { given, surname, sex?, birthDate?, … },   their partner
- *     marriage: { date?, place? } }                                                    the couple's marriage
+ *     marriage: { date?, place? },                                                     the couple's marriage
+ *     family:   'new' | '<family id>' }   where a spouse goes: a family of their own, or that family
+ *                                         of the person's, as the other parent of its children
  * Every part is optional. Throws (status 400) when a part cannot be used.
  */
 export function checkChange(change) {
   if (!change || typeof change !== 'object' || Array.isArray(change)) throw bad('A change is an object: { fields, spouse, marriage }.');
-  const known = ['fields', 'spouse', 'marriage'];
+  const known = ['fields', 'spouse', 'marriage', 'family'];
   const other = Object.keys(change).filter((k) => !known.includes(k));
   if (other.length) throw bad(`A change has only ${known.join(', ')}; not ${other.join(', ')}.`);
   const fieldNames = Object.keys(FIELD_LABEL);
@@ -239,6 +252,10 @@ export function checkChange(change) {
     if (unknown.length) throw bad(`marriage has only date and place; not ${unknown.join(', ')}.`);
     if (m.date) { try { parseDate(m.date); } catch (err) { throw bad(`The marriage date: ${err.message}`); } }
   }
+  if (change.family != null) {
+    if (typeof change.family !== 'string' || !change.family.trim()) throw bad('family is "new" or the id of a family of the person.');
+    if (change.spouse == null) throw bad('family goes with a spouse: it says where the spouse goes.');
+  }
   if (!change.fields && change.spouse == null && change.marriage == null) throw bad('The change is empty.');
   return change;
 }
@@ -251,6 +268,7 @@ export function describeChange(change) {
   if (typeof change.spouse === 'string') parts.push(`spouse: ${change.spouse}`);
   else if (change.spouse) parts.push(`new spouse: ${[change.spouse.given, change.spouse.surname].filter(Boolean).join(' ')}${change.spouse.birthDate ? ` (born ${change.spouse.birthDate})` : ''}`);
   if (change.marriage) parts.push(`married: ${[change.marriage.date, change.marriage.place].filter(Boolean).join(', ') || '(none)'}`);
+  if (change.family) parts.push(change.family === 'new' ? 'in a family of their own' : `joining family ${change.family}`);
   return parts.join('; ');
 }
 
@@ -270,14 +288,25 @@ export function applyChange(ed, personId, change, { livingCutoff = 1926, why = n
     if (!r.unchanged) lines.push(`${nameOf(ed.person(personId))}: ${Object.entries(r.changes).map(([k, c]) => `${FIELD_LABEL[k]} ${c.from === '' || c.from == null ? '(none)' : c.from} → ${c.to === '' ? '(none)' : c.to}`).join(', ')}`);
   }
   let spouse = null, family = null;
+  // a spouse added to someone who is the only parent of children in the tree could be those children's
+  // other parent or a later partner: the change has to say which (family: '<id>' or 'new')
+  const where = (spouseName) => {
+    if (change.family) return change.family;
+    const alone = ed.person(personId).spouseIn.map((fid) => ed.family(fid)).filter((f) => f && !(f.husband && f.wife) && f.children.length);
+    if (alone.length) {
+      const f = alone[0], n = f.children.length;
+      throw bad(`${nameOf(p)} is the only parent in family ${f.id}, with ${n} ${n === 1 ? 'child' : 'children'}. Say whether ${spouseName} is ${n === 1 ? 'its' : 'their'} other parent (family=${f.id}) or gets a family of their own (family=new).`);
+    }
+    return null;
+  };
   if (typeof change.spouse === 'string') {
     const s = ed.person(change.spouse);
     if (!s) throw bad(`There is no person ${change.spouse} in the tree.`, 404);
     spouse = s.id;
     family = ed.person(personId).spouseIn.find((fid) => { const f = ed.family(fid); return f && [f.husband, f.wife].includes(spouse); }) || null;
-    if (!family) { family = linkPerson(ed, spouse, { to: personId, as: 'partner' }, opts).family; lines.push(`${nameOf(s)} linked as partner of ${nameOf(p)}`); }
+    if (!family) { family = linkPerson(ed, spouse, { to: personId, as: 'partner', family: where(nameOf(s)) }, opts).family; lines.push(`${nameOf(s)} linked as partner of ${nameOf(p)}`); }
   } else if (change.spouse) {
-    const r = addPerson(ed, change.spouse, { to: personId, as: 'partner' }, opts);
+    const r = addPerson(ed, change.spouse, { to: personId, as: 'partner', family: where([change.spouse.given, change.spouse.surname].filter(Boolean).join(' ') || 'the spouse') }, opts);
     spouse = r.id; family = r.family;
     lines.push(`added ${nameOf(ed.person(r.id))} (${r.id}) as partner of ${nameOf(p)}`);
   }
@@ -311,12 +340,13 @@ export function changeFromPairs(pairs) {
     const lk = k.toLowerCase();
     if (lk === 'marriagedate' || lk === 'marriageplace') (change.marriage ||= {})[lk === 'marriagedate' ? 'date' : 'place'] = v;
     else if (lk === 'spouse') change.spouse = v;
+    else if (lk === 'family') change.family = v;
     else if (lk.startsWith('spouse') && fieldKey(k.slice(6))) {
       if (typeof change.spouse === 'string') throw bad('Give either spouse=<id> or the fields of a new spouse, not both.');
       const f = fieldKey(k.slice(6));
       (change.spouse ||= {})[f] = value(f, v);
     } else if (fieldKey(k)) { const f = fieldKey(k); (change.fields ||= {})[f] = value(f, v); }
-    else throw bad(`Unknown field "${k}". Person fields: ${fieldNames.join(', ')}; also marriageDate, marriagePlace, spouse=<id>, spouse<Field> for a new spouse.`);
+    else throw bad(`Unknown field "${k}". Person fields: ${fieldNames.join(', ')}; also marriageDate, marriagePlace, spouse=<id>, spouse<Field> for a new spouse, family=new|<family id> for where the spouse goes.`);
   }
   return checkChange(change);
 }

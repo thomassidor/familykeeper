@@ -137,6 +137,8 @@ export function openAddRelative(p, opener) {
   const spouseFams = D.spouseFamilies(p);
   const parentFams = (p.childOf || []).map((id) => D.family(id)).filter(Boolean);
   const famLabel = (fam) => { const sp = D.spouseIn(fam, p); return sp ? `with ${D.displayName(sp)}` : 'with no other parent recorded'; };
+  const soloFams = spouseFams.filter((fam) => !D.spouseIn(fam, p) && (fam.children || []).length);
+  const childrenLabel = (fam) => (fam.children || []).map((c) => D.person(c)).filter(Boolean).map(D.displayName).join(', ');
   const parentsLabel = (fam) => [D.person(fam.husband), D.person(fam.wife)].filter(Boolean).map(D.displayName).join(' and ') || 'unknown parents';
   const name = D.displayName(p);
   modal(`Add a relative of ${name}`, html`<form class="pe-form" novalidate>
@@ -179,6 +181,10 @@ export function openAddRelative(p, opener) {
       } else if ((as === 'parent' || as === 'sibling') && parentFams.length > 1) {
         opts = parentFams.map((fam) => [fam.id, `child of ${parentsLabel(fam)}`]);
         form.querySelector('.pe-fam-label').textContent = 'In which family';
+      } else if (as === 'partner' && soloFams.length) {
+        // children with no other parent recorded: is the partner their other parent, or a later partner?
+        opts = [...soloFams.map((fam) => [fam.id, `yes, the other parent of ${childrenLabel(fam)}`]), ['new', 'no, a partner in a family of their own']];
+        form.querySelector('.pe-fam-label').textContent = 'Parent of the children?';
       }
       famSel.innerHTML = String(html`${opts.map(([v, l]) => html`<option value="${v}">${l}</option>`)}`);
       famWrap.hidden = !opts.length;
