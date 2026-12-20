@@ -116,9 +116,12 @@ test('the planner proposes lead states, new leads and questions; what does not f
       questions: [{ question: 'Does the family have Carl\'s confirmation certificate?', why: 'Records may not survive.' }],
     } }] };
   } } } };
-  const p = await planAfterRound(db, r.round, { client });
+  const p = await planAfterRound(db, r.round, { client, model: null });
   assert.equal(seen.length, 1);
-  assert.equal(seen[0].tool_choice.name, 'propose');
+  // current models refuse a forced tool choice; a runner passes model null when none was chosen
+  assert.deepEqual(seen[0].tool_choice, { type: 'auto' });
+  assert.equal(seen[0].model, 'claude-opus-5-5');
+  assert.equal(seen[0].output_config.effort, 'high');
   const sent = seen[0].messages[0].content;
   assert.match(sent, /Found the baptism/);
   assert.match(sent, /Who were the godparents/);
@@ -139,5 +142,10 @@ test('the planner proposes lead states, new leads and questions; what does not f
   assert.equal(added.where, 'Demo parish archive');
   assert.ok(db.auditLog(20).some((a) => a.action === 'research.plan'));
   await assert.rejects(planAfterRound(db, r.round, {}), /needs the Claude API/);
+  // an answer without the tool, or a refusal, is an error (logged by the runner), not an empty plan
+  const text = { beta: { messages: { create: async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Nothing to add.' }] }) } } };
+  await assert.rejects(planAfterRound(db, r.round, { client: text }), /without proposals/);
+  const refused = { beta: { messages: { create: async () => ({ stop_reason: 'refusal', stop_details: { explanation: 'no' }, content: [] }) } } };
+  await assert.rejects(planAfterRound(db, r.round, { client: refused }), /declined: no/);
   db.close();
 });

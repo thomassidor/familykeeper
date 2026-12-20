@@ -421,6 +421,13 @@ test('a whole round from Claude Code over MCP: brief, fetch, image, findings, pr
   const img = await c.call('fetch_image', { task_id: id, url: `${base}/scan/12.png`, name: '1875-baptism-carl.png', crop: { left: 0, top: 0, width: 0.5, height: 0.5 } });
   assert.equal(img.content[1].type, 'image');
   assert.match(img.content[0].text, /1875-baptism-carl\.jpg/);
+  // view "none" only keeps it (nothing for the model to look at); "small" gives a smaller copy
+  const kept = await c.call('fetch_image', { task_id: id, url: `${base}/scan/12.png`, name: '1875-baptism-carl-page.png', view: 'none' });
+  assert.equal(kept.content.length, 1);
+  assert.match(kept.content[0].text, /Kept as 1875-baptism-carl-page\.png/);
+  const small = await c.call('fetch_image', { task_id: id, url: `${base}/scan/12.png`, name: '1875-baptism-carl-small.png', view: 'small' });
+  assert.equal(small.content[1].type, 'image');
+  assert.equal((await c.call('fetch_image', { task_id: id, url: `${base}/scan/12.png`, name: 'x.png', view: 'huge' })).isError, true);
   const f = await c.call('record_finding', { task_id: id, person_id: 'I3', title: 'Baptised 1875', kind: 'event', eventType: 'baptism', date: { raw: '1875', iso: '1875' }, confidence: 'confirmed',
     conflictsWith: 'The tree has no baptism.', images: ['1875-baptism-carl.jpg'], sources: [{ title: 'Demo parish book 1875', url: `${base}/record/12`, citation: 'No. 12' }] });
   assert.match(f.content[0].text, /Recorded carl-baptism-f1/);
