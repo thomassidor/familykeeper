@@ -23,7 +23,7 @@ export function createPlacesApi({ svc, json, readJson, aiError }) {
       if (job?.running) return json(res, 409, { error: 'Places are being looked up already.', job });
       const { scope = 'new' } = (await readJson(req)) || {};
       if (!['new', 'missing', 'all'].includes(scope)) return json(res, 400, { error: 'scope must be new, missing or all' });
-      job = { running: true, scope, phase: 'ai', done: 0, total: 0, startedAt: new Date().toISOString(), by: who.name || who.role };
+      job = { running: true, scope, phase: 'ai', done: 0, total: 0, startedAt: new Date().toISOString(), by: who.name };
       geocodePlaces(svc.db, tree(), { scope, actor: who.actor, onProgress: (p) => Object.assign(job, p) })
         .then((r) => Object.assign(job, { running: false, phase: 'done', result: r, endedAt: new Date().toISOString(), error: r.errors[0] ? aiError({ message: r.errors[0] }) : null }))
         .catch((e) => Object.assign(job, { running: false, phase: 'done', error: aiError(e), endedAt: new Date().toISOString() }));

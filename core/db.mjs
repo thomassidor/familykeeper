@@ -272,6 +272,10 @@ const MIGRATIONS = [
     'ALTER TABLE users ADD COLUMN digest INTEGER NOT NULL DEFAULT 0',
     'ALTER TABLE users ADD COLUMN calendar_key TEXT',
   ] },
+  // the shared viewer and admin codes are gone: everyone signs in with their own code
+  { version: 11, name: 'no shared codes', sql: [
+    "DELETE FROM secrets WHERE key IN ('code_viewer', 'code_admin', 'code_viewer_version', 'code_admin_version')",
+  ] },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
 

@@ -34,7 +34,7 @@ export function createMediaApi({ svc, json, readJson }) {
       try {
         changeTree(db, who.actor, (ed) => {
           vfs.link(path, up.sha);
-          entry = addMedia(ed, path, { name, kind, caption: query.get('caption') || '', date: query.get('date') || '', cameraDate, by: who.name || null, actor: who.actor }, people);
+          entry = addMedia(ed, path, { name, kind, caption: query.get('caption') || '', date: query.get('date') || '', cameraDate, by: who.name, actor: who.actor }, people);
         });
       } catch (e) { vfs.store.dropOrphans(); throw e; }
       svc.invalidate();

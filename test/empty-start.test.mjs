@@ -51,3 +51,27 @@ test('a GEDCOM that does not pass leaves the empty start as it was', () => {
   assert.deepEqual(Object.keys(JSON.parse(treeJson(db).json).people), []);
   db.close();
 });
+
+test('a server started with no admin account makes one and writes its code to a private file, once', async () => {
+  const { startServer, signIn } = await import('./helpers.mjs');
+  const dir = tmpdir('empty-start');
+  const file = path.join(dir, 'first.fkdb');
+  openDb(file).close();
+  let s = await startServer(file);
+  const codeFile = path.join(dir, '.familykeeper-cache', 'sign-in-code.txt');
+  try {
+    assert.match(s.output(), /sign-in-code\.txt/);
+    const code = /^\s+(\S+)\s*$/m.exec(fs.readFileSync(codeFile, 'utf8'))[1];
+    const cookie = await signIn(s.base, code);
+    const me = await (await fetch(`${s.base}/api/me`, { headers: { Cookie: cookie } })).json();
+    assert.deepEqual([me.role, me.name], ['admin', 'Admin']);
+  } finally { s.stop(); }
+  fs.rmSync(codeFile);
+  s = await startServer(file);
+  try {
+    assert.equal(fs.existsSync(codeFile), false, 'not again once there is an admin');
+  } finally { s.stop(); }
+  const db = openDb(file);
+  assert.equal(db.raw.prepare('SELECT COUNT(*) n FROM users').get().n, 1);
+  db.close();
+});

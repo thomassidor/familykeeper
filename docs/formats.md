@@ -44,8 +44,9 @@ through `core/tree-edit.mjs`, so every change has the same checks and the same a
 
 The table `memories` holds what the family writes on the site: a memory about a person
 (`subject_kind` `person`, `subject` the person id) or a comment on a photo (`photo`, the photo's media
-key). `author_actor` is the user (`user:<id>`) or the shared role; `author_name` the name given with a
-shared code. A removed one keeps its row with `deleted_at`, so the removal can be undone. Memories of
+key). `author_actor` is the user (`user:<id>`); `author_name` the user's name when it was written
+(on older rows written with a shared code, `author_actor` is the role and `author_name` the name the
+writer gave). A removed one keeps its row with `deleted_at`, so the removal can be undone. Memories of
 a person merged into another (`doc.merged`) show on the person kept. Audit rows: `memory.add`,
 `memory.edit`, `memory.delete`, `memory.restore`.
 

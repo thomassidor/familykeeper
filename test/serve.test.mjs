@@ -9,6 +9,8 @@ import { loadDemo } from '../core/demo.mjs';
 import { createAuth } from '../server/auth.mjs';
 import { storeTree } from '../core/tree-store.mjs';
 import { tmpdir, startServer, signIn } from './helpers.mjs';
+// personal sign-in codes, made with the test database
+let viewerCode, adminCode;
 
 function demoDb(name) {
   const dir = tmpdir(name);
@@ -17,8 +19,8 @@ function demoDb(name) {
   loadDemo(db);
   storeTree(db, { actor: 'cli' });
   const auth = createAuth(db);
-  auth.setCode('viewer', 'viewer-code-1');
-  auth.setCode('admin', 'admin-code-1');
+  viewerCode = auth.addUser({ name: 'Test Viewer', role: 'viewer' }).code;
+  adminCode = auth.addUser({ name: 'Test Admin', role: 'admin' }).code;
   db.close();
   return { dir, dbFile };
 }
@@ -32,7 +34,7 @@ test('serve without flags reads the tree from the database: a change shows at on
   const s = await startServer(dbFile, [], { cwd: dir });
   t.after(() => s.stop());
   assert.match(s.output(), /live/);
-  const admin = await signIn(s.base, 'admin-code-1');
+  const admin = await signIn(s.base, adminCode);
   const me = await (await fetch(`${s.base}/api/me`, { headers: { Cookie: admin } })).json();
   assert.equal(me.live, true);
   assert.equal(me.canEdit, true);
@@ -57,7 +59,7 @@ test('serve without flags reads the tree from the database: a change shows at on
   assert.ok(marked.undoneBy);
   assert.equal(marked.canUndo, false);
   assert.equal((await fetch(`${s.base}/api/revert/${row.id}`, { method: 'POST', headers: { Cookie: admin } })).status, 409);
-  const viewer = await signIn(s.base, 'viewer-code-1');
+  const viewer = await signIn(s.base, viewerCode);
   assert.equal((await fetch(`${s.base}/api/revert/${row.id}`, { method: 'POST', headers: { Cookie: viewer } })).status, 403);
 });
 
@@ -70,7 +72,7 @@ test('serve --static needs a build and serves it', async (t) => {
   const s = await startServer(dbFile, ['--static'], { cwd: dir });
   t.after(() => s.stop());
   assert.match(s.output(), /--static/);
-  const admin = await signIn(s.base, 'admin-code-1');
+  const admin = await signIn(s.base, adminCode);
   assert.equal((await (await fetch(`${s.base}/api/me`, { headers: { Cookie: admin } })).json()).live, false);
   assert.match(await (await fetch(`${s.base}/`, { headers: { Cookie: admin } })).text(), /the build/);
 });

@@ -19,7 +19,8 @@ const ACTIONS = {
   'user.add': N_('user added'), 'user.update': N_('user changed'), 'user.disable': N_('user turned off'), 'user.enable': N_('user turned on'), 'user.code.reset': N_('new code for a user'),
   'auth.signin': N_('signed in'), 'auth.code.off': N_('shared code turned off'),
 };
-// who made a change, when it was not a user (the server names these in English)
+// who made a change, when it was not a user (the server names these in English); the shared codes
+// are gone, but older log entries were made with them
 const ACTOR = { viewer: N_('Shared viewer code'), admin: N_('Shared admin code'), cli: N_('Command line'), server: N_('The server') };
 
 /** fetch with a raw body (uploads); same error handling as api(). */
@@ -103,7 +104,7 @@ export async function renderAdminData(app, params = {}) {
       </section>`}
       <section class="panel dt-settings" aria-labelledby="dt-set"><h2 id="dt-set">${t('Settings')}</h2><div class="dt-settings-body"></div></section>
       <section class="panel" aria-labelledby="dt-c"><h2 id="dt-c">${t('Sign-in')}</h2>
-        <p>${th('Personal codes, roles and the shared codes are on {users}.', { users: html`<a href="#/admin/users">${t('Users')}</a>` })}</p>
+        <p>${th('Who can sign in, and their roles, is on {users}.', { users: html`<a href="#/admin/users">${t('Users')}</a>` })}</p>
       </section>
     </div>
     <section class="panel dt-files" aria-labelledby="dt-f"><h2 id="dt-f">${t('Data folder')}</h2><div class="dt-files-body"></div><div class="dt-files-out" aria-live="polite"></div></section>

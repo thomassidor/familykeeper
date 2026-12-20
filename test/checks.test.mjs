@@ -7,6 +7,8 @@ import { openDb } from '../core/db.mjs';
 import { loadDemo } from '../core/demo.mjs';
 import { storeTree } from '../core/tree-store.mjs';
 import { tmpdir, startServer, signIn } from './helpers.mjs';
+// personal sign-in codes, made with the test database
+let viewerCode;
 
 const ev = (type, year) => ({ type, date: { year, raw: String(year) } });
 const person = (id, b, d, extra = {}) => ({ id, name: { full: id }, birth: b ? ev('birth', b) : null, death: d ? ev('death', d) : null, events: [...(b ? [ev('birth', b)] : []), ...(d ? [ev('death', d)] : [])], ...extra });
@@ -52,12 +54,12 @@ test('/api/checks: contributors see the list and mark a check as right', async (
   storeTree(db, { actor: 'cli' });
   const { createAuth } = await import('../server/auth.mjs');
   const auth = createAuth(db);
-  auth.setCode('viewer', 'viewer-code-1');
+  viewerCode = auth.addUser({ name: 'Test Viewer', role: 'viewer' }).code;
   const { code: carl } = auth.addUser({ name: 'Carl', role: 'contributor' });
   db.close();
   const s = await startServer(file);
   t.after(() => s.stop());
-  const [v, c] = [await signIn(s.base, 'viewer-code-1'), await signIn(s.base, carl)];
+  const [v, c] = [await signIn(s.base, viewerCode), await signIn(s.base, carl)];
   const call = async (p, cookie, method = 'GET', body) => {
     const r = await fetch(`${s.base}${p}`, { method, headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
     return { status: r.status, body: await r.json() };

@@ -1167,8 +1167,6 @@ button.chip { font: inherit; cursor: pointer; }
 .us-code-value code { font-size: 1.5rem; letter-spacing: .08em; padding: .2rem .6rem; background: var(--bg-2); border-radius: var(--radius-sm); }
 .us-off td { color: var(--muted); }
 .us-add { margin-bottom: .5rem; }
-.us-shared-list { list-style: none; padding: 0; margin: 0 0 .5rem; display: grid; gap: .6rem; }
-.us-shared-list form { margin-top: .3rem; }
 .lg-filters select { font: inherit; padding: .25rem .4rem; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface); color: var(--text); margin-left: .3rem; }
 .lg-when { white-space: nowrap; }
 .lg-table td:nth-child(2) { white-space: nowrap; }
@@ -1308,7 +1306,6 @@ button.chip { font: inherit; cursor: pointer; }
 .mem-by { margin: 0; }
 .mem-add, .mem-edit { display: grid; gap: .4rem; }
 .mem-add textarea, .mem-edit textarea { width: 100%; font: inherit; resize: vertical; }
-.mem-name { display: grid; gap: .2rem; font-size: .9rem; max-width: 20rem; }
 .mem-actions { margin: 0; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 .lb-talk { margin-top: .6rem; text-align: left; }
 .lb-talk .mem-list { gap: .5rem; margin-bottom: .5rem; max-height: 30vh; overflow: auto; }

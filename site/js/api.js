@@ -49,7 +49,7 @@ export async function connect() {
 export const ROLE_LABEL = { viewer: N_('Viewer'), contributor: N_('Contributor'), admin: N_('Administrator') };
 export const hasServer = () => server;
 export const currentRole = () => me.role;
-/** { role, name, userId, shared, canEdit, live } from /api/me. */
+/** { role, name, userId, canEdit, live, person, claim } from /api/me. */
 export const whoAmI = () => me;
 export const isAdmin = () => me.role === 'admin';
 /** Contributors and admins add people and change details. */
@@ -57,7 +57,7 @@ export const canEdit = () => me.role === 'contributor' || me.role === 'admin';
 /** Whether an edit shows at once (the server reads the tree from the database) or after the next build. */
 export const isLive = () => Boolean(me.live);
 /** Whether the signed-in person may change or remove a file: an admin, or whoever added it (as in person-edit.js). */
-export const mayChangeFile = (m) => isAdmin() || (m?.origin === 'upload' && Boolean(m.uploadedByActor) && m.uploadedByActor === (me.userId ? `user:${me.userId}` : me.role));
+export const mayChangeFile = (m) => isAdmin() || (m?.origin === 'upload' && Boolean(m.uploadedByActor) && m.uploadedByActor === `user:${me.userId}`);
 export async function signOut() {
   await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
   location.href = '/login.html';

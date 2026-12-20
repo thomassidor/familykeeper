@@ -14,7 +14,7 @@ import { createAuth } from '../server/auth.mjs';
 import { tmpdir } from './helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const VIEWER = 'viewer-test-code', ADMIN = 'admin-test-code';
+let VIEWER, ADMIN, viewerId;
 let server, base, dbFile;
 
 const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
@@ -24,8 +24,9 @@ before(async () => {
   const db = openDb(dbFile);
   loadDemo(db);
   const auth = createAuth(db);
-  auth.setCode('viewer', VIEWER);
-  auth.setCode('admin', ADMIN);
+  const v = auth.addUser({ name: 'Vic', role: 'viewer' });
+  [VIEWER, viewerId] = [v.code, v.user.id];
+  ADMIN = auth.addUser({ name: 'Ada', role: 'admin' }).code;
   db.setSetting('storage.maxUploadMB', '1');
   db.close();
   const port = await freePort();
@@ -115,9 +116,10 @@ test('changing a code signs out everyone who used the old one', async () => {
   const cookie = await signIn(VIEWER);
   assert.equal((await req('/data/tree.json', { cookie })).status, 200);
   const db = openDb(dbFile);
-  createAuth(db).setCode('viewer', VIEWER);   // the same code, set again: a new code version
+  VIEWER = createAuth(db).resetCode(viewerId).code;   // a new code: a new session version
   db.close();
   assert.equal((await req('/data/tree.json', { cookie })).status, 401);
+  assert.equal((await req('/data/tree.json', { cookie: await signIn(VIEWER) })).status, 200, 'the new code signs in');
 });
 
 test('paths outside the site and the data folder are refused', async () => {
@@ -154,9 +156,10 @@ test('admin answers never contain the sign-in code hashes or the session secret'
   const cookie = await signIn(ADMIN);
   const text = await (await req('/api/admin/data', { cookie })).text();
   const db = openDb(dbFile);
-  const secrets = db.raw.prepare('SELECT value FROM secrets').all().map((r) => String(r.value)).filter((v) => v.length > 8);
+  const secrets = [...db.raw.prepare('SELECT value FROM secrets').all().map((r) => String(r.value)),
+    ...db.raw.prepare('SELECT code_hash, code_lookup FROM users').all().flatMap((r) => [r.code_hash, r.code_lookup])].filter((v) => v && v.length > 8);
   db.close();
-  assert.ok(secrets.length >= 2, 'the secrets table holds the hashes');
+  assert.ok(secrets.length >= 5, 'the session secret and the users\' code hashes');
   for (const s of secrets) assert.ok(!text.includes(s), 'a secret appears in /api/admin/data');
 });
 

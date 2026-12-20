@@ -161,8 +161,8 @@ function initials(name) {
 export function initAccount() {
   const me = API.whoAmI();
   const role = API.ROLE_LABEL[me.role] ? t(API.ROLE_LABEL[me.role]) : me.role;
-  const name = me.shared ? role : (me.name || role);
-  const detail = me.shared ? t('Signed in with the shared code') : role;
+  const name = me.name || role;
+  const detail = role;
   account = document.createElement('div');
   account.className = 'hd-menu account';
   account.innerHTML = String(html`

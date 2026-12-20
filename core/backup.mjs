@@ -17,7 +17,7 @@ import { mediaStore, storagePaths } from './media-store.mjs';
 
 const sqlString = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
-/** Write a backup of `db` to `file`. noSecrets: leave out sign-in code hashes (shared and personal) and the session secret. */
+/** Write a backup of `db` to `file`. noSecrets: leave out sign-in code hashes and the session secret. */
 export function backup(db, file, { noSecrets = false, force = false, withMedia = null } = {}) {
   file = path.resolve(file);
   const out = storagePaths(file);

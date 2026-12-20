@@ -14,13 +14,12 @@ function sample() {
   dbVfs(db).write('media/photos/p.jpg', Buffer.from([0xff, 0xd8, 1, 2, 3]));
   dbVfs(db).write('corrections.json', '{"corrections":[]}');
   db.addTag('p1', { person_id: 'I1', x: 0.1, y: 0.2, w: 0.3, h: 0.4 });
-  createAuth(db).setCode('viewer', 'viewer-code');
-  createAuth(db).setCode('admin', 'admin-code');
-  return { dir, db };
+  const { code } = createAuth(db).addUser({ name: 'Ada', role: 'admin' });
+  return { dir, db, code };
 }
 
 test('backup -> restore gives back the same data, while the source stays open', () => {
-  const { dir, db } = sample();
+  const { dir, db, code } = sample();
   const info = backup(db, path.join(dir, 'b.fkdb'));
   assert.equal(info.integrity, 'ok');
   assert.equal(info.counts.files, 2);
@@ -32,7 +31,7 @@ test('backup -> restore gives back the same data, while the source stays open', 
   assert.deepEqual([...v.read('media/photos/p.jpg')], [0xff, 0xd8, 1, 2, 3]);
   assert.equal(v.exists('after-backup.json'), false);
   assert.equal(back.allTags().length, 1);
-  assert.equal(createAuth(back).roleForCode('admin-code'), 'admin', 'sign-in codes survive');
+  assert.equal(createAuth(back).signIn(code)?.role, 'admin', 'sign-in codes survive');
   back.close(); db.close();
 });
 
@@ -74,7 +73,7 @@ test('a database from an older schema is migrated on restore', () => {
   const db = openDb(path.join(dir, 'new.fkdb'));
   assert.equal(db.setting('session_secret'), 'abc');
   assert.deepEqual(Object.keys(db.settings()), ['other'], 'secrets moved out of settings');
-  assert.equal(check(path.join(dir, 'new.fkdb')).counts.secrets, 2);
+  assert.equal(check(path.join(dir, 'new.fkdb')).counts.secrets, 1, 'the shared admin code is dropped');
   db.close();
 });
 

@@ -59,7 +59,8 @@ export function storedInfo(db) {
 export const isStored = (db) => Boolean(storedInfo(db));
 export const treeRevision = (db) => metaValue(db, 'revision') || 0;
 
-/** The names the tree shows for who made a change: users by id, the shared codes, the command line. */
+/** The names the tree shows for who made a change: users by id, the command line, and the shared codes
+ *  older versions had (changes made with them still carry their names). */
 function actorNames(db) {
   const names = new Map([['admin', 'Shared admin code'], ['viewer', 'Shared viewer code'], ['cli', 'Command line'], ['server', 'The server']]);
   for (const u of db.raw.prepare('SELECT id, name FROM users').all()) names.set(`user:${u.id}`, u.name);

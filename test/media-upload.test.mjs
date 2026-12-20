@@ -8,6 +8,8 @@ import { loadDemo } from '../core/demo.mjs';
 import { storeTree, readTree } from '../core/tree-store.mjs';
 import { uploadKind, uploadPath } from '../core/media-edit.mjs';
 import { tmpdir, startServer, signIn } from './helpers.mjs';
+// personal sign-in codes, made with the test database
+let viewerCode, adminCode;
 
 // a tiny JPEG with an EXIF capture date (2019:08:03 14:22:10)
 function jpegWithDate() {
@@ -41,14 +43,14 @@ test('over HTTP: contributors add files to people; the uploader or an admin chan
   storeTree(db, { actor: 'cli' });
   const { createAuth } = await import('../server/auth.mjs');
   const auth = createAuth(db);
-  auth.setCode('viewer', 'viewer-code-1');
+  viewerCode = auth.addUser({ name: 'Test Viewer', role: 'viewer' }).code;
   const carl = auth.addUser({ name: 'Carl', role: 'contributor' }).code;
   const cleo = auth.addUser({ name: 'Cleo', role: 'contributor' }).code;
-  auth.setCode('admin', 'admin-code-1');
+  adminCode = auth.addUser({ name: 'Test Admin', role: 'admin' }).code;
   db.close();
   const s = await startServer(file);
   t.after(() => s.stop());
-  const [viewer, c1, c2, admin] = [await signIn(s.base, 'viewer-code-1'), await signIn(s.base, carl), await signIn(s.base, cleo), await signIn(s.base, 'admin-code-1')];
+  const [viewer, c1, c2, admin] = [await signIn(s.base, viewerCode), await signIn(s.base, carl), await signIn(s.base, cleo), await signIn(s.base, adminCode)];
   const call = (p, cookie, opts = {}) => fetch(`${s.base}${p}`, { ...opts, headers: { Cookie: cookie, ...(opts.headers || {}) } });
   const up = (cookie, q, body) => call(`/api/media?${new URLSearchParams(q)}`, cookie, { method: 'PUT', body });
   const tree = async () => (await call('/data/tree.json', admin)).json();

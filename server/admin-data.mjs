@@ -1,6 +1,6 @@
 // /api/admin/data/…: the Admin → Data page. Status, the data folder (browse, download, upload, remove),
-// GEDCOM import, settings, backup download, the audit log and the import history. (Who can sign in,
-// and the shared codes, are on Admin → Users: server/admin-users.mjs.)
+// GEDCOM import, settings, backup download, the audit log and the import history. (Who can sign in
+// is on Admin → Users: server/admin-users.mjs.)
 // Every change goes through core/imports.mjs (checked, previewed with ?dryRun=1, audited).
 
 import fs from 'node:fs';
@@ -91,7 +91,7 @@ export function createDataApi({ svc, config, auth, live, json, send, headers }) 
   };
 
   return async function handle(req, res, seg, q, who) {
-    const actor = who?.actor || 'admin';
+    const actor = who.actor;
     const m = req.method;
     const sub = seg[1] || '';
 
@@ -107,7 +107,6 @@ export function createDataApi({ svc, config, auth, live, json, send, headers }) 
         stored: storedInfo(db) ? { ...storedInfo(db), revision: treeRevision(db) } : null,
         settings: db.settings(),
         known: KNOWN_SETTINGS,
-        codes: auth.sharedCodes(),
         site: live ? { mode: 'live' } : { mode: 'dist', dist: distInfo(config.distDir), lastDataChange: lastDataChange(db) },
         imports: db.importHistory(15),
         backups: backupState(db),
@@ -186,14 +185,6 @@ export function createDataApi({ svc, config, auth, live, json, send, headers }) 
         const { report } = withImpact(db, () => { db.audit(actor, 'settings.unset', 'setting', key, { from: db.setting(key) }); db.deleteSetting(key); });
         return json(res, 200, { report, settings: db.settings() });
       }
-    }
-
-    // ---------- sign-in codes ----------
-    if (sub === 'codes' && m === 'POST') {
-      const body = JSON.parse((await readRaw(req, 4096)).toString('utf8') || '{}');
-      try { auth.setCode(body.role, body.code); } catch (e) { return json(res, 400, { error: e.message }); }
-      db.audit(actor, 'auth.code.change', 'role', body.role);   // never the code
-      return json(res, 200, { ok: true, signedOut: who?.shared && who.role === body.role });
     }
 
     // ---------- backup ----------

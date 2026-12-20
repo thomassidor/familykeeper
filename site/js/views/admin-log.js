@@ -30,7 +30,8 @@ const ACTIONS = {
 const MEMORY = { 'memory.add': N_('wrote {about}'), 'memory.edit': N_('changed {about}'), 'memory.delete': N_('removed {about}'), 'memory.restore': N_('put back {about}') };
 const FIELD = { name: N_('name'), role: N_('role'), note: N_('note') };
 const roleName = (r) => (ROLE_LABEL[r] ? t(ROLE_LABEL[r]) : r);
-// who made a change, when it was not a user (the server names these in English)
+// who made a change, when it was not a user (the server names these in English); the shared codes
+// are gone, but older log entries were made with them
 const ACTOR = { viewer: N_('Shared viewer code'), admin: N_('Shared admin code'), cli: N_('Command line'), server: N_('The server') };
 const actorName = (actor, name) => (ACTOR[actor] ? t(ACTOR[actor]) : name);
 

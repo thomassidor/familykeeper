@@ -1,11 +1,9 @@
 // Memories about a person (on the person page) and comments on a photo (in the photo viewer), from
-// /api/memories. Everyone signed in can write; with a shared code the writer gives a name, kept in
-// this browser. The author (or an admin) changes or removes their own.
+// /api/memories. Everyone signed in can write. The author (or an admin) changes or removes their own.
 import { html, t } from './util.js';
 import { dateLocale } from './i18n.js';
 import { api } from './api.js';
 
-const NAME_KEY = 'fk.memoryName';
 const when = (iso) => new Date(iso).toLocaleDateString(dateLocale(), { year: 'numeric', month: 'long', day: 'numeric' });
 
 /** Fill `el` with the memories of { person } or { photo }, and a form to add one. */
@@ -34,7 +32,6 @@ export async function mountMemories(el, subject, { compact = false } = {}) {
       <form class="mem-add">
         <label for="mem-new-${subject.person || 'photo'}" class="${compact ? 'sr-only' : ''}">${compact ? t('Add a comment') : t('Add a memory')}</label>
         <textarea id="mem-new-${subject.person || 'photo'}" name="body" rows="${compact ? 2 : 3}" maxlength="5000" placeholder="${compact ? t('Who, where, when? Add a comment…') : t('A memory, a story, something they said…')}" required></textarea>
-        ${state.needName ? html`<label class="mem-name">${t('Your name')} <input name="name" maxlength="80" autocomplete="name" required value="${localStorage.getItem(NAME_KEY) || ''}"></label>` : ''}
         <p class="mem-actions"><button class="btn btn-small btn-primary">${compact ? t('Add comment') : t('Add memory')}</button> <span class="mem-out small" aria-live="polite"></span></p>
       </form>`);
     if (focus) el.querySelector(focus)?.focus();
@@ -48,9 +45,7 @@ export async function mountMemories(el, subject, { compact = false } = {}) {
     btn.disabled = true;
     try {
       if (f.matches('.mem-add')) {
-        const name = f.name?.value?.trim();
-        if (name) localStorage.setItem(NAME_KEY, name);
-        const r = await api('/api/memories', { method: 'POST', body: { ...subject, body: f.body.value, name } });
+        const r = await api('/api/memories', { method: 'POST', body: { ...subject, body: f.body.value } });
         state.items.push(r.item);
         draw();
         el.querySelector(`.mem[data-id="${r.item.id}"]`)?.scrollIntoView({ block: 'nearest' });

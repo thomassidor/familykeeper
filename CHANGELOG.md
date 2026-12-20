@@ -10,6 +10,13 @@
   description came as `text`), with the people it is about. Problems already fixed in the tree are no
   longer listed. The address keeps the tab (`#/research/places`). The tabs are shared with
   Admin → Research (`site/js/tabs.js`).
+- **No more shared codes.** The shared viewer and admin codes, the older way to sign in, are gone:
+  everyone signs in with their own code, so every change in the log has a name. Admin → Users has no
+  "Shared codes" panel and `familykeeper set-code` is no more. Upgrading removes the codes from the
+  database and signs out whoever still used one. `init`, and a server started on a database with no
+  admin account, make an admin account and give its code once (the server writes it to
+  `sign-in-code.txt` in the cache folder). Memories and log entries from the shared codes keep the
+  names they were made with.
 - **The planner after a round runs again.** It asked the model for a forced tool choice, which current
   models refuse, and a round run with the Claude API handed it no model at all; both failures went
   only to the log. It now asks for the tool in its prompt, thinks at high effort, falls back to another
