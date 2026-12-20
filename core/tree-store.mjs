@@ -262,6 +262,38 @@ export function storeTree(db, { actor = 'cli', now = new Date(), check = false }
   } catch (e) { db.raw.exec('ROLLBACK'); throw e; }
 }
 
+/**
+ * Start from nothing: keep an empty tree in the database, so the first person can be added on the site.
+ * A GEDCOM may still be imported while nobody has been added (core/imports.mjs: emptyStart).
+ */
+export function startEmptyTree(db, { actor = 'cli', now = new Date() } = {}) {
+  if (isStored(db)) throw new Error(`The tree is already kept in the database (since ${storedInfo(db).at}).`);
+  const st = statements(db);
+  const at = now.toISOString();
+  db.raw.exec('BEGIN');
+  try {
+    st.setMeta.run('doc.meta', JSON.stringify({ startedEmpty: at }));
+    st.setMeta.run('stored', JSON.stringify({ at, by: actor, people: 0, families: 0, events: 0, media: 0, empty: true }));
+    st.setMeta.run('revision', '1');
+    db.audit(actor, 'tree.start', 'tree', null, { empty: true });
+    db.raw.exec('COMMIT');
+  } catch (e) { db.raw.exec('ROLLBACK'); throw e; }
+  return storedInfo(db);
+}
+
+/** An empty start nobody has added to yet: a GEDCOM may still replace it. */
+export function isEmptyStart(db) {
+  const s = storedInfo(db);
+  return Boolean(s?.empty) && !db.raw.prepare('SELECT 1 FROM tree_people LIMIT 1').get() && !db.raw.prepare('SELECT 1 FROM tree_families LIMIT 1').get();
+}
+
+/** Undo an untouched empty start, so the tree is built from imported files again (before a GEDCOM import). */
+export function dropEmptyStart(db) {
+  if (!isEmptyStart(db)) return false;
+  db.raw.prepare("DELETE FROM tree_meta WHERE key IN ('stored', 'revision') OR key LIKE 'doc.%'").run();
+  return true;
+}
+
 // ---------- changing the stored tree ----------
 
 const notStored = () => Object.assign(new Error('The tree is not kept in the database yet: run "familykeeper tree store" first.'), { status: 409 });
