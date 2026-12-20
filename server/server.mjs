@@ -3,8 +3,10 @@
 // the site, editing people (contributors and admins, once the tree is kept in the database), and the
 // admin API.
 //
-//   node server/server.mjs            serves the built site (dist/)
-//   node server/server.mjs --dev      serves site/ from the source folder and /data/ from the database
+//   node server/server.mjs            serves site/ and /data/ (the tree, photos) straight from the database,
+//                                     so a change shows at once
+//   node server/server.mjs --static   serves a site built with `familykeeper build` (dist/) instead
+//                                     (--dev: the same as the default, kept for older scripts)
 //   options: --db <file>  --port 5175  --host 127.0.0.1   (use --host 0.0.0.0 to reach it from other
 //            devices; put it behind HTTPS before exposing it to the internet)
 //            --trust-proxy loopback|private|none|<addresses>   which reverse proxies may say, in
@@ -36,8 +38,13 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : d; };
 const CONFIG = resolveConfig();
-// without a build (familykeeper build) the site is served straight from site/ and the database
-const DEV = args.includes('--dev') || !fs.existsSync(path.join(CONFIG.distDir, 'index.html'));
+// live (the default): the site from site/ and the data from the database, so every change shows at
+// once. --static: a site built with `familykeeper build` (dist/), which shows changes after the next build.
+const LIVE = !args.includes('--static');
+if (!LIVE && !fs.existsSync(path.join(CONFIG.distDir, 'index.html'))) {
+  console.error(`--static: there is no built site in ${CONFIG.distDir}. Run "familykeeper build" first, or serve without --static.`);
+  process.exit(1);
+}
 const PORT = Number(opt('port', process.env.PORT || 5175));
 const HOST = opt('host', process.env.HOST || '127.0.0.1');
 const TRUST_PROXY = opt('trust-proxy', process.env.TRUST_PROXY || 'loopback');
@@ -59,7 +66,7 @@ if (!auth.hasCodes()) {
   console.log(`No sign-in codes were set: made two and wrote them to ${file} (read them, then delete the file)`);
 }
 
-const mounts = DEV
+const mounts = LIVE
   ? [['/', path.join(ROOT, 'site')]]
   : [['/', CONFIG.distDir]];
 const PUBLIC = new Set(['/login.html', '/js/login.js', '/js/theme-early.js', '/img/favicon.svg']);
@@ -94,7 +101,7 @@ function resolveFile(urlPath) {
   return null;
 }
 
-// /data/<path> in --dev: the tree and the data folder from the database. `?thumb=sm|md` asks for a
+// /data/<path> when live: the tree and the data folder from the database. `?thumb=sm|md` asks for a
 // small copy of a photo (server/thumbs.mjs); the photo itself when none can be made.
 async function sendData(req, res, urlPath, thumb) {
   const rel = cleanRel(urlPath.slice('/data/'.length));
@@ -245,7 +252,7 @@ async function api(req, res, rawPath, who) {
     if (!who) return json(res, 200, { role: null });
     // canEdit: may add and change people (needs the tree kept in the database); live: the site reads the
     // tree from the database, so a change shows at once (not in a built dist/)
-    return json(res, 200, { role, name: who.name, userId: who.userId, shared: who.shared, canEdit: atLeast(role, 'contributor') && isStored(svc.db), live: DEV });
+    return json(res, 200, { role, name: who.name, userId: who.userId, shared: who.shared, canEdit: atLeast(role, 'contributor') && isStored(svc.db), live: LIVE });
   }
   // the sign-in page shows the site's name (only when the owner set one: site.title)
   if (urlPath === '/api/title') return json(res, 200, { title: svc.db.setting('site.title') || null });
@@ -268,7 +275,7 @@ async function api(req, res, rawPath, who) {
   const query = new URL(req.url, 'http://x').searchParams;
 
   if (seg[0] === 'data') {
-    dataApi ||= createDataApi({ svc, config: CONFIG, auth, dev: DEV, json, send, headers: BASE_HEADERS });
+    dataApi ||= createDataApi({ svc, config: CONFIG, auth, live: LIVE, json, send, headers: BASE_HEADERS });
     const handled = await dataApi(req, res, seg, query, who);
     if (handled !== null) return handled;
     return json(res, 404, { error: 'Not found' });
@@ -363,7 +370,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 401, 'Sign in first.');
     }
     if (urlPath === '/login.html') return send(res, 302, '', { Location: '/' });
-    if (DEV && urlPath.startsWith('/data/')) return await sendData(req, res, urlPath, query.get('thumb'));
+    if (LIVE && urlPath.startsWith('/data/')) return await sendData(req, res, urlPath, query.get('thumb'));
     return sendFile(req, res, urlPath);
   } catch (e) {
     console.error(e);
@@ -385,8 +392,8 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`familykeeper at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}/  (${DEV ? 'site/ + data from the database, --dev' : 'built site in dist/'}; database ${CONFIG.db})`);
-  if (DEV) setTimeout(warmThumbs, 3000).unref();
+  console.log(`familykeeper at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}/  (${LIVE ? 'live: site and data from the database' : `built site in ${CONFIG.distDir}, --static`}; database ${CONFIG.db})`);
+  if (LIVE) setTimeout(warmThumbs, 3000).unref();
 });
 
 // Make the thumbnails of every photo in the tree in the background, so pages full of photos are

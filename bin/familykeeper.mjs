@@ -3,7 +3,8 @@
 //
 //   familykeeper init [--demo] [--force]         a new database (the demo family with --demo); prints sign-in codes once
 //   familykeeper status                          the database in numbers
-//   familykeeper serve [--dev] [--port N] [--host H]   the web server (server/server.mjs)
+//   familykeeper serve [--static] [--port N] [--host H]   the web server (server/server.mjs): the site live from
+//                                                the database; --static serves a build (dist/) instead
 //   familykeeper build [--public] [--out dir]    a static site from the database (scripts/build-site.mjs)
 //   familykeeper materialize                     rebuild the tree now and show the pipeline log
 //   familykeeper tree store [--check]            keep the tree in the database from now on: it is then changed
@@ -149,7 +150,7 @@ switch (cmd) {
     auth.setCode('viewer', codes.viewer);
     auth.setCode('admin', codes.admin);
     console.log(`database: ${config.db}\nsign-in codes (shown once; change them with familykeeper set-code viewer|admin <code>):\n  viewer: ${codes.viewer}\n  admin:  ${codes.admin}`);
-    console.log(`next: familykeeper serve --dev${flags.has('--demo') ? '' : '   (and familykeeper import gedcom <file.ged>)'}`);
+    console.log(`next: familykeeper serve${flags.has('--demo') ? '' : '   (and familykeeper import gedcom <file.ged>)'}`);
     break;
   }
   case 'build': await import('../scripts/build-site.mjs'); break;

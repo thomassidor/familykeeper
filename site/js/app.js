@@ -204,6 +204,7 @@ document.addEventListener('keydown', (e) => {
   const withServer = await API.connect();
   if (withServer && !API.currentRole()) { location.href = '/login.html'; return; }
   D.setLiveThumbs(withServer && API.isLive());
+  D.setLive(withServer && API.isLive());
   try {
     await D.loadTree();
     if (withServer) D.applyOverlay(await API.api('/api/overlay'));
@@ -219,7 +220,7 @@ document.addEventListener('keydown', (e) => {
   document.title = document.body.dataset.siteTitle;
   Header.setTitle(document.body.dataset.siteTitle);
   const mode = D.buildMode();
-  if (mode === 'dev') {   // the private build is the normal site: no banner
+  if (mode === 'dev') {   // the live site and the private build are the normal site: no banner
     Header.showBuildBadge('Dev preview', 'Dev preview: unfiltered data');
   } else Header.hideBuildBadge();
   footerMeta();

@@ -95,8 +95,8 @@ export async function renderAdminData(app, params = {}) {
       <dt>Data folder</dt><dd>${plural(s.files.count, 'file')}, ${mb(s.files.bytes)}${s.files.distinct !== s.files.count ? html` (${s.files.distinct} distinct, ${mb(s.files.distinctBytes)})` : ''}</dd>
       <dt>Kept</dt><dd>${s.stored ? html`in the database since ${when(s.stored.at)} (${plural(s.stored.revision - 1, 'change')} since)` : 'built from the imported files'}</dd>
       <dt>Tree</dt><dd>${t ? html`built ${when(t.builtAt)}${t.fresh ? '' : html` <span class="dt-bad">(out of date: rebuilds on the next page load)</span>`}` : 'not built yet'}</dd>
-      <dt>Site</dt><dd>${s.site.mode === 'dev' ? 'served straight from the database (--dev): changes show at once'
-        : html`served from the build in dist/${s.site.dist ? html`, made ${when(s.site.dist.builtAt)}` : ''}${stale ? html`. <span class="dt-bad">The data changed since: run <code>familykeeper build</code> to show it.</span>` : ''}`}</dd>
+      <dt>Site</dt><dd>${s.site.mode === 'live' ? 'served straight from the database: changes show at once'
+        : html`served from the build in dist/ (--static)${s.site.dist ? html`, made ${when(s.site.dist.builtAt)}` : ''}${stale ? html`. <span class="dt-bad">The data changed since: run <code>familykeeper build</code> to show it.</span>` : ''}`}</dd>
     </dl>
     ${t?.warnings?.length ? html`<details><summary>${plural(t.warnings.length, 'warning')} from the last build of the tree</summary><ul>${t.warnings.map((w) => html`<li>${w}</li>`)}</ul></details>` : ''}
     ${t?.log?.length ? html`<details><summary>How the tree was built</summary><ul class="dt-log">${t.log.map((l) => html`<li>${l}</li>`)}</ul></details>` : ''}

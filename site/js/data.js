@@ -49,9 +49,13 @@ export const systemLabel = (s) => T.meta?.systems?.[s]?.label || (s ? s : 'the s
 /** The label of the system the main import came from. */
 export const primaryLabel = () => systemLabel(T.meta?.primarySystem) || 'the imported tree';
 export const research = () => T.research || {};
-export const buildMode = () => T.meta?.build?.mode || 'dev';
-/** Contact details are only shown in an explicit private build. */
-export const showContact = () => buildMode() === 'private';
+// 'live': the server reads the tree from the database (familykeeper serve); 'private' / 'public': a
+// site built with familykeeper build; 'dev': a tree with no build and no live server (a preview)
+let liveServer = false;
+export function setLive(on) { liveServer = Boolean(on); }
+export const buildMode = () => T.meta?.build?.mode || (liveServer ? 'live' : 'dev');
+/** Contact details are shown on the live site behind sign-in and in a private build, never in a public one. */
+export const showContact = () => buildMode() === 'private' || buildMode() === 'live';
 export const allPeople = () => Object.values(T.people);
 export const familyCount = () => Object.keys(T.families).length;
 export const allFamilies = () => Object.values(T.families);

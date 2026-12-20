@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The site shows every change at once.** `familykeeper serve` now serves the site straight from the
+  database, as `--dev` did: an edit on a person's page, a photo tag or a new setting shows on the
+  next page load, with no `familykeeper build` in between, and the contact details the private build
+  shows are there too. A built `dist/` is served only with `--static` (for a `--public` build, say),
+  which refuses to start without one. `--dev` still works and means the same as no flag. The Docker
+  image no longer builds on start. Admin → Data says how the site is served.
+
 - **Pages open quicker, and where you need them.** The first page after a start waited for the
   server to hash every file in the database once per photo and person it looked at: 15 seconds on a
   thousand photos. The hash is now kept until the database changes (SQLite's own change counters, so

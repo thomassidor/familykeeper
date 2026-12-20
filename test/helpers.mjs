@@ -11,3 +11,37 @@ export function tmpdir(name = 'fk') {
   made.push(d);
   return d;
 }
+
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
+
+/** A free TCP port on this machine. */
+export async function freePort() {
+  const net = await import('node:net');
+  return new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
+}
+
+/**
+ * Start `familykeeper serve` on `dbFile` with extra arguments, in `cwd` (where familykeeper.json is looked for). Returns { base, proc, output(), stop() };
+ * rejects when the server stops before it listens (with what it printed).
+ */
+export async function startServer(dbFile, args = [], { cwd = ROOT, env = {} } = {}) {
+  const { spawn } = await import('node:child_process');
+  const port = await freePort();
+  const proc = spawn(process.execPath, [path.join(ROOT, 'bin/familykeeper.mjs'), 'serve', '--db', dbFile, '--port', String(port), ...args], { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  proc.stdout.on('data', (d) => { out += d; });
+  proc.stderr.on('data', (d) => { out += d; });
+  await new Promise((ok, fail) => {
+    const t = setTimeout(() => fail(new Error(`the server did not start:\n${out}`)), 20000);
+    proc.stdout.on('data', () => { if (out.includes('familykeeper at')) { clearTimeout(t); ok(); } });
+    proc.on('exit', (c) => { clearTimeout(t); fail(Object.assign(new Error(`the server stopped (${c}):\n${out}`), { code: c, output: out })); });
+  });
+  return { base: `http://127.0.0.1:${port}`, proc, output: () => out, stop: () => proc.kill() };
+}
+
+/** Sign in with a code; returns the cookie to send. */
+export async function signIn(base, code) {
+  const r = await fetch(`${base}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+  if (r.status !== 200) throw new Error(`sign-in failed (${r.status})`);
+  return r.headers.get('set-cookie').split(';')[0];
+}

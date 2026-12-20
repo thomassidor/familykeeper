@@ -31,7 +31,7 @@ Requires Node 22.13+ (tested with Node 24; the database uses the built-in `node:
 ```sh
 npm install
 node bin/familykeeper.mjs init --demo        # a database with a made-up demo family; prints two sign-in codes once
-node bin/familykeeper.mjs serve --dev        # http://127.0.0.1:5175/
+node bin/familykeeper.mjs serve              # http://127.0.0.1:5175/
 ```
 
 With your own family instead:
@@ -42,7 +42,7 @@ node bin/familykeeper.mjs import gedcom my-family.ged --dry-run   # what it woul
 node bin/familykeeper.mjs import gedcom my-family.ged
 node bin/familykeeper.mjs import folder photos/ media             # the files the GEDCOM's OBJE/FILE lines name
 node bin/familykeeper.mjs config set site.title "The Hartwell family"
-node bin/familykeeper.mjs serve --dev
+node bin/familykeeper.mjs serve
 ```
 
 Run `node bin/familykeeper.mjs` alone for every command. `npm test` runs the tests.
@@ -93,8 +93,8 @@ stored rows must give back exactly the tree the files built, or nothing is kept.
 
 - contributors and admins add people, link relatives, take wrong family links out and change details on
   each person's page (**Edit details**, **Add relative**); each change goes straight into the rows and
-  the change log. With `serve --dev` it shows at once; a built site shows it after the next
-  `familykeeper build`.
+  the change log, and shows on the site at once (a site served with `--static` shows it after the
+  next `familykeeper build`).
 - the same changes can be made from the command line, with the same checks and change log:
 
   ```sh
@@ -340,11 +340,11 @@ such as USA stay), stray GEDCOM slashes and repeated words in names are removed.
 ## Privacy: public vs private builds
 
 `familykeeper build` copies `site/` to `dist/` with the tree, the photos it uses and thumbnails.
-`familykeeper serve --dev` makes thumbnails as they are asked for, and of every photo in the background
+`familykeeper serve` makes thumbnails as they are asked for, and of every photo in the background
 after it starts; both keep them in the cache folder, by the photo's content hash.
 
-- **private** (the default): everything, living people and contact details included. Serve it with
-  `familykeeper serve`, behind sign-in. Do not publish it openly.
+- **private** (the default): everything, living people and contact details included, as the live
+  site shows it. Serve it with `familykeeper serve --static`, behind sign-in. Do not publish it openly.
 - **`--public`**: removes all contact data, and treats a person as possibly living unless there is evidence
   otherwise (a death or burial, or a birth year, own or estimated from relatives, older than
   `privacy.assumeDeceasedAfterYears`). Possibly living people keep only first name, birth surname, sex and
@@ -352,9 +352,11 @@ after it starts; both keep them in the cache folder, by the photo's content hash
 
 ## Deploying
 
-Run `familykeeper serve` on a machine that has `dist/` and the database, behind HTTPS (a reverse proxy
-such as Caddy). `dist/` alone works on any static host, but without sign-in and admin pages, so only do
-that for a `--public` build.
+Run `familykeeper serve` on a machine that has the database, behind HTTPS (a reverse proxy such as
+Caddy). It serves the site straight from the database, so every change shows at once and there is
+nothing to build. `familykeeper serve --static` serves a site made with `familykeeper build` instead;
+`dist/` alone also works on any static host, but without sign-in and admin pages, so only do that for
+a `--public` build.
 
 ## Layout
 
