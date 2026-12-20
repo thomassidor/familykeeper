@@ -147,3 +147,10 @@ test('the GEDCOM export reads back with the same people, families and events', (
   assert.deepEqual(families(back), families(t));
   db.close();
 });
+
+test('a corrected name keeps the old one, noted without naming where the tree came from', () => {
+  const tree = { meta: { dialect: null }, people: { P1: { id: 'P1', name: { full: 'Jon Smyth', given: 'Jon' } } }, families: {} };
+  applyCorrections(tree, [{ id: 'c1', title: 'Spelling', ops: [{ op: 'name', person: 'P1', replace: ['Smyth', 'Smith'] }] }]);
+  assert.equal(tree.people.P1.name.full, 'Jon Smith');
+  assert.deepEqual(tree.people.P1.otherNames, [{ full: 'Jon Smyth', note: 'as in the imported tree' }]);
+});

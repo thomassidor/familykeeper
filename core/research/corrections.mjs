@@ -14,7 +14,7 @@ export function loadCorrections(json) {
   return json?.corrections || [];
 }
 
-import { mediaId, primarySystemOf } from '../tree-shape.mjs';
+import { mediaId } from '../tree-shape.mjs';
 
 /**
  * What the research needs from the corrections without applying them: ids merged away (aliases),
@@ -106,7 +106,7 @@ export function applyCorrections(tree, list) {
         note(op.person, 'name', was, was.replace(from, to));
         if (was.includes(from)) {
           (p.otherNames ||= []);
-          if (!p.otherNames.some((n) => n.full === was)) p.otherNames.push({ full: was, note: `as in the ${primarySystemOf(tree) === 'geni' ? 'Geni' : tree.meta?.sourceName || tree.meta?.sourceSystem || 'imported'} data` });
+          if (!p.otherNames.some((n) => n.full === was)) p.otherNames.push({ full: was, note: 'as in the imported tree' });
           for (const k of ['full', 'given']) if (p.name[k]) p.name[k] = p.name[k].replace(from, to);
         }
       } else if (op.op === 'otherName') {
