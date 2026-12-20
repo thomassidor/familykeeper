@@ -37,14 +37,28 @@ function daysSection() {
 
 const barsHtml = (top) => html`${top.map(([name, n]) => html`<li><span class="bar-label">${name}</span><span class="bar" style="--w:${Math.round((n / top[0][1]) * 100)}%"></span><span class="bar-n">${n}</span></li>`)}`;
 
+// data/places.json, read once per load of the tree (D.version()), not on every visit to the start page
+let located = null;   // { version, locate: Promise<locate | null> }
+function placeLocator() {
+  if (located?.version !== D.version()) {
+    located = { version: D.version(), locate: (async () => {
+      try {
+        const r = await fetch(`${D.DATA_BASE}places.json`, { cache: 'no-cache' });
+        if (!r.ok) return null;
+        return placeIndex(await r.json(), (s) => fixMojibake(String(s ?? '')).toLowerCase().replace(/\s+/g, ' ').trim());
+      } catch { return null; }
+    })() };
+  }
+  return located.locate;
+}
+
 /**
  * "Where they were born", counted again by where the places are (data/places.json, Admin → Places):
  * a hospital counts for its town, and one town written several ways counts once.
  */
 async function birthPlacesByLocation(list, people) {
-  let pj;
-  try { const r = await fetch(`${D.DATA_BASE}places.json`, { cache: 'no-cache' }); if (!r.ok) return; pj = await r.json(); } catch { return; }
-  const locate = placeIndex(pj, (s) => fixMojibake(String(s ?? '')).toLowerCase().replace(/\s+/g, ' ').trim());
+  const locate = await placeLocator();
+  if (!locate) return;
   const groups = new Map();
   for (const p of people) {
     const pl = D.birthEvent(p)?.placeLabel || D.birthEvent(p)?.place;

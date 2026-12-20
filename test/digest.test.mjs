@@ -136,7 +136,8 @@ test('the weekly e-mail, What\'s new, Your account and the calendar link', async
   assert.equal(cal.status, 200);
   assert.match(cal.headers.get('content-type'), /text\/calendar/);
   assert.match(await cal.text(), /BEGIN:VCALENDAR/);
-  assert.equal((await fetch(`${s.base}${acc.calendar.replace(/-(.)/, '-x')}`)).status, 404);
+  // a wrong key (its first character changed, never to itself)
+  assert.equal((await fetch(`${s.base}${acc.calendar.replace(/-(.)/, (_, c) => `-${c === 'x' ? 'y' : 'x'}`)}`)).status, 404);
   const renewed = (await call('/api/me/account?renew=calendar', 'POST', {})).body.calendar;
   assert.notEqual(renewed, acc.calendar);
   assert.equal((await fetch(`${s.base}${acc.calendar}`)).status, 404);

@@ -508,12 +508,10 @@ export function renderPerson(app, id) {
     app.querySelector('[data-history]')?.addEventListener('click', async (e) => (await load()).openHistory(p, e.currentTarget));
     app.querySelector('[data-add-media]')?.addEventListener('click', async (e) => (await load()).openAddMedia(p, e.currentTarget));
     // "Change or remove" beside the photos, when some of them are this person's to change
-    load().then((m) => {
-      if (!(p.media || []).some(m.mayChangeFile)) return;
-      const at = app.querySelector('[data-add-media]');
-      at?.insertAdjacentHTML('afterend', String(html`<button type="button" class="btn" data-manage-media>${t('Change or remove files')}</button>`));
-      app.querySelector('[data-manage-media]')?.addEventListener('click', async (e) => m.openManageMedia(p, e.currentTarget));
-    });
+    if ((p.media || []).some(API.mayChangeFile)) {
+      app.querySelector('[data-add-media]')?.insertAdjacentHTML('afterend', String(html`<button type="button" class="btn" data-manage-media>${t('Change or remove files')}</button>`));
+      app.querySelector('[data-manage-media]')?.addEventListener('click', async (e) => (await load()).openManageMedia(p, e.currentTarget));
+    }
   }
   document.title = `${D.displayName(p)} · ${document.body.dataset.siteTitle || t('Family tree')}`;
 }

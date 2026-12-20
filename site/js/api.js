@@ -20,6 +20,20 @@ export async function api(path, { method = 'GET', body } = {}) {
   return data;
 }
 
+/**
+ * Start a GET before connect() has said whether there is a server (the page start). Returns a
+ * function that gives its data the way api() would; asked again through api() when the early answer
+ * is not a good one, so errors (and a sign-in that ran out) are handled exactly as api() does.
+ */
+export function early(path) {
+  const res = fetch(path, { credentials: 'same-origin' }).catch(() => null);
+  return async () => {
+    const r = await res;
+    if (r?.ok && (r.headers.get('content-type') || '').includes('json')) { try { return await r.json(); } catch { /* below */ } }
+    return api(path);
+  };
+}
+
 /** Ask the server who we are. Returns false when there is no server (static preview). */
 export async function connect() {
   try {
@@ -42,6 +56,8 @@ export const isAdmin = () => me.role === 'admin';
 export const canEdit = () => me.role === 'contributor' || me.role === 'admin';
 /** Whether an edit shows at once (the server reads the tree from the database) or after the next build. */
 export const isLive = () => Boolean(me.live);
+/** Whether the signed-in person may change or remove a file: an admin, or whoever added it (as in person-edit.js). */
+export const mayChangeFile = (m) => isAdmin() || (m?.origin === 'upload' && Boolean(m.uploadedByActor) && m.uploadedByActor === (me.userId ? `user:${me.userId}` : me.role));
 export async function signOut() {
   await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
   location.href = '/login.html';

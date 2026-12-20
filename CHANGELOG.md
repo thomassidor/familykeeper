@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- **A faster site, above all on a phone.**
+  - The server compresses text (brotli or gzip): the tree is about a ninth of the size on the wire.
+  - The site's scripts and styles are served under a versioned address that browsers keep; photos and
+    thumbnails are kept for an hour and then shown from the browser's copy while it checks for a new
+    one. A second visit fetches almost nothing.
+  - The photo overlay answers 304 when nothing changed. Camera data is read from each photo once and
+    kept in the database, so an edit to the tree no longer makes the server read every photo again.
+  - A new `lg` thumbnail size (1600 px) for a photo opened on its own.
+  - A page loads only the code it needs: each page's view is fetched the first time it opens, the
+    admin texts only on the admin pages, the editing form only when editing starts. Who is signed in,
+    the tree, the site's settings, the photo overlay and the language are fetched at the same time.
+
+- **A quicker `familykeeper build`.** A rebuild keeps the photos and thumbnails of the last build that did
+  not change (`<out>/.familykeeper-build.json` names their content), so it writes only what changed;
+  a public build never starts from a private one. Thumbnails are made a few at a time, and are named by
+  the photo's content, so two photos with the same file name no longer share one.
+
 - **Start from nothing.**
   - `familykeeper init` without `--demo` keeps an empty tree in the database at once.
   - The start page says the tree is empty and offers **Add the first person** to anyone who may edit
