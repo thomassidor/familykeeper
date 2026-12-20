@@ -89,6 +89,10 @@ given), and who is in them; the file goes on each of them. Whoever added a file,
 changes or removes it (**Change or remove files**). Removed files are kept under `media/removed/`
 in the data folder, so a removal can be undone like any change.
 
+**To do**: contributors and admins get a list of what in the tree may need putting right (impossible
+dates, children born after a parent died, lifespans over 110, people with no dates or linked to no
+one), plus faces to name, likely duplicates and places not on the map, each linked to where it is fixed.
+
 **What's new, on this day, calendar and e-mail**: the home page shows the birthdays and anniversaries
 coming up and what happened on this day in the family's history. **What's new** lists what the family
 added lately. Under **Your account**, everyone with their own code gets a private calendar link with

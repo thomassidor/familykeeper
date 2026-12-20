@@ -1227,3 +1227,11 @@ button.chip { font: inherit; cursor: pointer; }
 .ac-url { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
 .ac-url input { flex: 1 1 20rem; font-family: var(--font-mono, monospace); font-size: .85rem; }
 .ac-check { display: flex; gap: .5rem; align-items: center; }
+
+/* to do */
+.td-group { border-top: 1px solid var(--border); padding: .6rem 0; }
+.td-group summary { cursor: pointer; }
+.td-group .count, .todo-page .count { color: var(--muted); font-size: .9rem; margin-left: .3rem; }
+.td-list { margin: .3rem 0 .5rem; padding-left: 1.2rem; display: grid; gap: .3rem; }
+.td-list .linkish { margin-left: .4rem; color: var(--muted); }
+.td-else ul { margin: .3rem 0 1rem; }
