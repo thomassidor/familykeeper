@@ -34,10 +34,11 @@ node bin/familykeeper.mjs init --demo        # a database with a made-up demo fa
 node bin/familykeeper.mjs serve              # http://127.0.0.1:5175/
 ```
 
-With your own family instead:
+With your own family instead, start from nothing: `init`, `serve`, sign in with the admin code and
+choose **Add the first person** on the start page. Or bring a tree you have:
 
 ```sh
-node bin/familykeeper.mjs init               # an empty database; note the sign-in codes it prints
+node bin/familykeeper.mjs init               # an empty tree; note the sign-in codes it prints
 node bin/familykeeper.mjs import gedcom my-family.ged --dry-run   # what it would add
 node bin/familykeeper.mjs import gedcom my-family.ged
 node bin/familykeeper.mjs import folder photos/ media             # the files the GEDCOM's OBJE/FILE lines name
@@ -486,4 +487,3 @@ test/                      node:test
 ## Known gaps
 
 - Only the first parent family of a person is used for the tree (others appear on the person page).
-- A tree starts from an import (a GEDCOM file); the first person of an empty tree cannot be added on the site.

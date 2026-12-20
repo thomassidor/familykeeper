@@ -286,6 +286,31 @@ export async function openEditPerson(p, opener) {
 
 // ---------- add a relative ----------
 
+/** The first person of an empty tree: a person with no relatives yet. */
+export function openAddFirstPerson(opener) {
+  modal(t('Add the first person'), html`<form class="pe-form" novalidate>
+      <p class="muted">${t('Start with yourself, or with the person the family history is about. Relatives are added from their page.')}</p>
+      <div class="pe-new">${fieldsHtml({ sex: 'F', surname: '' }, { idPrefix: 'pn', isNew: true })}</div>
+      <div class="pe-out" aria-live="polite"></div>
+      <div class="pe-actions"><button type="submit" class="btn btn-primary">${t('Add')}</button><button type="button" class="btn pe-cancel">${t('Cancel')}</button></div>
+    </form>`, opener, (dlg, close) => {
+    const form = dlg.querySelector('form');
+    const out = dlg.querySelector('.pe-out');
+    dlg.querySelector('.pe-cancel').addEventListener('click', close);
+    form.querySelector('#pn-given')?.focus();
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      out.innerHTML = '';
+      const fields = readFields(form);   // before busy(): disabled fields are not read
+      busy(form, true);
+      try {
+        const r = await api('/api/people', { method: 'POST', body: { fields } });
+        await done(dlg, close, `#/person/${encodeURIComponent(r.id)}`, t('Added. Add their relatives from here.'));
+      } catch (err) { out.innerHTML = String(errorHtml(err)); busy(form, false); }
+    });
+  });
+}
+
 export function openAddRelative(p, opener) {
   const spouseFams = D.spouseFamilies(p);
   const parentFams = (p.childOf || []).map((id) => D.family(id)).filter(Boolean);

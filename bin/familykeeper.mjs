@@ -154,6 +154,9 @@ switch (cmd) {
       const { loadDemo } = await import('../core/demo.mjs');
       const r = loadDemo(d);
       console.log(`demo family: ${r.info.people} people from a GEDCOM, plus photos, a film, an enrichment file, an external tree and research (${r.files} files)`);
+    } else {
+      // start from nothing: an empty tree in the database; the first person is added on the site
+      (await import('../core/tree-store.mjs')).startEmptyTree(d, { actor: 'cli' });
     }
     const crypto = await import('node:crypto');
     const { createAuth } = await import('../server/auth.mjs');
@@ -163,7 +166,7 @@ switch (cmd) {
     auth.setCode('viewer', codes.viewer);
     auth.setCode('admin', codes.admin);
     console.log(`database: ${config.db}\nsign-in codes (shown once; change them with familykeeper set-code viewer|admin <code>):\n  viewer: ${codes.viewer}\n  admin:  ${codes.admin}`);
-    console.log(`next: familykeeper serve${flags.has('--demo') ? '' : '   (and familykeeper import gedcom <file.ged>)'}`);
+    console.log(flags.has('--demo') ? 'next: familykeeper serve' : 'next: familykeeper serve, sign in with the admin code and add the first person on the site\n      (or bring a tree you have: familykeeper import gedcom <file.ged>)');
     break;
   }
   case 'build': await import('../scripts/build-site.mjs'); break;

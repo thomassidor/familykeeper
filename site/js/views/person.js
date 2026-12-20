@@ -28,12 +28,12 @@ function youLine(p) {
 function editedLine(p) {
   const bits = [];
   if (p.addedBy) {
-    const v = { name: p.addedBy.by, date: shortWhen(p.addedBy.at) };
+    const v = { name: t(p.addedBy.by), date: shortWhen(p.addedBy.at) };
     bits.push(p.addedBy.by ? (p.addedBy.at ? t('Added on the site by {name}, {date}', v) : t('Added on the site by {name}', v))
       : p.addedBy.at ? t('Added on the site, {date}', v) : t('Added on the site'));
   }
   if (p.edited) {
-    const v = { name: p.edited.by, date: shortWhen(p.edited.at) };
+    const v = { name: t(p.edited.by), date: shortWhen(p.edited.at) };
     if (bits.length) bits.push(p.edited.by ? t('last changed by {name}, {date}', v) : t('last changed, {date}', v));
     else bits.push(p.edited.by ? t('Changed on the site by {name}, {date}', v) : t('Changed on the site, {date}', v));
   }

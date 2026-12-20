@@ -385,4 +385,14 @@ export default {
   'Also spelled: {variants}': 'Også stavet: {variants}',
   '{people} born with this name': '{people} født med dette navn',
   'By marriage': 'Ved giftermål',
+  // views/home.js: an empty tree
+  'The tree is empty. It grows from one person: add yourself, or the person the family history starts with, then their parents, partners and children from their page.': 'Træet er tomt. Det vokser ud fra én person: tilføj dig selv eller den, slægtshistorien begynder med, og derefter forældre, partnere og børn fra personens side.',
+  'Add the first person': 'Tilføj den første person',
+  'Nobody has been added yet. Someone who may edit the tree adds the first person.': 'Der er ikke tilføjet nogen endnu. En, der må redigere træet, tilføjer den første person.',
+  'Have a tree in another program already? Import it as a GEDCOM file on {link}, before anyone is added.': 'Har du allerede et træ i et andet program? Importér det som en GEDCOM-fil under {link}, før der tilføjes nogen.',
+  'Admin → Data': 'Administration → Data',
+  // app.js: an empty tree
+  'Nobody in the tree yet': 'Der er ingen i træet endnu',
+  'This page shows the people in the tree. Start on the {home} by adding the first person.': 'Siden viser personerne i træet. Begynd på {home} ved at tilføje den første person.',
+  'start page': 'forsiden',
 };

@@ -11,7 +11,7 @@ import { dbVfs, cleanRel, sha256 } from './vfs.mjs';
 import { validateFile, kindOf } from './validate.mjs';
 import { preview, withImpact } from './impact.mjs';
 import { gedcomToTree } from '../importers/gedcom/gedcom.mjs';
-import { storedInfo } from './tree-store.mjs';
+import { storedInfo, isEmptyStart, dropEmptyStart, startEmptyTree, storeTree } from './tree-store.mjs';
 
 // files that only feed the import pipeline: once the tree is kept in the database they change nothing
 const IMPORT_ONLY = (kind) => kind && kind !== 'json' && kind !== 'research-group';
@@ -45,6 +45,21 @@ export function applyChanges(db, changes, { actor = 'cli', action = 'files.put',
     }
     return { path: p, bytes: Buffer.isBuffer(c.bytes) ? c.bytes : Buffer.from(String(c.bytes), 'utf8') };
   });
+  // an empty start nobody has added to: a GEDCOM import fills it, and the tree is kept in the database again
+  const fillsEmpty = !dryRun && isEmptyStart(db) && norm.some((c) => !c.remove && IMPORT_ONLY(kindOf(c.path)));
+  if (fillsEmpty) {
+    const was = storedInfo(db);
+    dropEmptyStart(db);
+    try {
+      const r = applyChanges(db, changes, { actor, action, dryRun, settings, before, after, force });
+      const kept = storeTree(db, { actor });
+      db.audit(actor, 'tree.store', 'tree', null, { people: kept.people, families: kept.families, fromEmptyStart: was.at });
+      return { ...r, stored: kept };
+    } catch (e) {
+      if (!storedInfo(db)) startEmptyTree(db, { actor: was.by });
+      throw e;
+    }
+  }
   const stored = storedInfo(db);
   if (stored) {
     const refused = norm.filter((c) => !c.remove && IMPORT_ONLY(kindOf(c.path))).map((c) => `${c.path}: the tree is kept in the database since ${stored.at.slice(0, 10)}, so this file would no longer change it. Add and change people on their pages on the site instead.`);
