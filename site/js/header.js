@@ -104,7 +104,7 @@ export const isPhone = () => phone.matches;
 export function markCurrent(view) {
   links.forEach((a) => {
     const target = a.getAttribute('href').replace(/^#\/?/, '').split('/')[0];
-    if (target === (view || '') || (target === 'surnames' && view === 'surname')) a.setAttribute('aria-current', 'page');
+    if (target === (view || '') || (target === 'surnames' && view === 'surname') || (target === 'places' && view === 'place')) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
   markMore();

@@ -89,6 +89,9 @@ given), and who is in them; the file goes on each of them. Whoever added a file,
 changes or removes it (**Change or remove files**). Removed files are kept under `media/removed/`
 in the data folder, so a removal can be undone like any change.
 
+**Places**: search finds people by place and occupation ("born in Bristol", "worked as carpenter"),
+and the Places index lists every place in the tree with who was born, married, lived and died there.
+
 **To do**: contributors and admins get a list of what in the tree may need putting right (impossible
 dates, children born after a parent died, lifespans over 110, people with no dates or linked to no
 one), plus faces to name, likely duplicates and places not on the map, each linked to where it is fixed.

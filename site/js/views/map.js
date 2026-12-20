@@ -106,7 +106,9 @@ export async function renderMap(app, params) {
   const end = Hs.NOW_YEAR + 0.99;
   const y0 = Number(params?.get('y'));
   let T = y0 >= start && y0 <= end ? y0 + 0.5 : end;
-  let selected = { person: params?.get('person') && routes.people.has(params.get('person')) ? params.get('person') : null, place: null };
+  // ?place=<name>: open with that place chosen (from a place's page)
+  const asked = params?.get('place') && M.locate(params.get('place'));
+  let selected = { person: params?.get('person') && routes.people.has(params.get('person')) ? params.get('person') : null, place: asked ? [asked.id] : null };
   let playing = false, last = 0, hits = { dots: [], marks: [] };
 
   app.innerHTML = String(html`

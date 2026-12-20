@@ -1235,3 +1235,8 @@ button.chip { font: inherit; cursor: pointer; }
 .td-list { margin: .3rem 0 .5rem; padding-left: 1.2rem; display: grid; gap: .3rem; }
 .td-list .linkish { margin-left: .4rem; color: var(--muted); }
 .td-else ul { margin: .3rem 0 1rem; }
+
+/* places */
+.places-filter { display: grid; gap: .25rem; max-width: 22rem; margin: .5rem 0 1rem; }
+.places-country h2 .count, .surname-list .count { color: var(--muted); font-size: .85rem; }
+.places-country h2 { margin: 1.2rem 0 .4rem; }

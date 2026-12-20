@@ -24,7 +24,7 @@ export async function loadTree() {
       if (!res.ok) throw new Error(`HTTP ${res.status} loading tree.json`);
       const json = JSON.parse(await res.text());
       T = { meta: obj(json.meta), people: obj(json.people), families: obj(json.families), research: obj(json.research), albums: obj(json.albums), merged: obj(json.merged) };
-      searchIndex = null; surnameIndex = null; dataVersion++;
+      searchIndex = null; surnameIndex = null; placeIdx = null; dataVersion++;
       setTextFixes(T.meta.textFixes);
       try {
         const r = await fetch(`${DATA_BASE}site.json`, { cache: 'no-cache' });
@@ -258,6 +258,100 @@ export function searchHint(p, query) {
   if (p?.name?.full && hits(p.name.full)) return `full name ${tidy(p.name.full)}`;
   return '';
 }
+
+// ---------- places and occupations ----------
+/** What each kind of fact is called in a search hint and on a place's page. */
+export const FACT_WORDS = {
+  birth: 'born in', death: 'died in', marriage: 'married in', burial: 'buried in', baptism: 'baptised in', christening: 'christened in',
+  residence: 'lived in', emigration: 'emigrated from', immigration: 'came to', census: 'in a census in', occupation: 'worked as',
+};
+const placeOf = (e) => tidy(fixMojibake(e?.placeLabel || e?.place || '')).trim();
+/** A person's places and occupations: [{ kind, text, tokens }]. */
+function factsOf(p) {
+  const out = [];
+  const add = (kind, text) => { if (text) out.push({ kind, text, tokens: fold(text).split(' ').filter(Boolean) }); };
+  for (const e of arr(p.events)) {
+    if (e?.type === 'occupation') add('occupation', tidy(e.value || ''));
+    else add(e?.type || 'event', placeOf(e));
+  }
+  if (p.birth && !arr(p.events).includes(p.birth)) add('birth', placeOf(p.birth));
+  if (p.death && !arr(p.events).includes(p.death)) add('death', placeOf(p.death));
+  for (const f of spouseFamilies(p)) for (const e of arr(f.events)) if (e?.type === 'marriage') add('marriage', placeOf(e));
+  for (const r of arr(p.residences)) add('residence', tidy(r?.place || ''));
+  if (typeof p.occupation === 'string') add('occupation', tidy(p.occupation));
+  const seen = new Set();
+  return out.filter((x) => { const k = `${x.kind}|${x.text.toLowerCase()}`; return seen.has(k) ? false : seen.add(k); });
+}
+const tokenScore = (qt, tokens) => {
+  let best = 0;
+  for (const t of tokens) {
+    if (t === qt) return 3;
+    if (t.startsWith(qt)) best = Math.max(best, 2);
+    else if (qt.length >= 4 && t.includes(qt)) best = Math.max(best, 1);
+  }
+  return best;
+};
+const FIELD = [
+  [/^(born|birth)\s+(in|at)\s+/i, ['birth', 'baptism', 'christening']],
+  [/^(died|death)\s+(in|at)\s+/i, ['death', 'burial']],
+  [/^married\s+(in|at)\s+/i, ['marriage']],
+  [/^(lived|living)\s+(in|at)\s+/i, ['residence', 'census']],
+  [/^buried\s+(in|at)\s+/i, ['burial']],
+  [/^(worked as|occupation:?|job:?)\s+/i, ['occupation']],
+  [/^(in|at|from)\s+/i, null],   // any place
+];
+
+/**
+ * The search page: people by name, and by place or occupation ("Bristol", "born in Bristol",
+ * "worked as carpenter"). [{ p, hint }]; name matches first.
+ */
+export function searchAll(query, limit = 200) {
+  let q = String(query || '').trim(), kinds = undefined;
+  for (const [re, k] of FIELD) if (re.test(q)) { q = q.replace(re, ''); kinds = k; break; }
+  const qt = fold(q).split(' ').filter(Boolean);
+  if (!qt.length) return [];
+  const byName = kinds === undefined ? search(q, limit).map((p) => ({ p, hint: searchHint(p, q), name: true })) : [];
+  const named = new Set(byName.map((r) => r.p.id));
+  const byFact = [];
+  for (const p of allPeople()) {
+    if (named.has(p.id) || isPrivate(p)) continue;
+    let best = null;
+    for (const f of factsOf(p)) {
+      if (kinds && !kinds.includes(f.kind)) continue;
+      if (kinds === null && f.kind === 'occupation') continue;
+      let score = 0;
+      for (const t of qt) { const s = tokenScore(t, f.tokens); if (!s) { score = 0; break; } score += s; }
+      if (score && (!best || score > best.score)) best = { score, f };
+    }
+    if (best) byFact.push({ p, score: best.score, hint: `${FACT_WORDS[best.f.kind] || `${best.f.kind}:`} ${best.f.text}` });
+  }
+  byFact.sort((a, b) => b.score - a.score || displayName(a.p).localeCompare(displayName(b.p), locale()));
+  return [...byName, ...byFact].slice(0, limit);
+}
+
+let placeIdx = null;
+/** Every place named in the tree: [{ key, name, country, people: [{ p, kinds }] }], by name. */
+export function places() {
+  if (placeIdx) return placeIdx;
+  const map = new Map();
+  for (const p of allPeople()) {
+    if (isPrivate(p)) continue;
+    for (const f of factsOf(p)) {
+      if (f.kind === 'occupation') continue;
+      const key = fold(f.text).replace(/\s+/g, ' ');
+      if (!key) continue;
+      if (!map.has(key)) map.set(key, { key, name: f.text, country: f.text.includes(',') ? f.text.split(',').at(-1).trim() : '', people: new Map() });
+      const pl = map.get(key);
+      if (!pl.people.has(p.id)) pl.people.set(p.id, { p, kinds: new Set() });
+      pl.people.get(p.id).kinds.add(f.kind);
+    }
+  }
+  placeIdx = [...map.values()].map((x) => ({ ...x, people: [...x.people.values()] }))
+    .sort((a, b) => a.name.localeCompare(b.name, locale()));
+  return placeIdx;
+}
+export const foldName = (s) => fold(s || '');
+export const placeByKey = (key) => places().find((x) => x.key === key) || null;
 
 // ---------- surnames ----------
 /** Groups people by surname (case/accent-insensitive). Married surnames are listed too. */
