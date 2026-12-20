@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A quicker `familykeeper build`.** A rebuild keeps the photos and thumbnails of the last build that did
+  not change (`<out>/.familykeeper-build.json` names their content), so it writes only what changed;
+  a public build never starts from a private one. Thumbnails are made a few at a time, and are named by
+  the photo's content, so two photos with the same file name no longer share one.
+
 - **Start from nothing.**
   - `familykeeper init` without `--demo` keeps an empty tree in the database at once.
   - The start page says the tree is empty and offers **Add the first person** to anyone who may edit
