@@ -13,7 +13,7 @@ const FILE_KIND = { photo: N_('a photo'), video: N_('a film'), audio: N_('a reco
 const quoted = (s) => `“${s}”`;
 
 function line(x) {
-  const by = html`<strong>${x.by}</strong>`;
+  const by = html`<strong>${t(x.by)}</strong>`;
   switch (x.kind) {
     case 'added': return th('{by} added {who}', { by, who: who(x.person, x.name) });
     case 'changed': return html`${th('{by} changed details of {who}', { by, who: who(x.person, x.name) })}${x.count > 1 ? html` <span class="muted">(${t('{n} changes', { n: x.count })})</span>` : ''}`;

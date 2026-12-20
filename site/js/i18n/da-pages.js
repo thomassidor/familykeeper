@@ -296,4 +296,7 @@ export default {
   'undated, shown within their lifetime': 'udateret, vist inden for personens levetid',
   'Photo of {name}': 'Billede af {name}',
   'checked in records': 'tjekket i kilderne',
+  // person-edit.js: the first person of an empty tree
+  'Start with yourself, or with the person the family history is about. Relatives are added from their page.': 'Begynd med dig selv eller med den, slægtshistorien handler om. Slægtninge tilføjes fra personens side.',
+  'Added. Add their relatives from here.': 'Tilføjet. Tilføj slægtninge herfra.',
 };

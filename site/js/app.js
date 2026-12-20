@@ -36,6 +36,14 @@ function route() {
   // a fixed, non-scrolling page only where the view scrolls inside itself (trees, the dating timeline)
   document.body.classList.toggle('tree-mode', full && !(view === 'admin' && arg !== 'dating'));
   Header.markCurrent(view);
+  // the views drawn from people have nothing to draw in an empty tree: point to the start page
+  if (['tree', 'full-tree', 'timeline', 'cloud', 'map'].includes(view) && !D.allPeople().length) {
+    app.classList.remove('wide'); document.body.classList.remove('tree-mode');
+    app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${t('Nobody in the tree yet')}</h1>
+      <p>${th('This page shows the people in the tree. Start on the {home} by adding the first person.', { home: html`<a href="#/">${t('start page')}</a>` })}</p></section>`);
+    titled(t('Nobody in the tree yet'));
+    return;
+  }
   try {
     switch (view) {
       case undefined: case '': renderHome(app); break;

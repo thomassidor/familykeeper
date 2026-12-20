@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Start from nothing.**
+  - `familykeeper init` without `--demo` keeps an empty tree in the database at once.
+  - The start page says the tree is empty and offers **Add the first person** to anyone who may edit
+    it. The relatives follow from that person's page.
+  - The pages drawn from people (tree, full tree, timeline, cloud, map) point to the start page instead
+    of failing.
+  - Until someone is added, a GEDCOM import may still fill the empty tree; the tree is then kept in the
+    database again. An import that fails leaves the empty start as it was.
+
 - **The site in Danish.**
   - Every page is translated, the admin pages and the sign-in page included, with Danish dates and
     month names ("19. juni 1926").

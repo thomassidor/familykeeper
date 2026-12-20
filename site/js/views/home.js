@@ -59,8 +59,27 @@ async function birthPlacesByLocation(list, people) {
   if (top.length && list.isConnected) list.innerHTML = String(barsHtml(top));
 }
 
+/** A tree with nobody in it yet (familykeeper init): the first person, or a GEDCOM, starts it. */
+function renderEmpty(app) {
+  const canAdd = API.hasServer() && API.canEdit();
+  app.innerHTML = String(html`<section class="panel empty-start">
+    <p class="eyebrow">${t('Family history')}</p>
+    <h1 tabindex="-1">${D.site().title || t('Family tree')}</h1>
+    <p class="lede">${t('The tree is empty. It grows from one person: add yourself, or the person the family history starts with, then their parents, partners and children from their page.')}</p>
+    ${canAdd ? html`<p><button type="button" class="btn btn-primary" data-add-first>${t('Add the first person')}</button></p>`
+      : html`<p class="muted">${t('Nobody has been added yet. Someone who may edit the tree adds the first person.')}</p>`}
+    ${API.hasServer() && API.isAdmin() ? html`<p class="muted small">${th('Have a tree in another program already? Import it as a GEDCOM file on {link}, before anyone is added.', { link: html`<a href="#/admin/data">${t('Admin → Data')}</a>` })}</p>` : ''}
+  </section>`);
+  app.querySelector('[data-add-first]')?.addEventListener('click', async (e) => {
+    const { openAddFirstPerson } = await import('./person-edit.js');
+    openAddFirstPerson(e.currentTarget);
+  });
+  document.title = D.site().title || t('Family tree');
+}
+
 export function renderHome(app) {
   const people = D.allPeople();
+  if (!people.length) { renderEmpty(app); return; }
   const root = D.person(D.rootId());
   const visible = people.filter((p) => !D.isPrivate(p));
   const births = visible.map((p) => D.birthEvent(p)?.date?.year).filter(Boolean);
