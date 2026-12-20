@@ -91,7 +91,7 @@ const BASE_HEADERS = {
 };
 let researchApi = null;
 let dataApi = null;   // made on first use (needs json/send, defined below)
-let usersApi = null, peopleApi = null, placesApi = null;
+let usersApi = null, peopleApi = null, placesApi = null, duplicatesApi = null;
 
 function resolveFile(urlPath) {
   for (const [prefix, dir] of mounts) {
@@ -299,6 +299,12 @@ async function api(req, res, rawPath, who) {
     return json(res, 404, { error: 'Not found' });
   }
 
+  if (seg[0] === 'duplicates') {
+    duplicatesApi ||= (await import('./admin-duplicates.mjs')).createDuplicatesApi({ svc, json, readJson });
+    const handled = await duplicatesApi(req, res, seg, query, who);
+    if (handled !== null) return handled;
+    return json(res, 404, { error: 'Not found' });
+  }
   if (seg[0] === 'places') {
     placesApi ||= (await import('./admin-places.mjs')).createPlacesApi({ svc, json, readJson, aiError });
     const handled = await placesApi(req, res, seg, who);

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Duplicates: merge two records of one person.** Admin → Duplicates (and `familykeeper duplicates`)
+  lists people who may be in the tree twice, with why (the same name; birth or death years within
+  two years; the same parents; a partner of the same name; the same birthplace). Compare and merge
+  shows where they differ and lets you choose; the merge moves life events, photos, sources, other
+  names, family links and photo tags to the kept person, merges families that become the same, and
+  keeps the old id as an alias (`tree.merged`): old links open the kept person, and research filed
+  under the old id is attached to it. Merges are undone exactly, from History or the change log.
+  "Not the same person" hides a pair. `familykeeper merge <keep> <other> [--take …] [--dry-run]`.
+
 - **Life events, marriages and sources on the site.** The edit form lists a person's life events
   (baptism, confirmation, education, occupation, residence, census, emigration, immigration, military
   service, burial and more): add, change or remove them, each with a date, a place, a description, a

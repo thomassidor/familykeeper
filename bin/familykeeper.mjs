@@ -23,6 +23,9 @@
 //   familykeeper restore <file> [--force]        put a backup in place (stop the server first)
 //   familykeeper revert <log id> [--dry-run]     undo one change from the log (a person, a link, a marriage, a photo
 //                                                tag or date, a place), as a new change; refused if changed again since
+//   familykeeper duplicates [--limit N]          people who may be in the tree twice, most likely first
+//   familykeeper merge <keep id> <other id> [--take name,birth,death,sex,about] [--dry-run]   make two records one:
+//                                                the other's events, photos, links and tags move to the kept one
 //   familykeeper check [file] [--media]          integrity and schema check; --media hashes every stored file
 //   familykeeper storage [status] | move inline|sidecar|folder | gc   where media bytes live (core/media-store.mjs)
 //   familykeeper files ls [folder]               the data folder inside the database
@@ -87,7 +90,7 @@ import { resolveConfig } from '../core/config.mjs';
 
 const argv = process.argv.slice(2);
 const flags = new Set(argv.filter((a) => a.startsWith('--')));
-const VALUE_FLAGS = ['--db', '--port', '--host', '--out', '--born-before', '--limit', '--key', '--people', '--note', '--group', '--into',
+const VALUE_FLAGS = ['--take', '--db', '--port', '--host', '--out', '--born-before', '--limit', '--key', '--people', '--note', '--group', '--into',
   '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--as', '--of', '--by', '--family', '--scope', '--kind', '--to-dir', '--keep'];
 const words = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && VALUE_FLAGS.includes(argv[i - 1])));
 const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : null; };
@@ -410,6 +413,44 @@ switch (cmd) {
     break;
   }
 
+  case 'duplicates': {
+    const { findDuplicates, personFacts, dismissedPairs } = await import('../core/merge-people.mjs');
+    const { treeJson } = await import('../core/materialize.mjs');
+    const d = await db();
+    const tree = JSON.parse(treeJson(d).json);
+    const pairs = findDuplicates(tree, { dismissed: dismissedPairs(d) });
+    const n = Number(opt('limit')) || 50;
+    const line = (f) => `${f.name} (${f.id})${f.years ? ` ${f.years}` : ''}${f.parents.length ? `, child of ${f.parents.join(' and ')}` : ''}${f.partners.length ? `, partner of ${f.partners.join(', ')}` : ''}`;
+    for (const x of pairs.slice(0, n)) console.log(`${line(personFacts(tree, x.a))}\n  = ${line(personFacts(tree, x.b))}\n  ${x.reasons.join(', ')}\n`);
+    console.log(pairs.length ? `${pairs.length} likely pair${pairs.length === 1 ? '' : 's'}${pairs.length > n ? ` (the first ${n} shown; --limit N for more)` : ''}. Merge one with: familykeeper merge <keep id> <other id>` : 'No likely duplicates.');
+    break;
+  }
+
+  case 'merge': {
+    const [keep, other] = rest;
+    if (!keep || !other) throw new Error('usage: familykeeper merge <keep id> <other id> [--take name,birth,death,sex,about] [--dry-run]');
+    const { comparePeople, mergePeople } = await import('../core/merge-people.mjs');
+    const { changeTree, isStored } = await import('../core/tree-store.mjs');
+    const d = await db();
+    if (!isStored(d)) throw new Error('People are merged this way once the tree is kept in the database: familykeeper tree store.');
+    const take = Object.fromEntries(String(opt('take') || '').split(',').filter(Boolean).map((k) => [k.trim(), 'other']));
+    const DRY = Symbol('dry run');
+    let cmp, r;
+    try {
+      changeTree(d, cliActor(), (ed) => {
+        cmp = comparePeople(ed, keep, other);
+        r = mergePeople(ed, keep, other, { take, why: 'command line' });
+        if (dryRun) throw DRY;
+      });
+    } catch (e) { if (e !== DRY) throw e; }
+    console.log(`${dryRun ? 'Dry run, nothing changed. It would have ' : ''}merged ${other} into ${keep} (${cmp.keepName}).`);
+    for (const x of cmp.differ) console.log(`  ${x.label}: ${take[x.part] ? `${x.other} (from ${other})` : `${x.keep} (kept; ${other} had ${x.other})`}`);
+    if (cmp.adds.length) console.log(`  from ${other}: ${cmp.adds.join('; ')}`);
+    if (r.families.length) console.log(`  families that became the same, merged: ${r.families.join(', ')}`);
+    if (!dryRun) console.log('Undo it with familykeeper revert <id> (see familykeeper log).');
+    break;
+  }
+
   case 'mcp': {
     const { serveMcp } = await import('../core/research/mcp.mjs');
     const pkg = JSON.parse(fs.readFileSync(path.join(config.appRoot, 'package.json'), 'utf8'));
@@ -700,7 +741,12 @@ async function personCommand(d, [sub, a, ...more]) {
     say([`added ${r.id}${relation ? ` as ${relation.as} of ${relation.to}${r.family ? ` (family ${r.family})` : ''}` : ''}`]);
   } else if (sub) {
     const out = readTree(d, (ed) => { const p = ed.person(sub); return p && { p, links: T.linksOf(ed, p), fams: p.spouseIn.map((fid) => ed.family(fid)) }; });
-    if (!out) throw new Error(`There is no person ${sub} in the tree.`);
+    if (!out) {
+      const to = readTree(d, (ed) => ed.doc('merged'))?.[sub];
+      if (!to) throw new Error(`There is no person ${sub} in the tree.`);
+      console.log(`${sub} was merged into ${to}.\n`);
+      return personCommand(d, [to]);
+    }
     const f = fieldsOf(out.p);
     console.log(`${T.nameOf(out.p)} (${sub})`);
     for (const [k, v] of Object.entries(f)) if (v !== '' && v !== false) console.log(`  ${k.padEnd(15)} ${k === 'about' ? String(v).slice(0, 200).replace(/\n/g, ' ') : v}`);

@@ -23,7 +23,7 @@ export async function loadTree() {
       const res = await fetch(`${DATA_BASE}tree.json`, { cache: 'no-cache' });
       if (!res.ok) throw new Error(`HTTP ${res.status} loading tree.json`);
       const json = JSON.parse(await res.text());
-      T = { meta: obj(json.meta), people: obj(json.people), families: obj(json.families), research: obj(json.research), albums: obj(json.albums) };
+      T = { meta: obj(json.meta), people: obj(json.people), families: obj(json.families), research: obj(json.research), albums: obj(json.albums), merged: obj(json.merged) };
       searchIndex = null; surnameIndex = null; dataVersion++;
       setTextFixes(T.meta.textFixes);
       try {
@@ -60,6 +60,8 @@ export const allPeople = () => Object.values(T.people);
 export const familyCount = () => Object.keys(T.families).length;
 export const allFamilies = () => Object.values(T.families);
 export const person = (id) => (id && T.people[id]) || null;
+/** The person a merged-away id now belongs to (core/merge-people.mjs keeps tree.merged), or null. */
+export const mergedInto = (id) => { const to = T.merged?.[id]; return to && T.people[to] ? to : null; };
 export const family = (id) => (id && T.families[id]) || null;
 export const rootId = () => (person(T.meta.root) ? T.meta.root : Object.keys(T.people)[0]);
 

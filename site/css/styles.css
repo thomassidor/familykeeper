@@ -1149,3 +1149,14 @@ button.chip { font: inherit; cursor: pointer; }
   .pe-ev-grid .pe-ev-rm, .pe-src .pe-src-rm { justify-self: start; }
 }
 .ev-note, .ev-src { font-size: .88rem; margin-top: .15rem; white-space: pre-line; }
+
+/* Admin → Duplicates */
+.dup-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+.dup-pair { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .75rem; }
+.dup-two { display: grid; grid-template-columns: 1fr auto 1fr; gap: .75rem; align-items: start; }
+.dup-eq { font-size: 1.4rem; color: var(--muted); align-self: center; }
+.dup-person { display: grid; gap: .1rem; min-width: 0; }
+.dup-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin: .4rem 0 0; }
+.dup-form { margin-top: .6rem; }
+.dup-choice { margin: .3rem 0; }
+@media (max-width: 40rem) { .dup-two { grid-template-columns: 1fr; } .dup-eq { display: none; } }
