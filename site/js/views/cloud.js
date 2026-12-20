@@ -155,6 +155,12 @@ function build(directOnly) {
  */
 function separate(nodes, grid) {
   const n = nodes.length;
+  // a few hundred clusters are quicker compared pair by pair than through the grid (whose cells a
+  // large cluster must look through many of); the grid pays off past that
+  if (n < GRID_FROM) {
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) push(nodes, i, j);
+    return;
+  }
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const p of nodes) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
   // never more cells than a few per cluster, however far apart they have drifted
@@ -178,19 +184,22 @@ function separate(nodes, grid) {
       }
     }
     near.sort((a, b) => a - b);
-    for (const j of near) {
-      const a = nodes[i], b = nodes[j];
-      const dx = b.x - a.x, dy = b.y - a.y;
-      const min = a.c.radius + b.c.radius + 22;
-      if (dx > min || dx < -min || dy > min || dy < -min) continue;
-      const d = Math.hypot(dx, dy) || 0.01;
-      if (d < min) {
-        const push = (min - d) / d / 2;
-        const py = Math.abs(dy) < 1 ? (i % 2 ? 1 : -1) * min * 0.02 : 0;
-        a.x -= dx * push * 0.35; b.x += dx * push * 0.35;
-        a.y -= dy * push * 1.3 + py; b.y += dy * push * 1.3 + py;
-      }
-    }
+    for (const j of near) push(nodes, i, j);
+  }
+}
+const GRID_FROM = 400;
+/** Clusters i and j (i < j) moved apart when they overlap. */
+function push(nodes, i, j) {
+  const a = nodes[i], b = nodes[j];
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const min = a.c.radius + b.c.radius + 22;
+  if (dx > min || dx < -min || dy > min || dy < -min) return;
+  const d = Math.hypot(dx, dy) || 0.01;
+  if (d < min) {
+    const p = (min - d) / d / 2;
+    const py = Math.abs(dy) < 1 ? (i % 2 ? 1 : -1) * min * 0.02 : 0;
+    a.x -= dx * p * 0.35; b.x += dx * p * 0.35;
+    a.y -= dy * p * 1.3 + py; b.y += dy * p * 1.3 + py;
   }
 }
 
