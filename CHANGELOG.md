@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **The full tree, the timeline and the image cloud are quick again.** The live server
+  (`serve --dev`) sent every photo at full size, so these pages loaded hundreds of megabytes and
+  the browser shrank each one while drawing. It now makes small copies (160 and 480 pixels, by the
+  size the page shows a photo at) the first time they are asked for and of every photo in the
+  background after it starts, kept in the cache folder by the photo's content hash: the pages load
+  a fiftieth of what they did, or less. A scan cut short at
+  the end still gets a thumbnail. Panning and zooming change the picture once per screen frame,
+  the full tree no longer measures its generation labels on every frame, and pointing at people in
+  the full tree and the image cloud only redraws what changes. The timeline lays out its photos
+  about three times faster, so zooming and the filters answer sooner. The layouts are unchanged.
+
 - **A new site header: one row at every width.** The links that do not fit go under **More**, and
   when fewer than three fit (a tablet, a phone) all of them go under **Menu**; the header no longer
   grows to two or three rows. The current page is a gold bar on the header's bottom edge. The search

@@ -313,6 +313,8 @@ such as USA stay), stray GEDCOM slashes and repeated words in names are removed.
 ## Privacy: public vs private builds
 
 `familykeeper build` copies `site/` to `dist/` with the tree, the photos it uses and thumbnails.
+`familykeeper serve --dev` makes thumbnails as they are asked for, and of every photo in the background
+after it starts; both keep them in the cache folder, by the photo's content hash.
 
 - **private** (the default): everything, living people and contact details included. Serve it with
   `familykeeper serve`, behind sign-in. Do not publish it openly.
@@ -345,7 +347,6 @@ test/                      node:test
 
 ## Known gaps
 
-- The dev preview loads full-size photos (no thumbnails); only builds have thumbnails.
 - Only the first parent family of a person is used for the tree (others appear on the person page).
 - Search covers names and years, not places.
 - The interface is in English only.

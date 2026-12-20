@@ -156,6 +156,9 @@ function build(directOnly) {
   return out;
 }
 
+// the cloud zooms in to 3x, but is mostly seen from further out: the small size up to a point
+const thumbFor = (px) => D.thumbSize(px * 1.5);
+
 function clusterHtml(n, i) {
   const c = n.c, p = c.p;
   const ph = D.primaryPhoto(p);
@@ -164,11 +167,11 @@ function clusterHtml(n, i) {
     <span class="cl-halo" style="width:${c.radius * 2}px;height:${c.radius * 2}px"></span>
     ${c.items.map((it, j) => it.kind === 'photo'
       ? html`<button type="button" class="cl-photo${it.ph.direct ? ' direct' : ''}${it.ph.record ? ' record' : ''}${it.ph.range ? ` est est-${it.ph.estimated}` : ''}" data-j="${j}" style="left:${Math.round(it.x - it.s / 2)}px;top:${Math.round(it.y - it.s / 2)}px;width:${it.s}px;height:${it.s}px"
-          title="${D.displayName(it.ph.owner)}${it.ph.takenRaw ? ` · ${it.ph.takenRaw}${it.ph.range ? ' (estimated, not confirmed)' : ''}` : ''}"><img src="${it.ph.thumb}" alt="Photo of ${D.displayName(it.ph.owner)}" loading="lazy" decoding="async">${it.ph.range && it.s >= 44 ? html`<span class="est-corner" aria-hidden="true">≈</span>` : ''}</button>`
+          title="${D.displayName(it.ph.owner)}${it.ph.takenRaw ? ` · ${it.ph.takenRaw}${it.ph.range ? ' (estimated, not confirmed)' : ''}` : ''}"><img src="${D.thumbUrl(it.ph.m, thumbFor(it.s))}" alt="Photo of ${D.displayName(it.ph.owner)}" loading="lazy" decoding="async">${it.ph.range && it.s >= 44 ? html`<span class="est-corner" aria-hidden="true">≈</span>` : ''}</button>`
       : html`<a class="cl-event cat-${it.e.cat}${it.e.research ? ' res' : ''}" href="${it.e.href}" style="left:${Math.round(it.x - it.s / 2)}px;top:${Math.round(it.y - it.s / 2)}px;width:${it.s}px;height:${it.s}px;font-size:${(it.s / 64).toFixed(2)}rem" title="${Hs.eventText(it.e)}">
           <span class="cl-ev-icon" aria-hidden="true">${it.e.icon}</span><span class="cl-ev-label">${it.e.label}</span><span class="cl-ev-year">${it.e.date.year}</span></a>`)}
     <a class="cl-person sex-${sex}" href="#/person/${encodeURIComponent(p.id)}" style="width:${c.portrait}px;height:${c.portrait}px;left:${-c.portrait / 2}px;top:${-c.portrait / 2}px">
-      <img src="${ph ? D.thumbUrl(ph) : D.silhouette(p)}" alt="" loading="lazy" decoding="async">
+      <img src="${ph ? D.thumbUrl(ph, thumbFor(c.portrait)) : D.silhouette(p)}" alt="" loading="lazy" decoding="async">
       <span class="cl-name">${D.displayName(p)}<span>${D.lifeYears(p)}</span></span></a>
   </div>`;
 }
@@ -227,26 +230,31 @@ export function renderCloud(app) {
   });
 
   // hover a cluster: light up its ties
-  const paths = [...app.querySelectorAll('.cl-links path')];
   const clusterEls = [...app.querySelectorAll('.cl-cluster')];
+  const tiesOf = clusterEls.map(() => []);
+  for (const p of app.querySelectorAll('.cl-links path')) { tiesOf[+p.dataset.a].push(p); tiesOf[+p.dataset.b].push(p); }
+  // only what changes is touched: the lit cluster, its ties and the clusters at their other ends
+  let lit = [], litI = null;
+  const clear = () => { for (const el of lit) el.classList.remove('hl', 'near'); lit = []; litI = null; page.classList.remove('hovering'); };
   const light = (i) => {
-    page.classList.add('hovering');
-    for (const el of clusterEls) el.classList.toggle('hl', el.dataset.i === String(i));
-    for (const p of paths) {
-      const on = p.dataset.a === String(i) || p.dataset.b === String(i);
-      p.classList.toggle('hl', on);
-      if (on) { clusterEls[+p.dataset.a].classList.add('near'); clusterEls[+p.dataset.b].classList.add('near'); }
+    if (i === litI) return;            // still the same cluster
+    for (const el of lit) el.classList.remove('hl', 'near');
+    lit = [clusterEls[i]]; litI = i;
+    clusterEls[i].classList.add('hl');
+    for (const p of tiesOf[i]) {
+      p.classList.add('hl'); lit.push(p);
+      for (const j of [+p.dataset.a, +p.dataset.b]) if (j !== i) { clusterEls[j].classList.add('near'); lit.push(clusterEls[j]); }
     }
+    page.classList.add('hovering');
   };
-  const clear = () => { page.classList.remove('hovering'); for (const el of clusterEls) el.classList.remove('hl', 'near'); for (const p of paths) p.classList.remove('hl'); };
   const layer = app.querySelector('.cl-clusters');
   layer.addEventListener('pointerover', (e) => {
     if (vp.dataset.dragged === '1') return;
     const c = e.target.closest('.cl-cluster'); if (!c) return;
-    clear(); light(c.dataset.i);
+    light(+c.dataset.i);
   });
   layer.addEventListener('pointerleave', clear);
-  layer.addEventListener('focusin', (e) => { const c = e.target.closest('.cl-cluster'); if (c) { clear(); light(c.dataset.i); } });
+  layer.addEventListener('focusin', (e) => { const c = e.target.closest('.cl-cluster'); if (c) light(+c.dataset.i); });
 
   layer.addEventListener('click', (e) => {
     if (vp.dataset.dragged === '1') { e.preventDefault(); return; }
