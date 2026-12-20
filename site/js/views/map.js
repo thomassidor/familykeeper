@@ -463,8 +463,8 @@ export async function renderMap(app, params) {
 
   // ---------- time ----------
   let shownYear = null, panelYear = null;
-  function setT(t, { fromSlider = false } = {}) {
-    T = Math.max(start, Math.min(end, t));
+  function setT(at, { fromSlider = false } = {}) {
+    T = Math.max(start, Math.min(end, at));
     if (!fromSlider) range.value = String(T);
     const y = Math.floor(T);
     if (y !== shownYear) {
