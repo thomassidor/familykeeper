@@ -109,6 +109,43 @@ export function blockSource(db, source, reason, { taskId = null } = {}) {
 
 // ---------- the rate limiter ----------
 
+const DAY = 864e5;
+/** An ISO time as "2026-12-20 17:37 UTC". */
+export const utc = (iso) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
+
+/**
+ * Requests in the last 24 hours, against a limit: all of research (the daily budget) or one source (its
+ * daily cap). The window rolls, so requests free up one by one as they turn 24 hours old: freeAt(n) is
+ * when at least n are free (null if they are free now, or never are).
+ */
+export function requestUse(db, { sourceId = null, limit, now = Date.now() }) {
+  const since = new Date(now - DAY).toISOString();
+  const rows = sourceId == null
+    ? db.raw.prepare('SELECT at FROM source_requests WHERE at > ? ORDER BY at').all(since)
+    : db.raw.prepare('SELECT at FROM source_requests WHERE source_id = ? AND at > ? ORDER BY at').all(sourceId, since);
+  const used = rows.length, left = Math.max(0, limit - used);
+  const freeAt = (n) => {
+    if (left >= n) return null;
+    const row = rows[used - limit + n - 1];   // when this one turns 24 hours old, n are free
+    return row ? new Date(Date.parse(row.at) + DAY).toISOString() : null;
+  };
+  return { used, limit, left, freeAt };
+}
+
+/**
+ * When a source's pause after a round ends for this task, or null. The pause runs from the source's last
+ * request in an earlier round (or, for a task outside a round, by another task); requests outside a task
+ * (a test query) do not start it, and a round's own requests do not hold it up.
+ */
+export function restUntil(db, source, task) {
+  const sec = source.policy.cooldownSec;
+  if (!sec || !task) return null;
+  const last = db.raw.prepare(`SELECT MAX(r.at) at FROM source_requests r JOIN research_tasks t ON t.id = r.task_id
+    WHERE r.source_id = ? AND t.id != ? AND (? IS NULL OR t.round_id IS NULL OR t.round_id != ?)`).get(source.id, task.id, task.round_id, task.round_id).at;
+  const until = last ? Date.parse(last) + sec * 1000 : 0;
+  return until > Date.now() ? new Date(until).toISOString() : null;
+}
+
 function taskInfo(db, taskId) {
   if (taskId == null) return null;
   const t = db.raw.prepare('SELECT id, round_id, status, error FROM research_tasks WHERE id = ?').get(taskId);
@@ -128,11 +165,13 @@ async function claimSlot(db, source, task, url, kind, pol) {
     let wait = 0, id = null;
     try {
       const last = raw.prepare('SELECT MAX(at) at FROM source_requests WHERE source_id = ?').get(source.id).at;
-      const dayAgo = new Date(Date.now() - 864e5).toISOString();
-      const daySource = raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE source_id = ? AND at > ?').get(source.id, dayAgo).n;
-      const dayAll = raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE at > ?').get(dayAgo).n;
-      if (daySource >= p.dailyCap) throw new ToolError(`${source.name}: the daily limit of ${p.dailyCap} requests is used up. Finish with what you have.`, { stop: true });
-      if (dayAll >= pol.budget.requestsPerDay) throw new ToolError(`The research budget of ${pol.budget.requestsPerDay} requests a day is used up. Finish with what you have.`, { stop: true });
+      const daySource = requestUse(db, { sourceId: source.id, limit: p.dailyCap });
+      const dayAll = requestUse(db, { limit: pol.budget.requestsPerDay });
+      const until = (u) => (u.freeAt(1) ? ` until ${utc(u.freeAt(1))}` : '');
+      if (!daySource.left) throw new ToolError(`${source.name}: the daily limit of ${p.dailyCap} requests is used up${until(daySource)}. Finish with what you have, and list what is left in openQuestions.`, { stop: true });
+      if (!dayAll.left) throw new ToolError(`The research budget of ${pol.budget.requestsPerDay} requests a day is used up${until(dayAll)}. Finish with what you have, and list what is left in openQuestions.`, { stop: true });
+      const rest = restUntil(db, source, task);
+      if (rest) throw new ToolError(`${source.name} rests ${Math.round(p.cooldownSec / 60)} min after a round, until ${utc(rest)}. Use other sources, or finish and list what is left in openQuestions.`);
       if (task) {
         const mine = raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE task_id = ? AND source_id = ?').get(task.id, source.id).n;
         if (mine >= p.maxPerTask) throw new ToolError(`${source.name}: this task has used its ${p.maxPerTask} requests. Finish with what you have, and list what is left in openQuestions.`, { stop: true });

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Research waits for its budget instead of wasting rounds.** `research status` (and the MCP tool
+  `research_status`, and Admin → Research) shows the requests made in the last 24 hours against the
+  daily budget, how many a round needs (an eighth of the budget, at most a round's), and when enough are
+  free; a source whose own daily cap is used up says until when. While too little is left, no round
+  starts and the leads say why; before, a round's tasks started and stopped at their first request. A
+  refusal for the budget or a cap now says when requests free up. A task that made no request and
+  recorded no finding proposes nothing: its lead stays ready (before, it proposed "mark done").
+- **A source's pause after a round holds for every request.** It was only checked when a round chose
+  its leads, so a lead using another source could still reach a resting one. Now every request of a
+  later round is refused until the pause ends (the round's own requests are not held up), and a test
+  query no longer starts the pause.
+
 - **Approving a tree fix corrects the tree.** A research finding that differs from the tree can carry
   the correction its record supports (`change`: the person's fields, a spouse, the marriage), and
   approving the tree fix makes it in the tree kept in the database, in the same transaction as the

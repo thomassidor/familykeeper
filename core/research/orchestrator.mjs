@@ -17,7 +17,7 @@ import { applyChanges, ChangeRejected } from '../imports.mjs';
 import { policy, personBlocked, livingCutoff } from './policy.mjs';
 import { isStored, changeTree } from '../tree-store.mjs';
 import { applyChange, checkChange, describeChange } from '../tree-edit.mjs';
-import { runCanary } from './fetcher.mjs';
+import { runCanary, requestUse, utc } from './fetcher.mjs';
 import * as S from './store.mjs';
 
 const now = () => new Date().toISOString();
@@ -41,11 +41,27 @@ function sourceUnavailable(db, s, cooldownSkip = true, browser = false) {
   if (s.access === 'forbidden' || (s.access !== 'open' && !browser)) return `${s.name}: ${s.access === 'owner' ? 'only the owner can search it' : s.access === 'login' ? 'needs a login' : 'off limits'}`;
   if (s.state === 'blocked' && (!s.blocked_until || Date.parse(s.blocked_until) > Date.now() || s.canary)) return `${s.name}: blocked${s.blocked_until ? ` until ${s.blocked_until.slice(0, 10)}` : ''}${s.canary && !s.canary.url ? ' (needs a test query)' : ''}`;
   if (cooldownSkip && s.policy.cooldownSec) {
-    const last = db.raw.prepare('SELECT MAX(at) at FROM source_requests WHERE source_id = ?').get(s.id).at;
+    // the pause after a round runs from the last request a task made (a test query does not start it)
+    const last = db.raw.prepare('SELECT MAX(at) at FROM source_requests WHERE source_id = ? AND task_id IS NOT NULL').get(s.id).at;
     if (last && Date.parse(last) + s.policy.cooldownSec * 1000 > Date.now()) return `${s.name}: resting until ${new Date(Date.parse(last) + s.policy.cooldownSec * 1000).toISOString().slice(11, 16)} UTC`;
   }
+  const day = requestUse(db, { sourceId: s.id, limit: s.policy.dailyCap });
+  if (!day.left) return `${s.name}: its ${s.policy.dailyCap} requests a day are used up${day.freeAt(1) ? ` until ${utc(day.freeAt(1))}` : ''}`;
   return null;
 }
+
+/**
+ * The daily request budget (research.budget.requestsPerDay, over a rolling 24 hours, all sources
+ * together): used, left, how many a round needs to be worth starting (an eighth of the day's budget, at
+ * most a round's), and when that many are free (enoughAt; null when they are free now).
+ */
+export function requestBudget(db, pol = policy(db)) {
+  const u = requestUse(db, { limit: pol.budget.requestsPerDay });
+  const need = Math.max(1, Math.min(pol.budget.requestsPerRound, Math.round(pol.budget.requestsPerDay / 8)));
+  return { used: u.used, limit: u.limit, left: u.left, need, enoughAt: u.left >= need ? null : u.freeAt(need) };
+}
+
+const budgetReason = (b) => `the daily request budget is ${b.left ? `nearly used up (${b.left} of ${b.limit} left; a round needs ${b.need})` : `used up (${b.limit} in 24 hours)`}${b.enoughAt ? `; a round can start at ${utc(b.enoughAt)}` : ''}`;
 
 /**
  * The leads a round would take, in order, and why the others wait. Deterministic: priority, then plan order.
@@ -79,7 +95,14 @@ export function selectLeads(db, { max = null, runner = 'claude-code' } = {}) {
     take.push({ lead, sources: usable });
     for (const s of usable) busy.set(s.id, (busy.get(s.id) || 0) + 1);
   }
-  return { take, skipped };
+  // with too little of the daily request budget left, its tasks would stop at their first request
+  const budget = requestBudget(db, pol);
+  if (budget.left < budget.need) {
+    const reason = budgetReason(budget);
+    const wait = [...take.map(({ lead }) => ({ lead, reason })), ...skipped.map((x) => (x.reason === 'round is full' ? { ...x, reason } : x))];
+    return { take: [], skipped: wait, budget };
+  }
+  return { take, skipped, budget };
 }
 
 // ---------- briefs ----------
@@ -250,8 +273,9 @@ export async function startRound(db, { runner = 'claude-code', trigger = 'manual
     if (s.state === 'blocked' && s.canary?.url && s.blocked_until && Date.parse(s.blocked_until) <= Date.now()) checks.push({ source: s.id, ...(await runCanary(db, s, { fetchImpl })) });
   }
 
-  const { take, skipped } = selectLeads(db, { max, runner });
-  if (!take.length) return { round: null, tasks: [], skipped, checks, message: 'Nothing is ready: every ready lead waits for a source, or the plan has no ready leads.' };
+  const { take, skipped, budget } = selectLeads(db, { max, runner });
+  if (!take.length) return { round: null, tasks: [], skipped, checks, budget,
+    message: budget.left < budget.need ? `No round now: ${budgetReason(budget)}.` : 'Nothing is ready: every ready lead waits for a source, or the plan has no ready leads.' };
 
   const roundId = Number(db.raw.prepare('INSERT INTO research_rounds (started_at, mode, trigger, runner, status) VALUES (?, ?, ?, ?, ?)').run(now(), pol.mode, trigger, runner, 'running').lastInsertRowid);
   const tasks = [];
@@ -366,7 +390,11 @@ export function finishTask(db, taskId, { summary = '', openQuestions = [], repor
   for (const { payload: { person, finding } } of findings) {
     if (finding.conflictsWith || finding.change) S.addProposal(db, { kind: 'tree-fix', title: `${finding.title}: differs from the tree`, payload: { person, finding: finding.id, group, conflict: finding.conflictsWith || null, confidence: finding.confidence, ...(finding.change ? { change: finding.change } : {}) }, fromTask: taskId });
   }
-  if (lead) {
+  // a task that made no request and recorded no finding (a limit stopped it at once) read nothing: its
+  // lead stays as it is, ready for a later round, and its notes (which only restate the lead) propose nothing
+  const researched = findings.length > 0 || Boolean(db.raw.prepare('SELECT 1 FROM source_requests WHERE task_id = ? LIMIT 1').get(taskId));
+  if (lead && !researched) S.logEvent(db, 'task', `Task ${taskId} (${lead.id}) researched nothing; the lead stays ${lead.state}.`, { taskId, roundId: t.round_id });
+  if (lead && researched) {
     const stoppedEarly = t.status === 'stopped';
     const next = stoppedEarly ? 'ready' : 'done';
     const pid = S.addProposal(db, { kind: 'lead-state', title: `Lead "${lead.title}": ${stoppedEarly ? 'stopped early, keep it ready' : 'mark done'}`, payload: { lead: lead.id, state: next, group }, fromTask: taskId, state: auto ? 'approved' : 'open' });
@@ -479,9 +507,9 @@ export function overview(db) {
   const leads = S.listLeads(db);
   const counts = leads.reduce((m, l) => ((m[l.state] = (m[l.state] || 0) + 1), m), {});
   const round = runningRound(db);
-  const { take, skipped } = selectLeads(db);
+  const { take, skipped, budget } = selectLeads(db);
   return {
-    paused: pol.paused, mode: pol.mode, budget: pol.budget,
+    paused: pol.paused, mode: pol.mode, budget: pol.budget, requests: budget,
     leads: counts,
     next: take.map(({ lead, sources }) => ({ id: lead.id, title: lead.title, priority: lead.priority, sources: sources.map((s) => s.id) })),
     waiting: skipped.filter((x) => x.reason !== 'round is full').slice(0, 30).map(({ lead, reason }) => ({ id: lead.id, title: lead.title, reason })),
@@ -490,7 +518,7 @@ export function overview(db) {
     rounds: db.raw.prepare('SELECT id, started_at, ended_at, status, runner, trigger, report_md FROM research_rounds ORDER BY id DESC LIMIT 10').all(),
     proposals: S.listProposals(db, 'open').map((p) => (p.payload?.change ? { ...p, changeText: describeChange(p.payload.change) } : p)),
     sources: S.listSources(db).map((s) => ({ ...s, rules: S.rulesText(s, { browser: pol.browser }), unavailable: sourceUnavailable(db, s, true, pol.browser),
-      requestsToday: db.raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE source_id = ? AND at > ?').get(s.id, new Date(Date.now() - 864e5).toISOString()).n })),
+      ...(({ used, left, freeAt }) => ({ requestsToday: used, requestsLeft: left, freeAt: left ? null : freeAt(1) }))(requestUse(db, { sourceId: s.id, limit: s.policy.dailyCap })) })),
     events: S.listEvents(db, 30),
   };
 }

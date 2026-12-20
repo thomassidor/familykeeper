@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { treeJson } from '../materialize.mjs';
 import { dbVfs } from '../vfs.mjs';
 import { mediaStore } from '../media-store.mjs';
-import { fetchForTask, renderForTask, claimForBrowser, reportRefusal, imageAddress, htmlToText, scriptDataText, titleOf, storeImage, ToolError } from './fetcher.mjs';
+import { fetchForTask, renderForTask, claimForBrowser, reportRefusal, imageAddress, htmlToText, scriptDataText, titleOf, storeImage, ToolError, utc } from './fetcher.mjs';
 import { policy, personBlocked } from './policy.mjs';
 import * as O from './orchestrator.mjs';
 import * as S from './store.mjs';
@@ -355,6 +355,10 @@ export const driverTools = [
     run(db) {
       const o = O.overview(db);
       const lines = [`Research is ${o.paused ? 'PAUSED' : 'active'} (${o.mode} mode, browser ${policy(db).browser ? 'on: researchers may also use Claude in Chrome' : 'off'}). Leads: ${Object.entries(o.leads).map(([k, v]) => `${v} ${k}`).join(', ')}.`];
+      const b = o.requests;
+      lines.push(`Requests in the last 24 hours: ${b.used} of the daily budget of ${b.limit} (${b.left} left; a round needs ${b.need}).${b.enoughAt ? ` Enough are free for a round at ${utc(b.enoughAt)}.` : ''}`);
+      const full = o.sources.filter((x) => x.access !== 'forbidden' && !x.requestsLeft);
+      if (full.length) lines.push(...full.map((x) => `${x.name}: its ${x.policy.dailyCap} requests a day are used up${x.freeAt ? ` until ${utc(x.freeAt)}` : ''}.`));
       if (o.round) {
         lines.push('', `Round ${o.round.id} is running:`);
         for (const t of o.round.tasks) lines.push(`- task ${t.id} (${t.lead}): ${t.status}, ${t.requests} request(s), ${t.recorded} finding(s)${t.error ? ` — ${t.error}` : ''}`);

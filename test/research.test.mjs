@@ -458,6 +458,7 @@ test('approving proposals changes the plan; autonomous mode applies plan changes
   const { db } = demo();
   const r = await O.startRound(db, { max: 1 });
   const id = r.tasks[0].id;
+  await fetchForTask(db, { taskId: id, url: `${base}/record/1` });   // searched, and found nothing
   await callTool(db, 'finish_task', { task_id: id, summary: 'Nothing found.', open_questions: ['Try the 1880 census.'] });
   const lead = S.listProposals(db, 'open').find((p) => p.kind === 'lead-state');
   O.decide(db, lead.id, true, { by: 'test' });
@@ -470,6 +471,7 @@ test('approving proposals changes the plan; autonomous mode applies plan changes
 
   db.setSetting('research.mode', 'autonomous');
   const r2 = await O.startRound(db, { max: 1 });
+  await fetchForTask(db, { taskId: r2.tasks[0].id, url: `${base}/record/2` });
   await callTool(db, 'finish_task', { task_id: r2.tasks[0].id, summary: 'Done.' });
   assert.equal(S.getLead(db, r2.tasks[0].lead).state, 'done');
   db.close();
@@ -527,9 +529,81 @@ test('a lead is not taken again while its last task waits for a decision or a ta
   const { db } = demo();
   const r = await O.startRound(db, { max: 1 });
   assert.match(O.selectLeads(db).skipped.find((x) => x.lead.id === 'carl-baptism').reason, /working on it/);
+  await fetchForTask(db, { taskId: r.tasks[0].id, url: `${base}/record/1` });
   await callTool(db, 'finish_task', { task_id: r.tasks[0].id, summary: 'x' });
   assert.match(O.selectLeads(db).skipped.find((x) => x.lead.id === 'carl-baptism').reason, /waits for your decision/);
   O.decide(db, S.listProposals(db, 'open').find((p) => p.kind === 'lead-state').id, false, { by: 'test' });
   assert.ok(O.selectLeads(db).take.some((x) => x.lead.id === 'carl-baptism'));
+  db.close();
+});
+
+/** Requests made earlier, at the given ages in hours (outside any task, as a test query would be). */
+function pastRequests(db, hours, source = 'demo-archive') {
+  for (const h of hours) db.raw.prepare('INSERT INTO source_requests (task_id, source_id, kind, url, at, status) VALUES (NULL, ?, ?, ?, ?, 200)').run(source, 'page', `${base}/old`, new Date(Date.now() - h * 3600e3).toISOString());
+}
+
+test('the daily request budget: status shows what is used and when a round can start; no round starts that would stop at once', async () => {
+  const { db } = demo();
+  pastRequests(db, [23, 23, 22, ...Array(12).fill(1)]);   // 15 requests in the last 24 hours
+  // a source whose own daily cap is used up waits, and says until when
+  S.upsertSource(db, { ...S.getSource(db, 'demo-archive'), policy: { ...S.getSource(db, 'demo-archive').policy, dailyCap: 15 } });
+  assert.match(O.selectLeads(db).skipped.find((x) => x.lead.id === 'carl-baptism').reason, /its 15 requests a day are used up until \d{4}-\d\d-\d\d \d\d:\d\d UTC/);
+  S.upsertSource(db, { ...S.getSource(db, 'demo-archive'), policy: { ...S.getSource(db, 'demo-archive').policy, dailyCap: 100 } });
+
+  // a budget of 16: one left, and a round needs 2 (an eighth of the budget); the first old request frees in about an hour
+  db.setSetting('research.budget.requestsPerDay', '16');
+  const b = O.requestBudget(db);
+  assert.deepEqual([b.used, b.left, b.need], [15, 1, 2]);
+  assert.ok(Math.abs(Date.parse(b.enoughAt) - (Date.now() + 3600e3)) < 60e3, `enoughAt ${b.enoughAt}`);
+  const sel = O.selectLeads(db);
+  assert.equal(sel.take.length, 0);
+  assert.match(sel.skipped.find((x) => x.lead.id === 'carl-baptism').reason, /budget is nearly used up \(1 of 16 left; a round needs 2\); a round can start at/);
+  assert.match(sel.skipped.find((x) => x.lead.id === 'owner-only').reason, /only the owner/, 'other reasons stay');
+  const r = await O.startRound(db);
+  assert.equal(r.round, null);
+  assert.match(r.message, /^No round now: the daily request budget/);
+  const status = (await callTool(db, 'research_status', {})).text;
+  assert.match(status, /Requests in the last 24 hours: 15 of the daily budget of 16 \(1 left; a round needs 2\)\. Enough are free for a round at/);
+  assert.match(status, /Next round would take:\n- nothing/);
+
+  // with room for a round, the round starts; at the budget, a request is refused with the time it frees up
+  db.setSetting('research.budget.requestsPerDay', '800');
+  const round = await O.startRound(db, { max: 2 });
+  const [a, c] = round.tasks.map((t) => t.id);
+  db.setSetting('research.budget.requestsPerDay', '16');
+  await fetchForTask(db, { taskId: a, url: `${base}/record/1` });
+  await assert.rejects(fetchForTask(db, { taskId: a, url: `${base}/record/2` }), (e) => e instanceof ToolError && e.stop && /16 requests a day is used up until \d{4}-\d\d-\d\d \d\d:\d\d UTC/.test(e.message));
+
+  // the task that read nothing leaves its lead as it was, with nothing to decide; the other proposes its lead state
+  await callTool(db, 'finish_task', { task_id: c, summary: 'Not researched: the budget was used up.', open_questions: ['Repeat this lead.'] });
+  await callTool(db, 'finish_task', { task_id: a, summary: 'Read one record.' });
+  const proposals = S.listProposals(db, 'open');
+  const leadOf = (id) => round.tasks.find((t) => t.id === id).lead;
+  assert.equal(proposals.filter((p) => p.payload?.lead === leadOf(c) || p.payload?.from === O.getTask(db, c).group_id).length, 0);
+  assert.equal(S.getLead(db, leadOf(c)).state, 'ready');
+  assert.ok(proposals.some((p) => p.kind === 'lead-state' && p.payload.lead === leadOf(a)));
+  assert.ok(S.listEvents(db).some((e) => /researched nothing/.test(e.text)));
+  db.close();
+});
+
+test("a source's pause after a round holds for every request of a later round, not within the round, and a test query does not start it", async () => {
+  const { db } = demo();
+  S.upsertSource(db, { ...S.getSource(db, 'demo-archive'), policy: { ...S.getSource(db, 'demo-archive').policy, cooldownSec: 3600 } });
+  pastRequests(db, [0]);   // a test query just now
+  assert.ok(O.selectLeads(db).take.some((x) => x.lead.id === 'carl-baptism'), 'a test query does not start the pause');
+
+  const one = await O.startRound(db, { max: 1 });
+  const a = one.tasks[0].id;
+  await fetchForTask(db, { taskId: a, url: `${base}/record/1` });
+  await fetchForTask(db, { taskId: a, url: `${base}/record/2` });   // the round's own requests do not hold it up
+  await callTool(db, 'finish_task', { task_id: a, summary: 'x' });
+  assert.match(O.selectLeads(db).skipped.find((x) => x.lead.id === 'anna-death').reason, /resting until/);
+
+  // a later round, started for another lead, cannot reach the resting source anyway
+  S.upsertLead(db, 'example-branch', { id: 'elsewhere', title: 'Somewhere else', state: 'ready', priority: 1, where: 'a library', people: ['I2'] }, 3);
+  const two = await O.startRound(db, { max: 1 });
+  assert.deepEqual(two.tasks.map((t) => t.lead), ['elsewhere']);
+  await assert.rejects(fetchForTask(db, { taskId: two.tasks[0].id, url: `${base}/record/3` }), (e) => e instanceof ToolError && !e.stop && /rests 60 min after a round, until \d{4}-\d\d-\d\d \d\d:\d\d UTC/.test(e.message));
+  assert.equal(db.raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE task_id = ?').get(two.tasks[0].id).n, 0);
   db.close();
 });
