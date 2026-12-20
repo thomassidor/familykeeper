@@ -17,6 +17,38 @@
   admin account, make an admin account and give its code once (the server writes it to
   `sign-in-code.txt` in the cache folder). Memories and log entries from the shared codes keep the
   names they were made with.
+- **Each research lead can run on its own model and effort.** `research.model` (default `ai.model`,
+  else Claude Opus 5.5) and `research.effort` (default `high`) set them for all researchers;
+  `familykeeper research lead <id> model <id>` or `effort <level>` sets them for one lead (`-` goes
+  back to the settings), for example a cheaper model for re-reading an index. `start_round` now names
+  the model and effort for each sub-agent it asks Claude Code to start, so a round no longer runs on
+  whatever model the session that starts it uses. Each task records its model.
+- **Rounds run with the Claude API cost less and finish more cleanly.**
+  - Old tool results (pages, images) are cleared from the researcher's context on the server once it
+    passes 100,000 tokens, keeping the newest four and clearing at least 30,000 tokens at a time (each
+    clearing costs one cache write). Thinking is kept. The researcher is told to record what it will
+    need as soon as it has it.
+  - A task budget in tokens (`research.budget.tokensPerTask`, default 300,000; 0 for none) lets the
+    model see its countdown. The dollar budgets still stop a task; the turn cap rises from 80 to 250 and
+    is only a safety net now.
+  - A model without a server-side fallback (Claude Haiku) is no longer sent one.
+- **The cost of research is complete.** Web searches count ($10 per 1,000), an answer from a fallback
+  model costs at that model's prices, and the planner's cost goes with its round, in the round's and
+  the day's spend.
+- **Research on a Claude subscription, without the Claude API.**
+  - The planner after a round can run in Claude Code: `plan_round` gives it the round's material and
+    the planner's instructions, and `propose_plan` takes its answer, with the same checks as the
+    planner run with the API. `start_round` asks the session that runs the round to start a planning
+    sub-agent once the researchers have finished.
+  - The planner (either kind) now sees the new leads already waiting for the owner, and proposes
+    neither those again nor a state already proposed for a lead, so the queue no longer fills with
+    repeats.
+  - With `research.planLimitPercent` set (for example 80), `start_round` tells the session that runs
+    the rounds to start no new round once any of its plan's usage limits is at that percentage.
+    `start_round` also asks it to verify the round and to record what the agents used
+    (`familykeeper research usage`).
+  - `research status` shows the model use in API list prices as a measure to compare tasks by, and
+    mentions the API runner's daily stop only where tasks have run with the API.
 - **The planner after a round runs again.** It asked the model for a forced tool choice, which current
   models refuse, and a round run with the Claude API handed it no model at all; both failures went
   only to the log. It now asks for the tool in its prompt, thinks at high effort, falls back to another

@@ -27,7 +27,14 @@ const DEFAULTS = {
   'research.browser': '0',
   'research.browserPath': '',
   'research.review': '1',
+  'research.model': '',
+  'research.effort': 'high',
+  'research.budget.tokensPerTask': '300000',
+  'research.planLimitPercent': '',
 };
+
+export const DEFAULT_MODEL = 'claude-opus-5-5';
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 export const POLICY_HELP = {
   'research.mode': 'manual: an admin starts each round; supervised: rounds run, plan changes wait for approval; autonomous: rounds keep running until paused or out of budget.',
@@ -40,6 +47,10 @@ export const POLICY_HELP = {
   'research.browser': '1 lets researchers run by Claude Code also use a browser (Claude in Chrome), for sites that need JavaScript or a sign-in the owner already has there. Each page is claimed with browser_visit first, so the archive limits and the record of what was read still hold.',
   'research.review': '1 (default): after a round run here with the Claude API, re-open every page its findings cite to check they show what the findings say (within the archive limits), and let a planner propose lead states, new leads and questions. 0: neither.',
   'research.browserPath': 'A Chrome or Edge executable for rendering pages (fetch_page render: true). Default: an installed Chrome, then Edge.',
+  'research.model': 'The model researchers run on (a Claude model id). Default: ai.model, else claude-opus-5-5. A lead can name its own (familykeeper research lead <id> model <id>). Claude Code rounds pass it to each sub-agent as opus, sonnet, haiku or fable.',
+  'research.effort': 'How hard researchers think: low, medium, high (default), xhigh or max. A lead can set its own (familykeeper research lead <id> effort <level>).',
+  'research.budget.tokensPerTask': 'A task budget for researchers run with the Claude API, in tokens they read or write (at least 20000; 0: none). The model sees the countdown and finishes in time; it does not cut a task off.',
+  'research.planLimitPercent': 'For Claude Code rounds: no new round once any of the plan\'s usage limits is at this percentage or more (the session that runs the rounds checks before each one). Empty: no such check.',
 };
 
 /** People born before this year with no death recorded are taken to have died: this year − privacy.assumeDeceasedAfterYears (100). */
@@ -73,7 +84,25 @@ export function policy(db) {
     maxWaitSec: num('research.maxWaitSec'),
     browser: g('research.browser') === '1',
     review: g('research.review') !== '0',
+    model: String(g('research.model') || db.setting('ai.model') || DEFAULT_MODEL).trim(),
+    effort: EFFORTS.includes(g('research.effort')) ? g('research.effort') : 'high',
+    tokensPerTask: Math.max(0, Number(g('research.budget.tokensPerTask')) || 0),
+    planLimitPercent: Number(g('research.planLimitPercent')) || null,
   };
+}
+
+/** The model and effort a lead's researcher runs with: the lead's own, else the settings. */
+export function runFor(pol, lead) {
+  return {
+    model: String(lead?.model || pol.model).trim(),
+    effort: EFFORTS.includes(lead?.effort) ? lead.effort : pol.effort,
+  };
+}
+
+/** What Claude Code calls a model when it starts a sub-agent (its Agent tool takes these names). */
+export function agentModel(model) {
+  const m = String(model).toLowerCase();
+  return /fable|mythos/.test(m) ? 'fable' : /opus/.test(m) ? 'opus' : /sonnet/.test(m) ? 'sonnet' : /haiku/.test(m) ? 'haiku' : 'opus';
 }
 
 /** Is research about this person allowed? Returns null if yes, else the reason. */
