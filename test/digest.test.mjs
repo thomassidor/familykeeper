@@ -9,6 +9,7 @@ import { familyCalendar } from '../core/ics.mjs';
 import { openDb } from '../core/db.mjs';
 import { loadDemo } from '../core/demo.mjs';
 import { storeTree } from '../core/tree-store.mjs';
+import { treeJson } from '../core/materialize.mjs';
 import { tmpdir, startServer, signIn } from './helpers.mjs';
 
 const date = (y, m, d, raw = null) => ({ year: y, month: m, day: d, raw: raw || `${d} ${m} ${y}` });
@@ -47,6 +48,10 @@ test('the calendar feed', () => {
   assert.match(ics, /SUMMARY:Bo Living and Ann Living: wedding anniversary/);
   for (const l of ics.split('\r\n')) assert.ok(Buffer.byteLength(l) <= 75, l);
   assert.match(ics, /X-WR-CALNAME:The Living family\\, with a long name that will need folding so\r\n mewhere/);
+  const da = familyCalendar(tree, { name: (id) => tree.people[id].name.full, locale: 'da-DK', now: new Date(Date.UTC(2026, 5, 1)) });
+  assert.match(da, /X-WR-CALNAME:Fødselsdage i familien\r\n/);
+  assert.match(da, /SUMMARY:Ann Living har fødselsdag\r\n/);
+  assert.match(da, /SUMMARY:Bo Living og Ann Living: bryllupsdag/);
 });
 
 /** A mail server that takes one message at a time and keeps them. */
@@ -158,6 +163,13 @@ test('the weekly e-mail, What\'s new, Your account and the calendar link', async
     const slot = lastSlot(db2, new Date(2026, 11, 20, 12));   // a Sunday
     assert.deepEqual([slot.getDay(), slot.getHours(), slot.getDate()], [3, 18, 16]);
     assert.equal(digestFor(db2, { tree: { people: {}, families: {} }, user: { name: 'X' }, now: new Date(2020, 0, 1) }).empty, true);
+    // in the site's language
+    db2.setSetting('site.locale', 'da');
+    const da = digestFor(db2, { tree: JSON.parse(treeJson(db2).json), user: { name: 'Vera' }, now: new Date() });
+    assert.match(da.text, /^Hej Vera\n/);
+    assert.match(da.text, /NYT PÅ SIDEN/);
+    assert.match(da.text, /Vera skrev et minde om Alice Hartwell: „She loved the sea\."/);
+    assert.match(da.subject, /: denne uge$/);
   } finally { db2.close(); }
   void vu;
 });

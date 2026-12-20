@@ -541,7 +541,7 @@ const server = http.createServer(async (req, res) => {
       const u = auth.userForCalendar(cal[1], cal[2]);
       if (!u) return send(res, 404, 'Not found');
       const { familyCalendar } = await import('../core/ics.mjs');
-      const ics = familyCalendar(JSON.parse(svc.tree().json), { name: (id) => svc.catalog.life(id)?.name || id, title: svc.db.setting('site.title') || 'Family birthdays', url: svc.db.setting('site.url') || null });
+      const ics = familyCalendar(JSON.parse(svc.tree().json), { name: (id) => svc.catalog.life(id)?.name || id, title: svc.db.setting('site.title') || null, url: svc.db.setting('site.url') || null, locale: svc.db.setting('site.locale') });
       return send(res, 200, ics, { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'private, max-age=3600' });
     }
     if (PUBLIC.has(urlPath) || PUBLIC_FONT.test(urlPath)) return sendFile(req, res, urlPath);
