@@ -206,7 +206,6 @@ export default {
   'Undated': 'Udateret',
   'All': 'Alle',
   'Show': 'Vis',
-  'Sort': 'Sortér',
   'by year': 'efter år',
   'most uncertain first': 'mest usikre først',
   'by name': 'efter navn',

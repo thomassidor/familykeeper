@@ -443,7 +443,9 @@ familykeeper places set "Millbrook" 51.45 -2.59 --kind town     # or by hand
   recordings that play in the page, life story and notes, links to the person on other sites, sources,
   research findings, and what was corrected.
 - **Map**: everyone's places and moves through time (above).
-- **Albums**, **timeline** (with the history packs you chose), **image cloud**, **search** (accent- and
+- **Photos** (`#/photos`): every photo from every source on one page, oldest first, to filter by
+  caption, person (or nobody named), decade and source; an imported album is one of the sources.
+- **Timeline** (with the history packs you chose), **image cloud**, **search** (accent- and
   spelling-insensitive: `Muller` finds `Müller`), **surname index**, **home** with counts and highlights.
 - Light/dark theme, responsive layout, keyboard- and screen-reader-friendly.
 

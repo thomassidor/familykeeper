@@ -23,7 +23,7 @@ const VIEWS = {
   fulltree: { load: () => import('./views/fulltree.js') },
   timeline: { load: () => import('./views/timeline.js') },
   cloud: { load: () => import('./views/cloud.js') },
-  albums: { load: () => import('./views/albums.js') },
+  photos: { load: () => import('./views/photos.js') },
   map: { load: () => import('./views/map.js') },
   book: { load: () => import('./views/book.js') },
   poster: { load: () => import('./views/poster.js') },
@@ -70,7 +70,7 @@ function page({ parts, params }) {
     case 'timeline': return { view: 'timeline', draw: (v) => v.renderTimeline(app, params), title: t('Timeline') };
     case 'cloud': return { view: 'cloud', draw: (v) => v.renderCloud(app), title: t('Image cloud') };
     case 'map': return { view: 'map', draw: (v) => v.renderMap(app, params), title: t('Map') };
-    case 'albums': return { view: 'albums', draw: (v) => v.renderAlbums(app, arg, parts[2], params) };
+    case 'photos': return { view: 'photos', draw: (v) => v.renderPhotos(app, params) };
     case 'todo': return API.canEdit() ? { view: 'todo', draw: (v) => v.renderTodo(app), title: t('To do') }
       : { draw: notice(t('Contributors only'), t('The to-do list is for contributors and admins.')) };
     case 'whats-new': return { view: 'whatsNew', draw: (v) => v.renderWhatsNew(app, params), title: t("What's new") };
@@ -85,8 +85,17 @@ function page({ parts, params }) {
 }
 
 let shown = 0;   // goes up with each page: a view that arrives after the reader moved on is not drawn
+/** An old album address (#/albums/<set>/<album>?q=…&who=…): the Photos page with that album chosen. */
+function photosAddress({ parts: [, set, album], params }) {
+  const qs = new URLSearchParams();
+  for (const k of ['q', 'who']) if (params.get(k)) qs.set(k, params.get(k));
+  if (set) qs.set('src', album ? `${set}/${album}` : set);
+  return `#/photos${qs.size ? `?${qs}` : ''}`;
+}
+
 function route() {
-  const where = parseHash();
+  let where = parseHash();
+  if (where.parts[0] === 'albums') { history.replaceState(null, '', photosAddress(where)); where = parseHash(); }
   const [view, arg] = where.parts;
   const full = ['tree', 'full-tree', 'timeline', 'cloud', 'map'].includes(view) || (view === 'admin' && arg !== 'photo');
   app.classList.toggle('wide', full);
