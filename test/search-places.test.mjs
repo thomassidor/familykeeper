@@ -52,3 +52,11 @@ test('site.hideLinksTo: links to the hidden sites and their subdomains are left 
   assert.deepEqual(p.occupations[0].sources, [{ title: 'Profile' }, { title: 'Census', url: 'https://kept.example/c' }]);
   assert.deepEqual(p.media[0], { id: 'm1', sourceUrl: 'https://notold.example/a' });
 });
+
+test('site.hideSystems: the site settings list the hidden systems', async () => {
+  const { siteConfig } = await import('../core/site-config.mjs');
+  const settings = { 'site.hideSystems': '["oldsite"]', 'site.hideLinksTo': '["https://www.Old.example/x"]' };
+  const cfg = siteConfig({ settings: () => settings });
+  assert.deepEqual(cfg.hideSystems, ['oldsite']);
+  assert.deepEqual(cfg.hideLinksTo, ['old.example']);
+});

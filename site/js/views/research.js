@@ -163,7 +163,7 @@ export function researchPanel(p) {
   rest.sort((a, b) => (order[a.confidence] ?? 3) - (order[b.confidence] ?? 3));
   return html`<section class="panel research" aria-labelledby="h-research">
     <h2 id="h-research">${t('Research')} <span class="muted">(${tn(findings.length, '{n} finding', '{n} findings')})</span></h2>
-    <p class="muted small">${t('Found in archives and indexes beyond the {source} data. Each finding lists its sources and how certain the match is.', { source: D.primaryLabel() })}</p>
+    <p class="muted small">${D.primaryLabel() ? t('Found in archives and indexes beyond the {source} data. Each finding lists its sources and how certain the match is.', { source: D.primaryLabel() }) : t('Found in archives and indexes beyond the imported tree. Each finding lists its sources and how certain the match is.')}</p>
     ${r?.narrative ? html`<div class="prose research-narrative">${r.narrative.split(/\n{2,}/).map((t) => html`<p>${linkIds(t)}</p>`)}</div>` : ''}
     ${rest.length ? html`<ol class="findings">${rest.map(findingItem)}</ol>` : ''}
     ${relatives.length ? html`<h3>${t('Relatives found in records')}</h3><ol class="findings">${relatives.map(findingItem)}</ol>` : ''}
@@ -207,7 +207,7 @@ export function renderResearch(app) {
   app.innerHTML = String(html`<article class="research-page">
     <section class="panel">
       <h1 tabindex="-1">${t('Research')}</h1>
-      <p>${th('Details found in archives and indexes that are not in the {source} data. Every finding links to its sources and is marked {confirmed}, {probable} or {possible}.', { source: D.primaryLabel(), confirmed: confidenceBadge('confirmed'), probable: confidenceBadge('probable'), possible: confidenceBadge('possible') })}</p>
+      <p>${D.primaryLabel() ? th('Details found in archives and indexes that are not in the {source} data. Every finding links to its sources and is marked {confirmed}, {probable} or {possible}.', { source: D.primaryLabel(), confirmed: confidenceBadge('confirmed'), probable: confidenceBadge('probable'), possible: confidenceBadge('possible') }) : th('Details found in archives and indexes that are not in the imported tree. Every finding links to its sources and is marked {confirmed}, {probable} or {possible}.', { confirmed: confidenceBadge('confirmed'), probable: confidenceBadge('probable'), possible: confidenceBadge('possible') })}</p>
       ${findings.length ? html`<p class="muted">${t('{n} findings about {people} people: {confirmed} confirmed, {probable} probable, {possible} possible leads.', { n: findings.length, people: people.length, confirmed: byConf('confirmed'), probable: byConf('probable'), possible: byConf('possible') })}</p>`
         : html`<p class="muted">${t('No research has been merged yet.')}</p>`}
     </section>
@@ -220,7 +220,7 @@ export function renderResearch(app) {
       ${sourcesList(c.sources)}</details>`)}</section>` : ''}
     ${arr(R.places).length ? html`<section class="panel"><h2>${t('Places')}</h2><dl class="facts places">${arr(R.places).map((pl) => html`<dt>${pl.name}${pl.lat != null && pl.lon != null ? html` <a class="small" href="https://www.openstreetmap.org/?mlat=${pl.lat}&mlon=${pl.lon}#map=12/${pl.lat}/${pl.lon}" target="_blank" rel="noopener noreferrer">${t('map')} ↗</a>` : ''}</dt>
       <dd>${pl.note || ''}${arr(pl.asWrittenInTree).length ? html` <span class="muted">${t('Written in the tree as: {names}', { names: arr(pl.asWrittenInTree).join(', ') })}</span>` : ''}${sourcesList(pl.sources)}</dd>`)}</dl></section>` : ''}
-    ${arr(R.dataNotes).length ? html`<section class="panel"><h2>${t('Problems found in the {source} data', { source: D.primaryLabel() })}</h2>
+    ${arr(R.dataNotes).length ? html`<section class="panel"><h2>${D.primaryLabel() ? t('Problems found in the {source} data', { source: D.primaryLabel() }) : t('Problems found in the imported tree')}</h2>
       <p class="muted small">${t('Possible duplicate profiles and conflicting parents spotted while researching. They are not changed automatically.')}</p>
       <ul class="data-notes">${arr(R.dataNotes).map((n) => html`<li>${arr(n.ids).map(D.person).filter(Boolean).map((o, i) => html`${i ? ' · ' : ''}<a href="#/person/${encodeURIComponent(o.id)}">${D.displayName(o)} <span class="muted">(${D.lifeYears(o)})</span></a>`)}<div class="small">${linkIds(n.note)}</div></li>`)}</ul></section>` : ''}
     ${groups.length ? html`<section class="panel"><h2>${t('Research lines')}</h2>${groups.map(([id, g]) => html`<details class="context"><summary><strong>${humanize(id)}</strong>${g.researchedAt ? html` <span class="muted">· ${g.researchedAt}</span>` : ''}</summary>

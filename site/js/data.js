@@ -8,7 +8,7 @@ import { N_ } from './i18n.js';
 export const DATA_BASE = 'data/';
 
 let T = null;          // raw tree
-let S = { title: null, locale: 'en', history: [], hideLinksTo: [] };   // data/site.json (core/site-config.mjs)
+let S = { title: null, locale: 'en', history: [], hideLinksTo: [], hideSystems: [] };   // data/site.json (core/site-config.mjs)
 let searchIndex = null;
 let surnameIndex = null;
 let dataVersion = 0;   // goes up each time the tree is loaded again or the photo overlay applied: views with caches check it
@@ -90,8 +90,10 @@ export function compareText(a, b) {
 export const history = () => arr(S.history);
 /** The name of a system the data came from: a GEDCOM dialect ("Geni"), an adapter's or an enrichment file's label. */
 export const systemLabel = (s) => T.meta?.systems?.[s]?.label || (s ? s : t('the source'));
-/** The label of the system the main import came from. */
-export const primaryLabel = () => systemLabel(T.meta?.primarySystem) || t('the imported tree');
+/** A system the site does not name (site.hideSystems): a source the family no longer uses. */
+export const systemHidden = (s) => Boolean(s) && arr(S.hideSystems).includes(s);
+/** The label of the system the main import came from; null when it is hidden (say "the imported tree"). */
+export const primaryLabel = () => (systemHidden(T.meta?.primarySystem) ? null : systemLabel(T.meta?.primarySystem) || t('the imported tree'));
 export const research = () => T.research || {};
 // 'live': the server reads the tree from the database (familykeeper serve); 'private' / 'public': a
 // site built with familykeeper build; 'dev': a tree with no build and no live server (a preview)
