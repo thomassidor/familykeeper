@@ -16,12 +16,12 @@ services:
       - ${BACKUP_DIR:-./backups}:/backups
     restart: unless-stopped
 
-  # HTTPS with a certificate from Let's Encrypt, renewed by itself. Needs DOMAIN pointing at this machine
+  # HTTPS with a certificate from Let's Encrypt, renewed by itself. Needs DOMAIN (the site's name) pointing at this machine
   # and ports 80 and 443 open to it. Only started with --profile https.
   caddy:
     image: caddy:2
     profiles: [https]
-    command: caddy reverse-proxy --from ${DOMAIN:?set DOMAIN to the site's name, e.g. family.example.org} --to familykeeper:5175
+    command: caddy reverse-proxy --from ${DOMAIN:-localhost} --to familykeeper:5175
     ports:
       - "80:80"
       - "443:443"
