@@ -156,8 +156,13 @@ function card(n) {
     <span class="tcard-years">${D.lifeYears(p)}</span></span></a>`;
 }
 
-export function renderTree(app, id) {
+// the zoom of the tree on screen: kept when a click centres the tree on someone else
+let lastK = null;
+
+export function renderTree(app, id, { refit = false } = {}) {
   const center = D.person(id) || D.person(D.rootId());
+  // still on the tree page (a person was clicked): keep the zoom; else start from a view that shows it all
+  const keepK = !refit && app.querySelector('.tree-page .tree-viewport') && !app.querySelector('.fulltree, .cloud-page') ? lastK : null;
   const { nodes, lines } = layout(center.id);
   const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y);
   const minX = Math.min(...xs) - W, maxX = Math.max(...xs) + W, minY = Math.min(...ys) - H, maxY = Math.max(...ys) + H;
@@ -175,7 +180,7 @@ export function renderTree(app, id) {
         ${center.id !== D.rootId() ? html`<a class="btn btn-small btn-ghost" href="#/tree">Back to ${D.givenName(D.person(D.rootId())).split(' ')[0] || 'start'}</a>` : ''}
       </div>
       <div class="tree-controls">
-        <label>Generations up <select id="t-up">${opt(state.up, 8)}</select></label>
+        <label><span class="hide-phone">Generations </span>up <select id="t-up">${opt(state.up, 8)}</select></label>
         <label>down <select id="t-down">${opt(state.down, 6)}</select></label>
         <label class="check"><input type="checkbox" id="t-sib" ${state.siblings ? raw('checked') : ''}> Siblings</label>
         <span class="zoom-btns" role="group" aria-label="Zoom">
@@ -199,9 +204,12 @@ export function renderTree(app, id) {
   const vp = app.querySelector('.tree-viewport');
   const canvas = app.querySelector('.tree-canvas');
   const centerPos = { x: ox, y: oy }; // centre card position in canvas space
-  setupPanZoom(vp, canvas, centerPos, { w: maxX - minX, h: maxY - minY });
+  setupPanZoom(vp, canvas, centerPos, { w: maxX - minX, h: maxY - minY }, {
+    start: keepK ? { x: centerPos.x, y: centerPos.y, k: keepK } : 'readable',
+    onZoom: (k) => { lastK = k; },
+  });
 
-  const rerender = () => renderTree(app, center.id);
+  const rerender = () => renderTree(app, center.id, { refit: true });
   app.querySelector('#t-up').addEventListener('change', (e) => { state.up = +e.target.value; localStorage.setItem('tree.up', state.up); rerender(); });
   app.querySelector('#t-down').addEventListener('change', (e) => { state.down = +e.target.value; localStorage.setItem('tree.down', state.down); rerender(); });
   app.querySelector('#t-sib').addEventListener('change', (e) => { state.siblings = e.target.checked; localStorage.setItem('tree.siblings', state.siblings ? '1' : '0'); rerender(); });
@@ -233,6 +241,17 @@ export function setupPanZoom(vp, canvas, centerPos, size, opts = {}) {
     y = r.height / 2 - centerPos.y * k;
     apply();
   };
+  // all of it when that is still readable; else as much as fits at a readable size, around the centre
+  const readable = () => {
+    const r = vp.getBoundingClientRect();
+    const minRead = opts.minReadableK ?? 0.6;
+    const all = Math.min(r.width / size.w, r.height / size.h) * 0.95;
+    if (all >= minRead) { k = clampK(Math.min(1, all)); x = (r.width - size.w * k) / 2; y = (r.height - size.h * k) / 2; apply(); return; }
+    k = clampK(Math.max(minRead, Math.min(1, (r.height / size.h) * 0.95)));
+    x = size.w * k <= r.width ? (r.width - size.w * k) / 2 : r.width / 2 - centerPos.x * k;
+    y = size.h * k <= r.height ? (r.height - size.h * k) / 2 : r.height / 2 - centerPos.y * k;
+    apply();
+  };
   const fit = () => {
     const r = vp.getBoundingClientRect();
     const pad = opts.fitPadLeft || 0;
@@ -250,6 +269,7 @@ export function setupPanZoom(vp, canvas, centerPos, size, opts = {}) {
     k = clampK(nk); x = r.width / 2 - cx * k; y = r.height / 2 - cy * k; apply();
   };
   if (opts.start === 'fit') fit();
+  else if (opts.start === 'readable') readable();
   else if (opts.start) centerOn(opts.start.x, opts.start.y, opts.start.k ?? 1);
   else centre();
   cancelAnimationFrame(frame); paint();   // the first position at once, so the page never shows unplaced
@@ -304,7 +324,7 @@ export function setupPanZoom(vp, canvas, centerPos, size, opts = {}) {
     const r = vp.getBoundingClientRect();
     const map = { ArrowLeft: () => { x += step; }, ArrowRight: () => { x -= step; }, ArrowUp: () => { y += step; }, ArrowDown: () => { y -= step; },
       '+': () => zoomAt(1.2, r.width / 2, r.height / 2), '=': () => zoomAt(1.2, r.width / 2, r.height / 2),
-      '-': () => zoomAt(1 / 1.2, r.width / 2, r.height / 2), '0': opts.start === 'fit' ? fit : centre };
+      '-': () => zoomAt(1 / 1.2, r.width / 2, r.height / 2), '0': opts.start === 'fit' ? fit : opts.start === 'readable' ? readable : centre };
     if (map[e.key]) { e.preventDefault(); map[e.key](); apply(); }
   });
 

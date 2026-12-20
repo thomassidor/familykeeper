@@ -50,9 +50,10 @@ export async function renderAdminDating(app, params) {
         <button type="button" class="btn btn-primary adm-ai" hidden></button>
         <span class="adm-progress" role="status"></span>
       </div>
-      ${status.aiCredentials ? '' : html`<p class="notice adm-note">AI analysis needs Claude API credentials on the server: run <code>ant auth login</code> or set
+      ${status.aiCredentials ? '' : html`<details class="notice adm-note"><summary>AI dating is off on this server</summary>
+        <p>It needs Claude API credentials on the server: run <code>ant auth login</code> or set
         <code>ANTHROPIC_API_KEY</code>, then restart the server. Without them, Claude Code agents can do the same job:
-        <code>familykeeper make-tasks</code>, then <code>familykeeper import-answers</code>.</p>`}
+        <code>familykeeper make-tasks</code>, then <code>familykeeper import-answers</code>.</p></details>`}
       <ul class="adm-legend" aria-label="Legend">
         <li><span class="lg lg-hard"></span> possible years (alive, before upload)</li>
         <li><span class="lg lg-confirmed"></span> confirmed</li><li><span class="lg lg-probable"></span> probable</li><li><span class="lg lg-possible"></span> possible</li>
@@ -115,7 +116,8 @@ export async function renderAdminDating(app, params) {
     $('.adm-rows').innerHTML = String(html`${rows.map((ph) => {
       const m = media.get(ph.key);
       const thumb = m ? D.thumbUrl(m) : `data/${ph.local}`;
-      const names = ph.people.map((p) => p.name.split(' ')[0]);
+      // one person: the whole name (a first name alone is often shared); more: first names
+      const names = ph.people.length === 1 ? [ph.people[0].name] : ph.people.map((p) => p.name.split(' ')[0]);
       const who = names.length > 3 ? `${names.slice(0, 3).join(', ')} +${names.length - 3}` : names.join(', ') || ph.title || 'Photo';
       const c = conf(ph);
       const e = ph.estimate;

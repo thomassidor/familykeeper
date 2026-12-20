@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+- **Pages open quicker, and where you need them.** The first page after a start waited for the
+  server to hash every file in the database once per photo and person it looked at: 15 seconds on a
+  thousand photos. The hash is now kept until the database changes (SQLite's own change counters, so
+  a change from the command line beside the server counts too): the first load takes about half a
+  second. The **tree** opens with every generation you asked for on screen when they fit at a size
+  you can read, and keeps its zoom when you click someone; the **full tree** and the **image
+  cloud** open on the person the tree starts from, close enough to read (⤢ still shows everything);
+  the **map** keeps the circles and their names inside the first view.
+
+- **A person's page puts the family first.** Photos run across the whole page below both columns,
+  oldest first, the first 24 with **Show all**; on a phone the family comes right after the name,
+  not after every photo. Links to the person elsewhere are a line under the buttons. An event with
+  nothing in it (an occupation with no title or date) is left out, a value that starts with its
+  label ("Baptised 29 March … ") no longer repeats it, and a relative with no dates has no stray dot.
+  Why a photo's tags were corrected shows only to those who can edit.
+
+- **Smaller things found in a review of the site.** The header keeps the scrollbar's room on every
+  page, so the same links fit on short and long pages; the site's title and the dev chip show at
+  once, not after the load. The search box empties when you leave a page; its suggestions have
+  portraits, say why someone matches when the name shown does not ("married name …"), and end with
+  **All results**. **Add relative** does not offer a father or mother already in the tree and starts
+  on the first relation that is open. The edit form shows a place stored in capitals as the page
+  does, and sends it back unchanged when left alone. One place written several ways, or a hospital,
+  is named once by the town it was found as (`places.json` now carries the found label as a fourth
+  value), on the map and in "Where they were born". The timeline's axis is labelled in round steps,
+  its top edge fades where more is above, and its help is two lines. Phones get one sideways-scrolling
+  row of filters and tree controls. **Admin** opens on an overview of its pages; Photo dating names
+  the one person in a photo in full and folds the note about AI credentials. Research notes say "the
+  family tree" for `tree.json`. The footer no longer gives the GEDCOM's export date; the home page's
+  numbers use lining figures and link to all photos; a page that is not found says so in its tab.
+
 - **A map of the family through time.** **Map** shows every event with a place on a map; a time
   slider (or Play) moves through the years. Places light up as things happen there, every person is a
   dot at the place they were then and travels to the next, leaving a fading line, so emigrations and

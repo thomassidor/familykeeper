@@ -35,7 +35,34 @@ const PIPELINE_SETTING = (k) => k.startsWith('pipeline.') || k.startsWith('tree.
 
 const KEY = 'tree';
 
+/**
+ * Something that changes whenever the database may have: SQLite's data_version (another connection
+ * wrote) and total_changes() (this one did), plus the year and the adapters, the other inputs that
+ * are not files. Null when the database cannot say, and the hash is then worked out every time.
+ */
+const stampStmts = new WeakMap();
+function changeStamp(db) {
+  try {
+    let st = stampStmts.get(db);
+    if (!st) stampStmts.set(db, st = { dv: db.raw.prepare('PRAGMA data_version'), tc: db.raw.prepare('SELECT total_changes() AS n') });
+    return `${Object.values(st.dv.get() || {})[0]}:${st.tc.get()?.n}:${new Date().getFullYear()}:${adapterSignature()}`;
+  } catch { return null; }
+}
+
+// The hash reads every file row: kept until the database changes, as it is asked for on every read
+// of the tree (the photo catalogue asks for it many times for one page).
+const hashMemo = new WeakMap();
+
 export function inputsHash(db) {
+  const stamp = changeStamp(db);
+  const m = hashMemo.get(db);
+  if (stamp != null && m?.stamp === stamp) return m.hash;
+  const hash = computeInputsHash(db);
+  if (stamp != null) hashMemo.set(db, { stamp, hash });
+  return hash;
+}
+
+function computeInputsHash(db) {
   const h = crypto.createHash('sha256');
   // the year: living heuristics count back from it
   h.update(`pipeline ${PIPELINE_VERSION}\ncode ${CODE}\nadapters ${adapterSignature()}\nyear ${new Date().getFullYear()}\n`);

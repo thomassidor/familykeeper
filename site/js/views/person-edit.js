@@ -1,6 +1,6 @@
 // Adding people and changing their details (contributors and admins): the dialogs opened from a
 // person's page. The server checks and stores every change (server/people.mjs) and logs who made it.
-import { html, debounce } from '../util.js';
+import { html, debounce, tidy } from '../util.js';
 import * as D from '../data.js';
 import { api, isLive, isAdmin } from '../api.js';
 import { reloadTree } from '../app.js';
@@ -84,8 +84,12 @@ function busy(form, on) { form.querySelectorAll('button, input, textarea, select
 export async function openEditPerson(p, opener) {
   const info = await api(`/api/people/${encodeURIComponent(p.id)}`);
   const f = info.fields;
+  // places stored in capitals (as some imports have them) are shown as the page shows them; left
+  // as shown, they are sent back as stored, so opening and saving the form changes nothing
+  const shown = { ...f };
+  for (const k of ['birthPlace', 'deathPlace']) if (typeof f[k] === 'string' && /\p{Lu}{2}/u.test(f[k]) && f[k] === f[k].toUpperCase()) shown[k] = tidy(f[k]);
   modal(`Edit ${D.displayName(p)}`, html`<form class="pe-form" novalidate>
-      ${fieldsHtml(f)}
+      ${fieldsHtml(shown)}
       ${info.links.length ? html`<fieldset class="pe-links"><legend>Family links</legend>
         <p class="muted small">A link that is wrong can be taken out here; the people themselves stay in the tree.</p>
         <ul>${info.links.map((l) => html`<li><span>${l.label}</span>
@@ -107,6 +111,7 @@ export async function openEditPerson(p, opener) {
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const fields = readFields(form);   // before the form is disabled: disabled fields are not read
+      for (const k of ['birthPlace', 'deathPlace']) if (shown[k] !== f[k] && fields[k].trim() === shown[k]) fields[k] = f[k];
       busy(form, true); out.innerHTML = '';
       try {
         const r = await api(`/api/people/${encodeURIComponent(p.id)}`, { method: 'PUT', body: { fields } });
@@ -141,10 +146,14 @@ export function openAddRelative(p, opener) {
   const childrenLabel = (fam) => (fam.children || []).map((c) => D.person(c)).filter(Boolean).map(D.displayName).join(', ');
   const parentsLabel = (fam) => [D.person(fam.husband), D.person(fam.wife)].filter(Boolean).map(D.displayName).join(' and ') || 'unknown parents';
   const name = D.displayName(p);
+  // a father or mother already in the tree is not offered again; the first open relation is picked
+  const { father, mother } = D.parents(p);
+  const taken = { father: father && D.displayName(father), mother: mother && D.displayName(mother), parent: father && mother ? 'both' : null };
+  const first = RELATIONS.find(([v]) => !taken[v])?.[0];
   modal(`Add a relative of ${name}`, html`<form class="pe-form" novalidate>
       <div class="pe-grid">
         <label class="pe-field" for="pe-rel"><span>The new person is ${name}'s</span>
-          <select id="pe-rel" name="rel">${RELATIONS.map(([v, l]) => html`<option value="${v}">${l}</option>`)}</select></label>
+          <select id="pe-rel" name="rel">${RELATIONS.map(([v, l]) => html`<option value="${v}" ${taken[v] ? 'disabled' : ''} ${v === first ? 'selected' : ''}>${l}${!taken[v] ? '' : v === 'parent' ? ' (both are in the tree)' : ` (${taken[v]} is in the tree)`}</option>`)}</select></label>
         <label class="pe-field pe-family" for="pe-fam" hidden><span class="pe-fam-label">In which family</span><select id="pe-fam" name="family"></select></label>
         <fieldset class="pe-field pe-mode wide"><legend>Who</legend>
           <label><input type="radio" name="mode" value="new" checked> Someone new</label>

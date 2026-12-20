@@ -318,8 +318,11 @@ export function renderFullTree(app) {
     return g.height[tiny];
   };
   let wasFar = null;
-  const pz = setupPanZoom(vp, canvas, { x: ox, y: oy }, { w: cw, h: ch }, {
-    start: 'fit', minK: 0.03, fitPadLeft: 190,
+  // start at a readable size around the person the tree starts from; ⤢ shows the whole tree
+  const rootNode = nodes.find((n) => n.p.id === D.rootId());
+  const home = rootNode ? { x: rootNode.x + ox, y: rootNode.y + oy } : { x: ox, y: oy };
+  const pz = setupPanZoom(vp, canvas, home, { w: cw, h: ch }, {
+    start: rootNode ? { ...home, k: 0.8 } : 'fit', minK: 0.03, fitPadLeft: 190,
     onZoom: (k, tx, ty) => {
       const far = k < 0.45;
       if (far !== wasFar) { page.classList.toggle('far', far); wasFar = far; }

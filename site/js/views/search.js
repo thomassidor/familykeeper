@@ -13,7 +13,7 @@ export function renderSearch(app, q) {
       <button class="btn btn-primary" type="submit">Search</button>
     </form>
     ${q ? html`<p class="muted" role="status">${plural(results.length, 'result')} for “${q}”</p>` : ''}
-    <div class="cards cards-grid">${results.map((p) => personCard(p))}</div>
+    <div class="cards cards-grid">${results.map((p) => personCard(p, D.searchHint(p, q)))}</div>
     ${q && !results.length ? html`<p>No matches. Try fewer letters, or browse the <a href="#/surnames">surname index</a>.</p>` : ''}
   </section>`);
   app.querySelector('form').addEventListener('submit', (e) => {

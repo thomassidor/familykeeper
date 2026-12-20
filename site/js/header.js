@@ -107,8 +107,13 @@ export function markCurrent(view) {
   if (header.classList.contains('searching')) { header.classList.remove('searching'); searchInput.blur(); }
 }
 
-/** Show the site's title (also measured again, as it changes how many links fit). */
-export function setTitle(title) { header.querySelector('.brand-name').textContent = title; }
+/** Show the site's title (also measured again, as it changes how many links fit). It is kept for the
+ *  next visit, so the header shows it at once instead of changing from "Family tree" after the load. */
+export function setTitle(title) {
+  header.querySelector('.brand-name').textContent = title;
+  try { localStorage.setItem('site.title', title); } catch { /* private mode */ }
+}
+{ const t = localStorage.getItem('site.title'); if (t) header.querySelector('.brand-name').textContent = t; }
 
 /** The yellow "dev preview" chip beside the title. */
 export function showBuildBadge(text, title = text) {
@@ -116,8 +121,15 @@ export function showBuildBadge(text, title = text) {
   b.textContent = text;
   b.title = title;
   b.hidden = false;
+  try { localStorage.setItem('site.badge', text); } catch { /* private mode */ }
   refit();
 }
+export function hideBuildBadge() {
+  document.getElementById('build-badge').hidden = true;
+  localStorage.removeItem('site.badge');
+  refit();
+}
+{ const b = localStorage.getItem('site.badge'); if (b) showBuildBadge(b); }
 
 // ---------- account menu (only with the server: who is signed in, admin, theme, sign out) ----------
 const svg = (d) => raw(`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="${d}"/></svg>`);
@@ -145,7 +157,7 @@ export function initAccount() {
     <div id="account-panel" class="hd-panel" hidden>
       <div class="acct-who"><span class="avatar avatar-lg" aria-hidden="true">${initials(name)}</span>
         <span class="acct-text"><span class="acct-name">${name}</span><span class="acct-role">${detail}</span></span></div>
-      ${API.isAdmin() ? html`<a class="acct-admin" href="#/admin/dating">${ICON.admin}Admin</a>` : ''}
+      ${API.isAdmin() ? html`<a class="acct-admin" href="#/admin">${ICON.admin}Admin</a>` : ''}
       <div class="acct-theme"></div>
       <button class="acct-out" type="button">${ICON.out}Sign out</button>
     </div>`);

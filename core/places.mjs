@@ -5,7 +5,8 @@
 //   listPlaces(db, tree)       every place name of the tree with its row (or none yet), most used first
 //   setPlace(db, name, {…})    put a place on the map by hand (or from the geocoder); audited
 //   resetPlace(db, name)       forget where it is, so the geocoder looks for it again
-//   placesJson(db, tree)       what the site reads as data/places.json: { places: { "<name>": [lat, lon, kind] } }
+//   placesJson(db, tree)       what the site reads as data/places.json: { places: { "<name>": [lat, lon, kind, label] } }
+//                              (label: what the place was found as, e.g. the town a hospital is in; may be missing)
 //
 // The names are those the site places on the map (site/js/views/map.js): the place of every event of
 // a person or family (placeLabel, else place), of every event found in research, and every residence.
@@ -130,7 +131,7 @@ export function placesJson(db, tree) {
   for (const p of collectPlaces(tree).values()) {
     const r = rows.get(p.key);
     if (r?.status !== 'found' || r.lat == null) continue;
-    for (const name of p.names) places[name] = [r.lat, r.lon, r.kind || 'town'];
+    for (const name of p.names) places[name] = r.label ? [r.lat, r.lon, r.kind || 'town', r.label] : [r.lat, r.lon, r.kind || 'town'];
   }
   return { places };
 }

@@ -1,7 +1,7 @@
 // The map's model of where people were (site/js/map/routes.js): visits, moves, positions in time.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { placeIndex, buildRoutes, positionAt, legsUntil, coreBounds } from '../site/js/map/routes.js';
+import { placeIndex, buildRoutes, positionAt, legsUntil, coreBounds, placeTitle } from '../site/js/map/routes.js';
 
 const PLACES = { places: { Millbrook: [51.4, -2.6, 'town'], MILLBROOK: [51.4, -2.6, 'town'], Riverton: [41.5, -81.7, 'town'], Albion: [54, -2, 'country'] } };
 const locate = placeIndex(PLACES);
@@ -65,4 +65,19 @@ test('the first view: bounds round most of the places, leaving out the odd one f
   const one = coreBounds([{ lat: 10, lon: 20 }]);
   assert.ok(one[1][0] - one[0][0] > 0.2, 'a single place gets surroundings');
   assert.equal(coreBounds([]), null);
+});
+
+test('a place written several ways gets one name: the written town the found label names, else the label\'s town', () => {
+  const ix = placeIndex({ places: {
+    'ST MARY HOSPITAL, Millbrook': [51.4, -2.6, 'town', 'Millbrook, Westshire, England'],
+    'Millbrook, England': [51.4, -2.6, 'town', 'Millbrook, Westshire, England'],
+    'COUNTY INFIRMARY': [52.1, -1.2, 'town', 'Riverton, Eastshire, England'],
+    'Albion': [54, -2, 'country', 'Albion'],
+  } });
+  const loc = ix('Millbrook, England');
+  assert.equal(loc.id, ix('ST MARY HOSPITAL, Millbrook').id, 'one location');
+  assert.equal(placeTitle(loc, ['ST MARY HOSPITAL, Millbrook', 'Millbrook, England']), 'Millbrook');
+  assert.equal(placeTitle(ix('COUNTY INFIRMARY'), ['COUNTY INFIRMARY']), 'Riverton', 'the hospital is shown as its town');
+  assert.equal(placeTitle(ix('Albion'), ['Albion']), 'Albion');
+  assert.equal(placeTitle({ id: 'x', kind: 'town' }, ['HIGH STREET 4, Millbrook', 'Millbrook']), 'Millbrook', 'no label: the shortest name');
 });
