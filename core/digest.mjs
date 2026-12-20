@@ -11,9 +11,9 @@ import { whatsNew } from './whats-new.mjs';
 import { treeJson } from './materialize.mjs';
 import { nameOf } from './tree-edit.mjs';
 import { sendMail, mailSettings } from './smtp.mjs';
+import { mailWords } from './mail-words.mjs';
 
-const ord = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
-const dayWord = (on) => new Date(`${on}T12:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+const dayWord = (on, locale) => new Date(`${on}T12:00`).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
 
 /** The newest time the digest was due (digest.day at digest.hour), at or before `now`. */
 export function lastSlot(db, now = new Date()) {
@@ -38,34 +38,35 @@ export function digestDue(db, now = new Date()) {
 
 /** The e-mail for one user: { subject, text, empty }. */
 export function digestFor(db, { tree, user, now = new Date(), actorName = (a) => a, days = 7 }) {
-  const title = db.setting('site.title') || 'The family tree';
+  const W = mailWords(db.setting('site.locale'));
+  const title = db.setting('site.title') || W.familyTree;
   const url = (db.setting('site.url') || '').replace(/\/$/, '');
   const name = (id) => nameOf(tree.people?.[tree.merged?.[id] || id]) || null;
   const soon = comingUp(tree, { from: now, days });
   const news = whatsNew(db, { since: new Date(now - days * 864e5).toISOString(), until: now.toISOString(), actorName, personName: name, limit: 40 });
-  const lines = [`Hello ${user.name},`, '', `This week on ${title}.`];
+  const lines = [W.hello(user.name), '', W.thisWeek(title)];
   if (soon.length) {
-    lines.push('', 'COMING UP', '');
+    lines.push('', W.comingUp, '');
     for (const x of soon) {
-      lines.push(`  ${dayWord(x.on)}: ${x.kind === 'birthday' ? `${name(x.people[0])} turns ${x.years}` : `${x.people.map(name).join(' and ')}, ${ord(x.years)} wedding anniversary`}`);
+      lines.push(`  ${dayWord(x.on, W.locale)}: ${x.kind === 'birthday' ? W.turns(name(x.people[0]), x.years) : W.anniversary(x.people.map(name), x.years)}`);
     }
   }
   if (news.length) {
-    lines.push('', 'NEW ON THE SITE', '');
+    lines.push('', W.newOnSite, '');
     for (const x of news.slice(0, 25)) {
-      const t = x.kind === 'added' ? `${x.by} added ${x.name}`
-        : x.kind === 'changed' ? `${x.by} changed details of ${x.name}`
-        : x.kind === 'merged' ? `${x.by} joined two records of ${x.name}`
-        : x.kind === 'file' ? `${x.by} added ${x.fileKind === 'photo' ? 'a photo' : 'a file'}${x.title ? ` "${x.title}"` : ''}${x.people?.length ? ` of ${x.people.map(name).filter(Boolean).join(', ')}` : ''}`
-        : x.kind === 'memory' ? `${x.by} wrote ${x.about === 'person' ? `a memory of ${x.name}` : 'a comment on a photo'}: "${x.text.length > 160 ? `${x.text.slice(0, 160)}…` : x.text}"`
-        : x.kind === 'named' ? `${x.by} found ${x.name} in a photo` : null;
+      const t = x.kind === 'added' ? W.added(x.by, x.name)
+        : x.kind === 'changed' ? W.changed(x.by, x.name)
+        : x.kind === 'merged' ? W.merged(x.by, x.name)
+        : x.kind === 'file' ? W.file(x.by, x.fileKind === 'photo', x.title, (x.people || []).map(name).filter(Boolean))
+        : x.kind === 'memory' ? W.memory(x.by, x.about === 'person' ? x.name : null, x.text)
+        : x.kind === 'named' ? W.named(x.by, x.name) : null;
       if (t) lines.push(`  ${t}`);
     }
-    if (news.length > 25) lines.push(`  … and ${news.length - 25} more.`);
-    if (url) lines.push('', `All of it: ${url}/#/whats-new`);
+    if (news.length > 25) lines.push(`  ${W.more(news.length - 25)}`);
+    if (url) lines.push('', W.all(url));
   }
-  lines.push('', '--', `You get this e-mail because you asked for it.${url ? ` Turn it off on ${url}/#/account` : ' Turn it off under Your account on the site.'}`);
-  return { subject: `${title}: this week`, text: lines.join('\n'), empty: !soon.length && !news.length };
+  lines.push('', '--', W.why(url));
+  return { subject: W.subject(title), text: lines.join('\n'), empty: !soon.length && !news.length };
 }
 
 /** Send the digest to everyone who asked for it. Returns { sent, skipped, failed: [{ user, error }] }. */

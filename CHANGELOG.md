@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The weekly e-mail and the calendar feed in the site's language.** With `site.locale` set to Danish
+  (`da`, `da-DK`), the e-mail digest and the birthday calendar are written in Danish, with Danish
+  weekdays and months. The words are in `core/mail-words.mjs`.
+
 - **A hosting guide** (`docs/deploying.md`). It covers:
   - a machine with Node (systemd, Caddy) or containers;
   - HTTPS;

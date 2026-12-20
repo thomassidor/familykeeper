@@ -1,0 +1,61 @@
+// The words of what the server writes for people to read outside the site: the weekly e-mail
+// (core/digest.mjs) and the calendar feed (core/ics.mjs), in the site's language (site.locale:
+// "da…" is Danish, anything else English). The site itself is translated in site/js/i18n.
+
+const and = (list, word) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} ${word} ${list.at(-1)}`);
+const cut = (s) => (s.length > 160 ? `${s.slice(0, 160)}…` : s);
+
+const EN = {
+  locale: 'en-GB',
+  familyTree: 'The family tree',
+  birthdays: 'Family birthdays',
+  hello: (name) => `Hello ${name},`,
+  thisWeek: (title) => `This week on ${title}.`,
+  comingUp: 'COMING UP',
+  newOnSite: 'NEW ON THE SITE',
+  turns: (who, years) => `${who} turns ${years}`,
+  anniversary: (who, years) => `${and(who, 'and')}, ${years}${years % 100 >= 11 && years % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][years % 10] || 'th'} wedding anniversary`,
+  added: (by, name) => `${by} added ${name}`,
+  changed: (by, name) => `${by} changed details of ${name}`,
+  merged: (by, name) => `${by} joined two records of ${name}`,
+  file: (by, photo, title, people) => `${by} added ${photo ? 'a photo' : 'a file'}${title ? ` "${title}"` : ''}${people.length ? ` of ${people.join(', ')}` : ''}`,
+  memory: (by, name, text) => `${by} wrote ${name ? `a memory of ${name}` : 'a comment on a photo'}: "${cut(text)}"`,
+  named: (by, name) => `${by} found ${name} in a photo`,
+  more: (n) => `… and ${n} more.`,
+  all: (url) => `All of it: ${url}/#/whats-new`,
+  why: (url) => `You get this e-mail because you asked for it.${url ? ` Turn it off on ${url}/#/account` : ' Turn it off under Your account on the site.'}`,
+  subject: (title) => `${title}: this week`,
+  birthday: (who) => `${who}'s birthday`,
+  wedding: (who) => `${and(who, 'and')}: wedding anniversary`,
+  born: (year) => `Born ${year}`,
+  married: (year) => `Married ${year}`,
+};
+
+const DA = {
+  locale: 'da-DK',
+  familyTree: 'Slægtstræet',
+  birthdays: 'Fødselsdage i familien',
+  hello: (name) => `Hej ${name}`,
+  thisWeek: (title) => `Denne uge på ${title}.`,
+  comingUp: 'DE NÆSTE DAGE',
+  newOnSite: 'NYT PÅ SIDEN',
+  turns: (who, years) => `${who} fylder ${years}`,
+  anniversary: (who, years) => `${and(who, 'og')}: ${years} års bryllupsdag`,
+  added: (by, name) => `${by} tilføjede ${name}`,
+  changed: (by, name) => `${by} rettede oplysninger om ${name}`,
+  merged: (by, name) => `${by} slog to udgaver af ${name} sammen`,
+  file: (by, photo, title, people) => `${by} tilføjede ${photo ? 'et billede' : 'en fil'}${title ? ` „${title}"` : ''}${people.length ? ` af ${people.join(', ')}` : ''}`,
+  memory: (by, name, text) => `${by} skrev ${name ? `et minde om ${name}` : 'en kommentar til et billede'}: „${cut(text)}"`,
+  named: (by, name) => `${by} fandt ${name} på et billede`,
+  more: (n) => `… og ${n} mere.`,
+  all: (url) => `Det hele: ${url}/#/whats-new`,
+  why: (url) => `Du får denne e-mail, fordi du har bedt om den.${url ? ` Slå den fra på ${url}/#/account` : ' Slå den fra under Din konto på siden.'}`,
+  subject: (title) => `${title}: denne uge`,
+  birthday: (who) => `${who} har fødselsdag`,
+  wedding: (who) => `${and(who, 'og')}: bryllupsdag`,
+  born: (year) => `Født ${year}`,
+  married: (year) => `Gift ${year}`,
+};
+
+/** The words for a site language ("da", "da-DK" → Danish; anything else English). */
+export const mailWords = (locale) => (/^da\b/i.test(locale || '') ? DA : EN);
