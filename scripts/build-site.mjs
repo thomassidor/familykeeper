@@ -11,7 +11,7 @@
 // thumbnails are cached by content hash in the cache folder next to it.
 // What it does:
 //   1. copies site/ to <out>/
-//   2. writes a filtered <out>/data/tree.json (minified)
+//   2. writes a filtered <out>/data/tree.json (minified), data/site.json and data/places.json (the map)
 //   3. copies only the photos that are still referenced after filtering, plus small thumbnails
 //
 // Public mode:
@@ -30,6 +30,7 @@ import { resolveConfig, buildOutRefusal } from '../core/config.mjs';
 import { pipeline } from 'node:stream/promises';
 import { openDb } from '../core/db.mjs';
 import { siteConfig } from '../core/site-config.mjs';
+import { placesJson } from '../core/places.mjs';
 import { livingCutoff } from '../core/research/policy.mjs';
 import { dbVfs } from '../core/vfs.mjs';
 import { treeJson } from '../core/materialize.mjs';
@@ -288,6 +289,8 @@ if (MODE === 'public') { delete out.meta.problems; }
 fs.mkdirSync(path.join(OUT, 'data'), { recursive: true });
 fs.writeFileSync(path.join(OUT, 'data', 'tree.json'), JSON.stringify(out));
 fs.writeFileSync(path.join(OUT, 'data', 'site.json'), JSON.stringify(siteConfig(DB)));
+// only the places still named in the filtered tree: a public build shows none of the living's places
+fs.writeFileSync(path.join(OUT, 'data', 'places.json'), JSON.stringify(placesJson(DB, out)));
 
 // ---------- report ----------
 const size = (n) => (n > 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);

@@ -57,6 +57,10 @@
 //   familykeeper research requests [--limit N]   the request log (what every task fetched, when)
 //   familykeeper mcp                             the research tools as an MCP server (stdio) for Claude Code
 //
+//   familykeeper places [list] [--missing]       the place names of the tree and where they are on the map
+//   familykeeper places geocode [--scope new|missing|all] [--limit N]   find them: Claude reads the names, then
+//                                                OpenStreetMap looks each one up (one a second); hand-set ones stay
+//   familykeeper places set <name> <lat> <lon> [--kind exact|town|area|country] | not-a-place <name> | reset <name>
 //   familykeeper config [list] | get <key> | set <key> <value> | unset <key>   settings
 //   familykeeper history [--limit N]             the import history
 //   familykeeper log [--limit N]                 the audit log: who changed what
@@ -79,7 +83,7 @@ import { resolveConfig } from '../core/config.mjs';
 const argv = process.argv.slice(2);
 const flags = new Set(argv.filter((a) => a.startsWith('--')));
 const VALUE_FLAGS = ['--db', '--port', '--host', '--out', '--born-before', '--limit', '--key', '--people', '--note', '--group', '--into',
-  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--as', '--of', '--by', '--family'];
+  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--as', '--of', '--by', '--family', '--scope', '--kind'];
 const words = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && VALUE_FLAGS.includes(argv[i - 1])));
 const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : null; };
 // who the change log names for a change made here: "Command line", or with --by <name> that name
@@ -384,6 +388,42 @@ switch (cmd) {
     const { serveMcp } = await import('../core/research/mcp.mjs');
     const pkg = JSON.parse(fs.readFileSync(path.join(config.appRoot, 'package.json'), 'utf8'));
     await serveMcp(await db(), { version: pkg.version });
+    break;
+  }
+
+  case 'places': {
+    const P = await import('../core/places.mjs');
+    const { treeJson } = await import('../core/materialize.mjs');
+    const d = await db();
+    const tree = JSON.parse(treeJson(d).json);
+    const [sub, name, lat, lon] = rest;
+    if (!sub || sub === 'list') {
+      const list = P.listPlaces(d, tree);
+      const s = P.placeSummary(list);
+      const where = (r) => (!r ? 'not looked up' : r.status === 'found' ? `${r.lat.toFixed(4)}, ${r.lon.toFixed(4)}  ${r.kind} · ${r.source}${r.label ? ` · ${r.label}` : ''}` : r.status);
+      for (const p of list) if (!flags.has('--missing') || p.place?.status !== 'found') console.log(`${String(p.count).padStart(4)}  ${p.name.padEnd(40)} ${where(p.place)}`);
+      console.log(`\n${s.names} place names, ${s.found} on the map (${s.usesFound} of ${s.uses} uses), ${s.missing} not found, ${s.notAPlace} not places, ${s.waiting} not looked up yet`);
+    } else if (sub === 'geocode') {
+      const { geocodePlaces } = await import('../server/geocode.mjs');
+      const scope = opt('scope') || 'new';
+      if (!['new', 'missing', 'all'].includes(scope)) throw new Error('--scope must be new, missing or all');
+      let shown = '';
+      const r = await geocodePlaces(d, tree, { scope, limit: Number(opt('limit')) || Infinity, actor: cliActor(), onProgress: (p) => {
+        const line = p.phase === 'ai' ? `Claude is reading the names (${p.done}/${p.total})` : p.phase === 'search' ? `looking up on OpenStreetMap (${p.done}/${p.total})` : '';
+        if (line && line !== shown) { process.stdout.write(`\r${line}   `); shown = line; }
+      } });
+      console.log(`\rlooked for ${r.looked}: ${r.found} found (${r.byAi} from Claude's estimate), ${r.missing} not found, ${r.notAPlace} not places`);
+      for (const e of r.errors) console.error(`  ${e}`);
+      if (r.errors.length) process.exitCode = 1;
+    } else if (sub === 'set' && name && lat != null && lon != null) {
+      const r = P.setPlace(d, name, { lat, lon, kind: opt('kind') || 'town', source: 'manual' }, cliActor());
+      console.log(`${r.name}: ${r.lat}, ${r.lon} (${r.kind})`);
+    } else if (sub === 'not-a-place' && name) {
+      P.setPlace(d, name, { status: 'not-a-place', source: 'manual' }, cliActor());
+      console.log(`${name}: not a place`);
+    } else if (sub === 'reset' && name) {
+      console.log(P.resetPlace(d, name, cliActor()) ? `${name}: forgotten; the next geocode looks for it again` : `${name} was not on the map`);
+    } else throw new Error('usage: familykeeper places [list] [--missing] | geocode [--scope new|missing|all] [--limit N] | set <name> <lat> <lon> [--kind k] | not-a-place <name> | reset <name>');
     break;
   }
 

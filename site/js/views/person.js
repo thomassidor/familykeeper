@@ -358,6 +358,7 @@ export function renderPerson(app, id) {
         ${editedLine(p)}
         <div class="actions">
           <a class="btn" href="#/tree/${encodeURIComponent(p.id)}">View in tree</a>
+          ${priv ? '' : html`<a class="btn" href="#/map?person=${encodeURIComponent(p.id)}">Show on map</a>`}
           ${API.canEdit() ? html`<button type="button" class="btn" data-edit>Edit details</button>
             <button type="button" class="btn" data-add-relative>Add relative</button>` : ''}
           ${priv ? '' : arr(p.links).filter((l) => /^https?:\/\//.test(l?.url || '')).map((l) => html`<a class="btn btn-ghost" href="${l.url}" target="_blank" rel="noopener noreferrer">${l.system === 'web' ? l.label : `On ${l.label}`} ↗</a>`)}

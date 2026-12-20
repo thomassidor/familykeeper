@@ -8,13 +8,14 @@ import { personChange } from './person-edit.js';
 
 const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 const KINDS = [['', 'All changes'], ['person.', 'People'], ['tree.', 'The whole tree'], ['photo.', 'Photos'], ['user.', 'Users'], ['auth.', 'Sign-in and codes'],
-  ['settings.', 'Settings'], ['files', 'Data folder'], ['import.', 'Imports'], ['research.', 'Research'], ['backup', 'Backups']];
+  ['settings.', 'Settings'], ['files', 'Data folder'], ['import.', 'Imports'], ['research.', 'Research'], ['place.', 'Places on the map'], ['backup', 'Backups']];
 const ACTIONS = {
   'tree.store': 'moved the tree into the database', 'tree.store.file': 'kept a research file', 'tree.export': 'exported the tree as GEDCOM',
   'files.upload': 'uploaded a file', 'files.remove': 'removed a file', 'files.put': 'stored a file', 'import.gedcom': 'imported a GEDCOM', 'research.import': 'stored research',
   'settings.set': 'changed a setting', 'settings.unset': 'removed a setting', 'auth.code.change': 'changed a shared code', 'auth.code.off': 'turned off a shared code',
   'auth.signin': 'signed in', 'backup.download': 'downloaded a backup', 'photo.tag.add': 'placed a person in a photo', 'photo.tag.update': 'changed a photo tag',
   'photo.tag.delete': 'removed a photo tag', 'photo.date.set': 'set a photo date', 'photo.date.clear': 'cleared a photo date',
+  'place.set': 'placed on the map', 'place.reset': 'took off the map, to be looked up again', 'place.geocode.done': 'looked up places',
   'user.add': 'added a user', 'user.update': 'changed a user', 'user.disable': 'turned off a user', 'user.enable': 'turned on a user', 'user.code.reset': 'made a new code for a user',
 };
 const ROLE = { viewer: 'Viewer', contributor: 'Contributor', admin: 'Admin' };
@@ -39,6 +40,12 @@ function describe(r) {
     const key = r.entity === 'photo' ? r.entity_id : d.after?.media || d.before?.media;
     return html`${what}${key ? html`: <a href="#/admin/photo/${encodeURIComponent(key)}">${key}</a>` : ''}`;
   }
+  if (r.entity === 'place') {
+    const a = d.after;
+    const where = a?.status === 'found' ? `${a.lat}, ${a.lon}${a.source && a.source !== 'manual' ? ` (${a.source === 'osm' ? 'OpenStreetMap' : a.source === 'ai' ? "Claude's estimate" : a.source})` : ''}` : a?.status === 'missing' ? 'not found' : a?.status === 'not-a-place' ? 'not a place' : '';
+    return html`${what}: <a href="#/admin/places?show=all">${d.name || r.entity_id}</a>${where ? html` <span class="muted">→ ${where}</span>` : ''}`;
+  }
+  if (r.action === 'place.geocode.done') return html`${what}: ${d.looked} looked for, ${d.found} found, ${d.missing} not found${d.errors ? html` <span class="muted">(${d.errors} error${d.errors === 1 ? '' : 's'})</span>` : ''}`;
   return html`${what}${r.entity_id ? html`: <code>${r.entity_id}</code>` : ''}`;
 }
 

@@ -2,8 +2,8 @@
 
 A private family history website and research workbench. You give it a GEDCOM export from any
 genealogy program, your photos and films, and whatever else you know. It gives you a fast site for
-the family behind a sign-in, with a tree, life stories, photo albums, a timeline and tools for dating
-photos and doing research. **Everything lives in one SQLite file**, so a backup is one file.
+the family behind a sign-in, with a tree, life stories, photo albums, a timeline, a map of where the
+family lived and moved, and tools for dating photos and doing research. **Everything lives in one SQLite file**, so a backup is one file.
 
 | | |
 |---|---|
@@ -181,6 +181,7 @@ are most likely to want:
 | `tree.rootPerson` | who the site starts from (a person id) |
 | `privacy.assumeDeceasedAfterYears` | people born longer ago than this count as deceased (default 100) |
 | `ai.model`, `ai.familyContext` | the model for photo dating, and a sentence about the family it is told |
+| `places.model`, `places.contact` | the model that reads place names (default `ai.model`), and a contact (an e-mail or web address) given to OpenStreetMap with each search |
 | `pipeline.gedcom`, `pipeline.gedcomDialect`, `pipeline.adapters` | which GEDCOM, how to read it, which adapters must be there |
 | `storage.media` | `inline`, `sidecar` or `folder` (use `storage move` to change it) |
 
@@ -296,6 +297,31 @@ familykeeper import-answers           #     then store their answers
 The API needs credentials on the server: `ant auth login` (or `ANTHROPIC_API_KEY`). Expect roughly
 $0.05–0.20 per photo.
 
+## The map
+
+**Map** (`#/map`) shows every event with a place on a map, through time. Drag the slider or press Play:
+places light up as things happen there, every person is a dot at the place they were then, and travels
+to the next place, leaving a fading line. Where someone was between two events is a guess from the
+places of their own events, their children's births and the homes found in research. Click a person to
+see their route, numbered, and play their life; click a place for everything that happened there. A
+person's page has **Show on map**. The background is OpenStreetMap: each viewer's browser loads its
+tiles from tile.openstreetmap.org, which sees their address and the area they look at (the site's own
+address is sent along, as OpenStreetMap's tile policy asks).
+
+Where the places are is kept in the database. **Admin → Places** (or `familykeeper places geocode`)
+finds the place names not on the map yet: Claude reads them in batches, with how each one is used and
+the other places of the same people (so "ST LUKES HOSP." becomes the hospital's town, and two villages
+of the same name are told apart), and OpenStreetMap's Nominatim then looks each one up, one request a
+second. When OpenStreetMap's answer is far from where Claude expected the place, Claude's own estimate
+is used and marked as such. Only place names are sent, never people. Put any place right on Admin →
+Places by clicking the map; a place set by hand is never changed by a later search.
+
+```sh
+familykeeper places                        # every place name and where it is (--missing: only the rest)
+familykeeper places geocode                # find the new ones (--scope missing|all, --limit N)
+familykeeper places set "Millbrook" 51.45 -2.59 --kind town     # or by hand
+```
+
 ## Features
 
 - **Tree** (`#/tree/<id>`): ancestors above, the person with siblings (left) and spouses (right),
@@ -303,6 +329,7 @@ $0.05–0.20 per photo.
 - **Person page**: life events with places and ages, family as cards, photos with a lightbox, films and
   recordings that play in the page, life story and notes, links to the person on other sites, sources,
   research findings, and what was corrected.
+- **Map**: everyone's places and moves through time (above).
 - **Albums**, **timeline** (with the history packs you chose), **image cloud**, **search** (accent- and
   spelling-insensitive: `Muller` finds `Müller`), **surname index**, **home** with counts and highlights.
 - Light/dark theme, responsive layout, keyboard- and screen-reader-friendly.
@@ -332,11 +359,11 @@ that for a `--public` build.
 ```
 bin/familykeeper.mjs       the command line
 core/                      database, data folder, media store, pipeline, cache, imports, checks, backup,
-                           demo, adapters loader, site config; research/ (orchestrator and its tools)
+                           demo, adapters loader, site config, places; research/ (orchestrator and its tools)
 importers/                 gedcom/ (GEDCOM + dialects, media files), enrichment.mjs, external-tree.mjs
 packs/                     history/ (timeline events), sources/ (archives and their rules)
-server/                    web server, admin APIs, photo catalog, dating/ (AI prompt, rules)
-site/                      the site: vanilla JS modules + CSS, no build step
+server/                    web server, admin APIs, photo catalog, dating/ (AI prompt, rules), geocode.mjs
+site/                      the site: vanilla JS modules + CSS, no build step; map/ (the web map, routes)
 scripts/                   build-site.mjs and helpers
 demo/                      the made-up demo family (make-demo.mjs writes it)
 docs/formats.md            every file format

@@ -1,0 +1,19 @@
+{
+  "note": "Where the demo family's places are on the map, so the map works without looking them up (familykeeper places geocode). [lat, lon, kind]",
+  "places": {
+    "Bristol, Gloucestershire, England": [51.4545, -2.5879, "town"],
+    "Clifton, Bristol, England": [51.4637, -2.6196, "town"],
+    "Bath, Somerset, England": [51.3811, -2.359, "town"],
+    "Kecskemét, Hungary": [46.9062, 19.6913, "town"],
+    "Szeged, Csongrád, Hungary": [46.253, 20.1414, "town"],
+    "Uppsala, Sweden": [59.8586, 17.6389, "town"],
+    "Sigtuna, Sweden": [59.6173, 17.7236, "town"],
+    "Gävle, Sweden": [60.6749, 17.1413, "town"],
+    "New York, USA": [40.7128, -74.006, "town"],
+    "Cleveland, Ohio, USA": [41.4993, -81.6944, "town"],
+    "Akron, Ohio, USA": [41.0814, -81.519, "town"],
+    "Toledo, Ohio, USA": [41.6528, -83.5379, "town"],
+    "Columbus, Ohio, USA": [39.9612, -82.9988, "town"],
+    "Europe": [50.0, 10.0, "country"]
+  }
+}

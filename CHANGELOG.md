@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **A map of the family through time.** **Map** shows every event with a place on a map; a time
+  slider (or Play) moves through the years. Places light up as things happen there, every person is a
+  dot at the place they were then and travels to the next, leaving a fading line, so emigrations and
+  moves between villages show as they happened. Click a person for their numbered route (and **Play
+  this life**), or a place for everything that happened there; a person's page has **Show on map**.
+  Filters for the kinds of events, people, moves and the direct line. The background is OpenStreetMap.
+  Where the places are is kept in the database (schema 7, a `places` table): **Admin → Places** and
+  `familykeeper places geocode` find them (Claude reads the names, OpenStreetMap's Nominatim looks them
+  up, one a second; only place names are sent), and any place can be set by hand by clicking the map.
+  Every change is in the change log. The static build writes `data/places.json`; a public build only
+  the places still named in its filtered tree. The demo family comes with its places.
+
 - **A new site header: one row at every width.** The links that do not fit go under **More**, and
   when fewer than three fit (a tablet, a phone) all of them go under **Menu**; the header no longer
   grows to two or three rows. The current page is a gold bar on the header's bottom edge. The search

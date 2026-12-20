@@ -53,7 +53,7 @@ test('signed out: the site sends you to the sign-in page and the data is closed'
   assert.equal((await req('/')).status, 302);
   assert.equal((await req('/')).headers.get('location'), '/login.html');
   assert.equal((await req('/login.html')).status, 200);
-  for (const p of ['/data/tree.json', '/data/site.json', '/data/media/video/lake-erie-1962.mp4', '/js/app.js', '/api/overlay', '/api/admin/data']) {
+  for (const p of ['/data/tree.json', '/data/site.json', '/data/places.json', '/api/admin/places', '/data/media/video/lake-erie-1962.mp4', '/js/app.js', '/api/overlay', '/api/admin/data']) {
     assert.ok([401, 403].includes((await req(p)).status), `${p} is closed`);
   }
   assert.deepEqual(await (await req('/api/me')).json(), { role: null });
@@ -90,6 +90,25 @@ test('a viewer reads the site but not the admin pages', async () => {
   assert.equal((await req('/api/admin/data', { cookie })).status, 403);
   assert.equal((await req('/api/admin/data/file?path=sources/family.ged', { cookie })).status, 403);
   assert.equal((await req('/api/admin/data/file?path=x.txt', { cookie, method: 'PUT', body: 'x' })).status, 403);
+});
+
+test('places: a viewer reads where they are; only an admin changes them, and the map sees the change', async () => {
+  const viewer = await signIn(VIEWER);
+  const json = await (await req('/data/places.json', { cookie: viewer })).json();
+  assert.deepEqual(json.places['Toledo, Ohio, USA'], [41.6528, -83.5379, 'town']);
+  assert.equal((await req('/api/admin/places', { cookie: viewer })).status, 403);
+  assert.equal((await req('/api/admin/places/Toledo%2C%20Ohio%2C%20USA', { cookie: viewer, method: 'PUT', body: JSON.stringify({ lat: 1, lon: 1 }) })).status, 403);
+  const admin = await signIn(ADMIN);
+  const list = await (await req('/api/admin/places', { cookie: admin })).json();
+  assert.equal(list.summary.waiting, 0);
+  assert.ok(list.places.find((p) => p.name === 'Toledo, Ohio, USA').types.birth > 0);
+  assert.equal((await req('/api/admin/places/Toledo%2C%20Ohio%2C%20USA', { cookie: admin, method: 'PUT', body: JSON.stringify({ lat: 99, lon: 1 }) })).status, 400);
+  const put = await req('/api/admin/places/Toledo%2C%20Ohio%2C%20USA', { cookie: admin, method: 'PUT', body: JSON.stringify({ lat: 41.66, lon: -83.55, kind: 'town' }) });
+  assert.equal(put.status, 200);
+  assert.deepEqual((await (await req('/data/places.json', { cookie: viewer })).json()).places['Toledo, Ohio, USA'], [41.66, -83.55, 'town']);
+  assert.equal((await req('/api/admin/places/Toledo%2C%20Ohio%2C%20USA', { cookie: admin, method: 'DELETE' })).status, 200);
+  assert.equal((await (await req('/data/places.json', { cookie: viewer })).json()).places['Toledo, Ohio, USA'], undefined);
+  assert.equal((await req('/api/admin/places/geocode', { cookie: admin, method: 'POST', body: JSON.stringify({ scope: 'everything' }) })).status, 400);
 });
 
 test('changing a code signs out everyone who used the old one', async () => {

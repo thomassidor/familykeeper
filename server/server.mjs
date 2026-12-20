@@ -29,6 +29,7 @@ import { resolveConfig } from '../core/config.mjs';
 import { createDataApi } from './admin-data.mjs';
 import { cleanRel } from '../core/vfs.mjs';
 import { siteConfig } from '../core/site-config.mjs';
+import { placesJson } from '../core/places.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -79,7 +80,7 @@ const BASE_HEADERS = {
 };
 let researchApi = null;
 let dataApi = null;   // made on first use (needs json/send, defined below)
-let usersApi = null, peopleApi = null;
+let usersApi = null, peopleApi = null, placesApi = null;
 
 function resolveFile(urlPath) {
   for (const [prefix, dir] of mounts) {
@@ -102,6 +103,10 @@ function sendData(req, res, urlPath) {
   }
   if (rel === 'site.json') {
     const body = Buffer.from(JSON.stringify(siteConfig(svc.db)), 'utf8');
+    return sendBytes(req, res, { etag: crypto.createHash('sha256').update(body).digest('hex').slice(0, 32), type, size: body.length, body: () => body });
+  }
+  if (rel === 'places.json') {
+    const body = Buffer.from(JSON.stringify(placesJson(svc.db, JSON.parse(svc.tree().json))), 'utf8');
     return sendBytes(req, res, { etag: crypto.createHash('sha256').update(body).digest('hex').slice(0, 32), type, size: body.length, body: () => body });
   }
   const meta = svc.vfs.meta(rel);
@@ -263,6 +268,12 @@ async function api(req, res, rawPath, who) {
     return json(res, 404, { error: 'Not found' });
   }
 
+  if (seg[0] === 'places') {
+    placesApi ||= (await import('./admin-places.mjs')).createPlacesApi({ svc, json, readJson, aiError });
+    const handled = await placesApi(req, res, seg, who);
+    if (handled !== null) return handled;
+    return json(res, 404, { error: 'Not found' });
+  }
   if (seg[0] === 'status' && m === 'GET') {
     const home = process.env.USERPROFILE || process.env.HOME || '';
     return json(res, 200, {
