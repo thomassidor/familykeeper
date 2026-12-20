@@ -2,7 +2,7 @@
 // person's page. The server checks and stores every change (server/people.mjs) and logs who made it.
 import { html, debounce, tidy } from '../util.js';
 import * as D from '../data.js';
-import { api, isLive, isAdmin } from '../api.js';
+import { api, isLive, isAdmin, whoAmI } from '../api.js';
 import { reloadTree } from '../app.js';
 
 const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
@@ -411,6 +411,9 @@ export function personChange(r, forId = null) {
       'person.update': 'changed',
       'person.events': 'changed the life events',
       'person.parents': 'changed how they are a child of their families',
+      'media.add': `${d.restored ? 'put back' : 'added'} “${d.title || 'a file'}”${d.names?.length > 1 ? ` (with ${d.names.length - 1} more)` : ''}`,
+      'media.update': `changed “${d.title || 'a file'}”`,
+      'media.delete': `removed “${d.title || 'a file'}”`,
       'person.sources': 'changed the sources',
       'person.delete': 'removed from the tree',
       'person.merge': `merged with a second record of them${d.merged ? ` (${d.merged.name}, ${d.merged.id})` : ''}`,
@@ -455,6 +458,133 @@ export async function openHistory(p, opener) {
       if (isLive()) await reloadTree();
       const again = D.person(p.id);
       if (again) openHistory(again, opener); else location.hash = '#/';
+    });
+  });
+}
+
+// ---------- photos, films and documents (server/media-api.mjs) ----------
+
+const ACCEPT = '.jpg,.jpeg,.png,.gif,.webp,.mp4,.m4v,.mov,.webm,.ogv,.mp3,.m4a,.wav,.ogg,.pdf,.txt';
+const sizeText = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} kB`);
+const myActor = () => { const me = whoAmI(); return me.userId ? `user:${me.userId}` : me.role; };
+/** Whether the signed-in person may change or remove a file: an admin, or whoever added it. */
+export const mayChangeFile = (m) => isAdmin() || (m?.origin === 'upload' && m.uploadedByActor && m.uploadedByActor === myActor());
+
+/** A list of people (chips) with a search to add more. Returns { get() } with their ids. */
+function peoplePicker(root, ids, label) {
+  let list = [...new Set(ids)];
+  root.innerHTML = String(html`<div class="pe-field"><span>${label}</span><ul class="pp-chips"></ul>
+    <input type="search" class="pp-find" autocomplete="off" placeholder="Add someone: type a name" aria-label="Add a person">
+    <ul class="pe-found pp-found" role="listbox" aria-label="Matching people"></ul></div>`);
+  const chips = root.querySelector('.pp-chips'), find = root.querySelector('.pp-find'), found = root.querySelector('.pp-found');
+  const draw = () => {
+    chips.innerHTML = String(html`${list.map((id) => html`<li><span>${D.displayName(D.person(id)) || id}</span>
+      <button type="button" class="btn btn-icon btn-quiet" data-rm="${id}" aria-label="Take ${D.displayName(D.person(id)) || id} off">×</button></li>`)}`);
+  };
+  chips.addEventListener('click', (e) => { const b = e.target.closest('[data-rm]'); if (b) { list = list.filter((x) => x !== b.dataset.rm); draw(); find.focus(); } });
+  find.addEventListener('input', debounce(() => {
+    const q = find.value.trim();
+    const res = q ? D.search(q, 8).filter((x) => !list.includes(x.id)) : [];
+    found.innerHTML = String(html`${res.map((x) => html`<li role="option" tabindex="-1" data-id="${x.id}">${D.displayName(x)} <span class="muted">${D.lifeYears(x)}</span></li>`)}`);
+  }, 80));
+  found.addEventListener('click', (e) => {
+    const li = e.target.closest('li[data-id]');
+    if (!li) return;
+    list.push(li.dataset.id); found.innerHTML = ''; find.value = ''; draw(); find.focus();
+  });
+  found.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.closest('li')?.click(); } });
+  find.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown') { e.preventDefault(); found.querySelector('li')?.focus(); } });
+  draw();
+  return { get: () => [...list] };
+}
+
+/** Add photos, films, recordings or documents to a person (several files at once). */
+export function openAddMedia(p, opener) {
+  modal(`Add photos or files for ${D.displayName(p)}`, html`<form class="pe-form pm-form" novalidate>
+      <label class="pe-field"><span>Files</span><input type="file" name="files" multiple accept="${ACCEPT}">
+        <small class="muted">Photos, films, sound recordings and documents (PDF). Several at once is fine.</small></label>
+      <ol class="pm-files"></ol>
+      <div class="pm-people"></div>
+      <div class="pe-out" aria-live="polite"></div>
+      <div class="pe-actions"><button type="submit" class="btn btn-primary">Add</button><button type="button" class="btn pe-cancel">Cancel</button></div>
+    </form>`, opener, (dlg, close) => {
+    const form = dlg.querySelector('form'), out = dlg.querySelector('.pe-out'), listEl = form.querySelector('.pm-files');
+    const picker = peoplePicker(form.querySelector('.pm-people'), [p.id], 'Who is in them (or whose they are)');
+    dlg.querySelector('.pe-cancel').addEventListener('click', close);
+    const input = form.querySelector('[name=files]');
+    input.addEventListener('change', () => {
+      listEl.innerHTML = String(html`${[...input.files].map((f, i) => html`<li class="pm-file" data-i="${i}">
+        <div><strong>${f.name}</strong> <span class="muted small">${sizeText(f.size)}</span> <span class="pm-state small"></span></div>
+        <div class="pm-row"><input name="caption" placeholder="What it shows (optional)" aria-label="Caption for ${f.name}" maxlength="2000">
+          <input name="date" placeholder="When (optional)" aria-label="Date for ${f.name}" title="${DATE_HINT}. Empty: the date the camera recorded, when there is one."></div></li>`)}`);
+    });
+    input.focus();
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const files = [...input.files];
+      if (!files.length) { out.innerHTML = String(html`<p class="dt-bad">Choose one or more files first.</p>`); return; }
+      const people = picker.get();
+      if (!people.length) { out.innerHTML = String(html`<p class="dt-bad">Say who is in them: at least one person.</p>`); return; }
+      const rows = [...listEl.querySelectorAll('.pm-file')].map((li) => ({ caption: li.querySelector('[name=caption]').value, date: li.querySelector('[name=date]').value, state: li.querySelector('.pm-state') }));
+      busy(form, true); out.innerHTML = '';
+      let ok = 0;
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i], r = rows[i];
+        r.state.textContent = 'adding…';
+        const q = new URLSearchParams({ name: f.name, people: people.join(','), caption: r.caption, date: r.date });
+        try {
+          const res = await fetch(`/api/media?${q}`, { method: 'PUT', body: f, credentials: 'same-origin' });
+          const data = await res.json().catch(() => null);
+          if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+          r.state.textContent = '✓ added'; ok++;
+        } catch (err) { r.state.innerHTML = String(html`<span class="dt-bad">${err.message}</span>`); }
+      }
+      if (ok === files.length) { await done(dlg, close, `#/person/${encodeURIComponent(p.id)}`, `Added ${ok} file${ok === 1 ? '' : 's'}.`); return; }
+      out.innerHTML = String(html`<p>${ok} of ${files.length} added. The others are marked above.</p>`);
+      dlg.querySelector('.pe-actions').innerHTML = '<button type="button" class="btn btn-primary pe-ok">Close</button>';
+      dlg.querySelector('.pe-ok').addEventListener('click', async () => { close(); if (ok) await reloadTree(`#/person/${encodeURIComponent(p.id)}`); });
+    });
+  });
+}
+
+/** Change or remove the files on a person that the signed-in person may change. */
+export function openManageMedia(p, opener) {
+  const items = (p.media || []).filter((m) => m?.id && mayChangeFile(m));
+  const icon = { video: '🎞', audio: '🎙', document: '📄' };
+  modal(`Photos and files of ${D.displayName(p)}`, html`<div class="pm-manage">
+      ${items.length ? html`<ol class="pm-list">${items.map((m, i) => html`<li class="pm-item" data-i="${i}">
+        <div class="pm-thumb">${m.kind === 'photo' || !m.kind ? html`<img src="${D.thumbUrl(m, 'sm')}" alt="" loading="lazy">` : html`<span aria-hidden="true">${icon[m.kind] || '📄'}</span>`}</div>
+        <form class="pe-form pm-edit" novalidate>
+          <label class="pe-field"><span>What it shows</span><textarea name="caption" rows="2" maxlength="2000">${m.caption || m.title || ''}</textarea></label>
+          <label class="pe-field"><span>When</span><input name="date" value="${m.taken?.raw || ''}" title="${DATE_HINT}"></label>
+          <div class="pm-people"></div>
+          <p class="pm-actions"><button class="btn btn-small btn-primary">Save</button> <button type="button" class="btn btn-small btn-quiet pm-remove">Remove</button>
+            <span class="muted small">${m.uploadedBy ? `Added by ${m.uploadedBy}` : ''}</span> <span class="pm-out small" aria-live="polite"></span></p>
+        </form></li>`)}</ol>` : html`<p class="muted">There are no files here you can change. You can change the ones you added; an admin can change any.</p>`}
+      <div class="pe-actions"><button type="button" class="btn btn-primary pe-cancel">Close</button></div></div>`, opener, (dlg, close) => {
+    let changed = false;
+    dlg.querySelector('.pe-cancel').addEventListener('click', close);
+    dlg.addEventListener('close', () => { if (changed) reloadTree(`#/person/${encodeURIComponent(p.id)}`); });
+    dlg.querySelectorAll('.pm-item').forEach((li) => {
+      const m = items[+li.dataset.i];
+      const form = li.querySelector('form'), msg = li.querySelector('.pm-out');
+      const picker = peoplePicker(li.querySelector('.pm-people'), (m.tagged || [p.id]).filter((id) => D.person(id)), 'Who is in it');
+      const url = `/api/media?id=${encodeURIComponent(m.id)}`;
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        busy(form, true); msg.textContent = '';
+        try {
+          const r = await api(url, { method: 'PATCH', body: { caption: form.elements.caption.value, date: form.elements.date.value, people: picker.get() } });
+          msg.textContent = r.unchanged ? 'Nothing to change.' : '✓ Saved'; changed ||= !r.unchanged;
+        } catch (err) { msg.innerHTML = String(html`<span class="dt-bad">${err.message}</span>`); }
+        busy(form, false);
+      });
+      li.querySelector('.pm-remove').addEventListener('click', async () => {
+        if (!confirm(`Take "${m.title || 'this file'}" off the tree, from everyone it is on? It can be undone from the History.`)) return;
+        busy(form, true);
+        try { await api(url, { method: 'DELETE' }); li.innerHTML = String(html`<p class="muted">Removed “${m.title || 'the file'}”.</p>`); changed = true; }
+        catch (err) { msg.innerHTML = String(html`<span class="dt-bad">${err.message}</span>`); busy(form, false); }
+      });
     });
   });
 }

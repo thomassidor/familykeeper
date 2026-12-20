@@ -91,7 +91,7 @@ const BASE_HEADERS = {
 };
 let researchApi = null;
 let dataApi = null;   // made on first use (needs json/send, defined below)
-let usersApi = null, peopleApi = null, placesApi = null, duplicatesApi = null;
+let usersApi = null, peopleApi = null, placesApi = null, duplicatesApi = null, mediaApi = null;
 
 function resolveFile(urlPath) {
   for (const [prefix, dir] of mounts) {
@@ -270,6 +270,15 @@ async function api(req, res, rawPath, who) {
     const r = revert(svc.db, parts[1], { actor: who.actor, role, dryRun: q.get('dryRun') === '1' });
     svc.invalidate();
     return json(res, 200, r);
+  }
+
+  // photos, films and documents added on a person's page: contributors and admins
+  if (parts[0] === 'media' && parts.length === 1) {
+    if (!atLeast(role, 'contributor')) return json(res, 403, { error: 'Only contributors and admins can add files.' });
+    mediaApi ||= (await import('./media-api.mjs')).createMediaApi({ svc, json, readJson });
+    const handled = await mediaApi(req, res, new URL(req.url, 'http://x').searchParams, { ...who, role });
+    if (handled !== null) return handled;
+    return json(res, 405, { error: 'Not allowed' });
   }
 
   // adding people and changing their details: contributors and admins

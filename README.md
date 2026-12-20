@@ -83,6 +83,12 @@ marriage, a photo tag or date, a place on the map. The undo is a new change in t
 be undone. It is refused, with the reason, when the same thing was changed again since (undo the later
 change first). Contributors undo their own changes to the tree; admins any change.
 
+**Photos, films and documents** are added on a person's page (**Add photos or files**, contributors
+and admins): several at once, each with what it shows and when (a JPEG's camera date when none is
+given), and who is in them; the file goes on each of them. Whoever added a file, or an admin,
+changes or removes it (**Change or remove files**). Removed files are kept under `media/removed/`
+in the data folder, so a removal can be undone like any change.
+
 **Several sets of parents**: a child's link to each family says how they belong to it: by birth,
 adopted, step or foster (**Edit details** → Parents, or **Add relative** → kind; from GEDCOM's `PEDI`
 and `_FREL`/`_MREL`, and written back the same way). The person page lists each set under its own

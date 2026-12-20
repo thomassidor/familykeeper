@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Contributors add photos, films and documents.** Add photos or files on a person's page: several
+  files at once (jpg, png, gif, webp; mp4, mov, webm; mp3, m4a, wav, ogg; pdf, txt; nothing a
+  browser would run), each with a caption and a date (the camera's date from a JPEG when none is
+  given), and who is in them. Stored in the media store under `media/uploads/`, put on each person
+  named, thumbnails as usual. Change or remove files: the uploader or an admin edits the caption,
+  date and people, or takes it off the tree (the file is kept under `media/removed/`). Logged as
+  `media.add`, `media.update`, `media.delete`, shown in each person's History, and undoable.
+  `PUT/PATCH/DELETE /api/media`.
+
 - **Several sets of parents.** A child's link to a family has a kind: birth, adopted, step or
   foster (`person.parentKinds`). Read from GEDCOM (`PEDI` on `FAMC`, `_FREL`/`_MREL` on `CHIL`) and
   exported the same way. The person page lists parents by kind (Adoptive parents, Step-parents,

@@ -355,6 +355,14 @@ function editorFor(db, actor) {
       raw.prepare('UPDATE tree_members SET person_id = ?, person_pos = ? WHERE family_id = ? AND role = ? AND person_id = ?')
         .run(to, q.maxPersonPos.get(to).n + 1, familyId, role, from);
     },
+    /** Who has the media entry with this id: [{ kind, owner, id }]; or, with `local`, any entry showing that file. */
+    mediaHolders(id, local = null) {
+      const rows = local
+        ? raw.prepare('SELECT DISTINCT owner_kind kind, owner_id owner, media_id id FROM tree_media WHERE data LIKE ?').all(`%${JSON.stringify(local).slice(1, -1)}%`)
+          .filter((r) => (r.kind === 'person' ? editor.person(r.owner) : editor.family(r.owner))?.media.some((m) => m?.local === local && (m.id || null) === r.id))
+        : raw.prepare('SELECT DISTINCT owner_kind kind, owner_id owner, media_id id FROM tree_media WHERE media_id = ? ORDER BY owner_kind DESC, owner_id').all(id);
+      return rows;
+    },
     /** The people and families whose photos name `id` in their `tagged` list. */
     taggedIn(id) {
       const like = `%${JSON.stringify(id)}%`;

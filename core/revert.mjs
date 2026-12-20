@@ -19,8 +19,10 @@ import { setPlace, resetPlace, placeRow } from './places.mjs';
 import { livingCutoff } from './research/policy.mjs';
 import { currentEvents, restoreEvents } from './person-events.mjs';
 import { undoMerge } from './merge-people.mjs';
+import { undoMedia } from './media-edit.mjs';
+import { dbVfs } from './vfs.mjs';
 
-const TREE = new Set(['person.update', 'person.events', 'person.sources', 'person.add', 'person.link', 'person.unlink', 'person.delete', 'person.merge', 'person.parents', 'family.update']);
+const TREE = new Set(['person.update', 'person.events', 'person.sources', 'person.add', 'person.link', 'person.unlink', 'person.delete', 'person.merge', 'person.parents', 'family.update', 'media.add', 'media.update', 'media.delete']);
 const PHOTO = new Set(['photo.tag.add', 'photo.tag.update', 'photo.tag.delete', 'photo.date.set', 'photo.date.clear']);
 const PLACE = new Set(['place.set', 'place.reset']);
 export const REVERTABLE = new Set([...TREE, ...PHOTO, ...PLACE]);
@@ -103,6 +105,11 @@ function treeRevert(db, ed, row, d, opts, lines) {
       }
       const r = updatePerson(ed, pid, back, { livingCutoff: livingCutoff(db), ...opts });
       lines.push(r.unchanged ? `${nameOf(p)}: nothing to put back` : `${nameOf(p)}: ${Object.entries(r.changes).map(([k, c]) => `${FIELD_LABEL[k]} back to ${c.to === '' ? '(none)' : c.to}`).join(', ')}`);
+      return;
+    }
+    case 'media.add': case 'media.update': case 'media.delete': {
+      undoMedia(ed, dbVfs(db), row, opts);
+      lines.push(`"${d.title || row.entity_id}": ${row.action === 'media.add' ? 'taken off the tree again' : row.action === 'media.update' ? 'back as it was' : 'back on the tree'}`);
       return;
     }
     case 'person.parents': {
