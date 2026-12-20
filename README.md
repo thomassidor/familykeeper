@@ -457,7 +457,9 @@ after it starts; both keep them in the cache folder, by the photo's content hash
 
 Run `familykeeper serve` on a machine that has the database, behind HTTPS (a reverse proxy such as
 Caddy). It serves the site straight from the database, so every change shows at once and there is
-nothing to build. `familykeeper serve --static` serves a site made with `familykeeper build` instead;
+nothing to build. **[docs/deploying.md](docs/deploying.md)** walks through it: a machine with Node or
+containers (`compose.yaml` starts Caddy too with `--profile https`), HTTPS, backups that leave the
+machine, updating, and a restore drill. `familykeeper serve --static` serves a site made with `familykeeper build` instead;
 `dist/` alone also works on any static host, but without sign-in and admin pages, so only do that for
 a `--public` build.
 
@@ -480,6 +482,5 @@ test/                      node:test
 ## Known gaps
 
 - Only the first parent family of a person is used for the tree (others appear on the person page).
-- Search covers names and years, not places.
 - The interface is in English only.
 - A tree starts from an import (a GEDCOM file); the first person of an empty tree cannot be added on the site.
