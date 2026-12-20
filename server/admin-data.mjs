@@ -66,7 +66,7 @@ function distInfo(distDir) {
   } catch { return { builtAt: fs.statSync(f).mtime.toISOString(), mode: null }; }
 }
 
-export function createDataApi({ svc, config, auth, dev, json, send, headers }) {
+export function createDataApi({ svc, config, auth, live, json, send, headers }) {
   const { db, vfs } = svc;
   const outcome = (res, r) => json(res, 200, { report: r.report, warnings: r.warnings, written: r.written, removed: r.removed, dryRun: r.dryRun });
   const rejected = (res, e) => json(res, 422, { error: 'Not stored: a check failed.', errors: e.errors, warnings: e.warnings });
@@ -95,7 +95,7 @@ export function createDataApi({ svc, config, auth, dev, json, send, headers }) {
         settings: db.settings(),
         known: KNOWN_SETTINGS,
         codes: auth.sharedCodes(),
-        site: dev ? { mode: 'dev' } : { mode: 'dist', dist: distInfo(config.distDir), lastDataChange: lastDataChange(db) },
+        site: live ? { mode: 'live' } : { mode: 'dist', dist: distInfo(config.distDir), lastDataChange: lastDataChange(db) },
         imports: db.importHistory(15),
         media: mediaOutside(),
       });

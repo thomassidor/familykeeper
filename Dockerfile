@@ -11,5 +11,5 @@ RUN mkdir -p /data && chown node:node /data /app
 USER node
 VOLUME /data
 EXPOSE 5175
-# build the site from the database, then serve it with sign-in and the admin pages
-CMD ["sh", "-c", "node bin/familykeeper.mjs build && exec node bin/familykeeper.mjs serve --host 0.0.0.0"]
+# the site, sign-in and the admin pages, with the tree read from the database (changes show at once)
+CMD ["node", "bin/familykeeper.mjs", "serve", "--host", "0.0.0.0"]

@@ -1,0 +1,62 @@
+// How the server serves the site: live from the database by default (a change shows at once), or a
+// built dist/ with --static.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { openDb } from '../core/db.mjs';
+import { loadDemo } from '../core/demo.mjs';
+import { createAuth } from '../server/auth.mjs';
+import { storeTree } from '../core/tree-store.mjs';
+import { tmpdir, startServer, signIn } from './helpers.mjs';
+
+function demoDb(name) {
+  const dir = tmpdir(name);
+  const dbFile = path.join(dir, 'demo.fkdb');
+  const db = openDb(dbFile);
+  loadDemo(db);
+  storeTree(db, { actor: 'cli' });
+  const auth = createAuth(db);
+  auth.setCode('viewer', 'viewer-code-1');
+  auth.setCode('admin', 'admin-code-1');
+  db.close();
+  return { dir, dbFile };
+}
+
+test('serve without flags reads the tree from the database: a change shows at once', async (t) => {
+  const { dir, dbFile } = demoDb('serve-live');
+  // a built site lying around is not what the default serves
+  fs.mkdirSync(path.join(dir, 'dist'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'dist', 'index.html'), '<p>old build</p>');
+  fs.writeFileSync(path.join(dir, 'familykeeper.json'), JSON.stringify({ db: 'demo.fkdb', dist: 'dist' }));
+  const s = await startServer(dbFile, [], { cwd: dir });
+  t.after(() => s.stop());
+  assert.match(s.output(), /live/);
+  const admin = await signIn(s.base, 'admin-code-1');
+  const me = await (await fetch(`${s.base}/api/me`, { headers: { Cookie: admin } })).json();
+  assert.equal(me.live, true);
+  assert.equal(me.canEdit, true);
+  const tree = async () => (await (await fetch(`${s.base}/data/tree.json`, { headers: { Cookie: admin } })).json());
+  const before = await tree();
+  const r = await fetch(`${s.base}/api/people/I1`, { method: 'PUT', headers: { Cookie: admin, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { nickname: 'Live' } }) });
+  assert.equal(r.status, 200);
+  const after = await tree();
+  assert.notEqual(before.people.I1.name.nickname, 'Live');
+  assert.equal(after.people.I1.name.nickname, 'Live');
+  const status = await (await fetch(`${s.base}/api/admin/data`, { headers: { Cookie: admin } })).json();
+  assert.equal(status.site.mode, 'live');
+});
+
+test('serve --static needs a build and serves it', async (t) => {
+  const { dir, dbFile } = demoDb('serve-static');
+  fs.writeFileSync(path.join(dir, 'familykeeper.json'), JSON.stringify({ db: 'demo.fkdb', dist: 'dist' }));
+  await assert.rejects(startServer(dbFile, ['--static'], { cwd: dir }), /no built site/);
+  fs.mkdirSync(path.join(dir, 'dist'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'dist', 'index.html'), '<p>the build</p>');
+  const s = await startServer(dbFile, ['--static'], { cwd: dir });
+  t.after(() => s.stop());
+  assert.match(s.output(), /--static/);
+  const admin = await signIn(s.base, 'admin-code-1');
+  assert.equal((await (await fetch(`${s.base}/api/me`, { headers: { Cookie: admin } })).json()).live, false);
+  assert.match(await (await fetch(`${s.base}/`, { headers: { Cookie: admin } })).text(), /the build/);
+});
