@@ -49,7 +49,7 @@
 //   familykeeper research round [--runner api] [--max N]   start a round (api: run it here with the Claude API)
 //   familykeeper research tasks [round]          a round's tasks;  research task <id> [--brief]
 //   familykeeper research stop <task> | close-round   stop a task (keeps what it recorded) | end the round
-//   familykeeper research plan                   areas and leads;  research lead <id> <state>
+//   familykeeper research plan                   areas and leads;  research lead <id> <state> | model <id> | effort <level>
 //   familykeeper research verify <round> | --group <g>   re-open the pages findings cite; flag what they don't show
 //   familykeeper research review <round>         verify, then a planner (Claude API) proposes lead states, leads, questions
 //   familykeeper research usage [--transcripts <dir>] [--dry-run]   record Claude Code tasks' model use from its transcripts
@@ -625,8 +625,9 @@ async function researchCommand(d, [sub, a, b, ...more]) {
       const r = await O.startRound(d, { runner: 'claude-code', trigger: 'cli', max: num('max'), actor });
       if (!r.round) { console.log(r.message); for (const x of r.skipped.slice(0, 15)) console.log(`  ${x.lead.id}: ${x.reason}`); return; }
       console.log(`Round ${r.round} started:`);
-      for (const t of r.tasks) console.log(`  task ${t.id}  ${t.lead}  → ${t.group}`);
-      console.log('\nRun each task with an agent that has the familykeeper MCP tools: "Call get_task with task_id <id> and follow the brief."');
+      const { agentModel } = await import('../core/research/policy.mjs');
+      for (const t of r.tasks) console.log(`  task ${t.id}  ${t.lead}  → ${t.group}  (${agentModel(t.model)}, ${t.effort} effort)`);
+      console.log('\nRun each task with an agent that has the familykeeper MCP tools, on the model and effort shown: "Call get_task with task_id <id> and follow the brief."');
       return;
     }
     case 'usage': {
@@ -687,6 +688,18 @@ async function researchCommand(d, [sub, a, b, ...more]) {
       return;
     }
     case 'lead': {
+      // research lead <id> model <model id> | effort <level>   (- clears it: the settings apply)
+      if (b === 'model' || b === 'effort') {
+        const { EFFORTS } = await import('../core/research/policy.mjs');
+        const v = more[0] === '-' ? null : more[0];
+        if (!more[0]) throw new Error(`usage: familykeeper research lead <id> ${b} <${b === 'model' ? 'model id' : EFFORTS.join('|')}> (- for the setting)`);
+        if (b === 'effort' && v && !EFFORTS.includes(v)) throw new Error(`effort is one of ${EFFORTS.join(', ')}`);
+        if (b === 'model' && v && !/^claude-[a-z0-9.-]+$/.test(v)) throw new Error('give a Claude model id, such as claude-sonnet-5-5');
+        S.setLeadFields(d, a, { [b]: v });
+        d.audit(actor, 'research.lead.run', 'lead', a, { [b]: v });
+        console.log(`Lead ${a}: ${b} ${v || `from the setting research.${b}`}`);
+        return;
+      }
       const states = ['ready', 'waiting', 'blocked', 'needs-human', 'done', 'dropped'];
       if (!states.includes(b)) throw new Error(`usage: familykeeper research lead <id> ${states.join('|')}`);
       S.setLeadState(d, a, b, { note: opt('note') });

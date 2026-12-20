@@ -7,7 +7,7 @@ import { treeJson } from '../materialize.mjs';
 import { dbVfs } from '../vfs.mjs';
 import { mediaStore } from '../media-store.mjs';
 import { fetchForTask, renderForTask, claimForBrowser, reportRefusal, imageAddress, htmlToText, scriptDataText, titleOf, storeImage, ToolError, utc } from './fetcher.mjs';
-import { policy, personBlocked } from './policy.mjs';
+import { policy, personBlocked, agentModel } from './policy.mjs';
 import * as O from './orchestrator.mjs';
 import * as S from './store.mjs';
 import { checkChange } from '../tree-edit.mjs';
@@ -360,7 +360,9 @@ export const driverTools = [
     input: { type: 'object', properties: {} },
     run(db) {
       const o = O.overview(db);
-      const lines = [`Research is ${o.paused ? 'PAUSED' : 'active'} (${o.mode} mode, browser ${policy(db).browser ? 'on: researchers may also use Claude in Chrome' : 'off'}). Leads: ${Object.entries(o.leads).map(([k, v]) => `${v} ${k}`).join(', ')}.`];
+      const pol = policy(db);
+      const lines = [`Research is ${o.paused ? 'PAUSED' : 'active'} (${o.mode} mode, browser ${pol.browser ? 'on: researchers may also use Claude in Chrome' : 'off'}). Leads: ${Object.entries(o.leads).map(([k, v]) => `${v} ${k}`).join(', ')}.`,
+        `Researchers run on ${pol.model} at ${pol.effort} effort, unless a lead names its own.${pol.planLimitPercent ? ` Claude Code rounds stop once a plan usage limit reaches ${pol.planLimitPercent}%.` : ''}`];
       const b = o.requests;
       lines.push(`Requests in the last 24 hours: ${b.used} of the daily budget of ${b.limit} (${b.left} left; a round needs ${b.need}).${b.enoughAt ? ` Enough are free for a round at ${utc(b.enoughAt)}.` : ''}`);
       const sp = o.spend;
@@ -384,10 +386,11 @@ export const driverTools = [
     async run(db, { max_tasks = null }, ctx = {}) {
       const r = await O.startRound(db, { runner: 'claude-code', trigger: 'claude-code', max: max_tasks, actor: 'agent:claude-code', fetchImpl: ctx.fetchImpl });
       if (!r.round) return { text: `${r.message}\n${r.skipped.slice(0, 12).map((s) => `- ${s.lead.id}: ${s.reason}`).join('\n')}` };
-      const browser = policy(db).browser;
-      return { text: [`Round ${r.round} started with ${r.tasks.length} task(s). Start one sub-agent per task now, in parallel, with exactly these prompts${browser ? ' (give them web search and Claude in Chrome as well as the familykeeper tools)' : ''}:`, '',
-        ...r.tasks.map((t) => `## Task ${t.id}: ${t.title}\n\n${RUNNER_PROMPT(t.id, browser)}\n`),
-        'When all have finished, call research_status and tell the owner what was found and what waits for them. Do not research yourself.'].join('\n') };
+      const pol = policy(db);
+      return { text: [`Round ${r.round} started with ${r.tasks.length} task(s). Start one sub-agent per task now, in parallel, with exactly these prompts, each with the model and effort given for it${pol.browser ? ' (give them web search and Claude in Chrome as well as the familykeeper tools)' : ''}:`, '',
+        ...r.tasks.map((t) => `## Task ${t.id}: ${t.title}\n\nModel: ${agentModel(t.model)}. Effort: ${t.effort}.\n\n${RUNNER_PROMPT(t.id, pol.browser)}\n`),
+        'When all have finished, call verify_round, record what the agents used (the command line: familykeeper research usage), then call research_status and tell the owner what was found and what waits for them. Do not research yourself.',
+        ...(pol.planLimitPercent ? [`Before you start another round, look at the plan's usage limits: if any is at ${pol.planLimitPercent}% or more, start no new round, and tell the owner.`] : [])].join('\n') };
     },
   },
   {

@@ -15,6 +15,7 @@ import { policy } from './policy.mjs';
 import { fetchForTask, htmlToText, scriptDataText, ToolError } from './fetcher.mjs';
 import * as S from './store.mjs';
 import * as O from './orchestrator.mjs';
+import { recordPlannerUsage } from './usage.mjs';
 
 export const PLANNER_MODEL = 'claude-opus-5-5';
 export const LEAD_STATES = ['ready', 'waiting', 'needs-human', 'done', 'dropped'];
@@ -170,6 +171,7 @@ export async function planAfterRound(db, round, { client, model = null, by = 'pl
     betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
     messages: [{ role: 'user', content: `Write titles and reasons in ${pol.language}. Answer with the propose tool.\n\n${JSON.stringify(material, null, 1)}` }],
   });
+  if (res.usage) recordPlannerUsage(db, round, { model: res.model || model, usage: res.usage });
   if (res.stop_reason === 'refusal') throw new O.OrchestratorError(`The planner declined${res.stop_details?.explanation ? `: ${res.stop_details.explanation}` : ''}.`);
   const call = (res.content || []).find((b) => b.type === 'tool_use' && b.name === 'propose');
   if (!call) throw new O.OrchestratorError(`The planner answered without proposals (${res.stop_reason || 'no reason given'}).`);

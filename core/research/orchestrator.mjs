@@ -14,7 +14,7 @@ import { dbVfs } from '../vfs.mjs';
 import { mediaStore } from '../media-store.mjs';
 import { treeJson } from '../materialize.mjs';
 import { applyChanges, ChangeRejected } from '../imports.mjs';
-import { policy, personBlocked, livingCutoff } from './policy.mjs';
+import { policy, personBlocked, livingCutoff, runFor } from './policy.mjs';
 import { isStored, changeTree } from '../tree-store.mjs';
 import { applyChange, checkChange, describeChange } from '../tree-edit.mjs';
 import { runCanary, requestUse, utc } from './fetcher.mjs';
@@ -287,10 +287,13 @@ export async function startRound(db, { runner = 'claude-code', trigger = 'manual
   const tasks = [];
   for (const { lead } of take) {
     const group = groupIdFor(db, lead);
-    const id = Number(db.raw.prepare('INSERT INTO research_tasks (round_id, lead_id, group_id, runner, status) VALUES (?, ?, ?, ?, ?)').run(roundId, lead.id, group, runner, 'ready').lastInsertRowid);
+    // the model and effort its researcher runs with (the lead's own, else the settings); for Claude Code
+    // tasks the model is replaced by the one that ran, once their usage is recorded
+    const run = runFor(pol, lead);
+    const id = Number(db.raw.prepare('INSERT INTO research_tasks (round_id, lead_id, group_id, runner, model, status) VALUES (?, ?, ?, ?, ?, ?)').run(roundId, lead.id, group, runner, run.model, 'ready').lastInsertRowid);
     const brief = writeBrief(db, { taskId: id, lead, group, runner });
     db.raw.prepare('UPDATE research_tasks SET brief_md = ? WHERE id = ?').run(brief, id);
-    tasks.push({ id, lead: lead.id, title: lead.title, group });
+    tasks.push({ id, lead: lead.id, title: lead.title, group, ...run });
   }
   S.logEvent(db, 'round', `Round ${roundId} started (${trigger}, ${runner}): ${tasks.map((t) => t.lead).join(', ')}.`, { roundId });
   db.audit(actor, 'research.round.start', 'research_round', roundId, { tasks: tasks.map((t) => t.id) });

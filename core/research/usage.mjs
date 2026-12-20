@@ -17,16 +17,38 @@ import path from 'node:path';
 export const MODEL = 'claude-opus-5-5';
 // USD per million tokens (input, output, cache write, cache read) by model; unknown models cost as Opus
 const PRICES = { 'claude-opus-5-5': [4, 20, 5, 0.2], 'claude-sonnet-5-5': [2, 10, 2.5, 0.1], 'claude-haiku-5-5': [0.1, 0.5, 0.125, 0.01] };
+const SEARCH = 10 / 1000;   // USD per web search, on top of the tokens
 const KEYS = ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
 
+/** USD at list prices; a usage as the API gives it (server_tool_use) or as addUsage sums it. */
 export function costOf(usage, model = MODEL) {
   const [i, o, w, r] = PRICES[model] || PRICES[MODEL];
-  return ((usage.input_tokens || 0) * i + (usage.output_tokens || 0) * o + (usage.cache_creation_input_tokens || 0) * w + (usage.cache_read_input_tokens || 0) * r) / 1e6;
+  const searches = usage.web_search_requests ?? usage.server_tool_use?.web_search_requests ?? 0;
+  return ((usage.input_tokens || 0) * i + (usage.output_tokens || 0) * o + (usage.cache_creation_input_tokens || 0) * w + (usage.cache_read_input_tokens || 0) * r) / 1e6 + searches * SEARCH;
 }
-export const addUsage = (a, u) => { for (const k of KEYS) a[k] = (a[k] || 0) + (u?.[k] || 0); return a; };
+export const addUsage = (a, u) => {
+  for (const k of KEYS) a[k] = (a[k] || 0) + (u?.[k] || 0);
+  const s = u?.web_search_requests ?? u?.server_tool_use?.web_search_requests ?? 0;
+  if (s || a.web_search_requests) a.web_search_requests = (a.web_search_requests || 0) + s;
+  return a;
+};
 
-export const spentSince = (db, since) => db.raw.prepare('SELECT COALESCE(SUM(cost_usd), 0) s FROM research_tasks WHERE started_at > ?').get(since).s;
-export const spentInRound = (db, roundId) => db.raw.prepare('SELECT COALESCE(SUM(cost_usd), 0) s FROM research_tasks WHERE round_id = ?').get(roundId).s;
+// tasks, and the planner after a round (research_rounds.usage.planner.cost)
+const PLANNER = "COALESCE(SUM(json_extract(usage, '$.planner.cost')), 0)";
+export const spentSince = (db, since) => db.raw.prepare('SELECT COALESCE(SUM(cost_usd), 0) s FROM research_tasks WHERE started_at > ?').get(since).s
+  + db.raw.prepare(`SELECT ${PLANNER} s FROM research_rounds WHERE started_at > ?`).get(since).s;
+export const spentInRound = (db, roundId) => db.raw.prepare('SELECT COALESCE(SUM(cost_usd), 0) s FROM research_tasks WHERE round_id = ?').get(roundId).s
+  + db.raw.prepare(`SELECT ${PLANNER} s FROM research_rounds WHERE id = ?`).get(roundId).s;
+
+/** Keep what the planner used with its round, so the day's and the round's spend include it. */
+export function recordPlannerUsage(db, roundId, { model, usage }) {
+  const r = db.raw.prepare('SELECT usage FROM research_rounds WHERE id = ?').get(roundId);
+  if (!r) return;
+  let u = {};
+  try { u = JSON.parse(r.usage || '{}') || {}; } catch { /* keep the rest */ }
+  u.planner = { model, usage, cost: costOf(usage || {}, model) };
+  db.raw.prepare('UPDATE research_rounds SET usage = ? WHERE id = ?').run(JSON.stringify(u), roundId);
+}
 
 /** The spend of the last 24 hours, and how many tasks of that time have no usage recorded. */
 export function daySpend(db, now = Date.now()) {

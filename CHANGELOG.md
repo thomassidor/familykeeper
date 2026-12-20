@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- **Each research lead can run on its own model and effort.** `research.model` (default `ai.model`,
+  else Claude Opus 5.5) and `research.effort` (default `high`) set them for all researchers;
+  `familykeeper research lead <id> model <id>` or `effort <level>` sets them for one lead (`-` goes
+  back to the settings), for example a cheaper model for re-reading an index. `start_round` now names
+  the model and effort for each sub-agent it asks Claude Code to start, so a round no longer runs on
+  whatever model the session that starts it uses. Each task records its model.
+- **Rounds run with the Claude API cost less and finish more cleanly.**
+  - Old tool results (pages, images) are cleared from the researcher's context on the server once it
+    passes 100,000 tokens, keeping the newest four and clearing at least 30,000 tokens at a time (each
+    clearing costs one cache write). Thinking is kept. The researcher is told to record what it will
+    need as soon as it has it.
+  - A task budget in tokens (`research.budget.tokensPerTask`, default 300,000; 0 for none) lets the
+    model see its countdown. The dollar budgets still stop a task; the turn cap rises from 80 to 250 and
+    is only a safety net now.
+  - A model without a server-side fallback (Claude Haiku) is no longer sent one.
+- **The cost of research is complete.** Web searches count ($10 per 1,000), an answer from a fallback
+  model costs at that model's prices, and the planner's cost goes with its round, in the round's and
+  the day's spend.
+- **A stop near the plan's limits for Claude Code rounds.** With `research.planLimitPercent` set (for
+  example 80), `start_round` tells the session that runs the rounds to start no new round once any of
+  its plan's usage limits is at that percentage. `start_round` also asks it to verify the round and to
+  record what the agents used (`familykeeper research usage`).
 - **The planner after a round runs again.** It asked the model for a forced tool choice, which current
   models refuse, and a round run with the Claude API handed it no model at all; both failures went
   only to the log. It now asks for the tool in its prompt, thinks at high effort, falls back to another
