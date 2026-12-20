@@ -5,7 +5,8 @@
 //
 // Where the places are comes from data/places.json (core/places.mjs; Admin → Places finds them).
 
-import { html, fixMojibake } from '../util.js';
+import { html, fixMojibake, t, th, tn } from '../util.js';
+import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 import * as API from '../api.js';
 import * as Hs from '../history.js';
@@ -15,6 +16,7 @@ import { placeIndex, buildRoutes, positionAt, legsUntil, coreBounds, isVague, pl
 const CATS = ['birth', 'death', 'marriage', 'life'];
 const PULSE = 1.6;   // years an event stays lit
 const SPEEDS = { slow: 2, normal: 5, fast: 12 };
+const SPEED_LABEL = { slow: N_('Slow'), normal: N_('Normal'), fast: N_('Fast') };
 
 const state = {
   cats: new Set((localStorage.getItem('map.cats') || CATS.join(',')).split(',').filter((c) => CATS.includes(c))),
@@ -96,7 +98,7 @@ function curve(ctx, a, b, f = 1) {
 }
 
 export async function renderMap(app, params) {
-  app.innerHTML = '<div class="loading" role="status"><span class="spinner" aria-hidden="true"></span> Loading the map…</div>';
+  app.innerHTML = '<div class="loading" role="status"><span class="spinner" aria-hidden="true"></span> ' + t('Loading the map…') + '</div>';
   const M = await model();
   if (!app.isConnected || !location.hash.startsWith('#/map')) return;
   const { routes, events } = M;
@@ -115,38 +117,38 @@ export async function renderMap(app, params) {
   <section class="map-page" aria-labelledby="map-title">
     <div class="tree-toolbar map-toolbar">
       <div class="tree-title">
-        <h1 id="map-title" tabindex="-1">Map</h1>
+        <h1 id="map-title" tabindex="-1">${t('Map')}</h1>
         <span class="tl-now" aria-live="off"><strong class="tl-year map-year"></strong> <span class="tl-era muted map-era"></span></span>
       </div>
       <div class="tree-controls">
-        <span class="tl-filters" role="group" aria-label="Show">
-          ${CATS.map((c) => html`<button type="button" class="chip cat-${c}" data-cat="${c}" aria-pressed="${state.cats.has(c)}"><span class="tl-dot"></span>${Hs.CAT_LABEL[c]}</button>`)}
-          <button type="button" class="chip" data-opt="people" aria-pressed="${state.people}"><span class="map-key-dot" aria-hidden="true"></span>People</button>
-          <button type="button" class="chip" data-opt="trails" aria-pressed="${state.trails}"><span class="map-key-trail" aria-hidden="true"></span>Moves</button>
-          <button type="button" class="chip" data-opt="direct" aria-pressed="${state.direct}">Direct line only</button>
+        <span class="tl-filters" role="group" aria-label="${t('Show')}">
+          ${CATS.map((c) => html`<button type="button" class="chip cat-${c}" data-cat="${c}" aria-pressed="${state.cats.has(c)}"><span class="tl-dot"></span>${t(Hs.CAT_LABEL[c])}</button>`)}
+          <button type="button" class="chip" data-opt="people" aria-pressed="${state.people}"><span class="map-key-dot" aria-hidden="true"></span>${t('People')}</button>
+          <button type="button" class="chip" data-opt="trails" aria-pressed="${state.trails}"><span class="map-key-trail" aria-hidden="true"></span>${t('Moves')}</button>
+          <button type="button" class="chip" data-opt="direct" aria-pressed="${state.direct}">${t('Direct line only')}</button>
         </span>
       </div>
     </div>
     <div class="map-body">
       <div class="map-view"></div>
       <div class="map-tip" role="tooltip" hidden></div>
-      <aside class="map-side" aria-label="Details" aria-live="polite"></aside>
+      <aside class="map-side" aria-label="${t('Details')}" aria-live="polite"></aside>
     </div>
     <div class="map-time">
-      <button type="button" class="btn btn-icon map-play" aria-label="Play" title="Play through the years">
+      <button type="button" class="btn btn-icon map-play" aria-label="${t('Play')}" title="${t('Play through the years')}">
         <svg class="i-play" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13l10.5-6.5z"/></svg>
         <svg class="i-pause" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M7 5h3.5v14H7zm6.5 0H17v14h-3.5z"/></svg>
       </button>
-      <label class="map-speed"><span class="sr-only">Speed</span><select>
-        ${Object.keys(SPEEDS).map((k) => html`<option value="${k}" ${k === state.speed ? html`selected` : ''}>${k[0].toUpperCase() + k.slice(1)}</option>`)}
+      <label class="map-speed"><span class="sr-only">${t('Speed')}</span><select>
+        ${Object.keys(SPEEDS).map((k) => html`<option value="${k}" ${k === state.speed ? html`selected` : ''}>${t(SPEED_LABEL[k])}</option>`)}
       </select></label>
       <div class="map-track">
         <canvas class="map-hist" aria-hidden="true"></canvas>
-        <input type="range" min="${start}" max="${end}" step="0.05" value="${T}" aria-label="Year">
+        <input type="range" min="${start}" max="${end}" step="0.05" value="${T}" aria-label="${t('Year')}">
       </div>
       <span class="map-ends muted small" aria-hidden="true">${start}–${Math.floor(end)}</span>
     </div>
-    <p class="tree-hint muted">Drag the slider or press Play to move through the years. Dots are people, at the place they were then; lines are their moves. Where someone lived between two events is a guess from the places of their events, their children's births and the homes found in research. Click a person to see their route, or a place to see what happened there.</p>
+    <p class="tree-hint muted">${t("Drag the slider or press Play to move through the years. Dots are people, at the place they were then; lines are their moves. Where someone lived between two events is a guess from the places of their events, their children's births and the homes found in research. Click a person to see their route, or a place to see what happened there.")}</p>
   </section>`);
 
   const view = app.querySelector('.map-view');
@@ -327,7 +329,7 @@ export async function renderMap(app, params) {
   const nearestMark = (x, y) => hits.marks.reduce((best, m) => { const dd = Math.hypot(m.x - x, m.y - y); return dd <= m.r + 4 && (!best || dd < best.dd) ? { ...m, dd } : best; }, null);
 
   const map = createMap(view, {
-    label: 'Map of the family\'s places. Use the details beside it for the same information as text.',
+    label: t("Map of the family's places. Use the details beside it for the same information as text."),
     onDraw: draw,
     onClick(x, y) {
       const d = nearestDot(x, y);
@@ -343,9 +345,9 @@ export async function renderMap(app, params) {
       if (!d && !m) { tip.hidden = true; return; }
       if (d) {
         const p = D.person(d.id), pos = positionAt(routes.people.get(d.id), T);
-        const where = pos?.moving ? `moving to ${placeName(pos.to.id)}` : pos?.loc ? `in ${placeName(pos.loc.id)}` : '';
+        const where = pos?.moving ? t('moving to {place}', { place: placeName(pos.to.id) }) : pos?.loc ? t('in {place}', { place: placeName(pos.loc.id) }) : '';
         tip.textContent = `${D.displayName(p)} (${D.lifeYears(p)})${where ? ` · ${where}` : ''}`;
-      } else tip.textContent = `${m.ids.map(placeName).join(' · ')} · ${m.n} event${m.n === 1 ? '' : 's'} by ${Math.floor(T)}`;
+      } else tip.textContent = `${m.ids.map(placeName).join(' · ')} · ${tn(m.n, '{n} event by {year}', '{n} events by {year}', { year: Math.floor(T) })}`;
       tip.hidden = false;
       tip.style.left = `${Math.min(x + 14, view.clientWidth - tip.offsetWidth - 6)}px`;
       tip.style.top = `${Math.max(4, y - 30)}px`;
@@ -359,7 +361,7 @@ export async function renderMap(app, params) {
 
   // ---------- the panel beside the map ----------
   const evLine = (e, muted = false) => html`<li class="${muted ? 'muted' : ''}"><span class="tl-dot cat-${e.cat}" aria-hidden="true"></span>
-    <span class="map-ev-year">${Math.floor(e.yf)}</span><span>${e.label}${e.value ? `: ${e.value}` : ''}: <a href="${e.href}">${e.who}</a></span></li>`;
+    <span class="map-ev-year">${Math.floor(e.yf)}</span><span>${t(e.label)}${e.value ? `: ${e.value}` : ''}: <a href="${e.href}">${e.who}</a></span></li>`;
 
   function panel() {
     if (selected.person && routes.people.has(selected.person)) return personPanel(routes.people.get(selected.person));
@@ -380,12 +382,14 @@ export async function renderMap(app, params) {
     counts.sort((a, b) => b.n - a.n);
     const missing = M.withPlace - placed.length;
     side.innerHTML = String(html`
-      <h2 class="map-side-title">${T >= end - 0.01 ? 'Up to today' : `In ${y}`}</h2>
-      <p class="muted small">${here} ${here === 1 ? 'person' : 'people'} on the map · ${counts.length} place${counts.length === 1 ? '' : 's'} so far</p>
-      ${!M.nPlaces ? html`<p class="notice small">No places are on the map yet.${API.isAdmin() ? html` Find them on <a href="#/admin/places">Admin → Places</a>.` : ' An admin can find them on Admin → Places.'}</p>` : ''}
-      ${now.length ? html`<h3 class="map-side-h">Around ${y}</h3><ul class="map-evs">${now.map((e) => evLine(e))}</ul>` : ''}
-      ${counts.length ? html`<h3 class="map-side-h">Places</h3><ul class="map-places">${counts.slice(0, 20).map((c) => html`<li><button type="button" class="linkish" data-place="${c.id}">${placeName(c.id)}</button> <span class="muted small">${c.n}</span></li>`)}</ul>` : ''}
-      <p class="muted small map-cover">${placed.length} of ${M.withPlace} events with a place are on the map${missing > 0 && API.isAdmin() ? html` · <a href="#/admin/places">place the rest</a>` : ''}.</p>`);
+      <h2 class="map-side-title">${T >= end - 0.01 ? t('Up to today') : t('In {year}', { year: y })}</h2>
+      <p class="muted small">${tn(here, '{n} person on the map', '{n} people on the map')} · ${tn(counts.length, '{n} place so far', '{n} places so far')}</p>
+      ${!M.nPlaces ? html`<p class="notice small">${API.isAdmin() ? th('No places are on the map yet. Find them on {link}.', { link: html`<a href="#/admin/places">${t('Admin → Places')}</a>` }) : t('No places are on the map yet. An admin can find them on Admin → Places.')}</p>` : ''}
+      ${now.length ? html`<h3 class="map-side-h">${t('Around {year}', { year: y })}</h3><ul class="map-evs">${now.map((e) => evLine(e))}</ul>` : ''}
+      ${counts.length ? html`<h3 class="map-side-h">${t('Places')}</h3><ul class="map-places">${counts.slice(0, 20).map((c) => html`<li><button type="button" class="linkish" data-place="${c.id}">${placeName(c.id)}</button> <span class="muted small">${c.n}</span></li>`)}</ul>` : ''}
+      <p class="muted small map-cover">${missing > 0 && API.isAdmin()
+        ? th('{n} of {total} events with a place are on the map · {link}.', { n: placed.length, total: M.withPlace, link: html`<a href="#/admin/places">${t('place the rest')}</a>` })
+        : t('{n} of {total} events with a place are on the map.', { n: placed.length, total: M.withPlace })}</p>`);
   }
 
   function placePanel(ids) {
@@ -393,11 +397,11 @@ export async function renderMap(app, params) {
     const evs = pls.flatMap((p) => p.events).filter(evOk).sort((a, b) => a.yf - b.yf);
     const names = [...new Set(pls.flatMap((p) => [...p.names]))];
     side.innerHTML = String(html`
-      <div class="map-side-head"><h2 class="map-side-title">${ids.map(placeName).join(' · ')}</h2><button type="button" class="btn btn-quiet btn-small" data-close>Close</button></div>
-      ${names.length > 1 || (names[0] && shortName(names[0]) !== names[0]) ? html`<p class="muted small">Written as: ${names.join('; ')}</p>` : ''}
-      <p><button type="button" class="btn btn-small" data-zoom-place>Zoom in here</button></p>
+      <div class="map-side-head"><h2 class="map-side-title">${ids.map(placeName).join(' · ')}</h2><button type="button" class="btn btn-quiet btn-small" data-close>${t('Close')}</button></div>
+      ${names.length > 1 || (names[0] && shortName(names[0]) !== names[0]) ? html`<p class="muted small">${t('Written as: {names}', { names: names.join('; ') })}</p>` : ''}
+      <p><button type="button" class="btn btn-small" data-zoom-place>${t('Zoom in here')}</button></p>
       <ul class="map-evs">${evs.map((e) => evLine(e, e.yf > T))}</ul>
-      ${evs.some((e) => e.yf > T) ? html`<p class="muted small">Greyed: after ${Math.floor(T)}.</p>` : ''}`);
+      ${evs.some((e) => e.yf > T) ? html`<p class="muted small">${t('Greyed: after {year}.', { year: Math.floor(T) })}</p>` : ''}`);
     side.querySelector('[data-zoom-place]').addEventListener('click', () => {
       const ls = pls.map((p) => p.loc);
       map.fitBounds([[Math.min(...ls.map((l) => l.lat)) - 0.05, Math.min(...ls.map((l) => l.lon)) - 0.08], [Math.max(...ls.map((l) => l.lat)) + 0.05, Math.max(...ls.map((l) => l.lon)) + 0.08]], { maxZoom: 12 });
@@ -405,18 +409,18 @@ export async function renderMap(app, params) {
   }
 
   const momentText = (m, id) => {
-    if (m.via === 'residence') return `lived here${m.res?.to && m.res.to !== m.res.from ? ` ${m.res.from}–${m.res.to}` : ''} (research)`;
-    if (m.via === 'child') return html`child born: <a href="${m.ev.href}">${m.ev.who}</a>`;
-    const e = m.ev;
-    if (e.cat === 'marriage') { const other = e.people.find((x) => x !== id); return html`${e.label.toLowerCase()}${other ? html` to <a href="#/person/${encodeURIComponent(other)}">${D.displayName(D.person(other))}</a>` : ''}`; }
-    return `${e.label.toLowerCase()}${e.value ? `: ${e.value}` : ''}`;
+    if (m.via === 'residence') return m.res?.to && m.res.to !== m.res.from ? t('lived here {from}–{to} (research)', { from: m.res.from, to: m.res.to }) : t('lived here (research)');
+    if (m.via === 'child') return th('child born: {who}', { who: html`<a href="${m.ev.href}">${m.ev.who}</a>` });
+    const e = m.ev, label = t(e.label).toLowerCase();
+    if (e.cat === 'marriage') { const other = e.people.find((x) => x !== id); return other ? th('{event} to {who}', { event: label, who: html`<a href="#/person/${encodeURIComponent(other)}">${D.displayName(D.person(other))}</a>` }) : label; }
+    return `${label}${e.value ? `: ${e.value}` : ''}`;
   };
   function personPanel(r) {
     const p = D.person(r.id);
     side.innerHTML = String(html`
-      <div class="map-side-head"><h2 class="map-side-title"><a href="#/person/${encodeURIComponent(r.id)}">${D.displayName(p)}</a></h2><button type="button" class="btn btn-quiet btn-small" data-close>Close</button></div>
-      <p class="muted small">${D.lifeYears(p)} · ${r.visits.length} place${r.visits.length === 1 ? '' : 's'} on the map</p>
-      <p class="map-side-actions"><button type="button" class="btn btn-small" data-play-life>Play this life</button> <button type="button" class="btn btn-small btn-ghost" data-fit-route>Show the whole route</button></p>
+      <div class="map-side-head"><h2 class="map-side-title"><a href="#/person/${encodeURIComponent(r.id)}">${D.displayName(p)}</a></h2><button type="button" class="btn btn-quiet btn-small" data-close>${t('Close')}</button></div>
+      <p class="muted small">${D.lifeYears(p)} · ${tn(r.visits.length, '{n} place on the map', '{n} places on the map')}</p>
+      <p class="map-side-actions"><button type="button" class="btn btn-small" data-play-life>${t('Play this life')}</button> <button type="button" class="btn btn-small btn-ghost" data-fit-route>${t('Show the whole route')}</button></p>
       <ol class="map-route">${r.visits.map((v, k) => html`<li class="${v.t0 > T ? 'muted' : ''}"><button type="button" class="linkish" data-visit="${k}">
         <span class="map-route-n">${k + 1}</span> <strong>${placeName(v.loc.id)}</strong> <span class="muted">${Math.floor(v.t0)}${Math.floor(v.t1) !== Math.floor(v.t0) ? `–${Math.floor(v.t1)}` : ''}</span></button>
         <ul>${v.moments.map((m) => html`<li class="small">${Math.floor(m.t)}: ${momentText(m, r.id)}</li>`)}</ul></li>`)}</ol>`);
@@ -465,7 +469,7 @@ export async function renderMap(app, params) {
     const y = Math.floor(T);
     if (y !== shownYear) {
       shownYear = y;
-      yearEl.textContent = T >= end - 0.01 ? 'Today' : String(y);
+      yearEl.textContent = T >= end - 0.01 ? t('Today') : String(y);
       eraEl.textContent = Hs.worldHistory().filter((h) => h.to && h.from <= y && y <= h.to).map((h) => h.title).join(' · ');
     }
     // the panel changes with the year; while playing only now and then
@@ -478,7 +482,7 @@ export async function renderMap(app, params) {
   function play(on) {
     playing = on;
     playBtn.classList.toggle('playing', on);
-    playBtn.setAttribute('aria-label', on ? 'Pause' : 'Play');
+    playBtn.setAttribute('aria-label', on ? t('Pause') : t('Play'));
     if (on) {
       if (T >= end - 0.01) setT(start);
       last = performance.now();

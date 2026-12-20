@@ -1,7 +1,7 @@
 // Talks to the family-tree server (server/server.mjs). When the site is opened from a plain
 // static server there is no API: then everything works read-only, without sign-in or admin pages.
 
-import { t } from './i18n.js';
+import { t, N_ } from './i18n.js';
 
 let me = { role: null }, server = false;
 
@@ -31,7 +31,8 @@ export async function connect() {
   } catch { return false; }
 }
 
-export const ROLE_LABEL = { viewer: 'Viewer', contributor: 'Contributor', admin: 'Admin' };
+/** The roles' names: show them with t(ROLE_LABEL[role]). */
+export const ROLE_LABEL = { viewer: N_('Viewer'), contributor: N_('Contributor'), admin: N_('Administrator') };
 export const hasServer = () => server;
 export const currentRole = () => me.role;
 /** { role, name, userId, shared, canEdit, live } from /api/me. */

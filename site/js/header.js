@@ -1,7 +1,7 @@
 // The site header: theme toggle, the main links (those that do not fit move into a "More" menu;
 // on a phone, or when fewer than three fit, all of them into "Menu"), the account menu when signed in, and on a phone a
 // search button that opens the search field across the header.
-import { html, raw } from './util.js';
+import { html, raw, t } from './util.js';
 import * as API from './api.js';
 
 const header = document.querySelector('.site-header');
@@ -67,7 +67,7 @@ function fit() {
   }
   const all = !list.children.length;
   more.classList.toggle('all', all);
-  moreLabel.textContent = all ? 'Menu' : 'More';
+  moreLabel.textContent = all ? t('Menu') : t('More');
   if (!wasOpen || more.hidden) setOpen(more, false);
   markMore();
 }
@@ -120,6 +120,7 @@ export function markCurrent(view) {
 export function setTitle(title) {
   header.querySelector('.brand-name').textContent = title;
   try { localStorage.setItem('site.title', title); } catch { /* private mode */ }
+  refit();   // the links may have changed language too
 }
 { const t = localStorage.getItem('site.title'); if (t) header.querySelector('.brand-name').textContent = t; }
 
@@ -155,21 +156,21 @@ function initials(name) {
 }
 export function initAccount() {
   const me = API.whoAmI();
-  const role = API.ROLE_LABEL[me.role] || me.role;
+  const role = API.ROLE_LABEL[me.role] ? t(API.ROLE_LABEL[me.role]) : me.role;
   const name = me.shared ? role : (me.name || role);
-  const detail = me.shared ? 'Signed in with the shared code' : role;
+  const detail = me.shared ? t('Signed in with the shared code') : role;
   account = document.createElement('div');
   account.className = 'hd-menu account';
   account.innerHTML = String(html`
     <button class="hd-trigger account-btn" type="button" aria-expanded="false" aria-controls="account-panel"
-      aria-label="${`Account: ${name}`}" title="${`Signed in as ${name}`}"><span class="avatar" aria-hidden="true">${initials(name)}</span></button>
+      aria-label="${t('Account: {name}', { name })}" title="${t('Signed in as {name}', { name })}"><span class="avatar" aria-hidden="true">${initials(name)}</span></button>
     <div id="account-panel" class="hd-panel" hidden>
       <div class="acct-who"><span class="avatar avatar-lg" aria-hidden="true">${initials(name)}</span>
         <span class="acct-text"><span class="acct-name">${name}</span><span class="acct-role">${detail}</span></span></div>
-      ${me.userId ? html`<a class="acct-admin acct-me" href="#/account">${ICON.me}Your account</a>` : ''}
-      ${API.isAdmin() ? html`<a class="acct-admin" href="#/admin">${ICON.admin}Admin</a>` : ''}
+      ${me.userId ? html`<a class="acct-admin acct-me" href="#/account">${ICON.me}${t('Your account')}</a>` : ''}
+      ${API.isAdmin() ? html`<a class="acct-admin" href="#/admin">${ICON.admin}${t('Admin')}</a>` : ''}
       <div class="acct-theme"></div>
-      <button class="acct-out" type="button">${ICON.out}Sign out</button>
+      <button class="acct-out" type="button">${ICON.out}${t('Sign out')}</button>
     </div>`);
   account.querySelector('.acct-theme').append(themeBtn);
   themeBtn.classList.remove('btn', 'btn-icon');

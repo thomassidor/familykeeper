@@ -1,5 +1,5 @@
 // Small shared helpers: escaping, text normalisation, dates.
-import { t, language } from './i18n.js';
+import { t, N_, language } from './i18n.js';
 
 export { t, tn } from './i18n.js';
 
@@ -72,7 +72,7 @@ const MONTHS = {
   en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
   da: ['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december'],
 };
-const QUAL = { about: 'c.', estimated: 'est.', calculated: 'calc.', before: 'before', after: 'after' };
+const QUAL = { about: N_('c.'), estimated: N_('est.'), calculated: N_('calc.'), before: N_('before'), after: N_('after') };
 
 export function formatDate(d, { short = false } = {}) {
   if (!d) return '';

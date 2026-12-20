@@ -93,6 +93,10 @@ in the data folder, so a removal can be undone like any change.
 person's ancestors or descendants, a page each, and *Pedigree poster* draws their ancestors as an
 SVG to download and print large.
 
+**Danish or English**: the whole site, the sign-in page, the weekly e-mail and the birthday calendar
+come in Danish when `site.locale` is `da`, with Danish dates. Anyone can switch language at the
+foot of any page; the choice is kept in their browser.
+
 **Places**: search finds people by place and occupation ("born in Bristol", "worked as carpenter"),
 and the Places index lists every place in the tree with who was born, married, lived and died there.
 
@@ -242,7 +246,7 @@ are most likely to want:
 | setting | what it does |
 |---|---|
 | `site.title` | the site's name (default: "*surname* family tree" from the root person) |
-| `site.locale` | how names sort and fold, e.g. `en`, `da`, `de` |
+| `site.locale` | the site's language (`da` is Danish, anything else English) and how names sort and fold, e.g. `en`, `da`, `de` |
 | `site.historyPacks` | timeline packs from `packs/history/`, e.g. `["world","dk"]` |
 | `site.historyExtra` | your own timeline events, `[{"from":1893,"to":1914,"title":"…","text":"…"}]` |
 | `tree.rootPerson` | who the site starts from (a person id) |
@@ -482,5 +486,4 @@ test/                      node:test
 ## Known gaps
 
 - Only the first parent family of a person is used for the tree (others appear on the person page).
-- The interface is in English only.
 - A tree starts from an import (a GEDCOM file); the first person of an empty tree cannot be added on the site.

@@ -1,7 +1,7 @@
 // A pedigree poster (#/poster/<id>?gens=N): a person and their ancestors, generation by generation to
 // the right, drawn as SVG to download and print large. Unknown ancestors leave their space empty, so
 // every generation lines up.
-import { html } from '../util.js';
+import { html, t } from '../util.js';
 import * as D from '../data.js';
 
 const W = 210, H = 50, GAP_X = 46, GAP_Y = 10, PAD = 40, TOP = 90;
@@ -43,8 +43,8 @@ export function pedigreeSvg(root, gens, title = '') {
   .n{font-size:15px;fill:#1d2430;font-weight:bold} .n.s{font-size:12.5px} .y{font-size:12.5px;fill:#5c5547}
 </style>
 <rect class="bg" width="100%" height="100%"/>
-<text x="${PAD}" y="48" class="t">${esc(title || `The ancestors of ${D.displayName(root)}`)}</text>
-<text x="${PAD}" y="72" class="st">${esc(`${gens} generations · made ${new Date().toISOString().slice(0, 10)}`)}</text>
+<text x="${PAD}" y="48" class="t">${esc(title || t('The ancestors of {name}', { name: D.displayName(root) }))}</text>
+<text x="${PAD}" y="72" class="st">${esc(t('{n} generations · made {date}', { n: gens, date: new Date().toISOString().slice(0, 10) }))}</text>
 <g class="l">${lines.join('')}</g>
 ${boxes.join('\n')}
 </svg>`;
@@ -58,16 +58,16 @@ export function renderPoster(app, id, params) {
   const file = `pedigree-${D.displayName(root).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '')}-${gens}.svg`;
   app.innerHTML = String(html`<section class="panel poster-page">
     <p class="no-print"><a href="#/person/${encodeURIComponent(root.id)}">← ${D.displayName(root)}</a></p>
-    <h1 tabindex="-1">Pedigree poster</h1>
+    <h1 tabindex="-1">${t('Pedigree poster')}</h1>
     <form class="bk-controls no-print">
-      <label>Generations <select name="gens">${[3, 4, 5, 6, 7, 8, 9].map((g) => html`<option ${g === gens ? 'selected' : ''}>${g}</option>`)}</select></label>
-      <a class="btn btn-primary" href="${url}" download="${file}">Download the poster (SVG)</a>
-      <button type="button" class="btn" data-print>Print</button>
-      <span class="muted small">An SVG keeps every line sharp at any size: a print shop can print it as a poster.</span>
+      <label>${t('Generations')} <select name="gens">${[3, 4, 5, 6, 7, 8, 9].map((g) => html`<option ${g === gens ? 'selected' : ''}>${g}</option>`)}</select></label>
+      <a class="btn btn-primary" href="${url}" download="${file}">${t('Download the poster (SVG)')}</a>
+      <button type="button" class="btn" data-print>${t('Print')}</button>
+      <span class="muted small">${t('An SVG keeps every line sharp at any size: a print shop can print it as a poster.')}</span>
     </form>
-    <div class="poster-view"><img src="${url}" alt="The ancestors of ${D.displayName(root)}, ${gens} generations"></div>
+    <div class="poster-view"><img src="${url}" alt="${t('The ancestors of {name}, {n} generations', { name: D.displayName(root), n: gens })}"></div>
   </section>`);
   app.querySelector('select').addEventListener('change', (e) => { location.hash = `#/poster/${encodeURIComponent(root.id)}?gens=${e.target.value}`; });
   app.querySelector('[data-print]').addEventListener('click', () => print());
-  document.title = `Pedigree poster · ${document.body.dataset.siteTitle}`;
+  document.title = `${t('Pedigree poster')} · ${document.body.dataset.siteTitle}`;
 }

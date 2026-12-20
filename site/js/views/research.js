@@ -1,7 +1,8 @@
 // Research findings (data/research/*.json merged by scripts/merge-research.mjs).
 // Findings are shown apart from the GEDCOM facts, always with confidence and sources.
 
-import { html, tidy, formatDate, cap, humanize } from '../util.js';
+import { html, tidy, formatDate, cap, humanize, t, th, tn, plural } from '../util.js';
+import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 import { openLightbox } from '../lightbox.js';
 
@@ -10,7 +11,7 @@ const arr = (x) => (Array.isArray(x) ? x : []);
 /** Free text with person ids ("I12", "R-anna", "P-1234567") turned into links to those people. */
 export function linkIds(text) {
   // research notes compare with the data file ("Not in tree.json."): readers know it as the family tree
-  const parts = String(text ?? '').replace(/\btree\.json\b/g, 'the family tree').split(/\b([A-Z]{0,3}-?[A-Z]?\d{2,19})\b/);
+  const parts = String(text ?? '').replace(/\btree\.json\b/g, t('the family tree')).split(/\b([A-Z]{0,3}-?[A-Z]?\d{2,19})\b/);
   return html`${parts.map((part, i) => {
     if (i % 2 === 0) return part;
     const o = D.person(part);
@@ -19,9 +20,9 @@ export function linkIds(text) {
 }
 
 export const CONFIDENCE = {
-  confirmed: { label: 'Confirmed', hint: 'A record clearly matches this person (name, date, place and a relative).' },
-  probable: { label: 'Probable', hint: 'Strong match, but one identifying detail is missing or ambiguous.' },
-  possible: { label: 'Possible lead', hint: 'A lead worth following, not yet verified.' },
+  confirmed: { label: N_('Confirmed'), hint: N_('A record clearly matches this person (name, date, place and a relative).') },
+  probable: { label: N_('Probable'), hint: N_('Strong match, but one identifying detail is missing or ambiguous.') },
+  possible: { label: N_('Possible lead'), hint: N_('A lead worth following, not yet verified.') },
 };
 
 /** Turn a finding's {raw, iso} date into the {year, month, day, raw} shape used by util.formatDate. */
@@ -41,28 +42,31 @@ export function fmtLoose(v) {
 
 export function confidenceBadge(c) {
   const k = CONFIDENCE[c] ? c : 'possible';
-  return html`<span class="conf conf-${k}" title="${CONFIDENCE[k].hint}">${CONFIDENCE[k].label}</span>`;
+  return html`<span class="conf conf-${k}" title="${t(CONFIDENCE[k].hint)}">${t(CONFIDENCE[k].label)}</span>`;
 }
 
 function sourceItem(s) {
   if (!s || typeof s !== 'object') return '';
-  const title = s.title || s.repository || s.url || 'Source';
-  const bits = [s.repository && s.repository !== title ? s.repository : null, s.citation, s.accessed ? `accessed ${s.accessed}` : null].filter(Boolean);
+  const title = s.title || s.repository || s.url || t('Source');
+  const bits = [s.repository && s.repository !== title ? s.repository : null, s.citation, s.accessed ? t('accessed {date}', { date: s.accessed }) : null].filter(Boolean);
   return html`<li>${s.url ? html`<a href="${s.url}" target="_blank" rel="noopener noreferrer">${title}</a>` : html`<span>${title}</span>`}${bits.length ? html` <span class="muted">— ${bits.join(' · ')}</span>` : ''}</li>`;
 }
 
 export function sourcesList(sources) {
   const list = arr(sources);
   if (!list.length) return '';
-  return html`<ul class="finding-sources" aria-label="Sources">${list.map(sourceItem)}</ul>`;
+  return html`<ul class="finding-sources" aria-label="${t('Sources')}">${list.map(sourceItem)}</ul>`;
 }
+
+/** "b. 1850, d. 1910" for a relative found in a record. */
+const lifeOf = (r) => [r.birth ? t('b. {date}', { date: fmtLoose(r.birth) }) : null, r.death ? t('d. {date}', { date: fmtLoose(r.death) }) : null].filter(Boolean).join(', ');
 
 function relativeLine(r) {
   if (!r?.name) return '';
   const inTree = r.inTreeId && D.person(r.inTreeId);
-  const life = [r.birth ? `b. ${fmtLoose(r.birth)}` : null, r.death ? `d. ${fmtLoose(r.death)}` : null].filter(Boolean).join(', ');
-  return html`<div class="finding-relative"><span class="muted">${cap(r.relation || 'relative')}:</span>
-    ${inTree ? html`<a href="#/person/${encodeURIComponent(inTree.id)}">${D.displayName(inTree)}</a>` : html`<strong>${r.name}</strong> <span class="tag-new">not yet in tree</span>`}
+  const life = lifeOf(r);
+  return html`<div class="finding-relative"><span class="muted">${cap(r.relation || t('relative'))}:</span>
+    ${inTree ? html`<a href="#/person/${encodeURIComponent(inTree.id)}">${D.displayName(inTree)}</a>` : html`<strong>${r.name}</strong> <span class="tag-new">${t('not yet in tree')}</span>`}
     ${life ? html` <span class="muted">(${life})</span>` : ''}</div>`;
 }
 
@@ -71,14 +75,14 @@ function findingImages(f) {
   const list = arr(f.images).filter((im) => im?.local);
   if (!list.length) return '';
   return html`<div class="finding-images">${list.map((im) => html`<button type="button" class="finding-image"
-      data-full="${D.mediaUrl(im)}" data-title="${im.caption || f.title || 'Image'}" data-caption="${String(imageCaption(im, f))}">
-      <img src="${D.thumbUrl(im)}" alt="${im.caption || f.title || ''}" loading="lazy" decoding="async"><span>${im.caption || cap(im.kind || 'image')}</span></button>`)}</div>`;
+      data-full="${D.mediaUrl(im)}" data-title="${im.caption || f.title || t('Image')}" data-caption="${String(imageCaption(im, f))}">
+      <img src="${D.thumbUrl(im)}" alt="${im.caption || f.title || ''}" loading="lazy" decoding="async"><span>${im.caption || (im.kind ? cap(im.kind) : t('Image'))}</span></button>`)}</div>`;
 }
 export function imageCaption(im, f) {
   const d = findingDate(typeof im.date === 'string' ? { iso: im.date } : im.date) || findingDate(f?.date);
-  return html`<strong class="lb-title">${im.caption || f?.title || 'Image'}</strong>
-    <span class="lb-meta">${[d ? formatDate(d) : null, f?.title && f.title !== im.caption ? `Research: ${f.title}` : null].filter(Boolean).join(' · ')}</span>
-    <span class="lb-credit muted">${im.sourceUrl ? html`<a href="${im.sourceUrl}" target="_blank" rel="noopener noreferrer">View at the source</a>` : ''}${im.rights ? ` · ${im.rights}` : ''}</span>`;
+  return html`<strong class="lb-title">${im.caption || f?.title || t('Image')}</strong>
+    <span class="lb-meta">${[d ? formatDate(d) : null, f?.title && f.title !== im.caption ? t('Research: {title}', { title: f.title }) : null].filter(Boolean).join(' · ')}</span>
+    <span class="lb-credit muted">${im.sourceUrl ? html`<a href="${im.sourceUrl}" target="_blank" rel="noopener noreferrer">${t('View at the source')}</a>` : ''}${im.rights ? ` · ${im.rights}` : ''}</span>`;
 }
 /** Open finding images in the photo viewer (call once per rendered page). */
 export function bindFindingImages(root) {
@@ -94,7 +98,7 @@ function findingItem(f) {
   const d = findingDate(f.date);
   return html`<li class="finding" id="finding-${f.id}">
     <div class="finding-head">${confidenceBadge(f.confidence)}
-      <strong>${f.title || humanize(f.eventType || f.kind || 'finding')}</strong>
+      <strong>${f.title || (f.eventType || f.kind ? t(humanize(f.eventType || f.kind)) : t('Finding'))}</strong>
       ${d ? html`<span class="muted finding-date">${formatDate(d)}</span>` : ''}</div>
     ${f.place ? html`<div class="finding-place">${tidy(f.place)}</div>` : ''}
     ${f.description ? html`<p>${linkIds(f.description)}</p>` : ''}
@@ -102,9 +106,9 @@ function findingItem(f) {
     ${f.relative ? relativeLine(f.relative) : ''}
     ${findingImages(f)}
     ${f.conflictsWith ? (f.conflictResolved
-      ? html`<p class="finding-conflict resolved"><strong>Corrected in the tree:</strong> ${f.conflictResolved}. <span class="muted">Before: ${linkIds(f.conflictsWith)}</span></p>`
-      : html`<p class="finding-conflict"><strong>Differs from the tree:</strong> ${linkIds(f.conflictsWith)}</p>`) : ''}
-    <details class="finding-src"><summary>${arr(f.sources).length === 1 ? 'Source' : `${arr(f.sources).length} sources`}</summary>${sourcesList(f.sources)}</details>
+      ? html`<p class="finding-conflict resolved"><strong>${t('Corrected in the tree:')}</strong> ${f.conflictResolved}. <span class="muted">${th('Before: {text}', { text: linkIds(f.conflictsWith) })}</span></p>`
+      : html`<p class="finding-conflict"><strong>${t('Differs from the tree:')}</strong> ${linkIds(f.conflictsWith)}</p>`) : ''}
+    <details class="finding-src"><summary>${tn(arr(f.sources).length, 'Source', '{n} sources')}</summary>${sourcesList(f.sources)}</details>
   </li>`;
 }
 
@@ -122,24 +126,24 @@ export function researchTimelineEvents(p) {
 }
 
 /** Notes about problems in the imported data (duplicates, conflicting parents) for one person. */
-const WHAT = { birth: 'Birth', death: 'Death', parents: 'Parents', duplicate: 'Duplicate record', name: 'Name', 'other name': 'Other name', 'birth place': 'Birthplace', 'death place': 'Place of death', 'marriage place': 'Place of marriage' };
+const WHAT = { birth: N_('Birth'), death: N_('Death'), parents: N_('Parents'), duplicate: N_('Duplicate record'), name: N_('Name'), 'other name': N_('Other name'), 'birth place': N_('Birthplace'), 'death place': N_('Place of death'), 'marriage place': N_('Place of marriage') };
 const fmtRaw = (v) => (/^(\d{1,2} )?[A-Z]{3} \d{4}$/.test(v || '') ? v.replace(/\b([A-Z])([A-Z]{2})\b/, (m, a, b) => a + b.toLowerCase()) : v);
 
 /** Corrections made to the imported data from the records (data/corrections.json). */
 export function correctionsPanel(p) {
   const list = arr(p?.corrections);
   if (!list.length) return '';
-  return html`<aside class="notice correction-note" aria-label="Corrections">${list.map((c) => html`<p><strong>Corrected from the records:</strong> ${c.title}.
+  return html`<aside class="notice correction-note" aria-label="${t('Corrections')}">${list.map((c) => html`<p><strong>${t('Corrected from the records:')}</strong> ${c.title}.
     ${c.confidence && c.confidence !== 'confirmed' ? confidenceBadge(c.confidence) : ''}
-    <span class="small">${arr(c.changes).filter((x) => x.was && x.what !== 'duplicate').map((x, i) => html`${i ? '; ' : ''}${WHAT[x.what] || x.what[0].toUpperCase() + x.what.slice(1)} was ${fmtRaw(x.was)}`)}${arr(c.changes).some((x) => x.was && x.what !== 'duplicate') ? '. ' : ''}${c.why ? html`<span class="muted">${c.why}</span>` : ''}</span></p>`)}</aside>`;
+    <span class="small">${arr(c.changes).filter((x) => x.was && x.what !== 'duplicate').map((x, i) => html`${i ? '; ' : ''}${t('{what} was {value}', { what: WHAT[x.what] ? t(WHAT[x.what]) : x.what[0].toUpperCase() + x.what.slice(1), value: fmtRaw(x.was) })}`)}${arr(c.changes).some((x) => x.was && x.what !== 'duplicate') ? '. ' : ''}${c.why ? html`<span class="muted">${c.why}</span>` : ''}</span></p>`)}</aside>`;
 }
 
 export function dataNotesPanel(p) {
   const notes = arr(p?.dataNotes).filter((n) => !n.resolved);
   if (!notes.length) return '';
-  return html`<aside class="notice data-note" aria-label="Data note">${notes.map((n) => {
+  return html`<aside class="notice data-note" aria-label="${t('Data note')}">${notes.map((n) => {
     const others = arr(n.ids).filter((id) => id !== p.id).map(D.person).filter(Boolean);
-    return html`<p><strong>Data note:</strong> ${linkIds(n.note)}${others.length ? html` See also: ${others.map((o, i) => html`${i ? ', ' : ''}<a href="#/person/${encodeURIComponent(o.id)}">${D.displayName(o)} <span class="muted">(${D.lifeYears(o)})</span></a>`)}.` : ''}</p>`;
+    return html`<p><strong>${t('Data note:')}</strong> ${linkIds(n.note)}${others.length ? html` ${th('See also: {people}.', { people: others.map((o, i) => html`${i ? ', ' : ''}<a href="#/person/${encodeURIComponent(o.id)}">${D.displayName(o)} <span class="muted">(${D.lifeYears(o)})</span></a>`) })}` : ''}</p>`;
   })}</aside>`;
 }
 
@@ -158,12 +162,12 @@ export function researchPanel(p) {
   const order = { confirmed: 0, probable: 1, possible: 2 };
   rest.sort((a, b) => (order[a.confidence] ?? 3) - (order[b.confidence] ?? 3));
   return html`<section class="panel research" aria-labelledby="h-research">
-    <h2 id="h-research">Research <span class="muted">(${findings.length} ${findings.length === 1 ? 'finding' : 'findings'})</span></h2>
-    <p class="muted small">Found in archives and indexes beyond the ${D.primaryLabel()} data. Each finding lists its sources and how certain the match is.</p>
+    <h2 id="h-research">${t('Research')} <span class="muted">(${tn(findings.length, '{n} finding', '{n} findings')})</span></h2>
+    <p class="muted small">${t('Found in archives and indexes beyond the {source} data. Each finding lists its sources and how certain the match is.', { source: D.primaryLabel() })}</p>
     ${r?.narrative ? html`<div class="prose research-narrative">${r.narrative.split(/\n{2,}/).map((t) => html`<p>${linkIds(t)}</p>`)}</div>` : ''}
     ${rest.length ? html`<ol class="findings">${rest.map(findingItem)}</ol>` : ''}
-    ${relatives.length ? html`<h3>Relatives found in records</h3><ol class="findings">${relatives.map(findingItem)}</ol>` : ''}
-    ${ctx.length ? html`<h3>Historical background</h3>${ctx.map((c) => html`<details class="context"><summary>${c.title}</summary>
+    ${relatives.length ? html`<h3>${t('Relatives found in records')}</h3><ol class="findings">${relatives.map(findingItem)}</ol>` : ''}
+    ${ctx.length ? html`<h3>${t('Historical background')}</h3>${ctx.map((c) => html`<details class="context"><summary>${c.title}</summary>
       <div class="prose">${String(c.text || '').split(/\n{2,}/).map((t) => html`<p>${t}</p>`)}</div>${sourcesList(c.sources)}</details>`)}` : ''}
   </section>`;
 }
@@ -185,10 +189,10 @@ function newPeopleSection(people) {
   if (!rows.length) return '';
   const by = new Map();
   for (const x of rows) { if (!by.has(x.p.id)) by.set(x.p.id, []); by.get(x.p.id).push(x); }
-  return html`<section class="panel"><h2>New people found in records <span class="muted">(${rows.length})</span></h2>
-    <p class="muted small">Named in parish registers and censuses, but not in the tree yet. Grouped by the person they were found through.</p>
-    ${[...by.values()].map((list) => html`<details class="context"><summary><a href="#/person/${encodeURIComponent(list[0].p.id)}">${D.displayName(list[0].p)}</a> <span class="muted">(${D.lifeYears(list[0].p)}) · ${list.length} ${list.length === 1 ? 'person' : 'people'}</span></summary>
-      <ul class="new-people">${list.map(({ f, r }) => html`<li>${confidenceBadge(f.confidence)} <strong>${r.name}</strong> <span class="muted">${cap(r.relation || 'relative')}${r.birth || r.death ? html` · ${[r.birth ? `b. ${fmtLoose(r.birth)}` : null, r.death ? `d. ${fmtLoose(r.death)}` : null].filter(Boolean).join(', ')}` : ''}</span></li>`)}</ul></details>`)}
+  return html`<section class="panel"><h2>${t('New people found in records')} <span class="muted">(${rows.length})</span></h2>
+    <p class="muted small">${t('Named in parish registers and censuses, but not in the tree yet. Grouped by the person they were found through.')}</p>
+    ${[...by.values()].map((list) => html`<details class="context"><summary><a href="#/person/${encodeURIComponent(list[0].p.id)}">${D.displayName(list[0].p)}</a> <span class="muted">(${D.lifeYears(list[0].p)}) · ${plural(list.length, 'person', 'people')}</span></summary>
+      <ul class="new-people">${list.map(({ f, r }) => html`<li>${confidenceBadge(f.confidence)} <strong>${r.name}</strong> <span class="muted">${cap(r.relation || t('relative'))}${r.birth || r.death ? html` · ${lifeOf(r)}` : ''}</span></li>`)}</ul></details>`)}
   </section>`;
 }
 
@@ -202,29 +206,28 @@ export function renderResearch(app) {
   const showQuestions = D.buildMode() !== 'public';
   app.innerHTML = String(html`<article class="research-page">
     <section class="panel">
-      <h1 tabindex="-1">Research</h1>
-      <p>Details found in archives and indexes that are not in the ${D.primaryLabel()} data. Every finding links to its sources
-        and is marked ${confidenceBadge('confirmed')}, ${confidenceBadge('probable')} or ${confidenceBadge('possible')}.</p>
-      ${findings.length ? html`<p class="muted">${findings.length} findings about ${people.length} people: ${byConf('confirmed')} confirmed, ${byConf('probable')} probable, ${byConf('possible')} possible leads.</p>`
-        : html`<p class="muted">No research has been merged yet.</p>`}
+      <h1 tabindex="-1">${t('Research')}</h1>
+      <p>${th('Details found in archives and indexes that are not in the {source} data. Every finding links to its sources and is marked {confirmed}, {probable} or {possible}.', { source: D.primaryLabel(), confirmed: confidenceBadge('confirmed'), probable: confidenceBadge('probable'), possible: confidenceBadge('possible') })}</p>
+      ${findings.length ? html`<p class="muted">${t('{n} findings about {people} people: {confirmed} confirmed, {probable} probable, {possible} possible leads.', { n: findings.length, people: people.length, confirmed: byConf('confirmed'), probable: byConf('probable'), possible: byConf('possible') })}</p>`
+        : html`<p class="muted">${t('No research has been merged yet.')}</p>`}
     </section>
-    ${people.length ? html`<section class="panel"><h2>People researched</h2><div class="cards">${D.sortByBirth(people).map((p) => html`<a class="pcard" href="#/person/${encodeURIComponent(p.id)}">
-      <span class="pcard-text"><span class="pcard-name">${D.displayName(p)}</span><span class="pcard-meta">${D.lifeYears(p)} · ${arr(p.research.findings).length ? `${arr(p.research.findings).length} ${arr(p.research.findings).length === 1 ? 'finding' : 'findings'}` : 'searched, nothing found yet'}</span></span></a>`)}</div></section>` : ''}
+    ${people.length ? html`<section class="panel"><h2>${t('People researched')}</h2><div class="cards">${D.sortByBirth(people).map((p) => html`<a class="pcard" href="#/person/${encodeURIComponent(p.id)}">
+      <span class="pcard-text"><span class="pcard-name">${D.displayName(p)}</span><span class="pcard-meta">${D.lifeYears(p)} · ${arr(p.research.findings).length ? tn(arr(p.research.findings).length, '{n} finding', '{n} findings') : t('searched, nothing found yet')}</span></span></a>`)}</div></section>` : ''}
     ${newPeopleSection(people)}
-    ${arr(R.context).length ? html`<section class="panel"><h2>Historical background</h2>${arr(R.context).map((c) => html`<details class="context"><summary>${c.title}</summary>
+    ${arr(R.context).length ? html`<section class="panel"><h2>${t('Historical background')}</h2>${arr(R.context).map((c) => html`<details class="context"><summary>${c.title}</summary>
       <div class="prose">${String(c.text || '').split(/\n{2,}/).map((t) => html`<p>${t}</p>`)}</div>
-      ${arr(c.appliesTo).map(D.person).filter(Boolean).length ? html`<p class="muted small">About: ${arr(c.appliesTo).map(D.person).filter(Boolean).map((p, i) => html`${i ? ', ' : ''}<a href="#/person/${encodeURIComponent(p.id)}">${D.displayName(p)}</a>`)}</p>` : ''}
+      ${arr(c.appliesTo).map(D.person).filter(Boolean).length ? html`<p class="muted small">${th('About: {people}', { people: arr(c.appliesTo).map(D.person).filter(Boolean).map((p, i) => html`${i ? ', ' : ''}<a href="#/person/${encodeURIComponent(p.id)}">${D.displayName(p)}</a>`) })}</p>` : ''}
       ${sourcesList(c.sources)}</details>`)}</section>` : ''}
-    ${arr(R.places).length ? html`<section class="panel"><h2>Places</h2><dl class="facts places">${arr(R.places).map((pl) => html`<dt>${pl.name}${pl.lat != null && pl.lon != null ? html` <a class="small" href="https://www.openstreetmap.org/?mlat=${pl.lat}&mlon=${pl.lon}#map=12/${pl.lat}/${pl.lon}" target="_blank" rel="noopener noreferrer">map ↗</a>` : ''}</dt>
-      <dd>${pl.note || ''}${arr(pl.asWrittenInTree).length ? html` <span class="muted">Written in the tree as: ${arr(pl.asWrittenInTree).join(', ')}</span>` : ''}${sourcesList(pl.sources)}</dd>`)}</dl></section>` : ''}
-    ${arr(R.dataNotes).length ? html`<section class="panel"><h2>Problems found in the ${D.primaryLabel()} data</h2>
-      <p class="muted small">Possible duplicate profiles and conflicting parents spotted while researching. They are not changed automatically.</p>
+    ${arr(R.places).length ? html`<section class="panel"><h2>${t('Places')}</h2><dl class="facts places">${arr(R.places).map((pl) => html`<dt>${pl.name}${pl.lat != null && pl.lon != null ? html` <a class="small" href="https://www.openstreetmap.org/?mlat=${pl.lat}&mlon=${pl.lon}#map=12/${pl.lat}/${pl.lon}" target="_blank" rel="noopener noreferrer">${t('map')} ↗</a>` : ''}</dt>
+      <dd>${pl.note || ''}${arr(pl.asWrittenInTree).length ? html` <span class="muted">${t('Written in the tree as: {names}', { names: arr(pl.asWrittenInTree).join(', ') })}</span>` : ''}${sourcesList(pl.sources)}</dd>`)}</dl></section>` : ''}
+    ${arr(R.dataNotes).length ? html`<section class="panel"><h2>${t('Problems found in the {source} data', { source: D.primaryLabel() })}</h2>
+      <p class="muted small">${t('Possible duplicate profiles and conflicting parents spotted while researching. They are not changed automatically.')}</p>
       <ul class="data-notes">${arr(R.dataNotes).map((n) => html`<li>${arr(n.ids).map(D.person).filter(Boolean).map((o, i) => html`${i ? ' · ' : ''}<a href="#/person/${encodeURIComponent(o.id)}">${D.displayName(o)} <span class="muted">(${D.lifeYears(o)})</span></a>`)}<div class="small">${linkIds(n.note)}</div></li>`)}</ul></section>` : ''}
-    ${groups.length ? html`<section class="panel"><h2>Research lines</h2>${groups.map(([id, g]) => html`<details class="context"><summary><strong>${humanize(id)}</strong>${g.researchedAt ? html` <span class="muted">· ${g.researchedAt}</span>` : ''}</summary>
+    ${groups.length ? html`<section class="panel"><h2>${t('Research lines')}</h2>${groups.map(([id, g]) => html`<details class="context"><summary><strong>${humanize(id)}</strong>${g.researchedAt ? html` <span class="muted">· ${g.researchedAt}</span>` : ''}</summary>
       ${g.summary ? html`<p>${g.summary}</p>` : ''}
-      ${showQuestions && arr(g.openQuestions).length ? html`<h4>Open questions</h4><ul>${arr(g.openQuestions).map((q) => html`<li>${typeof q === 'string' ? q : JSON.stringify(q)}</li>`)}</ul>` : ''}
-      ${showQuestions && arr(g.searchedWithoutResult).length ? html`<h4>Searched without result</h4><ul class="small">${arr(g.searchedWithoutResult).map((s) => html`<li>${s.source || ''}${s.query ? html` — <code>${s.query}</code>` : ''}${s.note ? html` <span class="muted">${s.note}</span>` : ''}</li>`)}</ul>` : ''}
+      ${showQuestions && arr(g.openQuestions).length ? html`<h4>${t('Open questions')}</h4><ul>${arr(g.openQuestions).map((q) => html`<li>${typeof q === 'string' ? q : JSON.stringify(q)}</li>`)}</ul>` : ''}
+      ${showQuestions && arr(g.searchedWithoutResult).length ? html`<h4>${t('Searched without result')}</h4><ul class="small">${arr(g.searchedWithoutResult).map((s) => html`<li>${s.source || ''}${s.query ? html` — <code>${s.query}</code>` : ''}${s.note ? html` <span class="muted">${s.note}</span>` : ''}</li>`)}</ul>` : ''}
     </details>`)}</section>` : ''}
   </article>`);
-  document.title = `Research · ${document.body.dataset.siteTitle || 'Family tree'}`;
+  document.title = `${t('Research')} · ${document.body.dataset.siteTitle || t('Family tree')}`;
 }

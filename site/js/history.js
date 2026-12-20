@@ -2,10 +2,11 @@
 // in the tree, how significant each one is, and a time scale that squeezes years
 // with nothing in them so the busy decades get the room.
 
-import { html, tidy, formatDate, humanize } from './util.js';
+import { html, tidy, formatDate, humanize, t } from './util.js';
+import { N_ } from './i18n.js';
 import * as D from './data.js';
 import { EVENT_LABEL, EVENT_ICON, photoDate, isEstimate, photoCaption } from './views/person.js';
-import { researchTimelineEvents, imageCaption } from './views/research.js';
+import { researchTimelineEvents, imageCaption, CONFIDENCE } from './views/research.js';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
 export const NOW_YEAR = new Date().getFullYear();
@@ -69,13 +70,14 @@ export const CATEGORY = {
   marriage: 'marriage', divorce: 'marriage', engagement: 'marriage',
 };
 export const catOf = (type) => CATEGORY[type] || 'life';
-export const CAT_LABEL = { birth: 'Births & baptisms', death: 'Deaths & burials', marriage: 'Marriages', life: 'Work, homes & records' };
+/** Show them with t(). */
+export const CAT_LABEL = { birth: N_('Births & baptisms'), death: N_('Deaths & burials'), marriage: N_('Marriages'), life: N_('Work, homes & records') };
 
 const WEIGHT = {
   birth: 2, death: 2, marriage: 3, divorce: 1.5, engagement: 1, baptism: 1, christening: 1, burial: 1, cremation: 1,
   immigration: 3, emigration: 3, naturalization: 3, military: 1.5, occupation: 1, residence: 1, census: 0.8, education: 0.7,
 };
-export const labelOf = (type) => EVENT_LABEL[type] || humanize(type || 'event');
+export const labelOf = (type) => (EVENT_LABEL[type] ? t(EVENT_LABEL[type]) : humanize(type || 'event'));
 export const iconOf = (type) => EVENT_ICON[type] || '•';
 
 let eventsCache = null;
@@ -144,7 +146,7 @@ export function collectEvents() {
 /** One-line description of an event, for tooltips and screen readers. */
 export function eventText(e) {
   return [`${e.label}${e.value ? `: ${e.value}` : ''} – ${e.who}`, e.dateText, e.place, e.title,
-    e.research ? `Checked in records (${e.research.confidence})` : ''].filter(Boolean).join(' · ');
+    e.research ? t('Checked in records ({confidence})', { confidence: CONFIDENCE[e.research.confidence] ? t(CONFIDENCE[e.research.confidence].label).toLowerCase() : e.research.confidence }) : ''].filter(Boolean).join(' · ');
 }
 
 // ---------- photos ----------
@@ -253,6 +255,6 @@ export function makeTimeScale(yfs, { start, end, base = 40, empty = 0.12 } = {})
 export function captionFor(ph) {
   if (ph.record) return imageCaption(ph.m, ph.record);
   const extra = ph.estimated === 'lifetime'
-    ? `Undated: shown on the timeline within ${D.displayName(ph.owner)}'s lifetime.` : '';
+    ? t("Undated: shown on the timeline within {name}'s lifetime.", { name: D.displayName(ph.owner) }) : '';
   return extra ? html`${photoCaption(ph.m, ph.owner)}<span class="lb-meta">${extra}</span>` : photoCaption(ph.m, ph.owner);
 }

@@ -45,7 +45,7 @@ export function translatePage(root = document) {
   }
   for (const el of root.querySelectorAll('[data-i18n-attr]')) {
     for (const a of el.dataset.i18nAttr.split(',')) {
-      const k = `i18n${a[0].toUpperCase()}${a.slice(1)}`;
+      const k = `i18n${a.trim().replace(/(^|-)(\w)/g, (m, d, c) => c.toUpperCase())}`;   // aria-label -> i18nAriaLabel
       el.dataset[k] ??= el.getAttribute(a) || '';
       el.setAttribute(a, t(el.dataset[k]));
     }

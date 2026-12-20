@@ -2,7 +2,8 @@
 // Ancestors above, the person with siblings (left) and spouses (right) in the
 // middle row, descendants (with their spouses) below. Cards are HTML; lines are SVG.
 
-import { html, raw } from '../util.js';
+import { html, raw, t } from '../util.js';
+import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 
 const W = 176, H = 68, GX = 16, GY = 64;      // card size and gaps
@@ -150,7 +151,8 @@ function card(n) {
   const ph = D.isPrivate(p) ? null : D.primaryPhoto(p);
   const img = ph ? D.thumbUrl(ph, 'sm') : D.silhouette(p);
   const sex = p.sex === 'M' ? 'm' : p.sex === 'F' ? 'f' : 'u';
-  const label = `${D.displayName(p)}${D.lifeYears(p) ? ', ' + D.lifeYears(p) : ''}${n.role === 'center' ? ' (selected — open profile)' : ''}`;
+  const name = `${D.displayName(p)}${D.lifeYears(p) ? ', ' + D.lifeYears(p) : ''}`;
+  const label = n.role === 'center' ? t('{name} (selected — open profile)', { name }) : name;
   return html`<a class="tcard sex-${sex} role-${n.role}${ph ? '' : ' no-photo'}" href="#/tree/${encodeURIComponent(p.id)}"
     data-id="${p.id}" style="left:${n.x - W / 2}px;top:${n.y - H / 2}px" aria-label="${label}">
     <img src="${img}" alt="" loading="lazy" decoding="async" width="48" height="48">
@@ -158,13 +160,16 @@ function card(n) {
     <span class="tcard-years">${D.lifeYears(p)}</span></span></a>`;
 }
 
+// a set of parents (data.js PARENT_WORDS), in the site's language
+const SET_WORD = { birth: N_('Parents'), adopted: N_('Adoptive parents'), step: N_('Step-parents'), foster: N_('Foster parents') };
+
 /** With several sets of parents (by birth, adoptive, step, foster): which the tree follows. */
 function parentChoice(p) {
   const fams = D.parentFamilies(p);
   if (fams.length < 2) return '';
   const cur = D.mainParentFamily(p)?.id;
-  const label = (f) => `${D.PARENT_WORDS[D.parentKind(p, f.id)][0]}: ${[f.husband, f.wife].map(D.person).filter(Boolean).map((x) => D.givenName(x).split(' ')[0]).join(' and ') || 'unknown'}`;
-  return html`<label class="tree-parents">Show <select id="t-parents">${fams.map((f) => html`<option value="${f.id}" ${f.id === cur ? raw('selected') : ''}>${label(f)}</option>`)}</select></label>`;
+  const label = (f) => `${t(SET_WORD[D.parentKind(p, f.id)] || D.PARENT_WORDS[D.parentKind(p, f.id)][0])}: ${[f.husband, f.wife].map(D.person).filter(Boolean).map((x) => D.givenName(x).split(' ')[0]).join(` ${t('and')} `) || t('unknown')}`;
+  return html`<label class="tree-parents">${t('Show')} <select id="t-parents">${fams.map((f) => html`<option value="${f.id}" ${f.id === cur ? raw('selected') : ''}>${label(f)}</option>`)}</select></label>`;
 }
 
 // the zoom of the tree on screen: kept when a click centres the tree on someone else
@@ -187,22 +192,22 @@ export function renderTree(app, id, { refit = false } = {}) {
       <div class="tree-title">
         <h1 id="tree-title" tabindex="-1">${D.displayName(center)}</h1>
         <span class="muted">${D.lifeYears(center)}</span>
-        <a class="btn btn-small" href="#/person/${encodeURIComponent(center.id)}">Open profile</a>
-        ${center.id !== D.startId() ? html`<a class="btn btn-small btn-ghost" href="#/tree">${D.myPerson() ? 'Back to you' : `Back to ${D.givenName(D.person(D.rootId())).split(' ')[0] || 'start'}`}</a>` : ''}
+        <a class="btn btn-small" href="#/person/${encodeURIComponent(center.id)}">${t('Open profile')}</a>
+        ${center.id !== D.startId() ? html`<a class="btn btn-small btn-ghost" href="#/tree">${D.myPerson() ? t('Back to you') : t('Back to {name}', { name: D.givenName(D.person(D.rootId())).split(' ')[0] || t('start') })}</a>` : ''}
         ${parentChoice(center)}
       </div>
       <div class="tree-controls">
-        <label><span class="hide-phone">Generations </span>up <select id="t-up">${opt(state.up, 8)}</select></label>
-        <label>down <select id="t-down">${opt(state.down, 6)}</select></label>
-        <label class="check"><input type="checkbox" id="t-sib" ${state.siblings ? raw('checked') : ''}> Siblings</label>
-        <span class="zoom-btns" role="group" aria-label="Zoom">
-          <button type="button" class="btn btn-icon" data-zoom="out" aria-label="Zoom out">−</button>
-          <button type="button" class="btn btn-icon" data-zoom="fit" aria-label="Fit to screen">⤢</button>
-          <button type="button" class="btn btn-icon" data-zoom="in" aria-label="Zoom in">+</button>
+        <label><span class="hide-phone">${t('Generations')} </span>${t('up')} <select id="t-up">${opt(state.up, 8)}</select></label>
+        <label>${t('down')} <select id="t-down">${opt(state.down, 6)}</select></label>
+        <label class="check"><input type="checkbox" id="t-sib" ${state.siblings ? raw('checked') : ''}> ${t('Siblings')}</label>
+        <span class="zoom-btns" role="group" aria-label="${t('Zoom')}">
+          <button type="button" class="btn btn-icon" data-zoom="out" aria-label="${t('Zoom out')}">−</button>
+          <button type="button" class="btn btn-icon" data-zoom="fit" aria-label="${t('Fit to screen')}">⤢</button>
+          <button type="button" class="btn btn-icon" data-zoom="in" aria-label="${t('Zoom in')}">+</button>
         </span>
       </div>
     </div>
-    <div class="tree-viewport" tabindex="0" aria-label="Family tree chart. Drag or use arrow keys to pan, plus and minus to zoom.">
+    <div class="tree-viewport" tabindex="0" aria-label="${t('Family tree chart. Drag or use arrow keys to pan, plus and minus to zoom.')}">
       <div class="tree-canvas" style="width:${maxX - minX}px;height:${maxY - minY}px">
         <svg class="tree-lines" width="${maxX - minX}" height="${maxY - minY}" aria-hidden="true">
           <g transform="translate(${ox} ${oy})"><path d="${lines.join('')}"/></g>
@@ -210,7 +215,7 @@ export function renderTree(app, id, { refit = false } = {}) {
         <div class="tree-cards" style="transform:translate(${ox}px,${oy}px)">${nodes.map(card)}</div>
       </div>
     </div>
-    <p class="tree-hint muted">Click a person to centre the tree on them. Click the highlighted person to open their profile.</p>
+    <p class="tree-hint muted">${t('Click a person to centre the tree on them. Click the highlighted person to open their profile.')}</p>
   </section>`);
 
   const vp = app.querySelector('.tree-viewport');

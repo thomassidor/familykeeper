@@ -1,7 +1,7 @@
 // The whole tree at once: every person in a row for their generation, couples side
 // by side, children under their parents. Pan and zoom like the tree chart.
 
-import { html, raw, plural } from '../util.js';
+import { html, raw, plural, t } from '../util.js';
 import * as D from '../data.js';
 import { setupPanZoom } from './tree.js';
 import { isDirect } from '../history.js';
@@ -222,25 +222,27 @@ function computeLayout() {
     if (d) paths.push({ id: f.id, d, ids: [f.husband, f.wife, ...arr(f.children)].filter(Boolean) });
   });
 
-  // row labels
-  const rootName = D.givenName(D.person(rootId)).split(' ')[0] || 'Root';
-  const genName = (g) => {
-    if (g === 0) return `${rootName}'s generation`;
-    if (g === -1) return 'Parents'; if (g === -2) return 'Grandparents'; if (g === -3) return 'Great-grandparents';
-    if (g < -3) return `${-g - 2}× great-grandparents`;
-    if (g === 1) return 'Children'; if (g === 2) return 'Grandchildren';
-    return `${g - 2}× great-grandchildren`;
-  };
+  // row labels (their words are put in when the page is drawn, in the site's language)
   const minX = Math.min(...nodes.map((n) => n.x)) - W / 2;
   const labels = gens.map((g) => {
     const ys = nodes.filter((n) => n.g === g && !D.isPrivate(n.p)).map((n) => birthYear(n.p)).filter(Boolean).sort((a, b) => a - b);
-    const range = ys.length >= 2 ? `born ${ys[Math.floor(ys.length * 0.1)]}–${ys[Math.ceil(ys.length * 0.9) - 1]}` : ys.length ? `born ${ys[0]}` : '';
-    return { g, y: yOf(g), h: rowH.get(g), title: genName(g), range, count: nodes.filter((n) => n.g === g).length };
+    const years = ys.length >= 2 ? [ys[Math.floor(ys.length * 0.1)], ys[Math.ceil(ys.length * 0.9) - 1]] : ys.length ? [ys[0]] : [];
+    return { g, y: yOf(g), h: rowH.get(g), years, count: nodes.filter((n) => n.g === g).length };
   });
 
   cached = { nodes, paths, labels, minX, gens, version: D.version() };
   return cached;
 }
+
+/** A generation's name, counted from the person the tree starts from (g = 0). */
+function genName(g) {
+  if (g === 0) return t('{name}\'s generation', { name: D.givenName(D.person(D.rootId())).split(' ')[0] || t('Root') });
+  if (g === -1) return t('Parents'); if (g === -2) return t('Grandparents'); if (g === -3) return t('Great-grandparents');
+  if (g < -3) return t('{n}× great-grandparents', { n: -g - 2 });
+  if (g === 1) return t('Children'); if (g === 2) return t('Grandchildren');
+  return t('{n}× great-grandchildren', { n: g - 2 });
+}
+const bornText = (ys) => (ys.length === 2 ? t('born {from}–{to}', { from: ys[0], to: ys[1] }) : ys.length ? t('born {year}', { year: ys[0] }) : '');
 
 function orderMembers(ids, spousesOf) {
   if (ids.length === 1) return ids;
@@ -279,23 +281,23 @@ export function renderFullTree(app) {
   <section class="tree-page fulltree${direct ? ' show-direct' : ''}" aria-labelledby="ft-title">
     <div class="tree-toolbar">
       <div class="tree-title">
-        <h1 id="ft-title" tabindex="-1">Full tree</h1>
-        <span class="muted">${plural(nodes.length, 'person', 'people')} in ${plural(labels.length, 'generation')}</span>
+        <h1 id="ft-title" tabindex="-1">${t('Full tree')}</h1>
+        <span class="muted">${t('{people} in {generations}', { people: plural(nodes.length, 'person', 'people'), generations: plural(labels.length, 'generation') })}</span>
       </div>
       <div class="tree-controls">
-        <form class="ft-find" role="search"><label for="ft-q" class="sr-only">Find a person in the tree</label>
-          <input id="ft-q" type="search" placeholder="Find a person…" autocomplete="off"><button class="btn btn-small" type="submit">Find</button></form>
-        <label class="check"><input type="checkbox" id="ft-direct" ${direct ? raw('checked') : ''}> Highlight direct line</label>
-        <span class="zoom-btns" role="group" aria-label="Zoom">
-          <button type="button" class="btn btn-icon" data-zoom="out" aria-label="Zoom out">−</button>
-          <button type="button" class="btn btn-icon" data-zoom="fit" aria-label="Show the whole tree">⤢</button>
-          <button type="button" class="btn btn-icon" data-zoom="in" aria-label="Zoom in">+</button>
+        <form class="ft-find" role="search"><label for="ft-q" class="sr-only">${t('Find a person in the tree')}</label>
+          <input id="ft-q" type="search" placeholder="${t('Find a person…')}" autocomplete="off"><button class="btn btn-small" type="submit">${t('Find')}</button></form>
+        <label class="check"><input type="checkbox" id="ft-direct" ${direct ? raw('checked') : ''}> ${t('Highlight direct line')}</label>
+        <span class="zoom-btns" role="group" aria-label="${t('Zoom')}">
+          <button type="button" class="btn btn-icon" data-zoom="out" aria-label="${t('Zoom out')}">−</button>
+          <button type="button" class="btn btn-icon" data-zoom="fit" aria-label="${t('Show the whole tree')}">⤢</button>
+          <button type="button" class="btn btn-icon" data-zoom="in" aria-label="${t('Zoom in')}">+</button>
         </span>
       </div>
     </div>
-    <div class="tree-viewport" tabindex="0" aria-label="The whole family tree. Drag or use arrow keys to pan, plus and minus to zoom.">
+    <div class="tree-viewport" tabindex="0" aria-label="${t('The whole family tree. Drag or use arrow keys to pan, plus and minus to zoom.')}">
       <div class="ft-gens" aria-hidden="true">${labels.map((l) => html`<div class="ft-label" data-y="${l.y - H / 2}" data-h="${l.h}">
-      <strong>${l.title}</strong><span>${[l.range, plural(l.count, 'person', 'people')].filter(Boolean).join(' · ')}</span></div>`)}</div>
+      <strong>${genName(l.g)}</strong><span>${[bornText(l.years), plural(l.count, 'person', 'people')].filter(Boolean).join(' · ')}</span></div>`)}</div>
       <div class="tree-canvas" style="width:${cw}px;height:${ch}px">
         <div class="ft-rows" style="transform:translate(${ox}px,${oy}px)">${labels.map((l) => html`
           <div class="ft-row" style="top:${l.y - H / 2 - GY / 2 + 4}px;left:${minX - LABEL_W}px;width:${right - minX + LABEL_W - 40}px;height:${l.h + GY - 8}px"></div>`)}</div>
@@ -305,7 +307,7 @@ export function renderFullTree(app) {
         <div class="tree-cards" style="transform:translate(${ox}px,${oy}px)">${nodes.map(card)}</div>
       </div>
     </div>
-    <p class="tree-hint muted">Scroll to zoom, drag to move. Point at a person to see their closest family; click to open their profile.</p>
+    <p class="tree-hint muted">${t('Scroll to zoom, drag to move. Point at a person to see their closest family; click to open their profile.')}</p>
   </section>`);
 
   const vp = app.querySelector('.tree-viewport');
@@ -375,7 +377,7 @@ export function renderFullTree(app) {
     const q = app.querySelector('#ft-q').value.trim();
     const hit = q && D.search(q, 1)[0];
     const n = hit && nodes.find((x) => x.p.id === hit.id);
-    if (!n) { app.querySelector('#ft-q').setCustomValidity('No one by that name'); app.querySelector('#ft-q').reportValidity(); return; }
+    if (!n) { app.querySelector('#ft-q').setCustomValidity(t('No one by that name')); app.querySelector('#ft-q').reportValidity(); return; }
     app.querySelector('#ft-q').setCustomValidity('');
     pz.centerOn(n.x + ox, n.y + oy, 1);
     const el = cardEls.get(n.p.id);

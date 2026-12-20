@@ -1,15 +1,18 @@
 // Admin → Places: where the places named in the tree are on the map (the Map page reads them).
 // "Find places" asks Claude what each name is and OpenStreetMap where it is (server/geocode.mjs);
 // any place can be put right by hand: pick it, click the map where it is, save. Data: /api/admin/places/…
-import { html } from '../util.js';
+import { html, t, tn, th } from '../util.js';
+import { N_ } from '../i18n.js';
 import { api } from '../api.js';
 import { adminNav } from './admin-nav.js';
 import { createMap } from '../map/slippy.js';
 import { placesChanged } from './map.js';
+import { EVENT_LABEL } from './person.js';
 
-const SOURCE = { osm: 'OpenStreetMap', ai: "Claude's estimate", manual: 'set by hand', demo: 'demo' };
-const KIND = { exact: 'a building or address', town: 'a village, town or city', area: 'an island, district or region', country: 'a country' };
-const FILTERS = [['attention', 'Needs a look'], ['waiting', 'Not looked up yet'], ['missing', 'Not found'], ['ai', "Placed by Claude's estimate"], ['manual', 'Set by hand'], ['not-a-place', 'Not a place'], ['all', 'All']];
+const SOURCE = { ai: N_("Claude's estimate"), manual: N_('set by hand'), demo: N_('demo') };
+const sourceName = (s) => (s === 'osm' ? 'OpenStreetMap' : SOURCE[s] ? t(SOURCE[s]) : s);
+const KIND = { exact: N_('a building or address'), town: N_('a village, town or city'), area: N_('an island, district or region'), country: N_('a country') };
+const FILTERS = [['attention', N_('Needs a look')], ['waiting', N_('Not looked up yet')], ['missing', N_('Not found')], ['ai', N_("Placed by Claude's estimate")], ['manual', N_('Set by hand')], ['not-a-place', N_('Not a place')], ['all', N_('All')]];
 
 const matches = (p, f) => {
   const r = p.place;
@@ -32,19 +35,21 @@ export async function renderAdminPlaces(app, params) {
   let pin = null;       // where it is put in the editor: { lat, lon }
 
   app.innerHTML = String(html`<section class="adm adm-data adm-places" aria-labelledby="pl-h">
-    <header class="adm-head">${adminNav('places')}<h1 id="pl-h" tabindex="-1">Places</h1>
-      <p class="muted">Where the places named in the tree are on the <a href="#/map">map</a>. <strong>Find places</strong> sends the place names (never people) to Claude, which says what each one is, and then to OpenStreetMap, which finds it, one a second. Anything can be put right by hand here; places set by hand are never changed by a later search.</p></header>
-    <section class="panel pl-run" aria-labelledby="pl-r"><h2 id="pl-r" class="sr-only">Find places</h2><div class="pl-summary"></div></section>
+    <header class="adm-head">${adminNav('places')}<h1 id="pl-h" tabindex="-1">${t('Places')}</h1>
+      <p class="muted">${th('Where the places named in the tree are on {map}. {find} sends the place names (never people) to Claude, which says what each one is, and then to OpenStreetMap, which finds it, one a second. Anything can be put right by hand here; places set by hand are never changed by a later search.', {
+        map: html`<a href="#/map">${t('the map')}</a>`, find: html`<strong>${t('Find places')}</strong>`,
+      })}</p></header>
+    <section class="panel pl-run" aria-labelledby="pl-r"><h2 id="pl-r" class="sr-only">${t('Find places')}</h2><div class="pl-summary"></div></section>
     <div class="pl-grid">
-      <section class="panel pl-listpanel" aria-labelledby="pl-l"><h2 id="pl-l">Place names</h2>
+      <section class="panel pl-listpanel" aria-labelledby="pl-l"><h2 id="pl-l">${t('Place names')}</h2>
         <div class="pl-filters">
-          <label><span class="sr-only">Show</span><select class="pl-filter">${FILTERS.map(([k, l]) => html`<option value="${k}" ${k === filter ? 'selected' : ''}>${l}</option>`)}</select></label>
-          <label><span class="sr-only">Search</span><input type="search" class="pl-q" placeholder="Search place names"></label>
+          <label><span class="sr-only">${t('Show')}</span><select class="pl-filter">${FILTERS.map(([k, l]) => html`<option value="${k}" ${k === filter ? 'selected' : ''}>${t(l)}</option>`)}</select></label>
+          <label><span class="sr-only">${t('Search')}</span><input type="search" class="pl-q" placeholder="${t('Search place names')}"></label>
         </div>
         <div class="pl-list"></div>
       </section>
-      <section class="panel pl-edit" aria-labelledby="pl-e"><h2 id="pl-e">Where is it?</h2>
-        <div class="pl-edit-body"><p class="muted">Pick a place name from the list.</p></div>
+      <section class="panel pl-edit" aria-labelledby="pl-e"><h2 id="pl-e">${t('Where is it?')}</h2>
+        <div class="pl-edit-body"><p class="muted">${t('Pick a place name from the list.')}</p></div>
         <div class="pl-map"></div>
       </section>
     </div>
@@ -55,25 +60,25 @@ export async function renderAdminPlaces(app, params) {
   function renderSummary() {
     const s = data.summary, j = data.job;
     const running = j?.running;
-    const phase = running ? (j.phase === 'ai' ? `Claude is reading the names (${j.done} of ${j.total})` : j.phase === 'search' ? `Looking them up on OpenStreetMap (${j.done} of ${j.total}; one a second)` : 'Starting…') : '';
+    const phase = running ? (j.phase === 'ai' ? t('Claude is reading the names ({done} of {total})', { done: j.done, total: j.total }) : j.phase === 'search' ? t('Looking them up on OpenStreetMap ({done} of {total}; one a second)', { done: j.done, total: j.total }) : t('Starting…')) : '';
     const r = j && !running && j.result;
     $('.pl-summary').innerHTML = String(html`
-      <p><strong>${s.found}</strong> of ${s.names} place names are on the map, covering ${s.usesFound} of ${s.uses} uses in the tree.
-        ${s.waiting ? html`<strong>${s.waiting}</strong> not looked up yet. ` : ''}${s.missing ? html`${s.missing} not found. ` : ''}${s.notAPlace ? html`${s.notAPlace} not places.` : ''}</p>
-      ${status && !status.aiCredentials ? html`<p class="notice small">The server has no Claude API credentials, so it cannot read the place names. Sign in with <code>ant auth login</code> or set ANTHROPIC_API_KEY, then restart the server; or place them by hand below.</p>` : ''}
+      <p>${th('{found} of {names} place names are on the map, covering {usesFound} of {uses} uses in the tree.', { found: html`<strong>${s.found}</strong>`, names: s.names, usesFound: s.usesFound, uses: s.uses })}
+        ${s.waiting ? html`${th('{n} not looked up yet.', { n: html`<strong>${s.waiting}</strong>` })} ` : ''}${s.missing ? html`${t('{n} not found.', { n: s.missing })} ` : ''}${s.notAPlace ? tn(s.notAPlace, '{n} not a place.', '{n} not places.') : ''}</p>
+      ${status && !status.aiCredentials ? html`<p class="notice small">${th('The server has no Claude API credentials, so it cannot read the place names. Sign in with {login} or set ANTHROPIC_API_KEY, then restart the server; or place them by hand below.', { login: html`<code>ant auth login</code>` })}</p>` : ''}
       <p class="pl-actions">
-        <button type="button" class="btn btn-primary" data-run="new" ${running || !s.waiting ? 'disabled' : ''}>Find ${s.waiting ? `the ${s.waiting} new place${s.waiting === 1 ? '' : 's'}` : 'new places'}</button>
-        <button type="button" class="btn" data-run="missing" ${running || !s.missing ? 'disabled' : ''}>Try the ${s.missing || ''} not found again</button>
-        <button type="button" class="btn btn-quiet" data-run="all" ${running ? 'disabled' : ''}>Look all up again</button>
+        <button type="button" class="btn btn-primary" data-run="new" ${running || !s.waiting ? 'disabled' : ''}>${s.waiting ? tn(s.waiting, 'Find the {n} new place', 'Find the {n} new places') : t('Find new places')}</button>
+        <button type="button" class="btn" data-run="missing" ${running || !s.missing ? 'disabled' : ''}>${s.missing ? t('Try the {n} not found again', { n: s.missing }) : t('Try the ones not found again')}</button>
+        <button type="button" class="btn btn-quiet" data-run="all" ${running ? 'disabled' : ''}>${t('Look all up again')}</button>
       </p>
       <p class="pl-progress" role="status">${running ? html`<span class="spinner" aria-hidden="true"></span> ${phase}` : ''}
-        ${r ? html`Last search: ${r.looked} looked for, ${r.found} found${r.byAi ? ` (${r.byAi} by Claude's estimate)` : ''}, ${r.missing} not found, ${r.notAPlace} not places.` : ''}
+        ${r ? t('Last search: {looked} looked for, {found} found, {missing} not found, {notAPlace} not places.', { looked: r.looked, found: r.byAi ? t("{n} ({byAi} by Claude's estimate)", { n: r.found, byAi: r.byAi }) : r.found, missing: r.missing, notAPlace: r.notAPlace }) : ''}
         ${j?.error ? html` <span class="pl-error">${j.error}</span>` : ''}</p>`);
   }
   $('.pl-summary').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-run]');
     if (!b) return;
-    if (b.dataset.run === 'all' && !confirm('Look up every place again (except those set by hand)? This takes about a second per place.')) return;
+    if (b.dataset.run === 'all' && !confirm(t('Look up every place again (except those set by hand)? This takes about a second per place.'))) return;
     try { const r = await api('/api/admin/places/geocode', { method: 'POST', body: { scope: b.dataset.run } }); data.job = r.job; renderSummary(); poll(); }
     catch (err) { alert(err.message); }
   });
@@ -91,18 +96,18 @@ export async function renderAdminPlaces(app, params) {
   function renderList() {
     const q = query.toLowerCase();
     const list = data.places.filter((p) => matches(p, filter) && (!q || p.names.some((n) => n.toLowerCase().includes(q)) || (p.place?.label || '').toLowerCase().includes(q)));
-    $('.pl-list').innerHTML = String(list.length ? html`<table class="dt-table pl-table"><thead><tr><th>Name</th><th>Used</th><th>Where</th></tr></thead><tbody>
+    $('.pl-list').innerHTML = String(list.length ? html`<table class="dt-table pl-table"><thead><tr><th>${t('Name')}</th><th>${t('Used')}</th><th>${t('Where')}</th></tr></thead><tbody>
       ${list.slice(0, 400).map((p) => {
         const r = p.place;
         return html`<tr data-key="${p.key}" class="${p.key === current ? 'pl-current' : ''}">
-          <td><button type="button" class="linkish pl-pick">${p.name}</button>${p.names.length > 1 ? html`<div class="muted small">also ${p.names.filter((n) => n !== p.name).join('; ')}</div>` : ''}</td>
+          <td><button type="button" class="linkish pl-pick">${p.name}</button>${p.names.length > 1 ? html`<div class="muted small">${t('also {names}', { names: p.names.filter((n) => n !== p.name).join('; ') })}</div>` : ''}</td>
           <td class="small">${p.count}×${p.years ? html`<div class="muted">${p.years[0]}${p.years[1] !== p.years[0] ? `–${p.years[1]}` : ''}</div>` : ''}</td>
-          <td class="small">${!r ? html`<span class="muted">not looked up yet</span>`
-            : r.status === 'found' ? html`${r.label || `${r.lat}, ${r.lon}`} <span class="badge pl-src-${r.source}">${SOURCE[r.source] || r.source}</span>`
-            : r.status === 'missing' ? html`<span class="pl-error">not found</span>` : html`<span class="muted">not a place</span>`}
+          <td class="small">${!r ? html`<span class="muted">${t('not looked up yet')}</span>`
+            : r.status === 'found' ? html`${r.label || `${r.lat}, ${r.lon}`} <span class="badge pl-src-${r.source}">${sourceName(r.source)}</span>`
+            : r.status === 'missing' ? html`<span class="pl-error">${t('not found')}</span>` : html`<span class="muted">${t('not a place')}</span>`}
             ${r?.note ? html`<div class="muted">${r.note}</div>` : ''}</td></tr>`;
-      })}</tbody></table>${list.length > 400 ? html`<p class="muted small">Showing 400 of ${list.length}; search to narrow it down.</p>` : ''}`
-      : html`<p class="muted">Nothing to show here.</p>`);
+      })}</tbody></table>${list.length > 400 ? html`<p class="muted small">${t('Showing 400 of {n}; search to narrow it down.', { n: list.length })}</p>` : ''}`
+      : html`<p class="muted">${t('Nothing to show here.')}</p>`);
   }
   $('.pl-filter').addEventListener('change', (e) => { filter = e.target.value; renderList(); });
   $('.pl-q').addEventListener('input', (e) => { query = e.target.value.trim(); renderList(); });
@@ -113,7 +118,7 @@ export async function renderAdminPlaces(app, params) {
 
   // ---------- the editor ----------
   const map = createMap($('.pl-map'), {
-    label: 'Map: click where the place is',
+    label: t('Map: click where the place is'),
     onDraw(ctx, m) {
       const css = getComputedStyle(document.documentElement);
       // the other places on the map, for orientation
@@ -158,18 +163,18 @@ export async function renderAdminPlaces(app, params) {
     app.querySelectorAll('.pl-table tr').forEach((tr) => tr.classList.toggle('pl-current', tr.dataset.key === key));
     $('.pl-edit-body').innerHTML = String(html`
       <h3 class="pl-name">${p.name}</h3>
-      <p class="muted small">Used ${p.count}×: ${Object.entries(p.types).map(([t, n], i) => html`${i ? ', ' : ''}${t}${n > 1 ? ` ×${n}` : ''}`)}${p.years ? ` · ${p.years[0]}${p.years[1] !== p.years[0] ? `–${p.years[1]}` : ''}` : ''}</p>
-      ${r?.status === 'found' ? html`<p class="small">${r.label || ''} <span class="badge pl-src-${r.source}">${SOURCE[r.source] || r.source}</span>${r.query ? html` <span class="muted">searched for “${r.query}”</span>` : ''}</p>` : ''}
+      <p class="muted small">${t('Used {n}×:', { n: p.count })} ${Object.entries(p.types).map(([type, n], i) => html`${i ? ', ' : ''}${EVENT_LABEL[type] ? t(EVENT_LABEL[type]) : type}${n > 1 ? ` ×${n}` : ''}`)}${p.years ? ` · ${p.years[0]}${p.years[1] !== p.years[0] ? `–${p.years[1]}` : ''}` : ''}</p>
+      ${r?.status === 'found' ? html`<p class="small">${r.label || ''} <span class="badge pl-src-${r.source}">${sourceName(r.source)}</span>${r.query ? html` <span class="muted">${t('searched for “{query}”', { query: r.query })}</span>` : ''}</p>` : ''}
       ${r?.note ? html`<p class="muted small">${r.note}</p>` : ''}
       <form class="pl-form pe-grid">
-        <label class="pe-field" for="pl-lat"><span>Latitude</span><input id="pl-lat" name="lat" inputmode="decimal" value="${pin?.lat ?? ''}" autocomplete="off"></label>
-        <label class="pe-field" for="pl-lon"><span>Longitude</span><input id="pl-lon" name="lon" inputmode="decimal" value="${pin?.lon ?? ''}" autocomplete="off"></label>
-        <label class="pe-field wide" for="pl-kind"><span>It is</span><select id="pl-kind" name="kind">${Object.entries(KIND).map(([k, l]) => html`<option value="${k}" ${k === (r?.kind || 'town') ? 'selected' : ''}>${l}</option>`)}</select></label>
-        <p class="wide muted small">Click the map where the place is, or type its coordinates.</p>
+        <label class="pe-field" for="pl-lat"><span>${t('Latitude')}</span><input id="pl-lat" name="lat" inputmode="decimal" value="${pin?.lat ?? ''}" autocomplete="off"></label>
+        <label class="pe-field" for="pl-lon"><span>${t('Longitude')}</span><input id="pl-lon" name="lon" inputmode="decimal" value="${pin?.lon ?? ''}" autocomplete="off"></label>
+        <label class="pe-field wide" for="pl-kind"><span>${t('It is')}</span><select id="pl-kind" name="kind">${Object.entries(KIND).map(([k, l]) => html`<option value="${k}" ${k === (r?.kind || 'town') ? 'selected' : ''}>${t(l)}</option>`)}</select></label>
+        <p class="wide muted small">${t('Click the map where the place is, or type its coordinates.')}</p>
         <div class="wide pl-buttons">
-          <button class="btn btn-primary">Save</button>
-          <button type="button" class="btn" data-not-place>Not a place</button>
-          ${r ? html`<button type="button" class="btn btn-quiet" data-reset>Look it up again</button>` : ''}
+          <button class="btn btn-primary">${t('Save')}</button>
+          <button type="button" class="btn" data-not-place>${t('Not a place')}</button>
+          ${r ? html`<button type="button" class="btn btn-quiet" data-reset>${t('Look it up again')}</button>` : ''}
         </div>
         <p class="pl-out wide" role="status"></p>
       </form>`);
@@ -178,18 +183,18 @@ export async function renderAdminPlaces(app, params) {
     if (pin) map.setView(pin.lat, pin.lon, Math.max(map.zoom, r?.kind === 'country' ? 4 : r?.kind === 'area' ? 7 : 10));
     else map.redraw();
     const f = $('.pl-form');
-    const say = (t) => { f.querySelector('.pl-out').textContent = t; };
+    const say = (msg) => { f.querySelector('.pl-out').textContent = msg; };
     const typed = () => { const lat = Number(f.lat.value), lon = Number(f.lon.value); if (f.lat.value && f.lon.value && Number.isFinite(lat) && Number.isFinite(lon)) { pin = { lat, lon }; map.redraw(); } };
     f.lat.addEventListener('change', typed);
     f.lon.addEventListener('change', typed);
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
       typed();
-      if (!pin) { say('Click the map where it is first.'); return; }
-      await save(p, { method: 'PUT', body: { lat: pin.lat, lon: pin.lon, kind: f.kind.value, label: r?.status === 'found' ? r.label : null } }, 'Saved.');
+      if (!pin) { say(t('Click the map where it is first.')); return; }
+      await save(p, { method: 'PUT', body: { lat: pin.lat, lon: pin.lon, kind: f.kind.value, label: r?.status === 'found' ? r.label : null } }, t('Saved.'));
     });
-    f.querySelector('[data-not-place]').addEventListener('click', () => save(p, { method: 'PUT', body: { status: 'not-a-place' } }, 'Marked as not a place.'));
-    f.querySelector('[data-reset]')?.addEventListener('click', () => save(p, { method: 'DELETE' }, 'Forgotten: the next “Find new places” looks for it again.'));
+    f.querySelector('[data-not-place]').addEventListener('click', () => save(p, { method: 'PUT', body: { status: 'not-a-place' } }, t('Marked as not a place.')));
+    f.querySelector('[data-reset]')?.addEventListener('click', () => save(p, { method: 'DELETE' }, t('Forgotten: the next “Find new places” looks for it again.')));
   }
   async function save(p, req, done) {
     try {

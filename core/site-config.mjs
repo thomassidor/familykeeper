@@ -2,7 +2,8 @@
 // static build): the title, the language for sorting names, and the history shown on the timeline.
 //
 //   site.title          default: "<root person's surname> family tree", worked out by the site
-//   site.locale         BCP 47 language for sorting and capitals (default "en")
+//   site.locale         BCP 47 language for sorting and capitals (default "en"); "da…" also puts the
+//                       interface in Danish (site/js/i18n.js)
 //   site.historyPacks   JSON list of packs/history/<name>.json (default ["world"])
 //   site.historyExtra   JSON list of more events: [{ from, to?, title, text? }]
 //
