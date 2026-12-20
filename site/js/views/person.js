@@ -5,10 +5,25 @@ import * as D from '../data.js';
 import { openLightbox } from '../lightbox.js';
 import { researchPanel, researchTimelineEvents, confidenceBadge, dataNotesPanel, correctionsPanel } from './research.js';
 import * as API from '../api.js';
+import { relationship, toYou } from '../relationship.js';
 
 const shortWhen = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
 /** "Added on the site by Anna, 3 Dec 2026 · last changed by Ben, …" */
+/** How this person is related to you (when the site knows who you are), or "This is me". */
+function youLine(p) {
+  if (!API.hasServer()) return '';
+  const me = API.whoAmI(), mine = D.myPerson();
+  if (mine) {
+    const rel = relationship(mine.id, p.id);
+    if (rel?.kind === 'self') return html`<p class="rel-you">This is you.</p>`;
+    return rel ? html`<p class="rel-you">${toYou(rel)} · <a href="#/relationship?a=${encodeURIComponent(mine.id)}&amp;b=${encodeURIComponent(p.id)}">how?</a></p>` : '';
+  }
+  if (!me.userId) return '';
+  if (me.claim === p.id) return html`<p class="rel-you muted small">You said this is you. An admin will confirm it.</p>`;
+  return me.claim ? '' : html`<p class="rel-you small"><button type="button" class="linkish" data-this-is-me>This is me</button></p>`;
+}
+
 function editedLine(p) {
   const bits = [];
   if (p.addedBy) bits.push(`Added on the site${p.addedBy.by ? ` by ${p.addedBy.by}` : ''}${p.addedBy.at ? `, ${shortWhen(p.addedBy.at)}` : ''}`);
@@ -400,6 +415,7 @@ export function renderPerson(app, id) {
         ${!priv && birth?.placeLabel ? html`<p class="muted">Born in ${tidy(birth.placeLabel)}</p>` : ''}
         ${!priv && occupation ? html`<p class="muted">${tidy(occupation)}</p>` : ''}
         ${editedLine(p)}
+        ${youLine(p)}
         <div class="actions">
           <a class="btn" href="#/tree/${encodeURIComponent(p.id)}">View in tree</a>
           ${priv ? '' : html`<a class="btn" href="#/map?person=${encodeURIComponent(p.id)}">Show on map</a>`}
@@ -452,6 +468,17 @@ export function renderPerson(app, id) {
     const el = document.getElementById(`finding-${a.dataset.finding}`);
     if (el) { el.closest('details')?.setAttribute('open', ''); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); }
   }));
+  app.querySelector('[data-this-is-me]')?.addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    if (!confirm(`Are you ${D.displayName(p)}? ${API.isAdmin() ? 'The site will start the tree from you.' : 'An admin confirms it, then the site starts the tree from you and shows how everyone is related to you.'}`)) return;
+    b.disabled = true;
+    try {
+      await API.api('/api/me/person', { method: 'POST', body: { person: p.id } });
+      await API.connect();
+      D.setMe(API.whoAmI().person);
+      dispatchEvent(new HashChangeEvent('hashchange'));
+    } catch (err) { b.disabled = false; alert(err.message); }
+  });
   if (API.canEdit()) {
     const load = () => import('./person-edit.js');
     app.querySelector('[data-edit]')?.addEventListener('click', async (e) => (await load()).openEditPerson(p, e.currentTarget));

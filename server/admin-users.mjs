@@ -2,7 +2,8 @@
 //
 //   GET    users                       everyone who can sign in, and which shared codes are on
 //   POST   users          {name, role, note}    add a person; the answer holds their code, shown once
-//   PATCH  users/:id      {name, role, note}
+//   PATCH  users/:id      {name, role, note, person}   person: their own person in the tree (null: none)
+//   POST   users/:id/claim/reject     turn down the person a user said is them
 //   POST   users/:id/disable | enable | reset-code    (reset-code answers with the new code, once)
 //   POST   users/shared/:role/off      turn a shared code off ({code} on …/set sets a new one)
 //   GET    log?actor&action&entity&entityId&before&limit   the audit log, newest first, with names
@@ -64,16 +65,27 @@ export function createUsersApi({ svc, auth, json, readJson }) {
       if (!user) return json(res, 404, { error: 'No such user.' });
       if (m === 'PATCH') {
         if (self(a) && 'role' in body && body.role !== user.role) return json(res, 400, { error: 'You cannot change your own role. Ask another admin.' });
-        const { before, after } = auth.updateUser(a, body);
+        if ('person' in body && body.person && !svc.catalog.life(String(body.person))) return json(res, 404, { error: 'There is no such person in the tree.' });
+        const { before, after: updated } = auth.updateUser(a, body);
         const changes = {};
-        for (const k of ['name', 'role', 'note']) if (before[k] !== after[k]) changes[k] = { from: before[k], to: after[k] };
-        if (Object.keys(changes).length) db.audit(who.actor, 'user.update', 'user', a, { name: after.name, changes });
+        for (const k of ['name', 'role', 'note']) if (before[k] !== updated[k]) changes[k] = { from: before[k], to: updated[k] };
+        if (Object.keys(changes).length) db.audit(who.actor, 'user.update', 'user', a, { name: updated.name, changes });
+        let after = updated;
+        if ('person' in body && ((body.person || null) !== before.person || before.claim)) {
+          after = auth.setPerson(a, body.person ? String(body.person) : null).after;
+          db.audit(who.actor, 'user.person', 'user', a, { name: after.name, person: after.person, personName: after.person ? svc.catalog.life(after.person)?.name : null, confirmed: before.claim || null });
+        }
         return json(res, 200, { user: after });
       }
       if (m === 'POST' && (b === 'disable' || b === 'enable')) {
         if (self(a)) return json(res, 400, { error: 'You cannot turn off your own account.' });
         const after = auth.setDisabled(a, b === 'disable');
         db.audit(who.actor, `user.${b}`, 'user', a, { name: after.name });
+        return json(res, 200, { user: after });
+      }
+      if (m === 'POST' && b === 'claim' && seg[3] === 'reject') {
+        const after = auth.setClaim(a, null);
+        db.audit(who.actor, 'user.claim.reject', 'user', a, { name: after.name, person: user.claim });
         return json(res, 200, { user: after });
       }
       if (m === 'POST' && b === 'reset-code') {

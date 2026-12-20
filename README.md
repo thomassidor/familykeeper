@@ -89,6 +89,11 @@ given), and who is in them; the file goes on each of them. Whoever added a file,
 changes or removes it (**Change or remove files**). Removed files are kept under `media/removed/`
 in the data folder, so a removal can be undone like any change.
 
+**You in the tree**: link each user to their own person (Admin → Users, or **This is me** on their
+page, which an admin confirms). The tree and home page then start from them, and every person page
+says how that person is related to them: "Your second cousin once removed", with the line between
+you. **How are they related?** finds the relationship between any two people.
+
 **Memories and comments**: everyone signed in, viewers too, writes memories on a person's page and
 comments under a photo in the photo viewer. With a shared code they give their name. The writer
 changes or removes their own; an admin can remove any, and a removal can be undone from the change log.

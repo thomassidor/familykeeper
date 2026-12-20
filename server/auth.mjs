@@ -99,11 +99,11 @@ export function createAuth(db) {
   const hasCodes = () => SHARED_ROLES.some((r) => db.setting(`code_${r}`)) || st.activeCount.get().n > 0;
 
   // ---------- people ----------
-  const principalOf = (u) => ({ role: u.role, userId: u.id, name: u.name, actor: `user:${u.id}`, shared: false });
+  const principalOf = (u) => ({ role: u.role, userId: u.id, name: u.name, actor: `user:${u.id}`, shared: false, person: u.person_id || null, claim: u.person_claim || null });
   const sharedPrincipal = (role) => ({ role, userId: null, name: SHARED_NAME[role], actor: role, shared: true });
   /** What an admin may see of a user: never the code columns. */
   const publicUser = (u) => u && ({ id: u.id, name: u.name, role: u.role, note: u.note, createdAt: u.created_at, createdBy: u.created_by,
-    disabledAt: u.disabled_at, lastSeenAt: u.last_seen_at, hasCode: Boolean(u.code_hash) });
+    disabledAt: u.disabled_at, lastSeenAt: u.last_seen_at, hasCode: Boolean(u.code_hash), person: u.person_id || null, claim: u.person_claim || null });
 
   function newCodeFor() {
     for (;;) {
@@ -142,6 +142,20 @@ export function createAuth(db) {
     const u = st.byId.get(Number(id));
     if (!u) throw Object.assign(new Error('No such user.'), { status: 404 });
     if (disabled) st.disable.run(now(), u.id); else st.enable.run(u.id);
+    return publicUser(st.byId.get(u.id));
+  }
+  /** Link a user to their person in the tree (null: no one), and drop a claim waiting. */
+  function setPerson(id, person) {
+    const u = st.byId.get(Number(id));
+    if (!u) throw Object.assign(new Error('No such user.'), { status: 404 });
+    db.raw.prepare('UPDATE users SET person_id = ?, person_claim = NULL WHERE id = ?').run(person || null, u.id);
+    return { before: publicUser(u), after: publicUser(st.byId.get(u.id)) };
+  }
+  /** The user says they are this person (null: take it back); an admin confirms with setPerson. */
+  function setClaim(id, person) {
+    const u = st.byId.get(Number(id));
+    if (!u) throw Object.assign(new Error('No such user.'), { status: 404 });
+    db.raw.prepare('UPDATE users SET person_claim = ? WHERE id = ?').run(person || null, u.id);
     return publicUser(st.byId.get(u.id));
   }
   const listUsers = () => st.all.all().map(publicUser);
@@ -215,7 +229,7 @@ export function createAuth(db) {
 
   return {
     setCode, clearCode, sharedCodes, hasCodes, signIn, roleForCode, cookieFor, clearCookie, principalFromRequest, roleFromRequest,
-    addUser, resetCode, updateUser, setDisabled, listUsers, getUser, actorName,
+    addUser, resetCode, updateUser, setDisabled, setPerson, setClaim, listUsers, getUser, actorName,
   };
 }
 

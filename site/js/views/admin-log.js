@@ -23,6 +23,7 @@ const ACTIONS = {
   'memory.add': 'wrote', 'memory.edit': 'changed', 'memory.delete': 'removed', 'memory.restore': 'put back',
   'media.add': 'added a file', 'media.update': 'changed a file', 'media.delete': 'removed a file',
   'user.add': 'added a user', 'user.update': 'changed a user', 'user.disable': 'turned off a user', 'user.enable': 'turned on a user', 'user.code.reset': 'made a new code for a user',
+  'user.person': 'linked a user to their person', 'user.claim': 'said who they are in the tree', 'user.claim.reject': 'turned down who a user said they are',
 };
 const ROLE = { viewer: 'Viewer', contributor: 'Contributor', admin: 'Admin' };
 
@@ -38,6 +39,9 @@ function describe(r) {
   if (r.action === 'auth.signin') return html`${what}`;
   if (r.entity === 'user') {
     const ch = d.changes ? Object.entries(d.changes).map(([k, v]) => `${k}: ${k === 'role' ? ROLE[v.from] || v.from : v.from ?? '(empty)'} → ${k === 'role' ? ROLE[v.to] || v.to : v.to ?? '(empty)'}`).join(', ') : d.role ? ROLE[d.role] : '';
+    if (r.action === 'user.person' || r.action === 'user.claim') {
+      return html`${r.action === 'user.person' && !d.person ? 'unlinked a user from the tree' : what}: <strong>${d.name || r.entity_id}</strong>${d.person ? html` → <a href="#/person/${encodeURIComponent(d.person)}">${d.personName || d.person}</a>` : ''}`;
+    }
     return html`${what}: <strong>${d.name || r.entity_id}</strong>${ch ? html` <span class="muted">(${ch})</span>` : ''}`;
   }
   if (r.entity === 'setting') return html`${what}: <code>${r.entity_id}</code>${'to' in d ? html` <span class="muted">→ ${String(d.to ?? '').slice(0, 80)}</span>` : ''}`;

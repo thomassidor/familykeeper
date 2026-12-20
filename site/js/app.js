@@ -35,7 +35,7 @@ function route() {
   try {
     switch (view) {
       case undefined: case '': renderHome(app); break;
-      case 'tree': renderTree(app, arg || D.rootId()); document.title = `Tree · ${document.body.dataset.siteTitle}`; break;
+      case 'tree': renderTree(app, arg || D.startId()); document.title = `Tree · ${document.body.dataset.siteTitle}`; break;
       case 'person': renderPerson(app, arg); break;
       case 'search': renderSearch(app, params.get('q') || ''); break;
       case 'surnames': renderSurnames(app); break;
@@ -46,6 +46,8 @@ function route() {
       case 'cloud': renderCloud(app); document.title = `Image cloud · ${document.body.dataset.siteTitle}`; break;
       case 'map': renderMap(app, params).catch((e) => { console.error(e); app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); }); document.title = `Map · ${document.body.dataset.siteTitle}`; break;
       case 'albums': renderAlbums(app, arg, parts[2], params); break;
+      case 'relationship': import('./views/relationship.js').then((v) => v.renderRelationship(app, params)).catch((e) => { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); });
+        document.title = `How are they related? · ${document.body.dataset.siteTitle}`; break;
       case 'faces': import('./views/faces.js').then((v) => v.renderFaces(app)).catch((e) => { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); });
         document.title = `Who is this? · ${document.body.dataset.siteTitle}`; break;
       case 'photo': if (!API.canEdit()) { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Contributors only</h1><p>Marking people in photos is for contributors and admins.</p></section>`); break; }
@@ -235,7 +237,7 @@ document.addEventListener('keydown', (e) => {
   footerMeta();
   document.getElementById('footer-source').textContent = ' · Built with familykeeper';
   bindFindingImages(app);
-  if (withServer) { Header.initAccount(); Header.addNavLink('#/faces', 'Who is this?'); }
+  if (withServer) { Header.initAccount(); Header.addNavLink('#/faces', 'Who is this?'); D.setMe(API.whoAmI().person); }
   addEventListener('hashchange', route);
   route();
 })();
