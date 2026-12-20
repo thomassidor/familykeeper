@@ -35,7 +35,7 @@ export function personCard(p, extra = '') {
   const ph = D.isPrivate(p) ? null : D.primaryPhoto(p);
   const sex = p.sex === 'M' ? 'm' : p.sex === 'F' ? 'f' : 'u';
   return html`<a class="pcard sex-${sex}" href="#/person/${encodeURIComponent(p.id)}">
-    <img src="${ph ? D.thumbUrl(ph) : D.silhouette(p)}" alt="" loading="lazy" decoding="async" width="56" height="56">
+    <img src="${ph ? D.thumbUrl(ph, 'sm') : D.silhouette(p)}" alt="" loading="lazy" decoding="async" width="56" height="56">
     <span class="pcard-text"><span class="pcard-name">${D.displayName(p)}</span>
     <span class="pcard-meta">${D.lifeYears(p)}${extra ? html` · ${extra}` : ''}</span></span></a>`;
 }

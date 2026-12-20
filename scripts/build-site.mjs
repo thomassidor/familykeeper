@@ -22,7 +22,7 @@
 //   - remote media URLs (often signed links) and street-level event addresses are dropped
 //   - who added or edited a person on the site is dropped
 
-import { openImage } from '../server/image.mjs';
+import { makeThumb, thumbFile, THUMB_SIZES } from '../server/thumbs.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,7 +43,7 @@ const CONFIG = resolveConfig();
 // --out is relative to the familykeeper folder, as it always was; else the "dist" setting (core/config.mjs)
 const OUT = opt('out') ? path.resolve(ROOT, opt('out')) : CONFIG.distDir;
 const THUMBS = !args.includes('--no-thumbs');
-const THUMB_SIZE = 480;
+const THUMB_SIZE = THUMB_SIZES.md;
 const SITE = path.join(ROOT, 'site');
 const DB = openDb(CONFIG.db);
 const vfs = dbVfs(DB);
@@ -251,7 +251,7 @@ for (const m of media) {
   }
   if (THUMBS && /\.(jpe?g|png|gif|bmp|webp)$/i.test(m.local)) {
     const name = path.basename(m.local).replace(/\.[^.]+$/, '') + '.jpg';
-    const cached = path.join(CACHE, `${meta.sha256}.jpg`);
+    const cached = thumbFile(CONFIG.cacheDir, meta.sha256, THUMB_SIZE);
     thumbJobs.push({ m, src: m.local, cached, rel: `media/thumbs/${name}` });
   }
 }
@@ -274,7 +274,7 @@ if (thumbJobs.length) {
 async function makeThumbs(jobs) {
   let failed = 0;
   for (const j of jobs) {
-    try { await openImage(vfs.read(j.src)).rotate().resize(j.size, j.size, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toFile(j.dest); }
+    try { await makeThumb(vfs.read(j.src), j.dest, j.size); }
     catch (e) { failed++; console.warn(`thumbnail failed: ${j.src}: ${e.message}`); }
   }
   if (failed) console.warn(`${failed} thumbnails failed; those photos are shown full size.`);

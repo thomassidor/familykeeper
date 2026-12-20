@@ -30,6 +30,7 @@ import { createDataApi } from './admin-data.mjs';
 import { cleanRel } from '../core/vfs.mjs';
 import { siteConfig } from '../core/site-config.mjs';
 import { placesJson } from '../core/places.mjs';
+import { createThumbs, THUMBABLE } from './thumbs.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -44,6 +45,7 @@ const TRUST_PROXY = opt('trust-proxy', process.env.TRUST_PROXY || 'loopback');
 const svc = createService(CONFIG.db);
 const auth = createAuth(svc.db);
 const limiter = createLimiter();
+const thumbs = createThumbs({ vfs: svc.vfs, cacheDir: CONFIG.cacheDir });
 
 // First start: make two random codes and write them to a private file (never printed).
 if (!auth.hasCodes()) {
@@ -92,8 +94,9 @@ function resolveFile(urlPath) {
   return null;
 }
 
-// /data/<path> in --dev: the tree and the data folder from the database
-function sendData(req, res, urlPath) {
+// /data/<path> in --dev: the tree and the data folder from the database. `?thumb=sm|md` asks for a
+// small copy of a photo (server/thumbs.mjs); the photo itself when none can be made.
+async function sendData(req, res, urlPath, thumb) {
   const rel = cleanRel(urlPath.slice('/data/'.length));
   if (!rel) return send(res, 403, 'Forbidden');
   const type = TYPES[path.extname(rel).toLowerCase()] || 'application/octet-stream';
@@ -111,6 +114,15 @@ function sendData(req, res, urlPath) {
   }
   const meta = svc.vfs.meta(rel);
   if (!meta) return send(res, 404, 'Not found');
+  const size = thumbs.sizes[thumb];
+  if (size) {
+    const file = await thumbs.get(rel, size);
+    if (file) {
+      const st = fs.statSync(file);
+      return sendBytes(req, res, { etag: `${meta.sha256}-${size}`, type: 'image/jpeg', size: st.size,
+        stream: ({ start, end }) => fs.createReadStream(file, { start, end }) });
+    }
+  }
   return sendBytes(req, res, { etag: meta.sha256, type, size: meta.size, stream: (range) => svc.vfs.stream(rel, range) });
 }
 
@@ -335,8 +347,8 @@ function aiError(e) {
 }
 
 const server = http.createServer(async (req, res) => {
-  let rawPath, urlPath;
-  try { rawPath = new URL(req.url, 'http://x').pathname; urlPath = decodeURIComponent(rawPath); } catch { return send(res, 400, 'Bad request'); }
+  let rawPath, urlPath, query;
+  try { const u = new URL(req.url, 'http://x'); rawPath = u.pathname; query = u.searchParams; urlPath = decodeURIComponent(rawPath); } catch { return send(res, 400, 'Bad request'); }
   // everything below is inside the try: a throw out of this async handler would go unhandled and
   // stop the server
   try {
@@ -351,7 +363,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 401, 'Sign in first.');
     }
     if (urlPath === '/login.html') return send(res, 302, '', { Location: '/' });
-    if (DEV && urlPath.startsWith('/data/')) return sendData(req, res, urlPath);
+    if (DEV && urlPath.startsWith('/data/')) return await sendData(req, res, urlPath, query.get('thumb'));
     return sendFile(req, res, urlPath);
   } catch (e) {
     console.error(e);
@@ -374,4 +386,21 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`familykeeper at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}/  (${DEV ? 'site/ + data from the database, --dev' : 'built site in dist/'}; database ${CONFIG.db})`);
+  if (DEV) setTimeout(warmThumbs, 3000).unref();
 });
+
+// Make the thumbnails of every photo in the tree in the background, so pages full of photos are
+// quick on the first visit too (the ones a page asks for are made first, on request).
+function warmThumbs() {
+  try {
+    const tree = JSON.parse(svc.tree().json);
+    const rels = new Set();
+    const add = (m) => { if (m?.local && THUMBABLE.test(m.local)) rels.add(m.local); };
+    for (const p of Object.values(tree.people || {})) {
+      for (const m of p.media || []) add(m);
+      for (const f of p.research?.findings || []) for (const im of f.images || []) add(im);
+    }
+    for (const set of Object.values(tree.albums || {})) for (const al of set?.albums || []) for (const ph of al.photos || []) add(ph);
+    thumbs.warm([...rels]).catch((e) => console.warn(`thumbnails: ${e.message}`));
+  } catch (e) { console.warn(`thumbnails: ${e.message}`); }
+}

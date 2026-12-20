@@ -103,7 +103,19 @@ export function primaryPhoto(p) {
   return ph.find((m) => m.primary) || ph[0] || null;
 }
 export const mediaUrl = (m) => (m?.local ? DATA_BASE + m.local : null);
-export const thumbUrl = (m) => (m?.thumb ? DATA_BASE + m.thumb : mediaUrl(m));
+// The live server makes small copies of photos on request (server/thumbs.mjs): sm is 160 px on
+// the longest side, md 480 px. A built site has its own md thumbnails (m.thumb).
+let liveThumbs = false;
+export function setLiveThumbs(on) { liveThumbs = Boolean(on); }
+const THUMBABLE = /\.(jpe?g|png|gif|bmp|webp|tiff?)$/i;
+/** A small copy of a photo for showing it at `size` ('sm' up to about 80 CSS px, else 'md'). */
+export function thumbUrl(m, size = 'md') {
+  if (m?.thumb) return DATA_BASE + m.thumb;
+  if (liveThumbs && m?.local && THUMBABLE.test(m.local)) return `${mediaUrl(m)}?thumb=${size}`;
+  return mediaUrl(m);
+}
+/** The thumbnail size for a photo shown `px` CSS pixels wide on this screen. */
+export const thumbSize = (px) => (px * (globalThis.devicePixelRatio || 1) <= 176 ? 'sm' : 'md');
 export function silhouette(p) {
   const s = p?.sex === 'M' ? 'm' : p?.sex === 'F' ? 'f' : 'u';
   return `img/silhouette-${s}.svg`;

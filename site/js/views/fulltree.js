@@ -262,7 +262,7 @@ function card(n) {
   const cls = [`ftcard sex-${sex}`, isDirect(p.id) ? 'direct' : '', p.id === D.rootId() ? 'root' : '', ph ? '' : 'no-photo'].filter(Boolean).join(' ');
   return html`<a class="${cls}" href="#/person/${encodeURIComponent(p.id)}" data-id="${p.id}"
     style="left:${Math.round(n.x - W / 2)}px;top:${Math.round(n.y - H / 2)}px" aria-label="${D.displayName(p)}${D.lifeYears(p) ? ', ' + D.lifeYears(p) : ''}">
-    <img src="${ph ? D.thumbUrl(ph) : D.silhouette(p)}" alt="" loading="lazy" decoding="async" width="44" height="44">
+    <img src="${ph ? D.thumbUrl(ph, 'sm') : D.silhouette(p)}" alt="" loading="lazy" decoding="async" width="44" height="44">
     <span class="tcard-text"><span class="tcard-name">${D.displayName(p)}</span><span class="tcard-years">${D.lifeYears(p)}</span></span></a>`;
 }
 
@@ -311,21 +311,28 @@ export function renderFullTree(app) {
   const vp = app.querySelector('.tree-viewport');
   const canvas = app.querySelector('.tree-canvas');
   const page = app.querySelector('.fulltree');
-  const genEls = [...app.querySelectorAll('.ft-gens .ft-label')];
+  const genEls = [...app.querySelectorAll('.ft-gens .ft-label')].map((el) => ({ el, y: Number(el.dataset.y), h: Number(el.dataset.h), tiny: null, height: {} }));
+  // A label's own height, normal or tiny: measured once each, not on every frame of a pan.
+  const labelHeight = (g, tiny) => {
+    if (g.height[tiny] == null) { g.el.hidden = false; g.el.classList.toggle('tiny', tiny); g.height[tiny] = g.el.offsetHeight; }
+    return g.height[tiny];
+  };
+  let wasFar = null;
   const pz = setupPanZoom(vp, canvas, { x: ox, y: oy }, { w: cw, h: ch }, {
     start: 'fit', minK: 0.03, fitPadLeft: 190,
     onZoom: (k, tx, ty) => {
-      page.classList.toggle('far', k < 0.45);
+      const far = k < 0.45;
+      if (far !== wasFar) { page.classList.toggle('far', far); wasFar = far; }
       // keep the generation labels beside their rows, at a readable size
       let below = -1e9;
-      for (const el of genEls) {
-        const top = ty + (Number(el.dataset.y) + oy) * k, h = Number(el.dataset.h) * k;
-        el.hidden = false;
-        el.classList.toggle('tiny', h < 40);
-        const y = Math.round(Math.min(Math.max(top, 6), top + h - el.offsetHeight));
-        el.style.transform = `translateY(${y}px)`;
-        el.hidden = y < below;          // no room: skip this generation's label
-        if (!el.hidden) below = y + el.offsetHeight + 2;
+      for (const g of genEls) {
+        const top = ty + (g.y + oy) * k, h = g.h * k;
+        const tiny = h < 40, lh = labelHeight(g, tiny);
+        if (tiny !== g.tiny) { g.el.classList.toggle('tiny', tiny); g.tiny = tiny; }
+        const y = Math.round(Math.min(Math.max(top, 6), top + h - lh));
+        const hide = y < below;         // no room: skip this generation's label
+        if (g.el.hidden !== hide) g.el.hidden = hide;
+        if (!hide) { g.el.style.transform = `translateY(${y}px)`; below = y + lh + 2; }
       }
     },
   });
@@ -340,10 +347,12 @@ export function renderFullTree(app) {
   for (const p of paths) for (const id of p.ids) (byPerson.get(id) || byPerson.set(id, []).get(id)).push(p);
   const pathEls = new Map([...app.querySelectorAll('.ft-lines path')].map((el) => [el.dataset.f, el]));
   const cardEls = new Map([...app.querySelectorAll('.ftcard')].map((el) => [el.dataset.id, el]));
-  let lit = [];
-  const clear = () => { for (const el of lit) el.classList.remove('hl'); lit = []; page.classList.remove('hovering'); };
+  let lit = [], litId = null;
+  const clear = () => { for (const el of lit) el.classList.remove('hl'); lit = []; litId = null; page.classList.remove('hovering'); };
   const light = (id) => {
+    if (id === litId) return;          // still the same person (the pointer moved onto the photo or name)
     clear();
+    litId = id;
     for (const p of byPerson.get(id) || []) {
       const el = pathEls.get(p.id); if (el) { el.classList.add('hl'); lit.push(el); el.parentNode.append(el); }
       for (const pid of p.ids) { const c = cardEls.get(pid); if (c) { c.classList.add('hl'); lit.push(c); } }

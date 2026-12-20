@@ -133,10 +133,17 @@ export function renderTimeline(app, params) {
     const placed = [];
     const phItems = phs.map((p) => ({ p, s: Math.round(Math.min(150, 58 + (p.weight - 1) * 24)) }))
       .sort((a, b) => b.s - a.s || a.p.yf - b.p.yf);
+    // placed photos by stretch of the strip, so a new one is only checked against its neighbours
+    // (in the order they were placed, so the layout is the same as checking them all)
+    const BIN = 200, bins = new Map();
+    const binsOf = (l, r) => { const out = []; for (let b = Math.floor(l / BIN); b <= Math.floor(r / BIN); b++) out.push(b); return out; };
     const lowest = (l, r, s) => {
+      const near = new Set();
+      for (const b of binsOf(l - 6, r + 6)) for (const i of bins.get(b) || []) near.add(i);
+      const cand = [...near].sort((a, b) => a - b).map((i) => placed[i]).filter((q) => overlaps(q.l, q.r, l, r, 6));
       let y = 14;
       for (let guard = 0; guard < 300; guard++) {
-        const hit = placed.find((q) => overlaps(q.l, q.r, l, r, 6) && overlaps(q.y, q.y + q.s, y, y + s, 6));
+        const hit = cand.find((q) => overlaps(q.y, q.y + q.s, y, y + s, 6));
         if (!hit) return y;
         y = hit.y + hit.s + 6;
       }
@@ -155,9 +162,11 @@ export function renderTimeline(app, params) {
         }
         if (best.y + best.s <= limit) break;
       }
+      for (const b of binsOf(best.l, best.r)) (bins.get(b) || bins.set(b, []).get(b)).push(placed.length);
       placed.push({ ...best, p: it.p, cx });
     }
     photoList = [...placed].sort((a, b) => a.p.yf - b.p.yf);
+    const listIndex = new Map(photoList.map((q, i) => [q, i]));
 
     // ----- axis -----
     const ticks = [];
@@ -181,10 +190,10 @@ export function renderTimeline(app, params) {
 
     photoStage.style.width = `${width}px`;
     photoStage.innerHTML = String(html`${placed.map((q) => html`<span class="tl-stem" style="left:${q.cx}px;height:${q.y}px"></span>`)}${placed.map((q) => html`
-      <button type="button" class="tl-photo${q.p.estimated === 'lifetime' ? ' estimated' : ''}${q.p.range ? ` est est-${q.p.estimated}` : ''}${q.p.record ? ' record' : ''}${q.p.direct ? ' direct' : ''}" data-i="${photoList.indexOf(q)}"
+      <button type="button" class="tl-photo${q.p.estimated === 'lifetime' ? ' estimated' : ''}${q.p.range ? ` est est-${q.p.estimated}` : ''}${q.p.record ? ' record' : ''}${q.p.direct ? ' direct' : ''}" data-i="${listIndex.get(q)}"
         style="left:${Math.round(q.l)}px;bottom:${q.y}px;width:${q.s}px;height:${q.s}px"
         title="${q.p.record ? (q.p.m.caption || q.p.record.title) : D.displayName(q.p.owner)}${q.p.range ? ` · ${q.p.takenRaw} (estimated, not confirmed)` : q.p.takenRaw ? ` · ${q.p.takenRaw}` : ' · undated, shown within their lifetime'}">
-        <img data-src="${q.p.thumb}" alt="Photo of ${D.displayName(q.p.owner)}" decoding="async">
+        <img data-src="${D.thumbUrl(q.p.m, D.thumbSize(q.s))}" alt="Photo of ${D.displayName(q.p.owner)}" decoding="async">
         ${q.p.range ? html`<span class="est-corner" aria-hidden="true">≈</span><span class="tl-range" aria-hidden="true" style="left:${Math.round(X(q.p.range.from) - q.l - 3)}px;width:${Math.max(4, Math.round(X(q.p.range.to + 1) - X(q.p.range.from)))}px;bottom:${-q.y + 1}px"></span>` : ''}</button>`)}`);
     pending = [...photoStage.querySelectorAll('img[data-src]')].map((img) => {
       const b = img.parentElement;
