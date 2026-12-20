@@ -89,6 +89,10 @@ given), and who is in them; the file goes on each of them. Whoever added a file,
 changes or removes it (**Change or remove files**). Removed files are kept under `media/removed/`
 in the data folder, so a removal can be undone like any change.
 
+**Print**: every person page prints cleanly. *Family book* makes a printable book (or PDF) of a
+person's ancestors or descendants, a page each, and *Pedigree poster* draws their ancestors as an
+SVG to download and print large.
+
 **Places**: search finds people by place and occupation ("born in Bristol", "worked as carpenter"),
 and the Places index lists every place in the tree with who was born, married, lived and died there.
 

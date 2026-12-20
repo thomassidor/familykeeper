@@ -41,6 +41,8 @@ function route() {
       case 'surnames': renderSurnames(app); break;
       case 'surname': renderSurname(app, arg); break;
       case 'places': renderPlaces(app); break;
+      case 'book': import('./views/book.js').then((v) => v.renderBook(app, arg, params)).catch((e) => { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); }); break;
+      case 'poster': import('./views/poster.js').then((v) => v.renderPoster(app, arg, params)).catch((e) => { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); }); break;
       case 'place': renderPlace(app, arg); break;
       case 'research': renderResearch(app); break;
       case 'full-tree': renderFullTree(app); document.title = `Full tree · ${document.body.dataset.siteTitle}`; break;
