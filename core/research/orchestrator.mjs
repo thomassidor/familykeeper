@@ -442,10 +442,10 @@ export function closeRound(db, roundId, { reason = null } = {}) {
 
 function applyProposal(db, p, by) {
   const x = p.payload || {};
-  if (p.kind === 'lead-state' && x.lead && S.getLead(db, x.lead)) S.setLeadState(db, x.lead, x.state, { note: `approved by ${by}` });
+  if (p.kind === 'lead-state' && x.lead && S.getLead(db, x.lead)) S.setLeadState(db, x.lead, x.state, { waitUntil: x.waitUntil || null, note: `approved by ${by}` });
   if (p.kind === 'new-lead' && x.area && S.getArea(db, x.area)) {
     const base = `${x.from || 'lead'}-q${p.id}`;
-    S.upsertLead(db, x.area, { id: base, title: x.title, state: 'ready', priority: 3, why: x.why, from: x.from, people: x.people || [] }, 999);
+    S.upsertLead(db, x.area, { id: base, title: x.title, state: 'ready', priority: 3, why: x.why, from: x.from, people: x.people || [], ...(x.where ? { where: x.where } : {}) }, 999);
   }
   // tree-fix: decide() makes its change in the tree (applyTreeFix)
 }

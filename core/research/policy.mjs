@@ -26,6 +26,7 @@ const DEFAULTS = {
   'research.maxWaitSec': '90',
   'research.browser': '0',
   'research.browserPath': '',
+  'research.review': '1',
 };
 
 export const POLICY_HELP = {
@@ -37,6 +38,7 @@ export const POLICY_HELP = {
   'research.language': 'Language of narratives and descriptions.',
   'research.droppedTopics': 'Topics the owner does not want asked about again (one per line).',
   'research.browser': '1 lets researchers run by Claude Code also use a browser (Claude in Chrome), for sites that need JavaScript or a sign-in the owner already has there. Each page is claimed with browser_visit first, so the archive limits and the record of what was read still hold.',
+  'research.review': '1 (default): after a round run here with the Claude API, re-open every page its findings cite to check they show what the findings say (within the archive limits), and let a planner propose lead states, new leads and questions. 0: neither.',
   'research.browserPath': 'A Chrome or Edge executable for rendering pages (fetch_page render: true). Default: an installed Chrome, then Edge.',
 };
 
@@ -70,6 +72,7 @@ export function policy(db) {
     allowPrivateHosts: g('research.allowPrivateHosts') === '1',
     maxWaitSec: num('research.maxWaitSec'),
     browser: g('research.browser') === '1',
+    review: g('research.review') !== '0',
   };
 }
 

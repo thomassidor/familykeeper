@@ -268,6 +268,24 @@ A tree fix shows the correction the researcher proposes; approving it (on **Admi
 `research approve <id>`, optionally with your own `field=value` correction) makes it in the tree kept in
 the database, with the same checks and change log as an edit on the site.
 
+After a round, two checks run (setting `research.review`, on by default):
+
+- **The verifier** re-opens every page a finding cites, through the same rate-limited fetcher, and
+  checks that it shows the finding's quote, the person's name and the year. A finding its pages do not
+  back up waits for you as a *check-finding* item. It is plain code, so it cannot be talked into
+  agreeing. A scan (an image) is not held against a finding.
+- **The planner** (Claude API) reads the round and the plan, and proposes:
+  - which leads are done or should wait;
+  - new leads;
+  - questions only you can answer.
+
+  Its proposals wait in the same queue as the researchers'. Leads that exist already, unknown areas
+  and dropped topics are set aside.
+
+Rounds run here with the Claude API do both. After a Claude Code round, the session calls
+`verify_round`; from the command line, run `research verify <round>` or `research review <round>`
+(which verifies, then plans).
+
 The tools are meant to get the agents to the records:
 
 - `fetch_page` shows a page's text with its links and images, and also the data in its scripts and the
@@ -290,6 +308,8 @@ familykeeper research pack dk                # the archives of a region pack (pa
 familykeeper research status                 # what the next round takes, what waits and why
 familykeeper research round --runner api     # run a round here with the Claude API (needs credentials)
 familykeeper research queue                  # what waits for you;  research approve 12 / reject 12
+familykeeper research verify 7               # re-open the pages round 7's findings cite;  --group <g> for one group
+familykeeper research review 7               # verify, then let the planner propose the next steps
 familykeeper research approve 14 birthDate=1871-03-02   # a tree fix, with the correction to make
 familykeeper research sources                # the sources and their limits;  research source <id> --interval 30
 familykeeper research pause                  # stop everything;  research resume

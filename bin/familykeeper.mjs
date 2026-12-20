@@ -50,6 +50,8 @@
 //   familykeeper research tasks [round]          a round's tasks;  research task <id> [--brief]
 //   familykeeper research stop <task> | close-round   stop a task (keeps what it recorded) | end the round
 //   familykeeper research plan                   areas and leads;  research lead <id> <state>
+//   familykeeper research verify <round> | --group <g>   re-open the pages findings cite; flag what they don't show
+//   familykeeper research review <round>         verify, then a planner (Claude API) proposes lead states, leads, questions
 //   familykeeper research sources                the source registry and its limits
 //   familykeeper research pack <name>            add a source pack's archives (packs/sources/<name>.json)
 //   familykeeper research source <id> [--state ok|blocked] [--access open|owner|login|forbidden]
@@ -408,7 +410,7 @@ switch (cmd) {
       await change(() => W.researchImport(d, a, { group: opt('group'), dryRun, force }), 'the research group');
     } else if (sub) {
       await researchCommand(d, rest);
-    } else throw new Error('usage: familykeeper research list | brief | import | status | round | tasks | task | stop | close-round | plan | lead | sources | source | queue | approve | reject | pause | resume | mode | requests');
+    } else throw new Error('usage: familykeeper research list | brief | import | status | round | tasks | task | stop | close-round | verify | review | plan | lead | sources | source | queue | approve | reject | pause | resume | mode | requests');
     break;
   }
 
@@ -643,6 +645,22 @@ async function researchCommand(d, [sub, a, b, ...more]) {
       const r = O.runningRound(d);
       if (!r) { console.log('No round is running.'); return; }
       console.log(O.closeRound(d, r.id, { reason: 'closed from the command line' }));
+      return;
+    }
+    case 'verify': case 'review': {
+      // research verify <round> | --group <g>: check findings against their pages; review: also plan (Claude API)
+      const R = await import('../core/research/review.mjs');
+      const round = a ? Number(a) : null;
+      if (round == null && !opt('group')) throw new Error(`usage: familykeeper research ${sub} <round> | --group <group>`);
+      const v = await R.verifyFindings(d, { round, group: opt('group'), by: actor });
+      console.log(`${v.checked} finding(s) checked: ${v.ok} backed up by their pages, ${v.flagged.length} to check, ${v.unreachable.length} not reachable, ${v.notChecked} without a web source.`);
+      for (const f of v.flagged) console.log(`  ${f.finding}  ${f.title}: the page does not show ${f.missing.join(', ')}`);
+      if (sub === 'review') {
+        if (round == null) throw new Error('The planner works on a round: familykeeper research review <round>');
+        const { default: Anthropic } = await import('@anthropic-ai/sdk');
+        const p = await R.planAfterRound(d, round, { client: new Anthropic(), by: actor });
+        console.log(`The planner proposed ${p.proposals.length} change(s)${p.rejected.length ? `; set aside: ${p.rejected.join('; ')}` : ''}. See: familykeeper research queue`);
+      }
       return;
     }
     case 'plan': {
