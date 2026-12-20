@@ -573,6 +573,19 @@ details.context:first-of-type { border-top: 0; }
 .data-notes li { margin: .5rem 0; }
 .notice.data-note { border-top-color: var(--data-note); }
 .new-people { list-style: none; padding: 0; margin: .4rem 0 0; display: grid; gap: .3rem; }
+/* #/research: a summary on top, then tabs */
+.research-page > .page-tabs { margin: 0 0 1.25rem; }
+.research-stats { margin-top: 1rem; }
+.research-conf { display: flex; flex-wrap: wrap; gap: .4rem .9rem; align-items: center; margin-top: .9rem; }
+.research-conf .rs-conf { width: 9rem; flex: none; }
+.research-latest { list-style: none; margin: 0; padding: 0; }
+.research-latest li { padding: .75rem 0; border-top: 1px solid var(--border); }
+.research-latest li:first-child { border-top: 0; padding-top: 0; }
+.research-latest p { margin: .3rem 0 0; }
+.research-latest-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.research-find { display: grid; gap: .25rem; max-width: 22rem; margin: 0 0 1rem; font-size: .92rem; }
+.research-place .prose p { margin: .4rem 0; }
+details.context[id] { scroll-margin-top: 7rem; }
 
 /* ---------- shared: event category colours ---------- */
 :root { --c-birth: #3f8f5a; --c-death: #6b6f78; --c-marriage: #b34a62; --c-life: #3f73a8; --c-world: #9a7b3c; }
@@ -1044,14 +1057,14 @@ button.chip { font: inherit; cursor: pointer; }
 .rs-status-row { display: flex; flex-wrap: wrap; gap: .6rem 1.25rem; align-items: center; justify-content: space-between; }
 .rs-status-row .rs-controls { margin-top: 0; }
 .rs-how > summary { cursor: pointer; color: var(--muted); font-size: .85rem; margin-top: .5rem; }
-.rs-tabs { display: flex; gap: 1.25rem; overflow-x: auto; scrollbar-width: none; margin: 1.5rem 0 0; border-bottom: 1px solid var(--border); position: sticky; top: var(--header-h, 0); background: var(--bg); z-index: 2; scroll-margin-top: var(--header-h, 0); }
-.rs-tabs [role="tab"] { flex: none; white-space: nowrap; font: 500 .98rem var(--sans); color: var(--muted); background: none; border: 0; border-bottom: 2px solid transparent; padding: .6rem 0 .5rem; cursor: pointer; }
-.rs-tabs [role="tab"]:hover { color: var(--text); }
-.rs-tabs [role="tab"][aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
-.rs-panel h2 .muted { font-family: var(--sans); font-variant-numeric: lining-nums; }
-.rs-tab-n { font-size: .78rem; color: var(--muted); background: var(--bg-2); border-radius: var(--radius-sm); padding: .05rem .4rem; margin-left: .2rem; font-variant-numeric: tabular-nums; }
-.rs-panel > h2:first-child, .rs-panel > :first-child > h2:first-child { margin-top: 1.25rem; }
-.rs-panel > p:first-child { margin-top: 1.25rem; }
+/* tabs on a page (site/js/tabs.js): stick under the site header, scroll sideways on a phone */
+.page-tabs { display: flex; gap: 1.25rem; overflow-x: auto; scrollbar-width: none; margin: 1.5rem 0 0; border-bottom: 1px solid var(--border); position: sticky; top: var(--header-h, 0); background: var(--bg); z-index: 2; }
+.page-tabs [role="tab"] { flex: none; white-space: nowrap; font: 500 .98rem var(--sans); color: var(--muted); background: none; border: 0; border-bottom: 2px solid transparent; padding: .6rem 0 .5rem; cursor: pointer; }
+.page-tabs [role="tab"]:hover { color: var(--text); }
+.page-tabs [role="tab"][aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.tab-n { font-size: .78rem; color: var(--muted); background: var(--bg-2); border-radius: var(--radius-sm); padding: .05rem .4rem; margin-left: .2rem; font-variant-numeric: tabular-nums; }
+.tab-panel h2 .muted { font-family: var(--sans); font-variant-numeric: lining-nums; }
+.rs .tab-panel > h2:first-child, .rs .tab-panel > :first-child > h2:first-child, .rs .tab-panel > p:first-child { margin-top: 1.25rem; }
 .rs-todo { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: .6rem; }
 .rs-todo a { display: flex; gap: .6rem; align-items: baseline; padding: .7rem .9rem; background: var(--bg-2); border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--text); text-decoration: none; height: 100%; box-sizing: border-box; }
 .rs-todo a:hover { border-color: var(--accent-2); }
