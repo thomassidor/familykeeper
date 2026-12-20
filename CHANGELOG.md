@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **A to-do list.** **To do** (`#/todo`, in the menu for contributors and admins) checks the tree:
+  dates that cannot be right (died before being born, married at eight, events before birth or long
+  after death), children born after a parent died, very young or very old parents, lifespans over 110,
+  people with no dates, and people linked to no one. Adopted, step and foster children are not held
+  to their parents' dates. Each check links to the person. One that is right as it is can be marked
+  so and does not come back (`checksOk` in `tree_meta`, logged as `checks.ok`). The list also counts
+  what waits elsewhere (faces to name; for admins, likely duplicates, places not on the map and
+  warnings from the last build), and Admin's start page sums it up. `/api/checks`.
+
 - **On this day, What's new, a calendar and a weekly e-mail.**
   - The home page shows what comes up in the next two weeks (birthdays of the living, wedding
     anniversaries of living couples) and what happened on this day in the family's history (births,

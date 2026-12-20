@@ -30,7 +30,7 @@ every build. Files of the other kinds are then refused.
 | `tree_events` | each person's and family's events in order (birth and death are events; `person.birth` is the first birth event), with copies of type, date, year and place for queries |
 | `tree_media` | each person's and family's photo links in order |
 | `tree_people.data.parentKinds` | `{ family id: adopted \| step \| foster }`: how the person is a child of that family, when not by birth |
-| `tree_meta` | the rest of the tree document (`doc.meta`, `doc.albums`, `doc.corrections`, `doc.merged`: `{ merged id: kept id }` for people merged on the site), when it was stored, a revision every change raises, and `notDuplicates` (pairs marked as not the same person) |
+| `tree_meta` | the rest of the tree document (`doc.meta`, `doc.albums`, `doc.corrections`, `doc.merged`: `{ merged id: kept id }` for people merged on the site), when it was stored, a revision every change raises, `notDuplicates` (pairs marked as not the same person) and `checksOk` (to-do checks marked as right: `<kind>:<person or family id>[:<detail>]`) |
 
 A row changed on the site records when and by whom (`updated_at`, `updated_by`; `created_*` for a new
 one), and the tree shows it as `person.edited` / `person.addedBy` (`{ at, by }`, the name). A public

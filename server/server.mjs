@@ -271,6 +271,33 @@ async function api(req, res, rawPath, who) {
   if (urlPath === '/api/title') return json(res, 200, { title: svc.db.setting('site.title') || null });
   if (!role) return json(res, 401, { error: 'Sign in first.' });
 
+  // the to-do page: checks on the tree and what waits elsewhere (contributors and admins)
+  if (urlPath === '/api/checks' || urlPath === '/api/checks/ok') {
+    if (!atLeast(role, 'contributor')) return json(res, 403, { error: 'The to-do list is for contributors and admins.' });
+    const C = await import('../core/checks.mjs');
+    if (urlPath === '/api/checks/ok' && m === 'POST') {
+      const { key, text } = (await readJson(req)) || {};
+      if (!key) return json(res, 400, { error: 'Which check: { key }.' });
+      C.markCheckOk(svc.db, String(key), who.actor, { text: text ? String(text).slice(0, 300) : null });
+      return json(res, 200, { ok: true });
+    }
+    if (m !== 'GET') return json(res, 405, { error: 'Not allowed' });
+    const tree = JSON.parse(svc.tree().json);
+    const items = C.treeChecks(tree, { ok: C.checksOk(svc.db) });
+    const { findDuplicates, dismissedPairs } = await import('../core/merge-people.mjs');
+    const { listPlaces, placeSummary } = await import('../core/places.mjs');
+    const { treeStatus } = await import('../core/materialize.mjs');
+    const places = placeSummary(listPlaces(svc.db, tree));
+    return json(res, 200, {
+      kinds: C.CHECK_KINDS, items,
+      faces: svc.faces().unnamed.length,
+      duplicates: findDuplicates(tree, { dismissed: dismissedPairs(svc.db) }).length,
+      places: { missing: places.missing, waiting: places.waiting },
+      warnings: role === 'admin' ? treeStatus(svc.db)?.warnings || [] : [],
+      admin: role === 'admin',
+    });
+  }
+
   // What's new: the family's recent changes, for everyone signed in (core/whats-new.mjs)
   if (urlPath === '/api/whats-new' && m === 'GET') {
     const q = new URL(req.url, 'http://x').searchParams;

@@ -22,6 +22,11 @@ export function renderAdminHome(app) {
   // what needs an admin now: backups that are missing, stale or failing
   api('/api/admin/status').then((s) => {
     const w = s.backups?.warning;
-    if (w) app.querySelector('.adm-warn').innerHTML = String(html`<p class="panel dt-bad">${w} <a href="#/admin/data">Backups on Admin â†’ Data</a></p>`);
+    if (w) app.querySelector('.adm-warn').insertAdjacentHTML('afterbegin', String(html`<p class="panel dt-bad">${w} <a href="#/admin/data">Backups on Admin → Data</a></p>`));
+  }).catch(() => {});
+  // what the to-do list has
+  api('/api/checks').then((c) => {
+    const n = c.items.length + c.faces + c.duplicates + c.places.missing;
+    if (n) app.querySelector('.adm-warn').insertAdjacentHTML('beforeend', String(html`<p class="panel">To do: ${c.items.length} thing${c.items.length === 1 ? '' : 's'} in the tree to check, ${c.faces} face${c.faces === 1 ? '' : 's'} to name, ${c.duplicates} likely duplicate${c.duplicates === 1 ? '' : 's'}, ${c.places.missing} place${c.places.missing === 1 ? '' : 's'} not on the map. <a href="#/todo">The to-do list</a></p>`));
   }).catch(() => {});
 }
