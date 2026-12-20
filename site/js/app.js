@@ -1,4 +1,4 @@
-// Entry point: loads data, hash router, header search and theme toggle.
+// Entry point: loads data, hash router and header search (the rest of the header is header.js).
 import { html, debounce } from './util.js';
 import * as D from './data.js';
 import { renderHome } from './views/home.js';
@@ -11,24 +11,9 @@ import { renderTimeline } from './views/timeline.js';
 import { renderCloud } from './views/cloud.js';
 import { renderAlbums } from './views/albums.js';
 import * as API from './api.js';
+import * as Header from './header.js';
 
 const app = document.getElementById('app');
-
-// ---------- theme ----------
-const themeBtn = document.getElementById('theme-toggle');
-function applyTheme(t) {
-  if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
-  const dark = t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-  themeBtn.setAttribute('aria-pressed', String(dark));
-  themeBtn.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
-}
-applyTheme(localStorage.getItem('theme'));
-themeBtn.addEventListener('click', () => {
-  const dark = themeBtn.getAttribute('aria-pressed') === 'true';
-  const t = dark ? 'light' : 'dark';
-  localStorage.setItem('theme', t);
-  applyTheme(t);
-});
 
 // ---------- router ----------
 function parseHash() {
@@ -45,11 +30,7 @@ function route() {
   app.classList.toggle('wide', full);
   // a fixed, non-scrolling page only where the view scrolls inside itself (trees, the dating timeline)
   document.body.classList.toggle('tree-mode', full && !(view === 'admin' && arg && arg !== 'dating'));
-  document.querySelectorAll('.site-nav a').forEach((a) => {
-    const target = a.getAttribute('href').replace(/^#\/?/, '').split('/')[0];
-    if (target === (view || '') || (target === 'surnames' && view === 'surname')) a.setAttribute('aria-current', 'page');
-    else a.removeAttribute('aria-current');
-  });
+  Header.markCurrent(view);
   try {
     switch (view) {
       case undefined: case '': renderHome(app); break;
@@ -181,7 +162,10 @@ form.addEventListener('submit', (e) => {
   closeSuggest();
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) { e.preventDefault(); input.focus(); }
+  if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !document.activeElement?.isContentEditable) {
+    e.preventDefault();
+    if (Header.isPhone()) Header.openSearch(); else input.focus();
+  }
 });
 
 // ---------- boot ----------
@@ -201,32 +185,17 @@ document.addEventListener('keydown', (e) => {
   const root = D.person(D.rootId());
   document.body.dataset.siteTitle = D.site().title || `${D.surname(root) || 'Family'} family tree`;
   document.title = document.body.dataset.siteTitle;
-  document.querySelector('.brand-name').textContent = document.body.dataset.siteTitle;
+  Header.setTitle(document.body.dataset.siteTitle);
   const mode = D.buildMode();
   if (mode === 'dev') {   // the private build is the normal site: no banner
-    const b = document.getElementById('build-badge');
-    b.textContent = 'Dev preview (unfiltered data)';
-    b.hidden = false;
+    Header.showBuildBadge('Dev preview', 'Dev preview: unfiltered data');
   }
   const ex = D.meta()?.exportedAt;
   document.getElementById('footer-meta').textContent = `${D.allPeople().length} people${ex ? ` · data exported ${ex}` : ''}`;
   const from = D.meta()?.sourceSystem;
   document.getElementById('footer-source').textContent = ` · Built with familykeeper${from ? ` from a ${D.primaryLabel()} GEDCOM export` : ''}`;
   bindFindingImages(app);
-  if (withServer) {
-    const nav = document.querySelector('.site-nav');
-    if (API.isAdmin()) nav.insertAdjacentHTML('beforeend', '<a href="#/admin/dating">Admin</a>');
-    const me = API.whoAmI();
-    const out = document.createElement('button');
-    out.type = 'button'; out.className = 'btn btn-quiet sign-out'; out.textContent = 'Sign out';
-    out.title = `Signed in as ${me.name || API.ROLE_LABEL[me.role]} (${API.ROLE_LABEL[me.role] || me.role})`;
-    out.addEventListener('click', API.signOut);
-    const badge = document.createElement('span');
-    badge.className = 'whoami';
-    badge.textContent = me.shared ? API.ROLE_LABEL[me.role] : me.name;
-    badge.title = out.title;
-    document.getElementById('theme-toggle').before(badge, out);
-  }
+  if (withServer) Header.initAccount();
   addEventListener('hashchange', route);
   route();
 })();

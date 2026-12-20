@@ -20,27 +20,44 @@
   <a class="skip-link" href="#app">Skip to content</a>
   <header class="site-header">
     <a class="brand" href="#/"><img class="mark-light" src="img/mark.svg" alt="" width="48" height="28"><img class="mark-dark" src="img/mark-on-dark.svg" alt="" width="48" height="28"><span class="brand-name">Family tree</span></a>
+    <span id="build-badge" class="build-badge" hidden></span>
     <nav class="site-nav" aria-label="Main">
-      <a href="#/">Home</a>
-      <a href="#/tree">Tree</a>
-      <a href="#/full-tree">Full tree</a>
-      <a href="#/timeline">Timeline</a>
-      <a href="#/cloud">Image cloud</a>
-      <a href="#/albums">Albums</a>
-      <a href="#/surnames">Surnames</a>
-      <a href="#/research">Research</a>
+      <div class="nav-links">
+        <a href="#/">Home</a>
+        <a href="#/tree">Tree</a>
+        <a href="#/full-tree">Full tree</a>
+        <a href="#/timeline">Timeline</a>
+        <a href="#/cloud">Image cloud</a>
+        <a href="#/albums">Albums</a>
+        <a href="#/surnames">Surnames</a>
+        <a href="#/research">Research</a>
+      </div>
+      <div class="hd-menu nav-more" hidden>
+        <button class="hd-trigger" type="button" aria-expanded="false" aria-controls="nav-more-panel">
+          <svg class="i-menu" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></svg>
+          <span class="more-label">More</span>
+          <svg class="i-chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="nav-more-panel" class="hd-panel" hidden></div>
+      </div>
     </nav>
     <form id="search-form" class="search" role="search" autocomplete="off">
       <label for="search-q" class="sr-only">Search people</label>
-      <input id="search-q" type="search" placeholder="Search names…  ( / )" role="combobox"
-        aria-autocomplete="list" aria-expanded="false" aria-controls="search-suggest">
+      <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="m16 16 4 4"/></svg>
+      <input id="search-q" type="search" placeholder="Search people" role="combobox"
+        aria-autocomplete="list" aria-expanded="false" aria-controls="search-suggest" aria-keyshortcuts="/">
+      <kbd class="search-key" aria-hidden="true">/</kbd>
+      <button class="search-close btn btn-quiet" type="button">Cancel</button>
       <ul id="search-suggest" role="listbox" aria-label="Matching people" hidden></ul>
     </form>
-    <button id="theme-toggle" class="btn btn-icon" type="button" aria-pressed="false" aria-label="Switch to dark theme">
+    <button class="search-open btn btn-icon" type="button" aria-label="Search people">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="m16 16 4 4"/></svg>
+    </button>
+    <button id="theme-toggle" class="btn btn-icon" type="button" aria-pressed="false" aria-label="Dark theme">
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.5 5.5 0 0 1-7.54-7.54A9.4 9.4 0 0 0 12 3z"/></svg>
+      <span class="theme-label">Dark theme</span>
     </button>
   </header>
-  <p id="build-badge" class="build-badge" hidden></p>
   <main id="app" tabindex="-1">
     <div class="loading" role="status"><span class="spinner" aria-hidden="true"></span> Loading family tree…</div>
   </main>

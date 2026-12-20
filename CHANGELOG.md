@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A new site header: one row at every width.** The links that do not fit go under **More**, and
+  when fewer than three fit (a tablet, a phone) all of them go under **Menu**; the header no longer
+  grows to two or three rows. The current page is a gold bar on the header's bottom edge. The search
+  field has an icon and shows its `/` shortcut, and on a phone it is a button that opens the field
+  across the header. Who is signed in is an initials badge with a menu: name and role, Admin, the dark
+  theme switch and Sign out. The dev-preview banner is a small chip beside the title.
+
 - **A new spouse no longer becomes the parent of children by accident.** Adding a spouse to someone who
   is the only parent of children in the tree put the spouse into that family, as the children's other
   parent: right for "add the children's father", wrong for a later marriage. A change (a tree fix, or
