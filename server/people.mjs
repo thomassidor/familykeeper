@@ -39,7 +39,8 @@ export function createPeopleApi({ svc, json, readJson, actorName = (a) => a }) {
     if (!isStored(db)) return json(res, 409, { error: 'People can be changed on the site once the tree is kept in the database: run "familykeeper tree store".' });
 
     if (m === 'GET' && id && sub === 'history') {
-      const rows = db.auditQuery({ entity: 'person', entityId: id, limit: 200 });
+      // their own changes, and the relatives and marriages added to them (filed under the relative or the family)
+      const rows = db.auditAboutPerson(id, { limit: 200 });
       return json(res, 200, { history: rows.map((r) => ({ ...r, actorName: actorName(r.actor) })) });
     }
     if (m === 'GET' && id && !sub) {

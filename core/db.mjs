@@ -300,6 +300,15 @@ export function openDb(file) {
       const sql = `SELECT * FROM audit_log${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY id DESC LIMIT ?`;
       return db.prepare(sql).all(...args, Math.max(1, Math.min(1000, Number(limit) || 100))).map((r) => ({ ...r, detail: r.detail ? JSON.parse(r.detail) : null }));
     },
+    /** The audit rows about a person: changes to them, relatives added or linked to them, and changes to a family they are a partner in. */
+    auditAboutPerson(id, { limit = 200 } = {}) {
+      const sql = `SELECT * FROM audit_log WHERE (entity = 'person' AND entity_id = ?)
+        OR (action IN ('person.add', 'person.link') AND json_extract(detail, '$.relation.to') = ?)
+        OR (action = 'family.update' AND ? IN (json_extract(detail, '$.members.husband'), json_extract(detail, '$.members.wife')))
+        ORDER BY id DESC LIMIT ?`;
+      const pid = String(id);
+      return db.prepare(sql).all(pid, pid, pid, Math.max(1, Math.min(1000, Number(limit) || 200))).map((r) => ({ ...r, detail: r.detail ? JSON.parse(r.detail) : null }));
+    },
     recordImport: (kind, { label = null, path = null, sha256 = null, actor = 'cli', stats = null } = {}) =>
       Number(st.addImport.run(kind, label, path, sha256, now(), actor, stats == null ? null : JSON.stringify(stats)).lastInsertRowid),
     importHistory: (limit = 50) => st.imports.all(limit).map((r) => ({ ...r, stats: r.stats ? JSON.parse(r.stats) : null })),

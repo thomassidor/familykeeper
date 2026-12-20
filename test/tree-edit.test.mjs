@@ -129,3 +129,24 @@ test('approving a tree fix corrects the tree; a dry run and --no-apply do not', 
   // and a change goes only with approving a tree fix
   assert.throws(() => decide(db, e, false, { by: 'cli', change: { fields: { given: 'X' } } }), /only with approving/);
 });
+
+test("a person's history holds their own changes, the relatives added to them and their marriages, each with who and why", () => {
+  const db = stored('edit-history');
+  const r = changeTree(db, 'cli:Test Owner', (ed) => applyChange(ed, 'I5', {
+    fields: { deathPlace: 'Uppsala' },
+    spouse: { given: 'Karin', surname: 'Berg', sex: 'F' },
+    marriage: { date: '1871-06-10', place: 'Uppsala' },
+  }, { why: 'research queue #7 (finding f1)' }));
+  const rows = db.auditAboutPerson('I5');
+  assert.deepEqual(rows.map((x) => x.action).sort(), ['family.update', 'person.add', 'person.update']);
+  assert.ok(rows.every((x) => x.actor === 'cli:Test Owner' && x.detail.why === 'research queue #7 (finding f1)'));
+  assert.deepEqual(rows.find((x) => x.action === 'person.update').detail.changes.deathPlace.to, 'Uppsala');
+  assert.equal(rows.find((x) => x.action === 'person.add').entity_id, r.spouse, 'the new spouse, filed under them, shows on I5 too');
+  assert.equal(rows.find((x) => x.action === 'family.update').detail.changes.marriage.to, '10 JUN 1871, Uppsala');
+  // the new spouse's own history has their addition; someone unrelated has none of it
+  assert.deepEqual(db.auditAboutPerson(r.spouse).map((x) => x.action), ['family.update', 'person.add']);
+  assert.equal(db.auditAboutPerson('I1').filter((x) => x.actor === 'cli:Test Owner').length, 0);
+  // the tree names who made the change
+  assert.equal(tree(db).people.I5.edited.by, 'Test Owner (command line)');
+  db.close();
+});

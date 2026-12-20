@@ -63,7 +63,7 @@ export const treeRevision = (db) => metaValue(db, 'revision') || 0;
 function actorNames(db) {
   const names = new Map([['admin', 'Shared admin code'], ['viewer', 'Shared viewer code'], ['cli', 'Command line']]);
   for (const u of db.raw.prepare('SELECT id, name FROM users').all()) names.set(`user:${u.id}`, u.name);
-  return (a) => (a ? names.get(a) || a : null);
+  return (a) => (a ? names.get(a) || (/^cli:./.test(a) ? `${a.slice(4)} (command line)` : a) : null);
 }
 
 const stamps = (row, nameOf) => ({
