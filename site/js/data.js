@@ -16,7 +16,17 @@ let dataVersion = 0;   // goes up each time the tree is loaded again (after an e
 const arr = (x) => (Array.isArray(x) ? x : []);
 const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
 
-export async function loadTree() {
+/** Fetch data/site.json (core/site-config.mjs) into site(); the defaults when there is none (an older build). */
+export async function loadSite() {
+  try {
+    const r = await fetch(`${DATA_BASE}site.json`, { cache: 'no-cache' });
+    if (r.ok) S = { ...S, ...obj(await r.json()) };
+  } catch { /* an older build without site.json: the defaults */ }
+  return S;
+}
+
+/** Load tree.json, and site.json beside it. `site`: a loadSite() already started (the page start). */
+export async function loadTree({ site = loadSite() } = {}) {
   // The photo downloader rewrites tree.json while running; retry a parse failure.
   let lastErr;
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -27,10 +37,7 @@ export async function loadTree() {
       T = { meta: obj(json.meta), people: obj(json.people), families: obj(json.families), research: obj(json.research), albums: obj(json.albums), merged: obj(json.merged) };
       searchIndex = null; surnameIndex = null; placeIdx = null; dataVersion++;
       setTextFixes(T.meta.textFixes);
-      try {
-        const r = await fetch(`${DATA_BASE}site.json`, { cache: 'no-cache' });
-        if (r.ok) S = { ...S, ...obj(await r.json()) };
-      } catch { /* an older build without site.json: the defaults */ }
+      await site;
       return T;
     } catch (e) {
       lastErr = e;
@@ -44,6 +51,13 @@ export const meta = () => T.meta;
 export const version = () => dataVersion;
 export const site = () => S;
 export const locale = () => S.locale || 'en';
+// one collator per locale: localeCompare(b, locale) makes a new one for every comparison
+let coll = null;
+/** Compares texts the way the site's language sorts them (Intl.Collator for locale()). */
+export function compareText(a, b) {
+  if (coll?.loc !== locale()) coll = { loc: locale(), cmp: new Intl.Collator(locale()).compare };
+  return coll.cmp(a, b);
+}
 export const history = () => arr(S.history);
 /** The name of a system the data came from: a GEDCOM dialect ("Geni"), an adapter's or an enrichment file's label. */
 export const systemLabel = (s) => T.meta?.systems?.[s]?.label || (s ? s : t('the source'));
@@ -197,7 +211,8 @@ export function siblings(p) {
 }
 
 export function sortByBirth(list) {
-  return [...list].sort((a, b) => (yearOf(birthEvent(a)) ?? 9999) - (yearOf(birthEvent(b)) ?? 9999));
+  const year = new Map(list.map((p) => [p, yearOf(birthEvent(p)) ?? 9999]));
+  return [...list].sort((a, b) => year.get(a) - year.get(b));
 }
 
 // ---------- search ----------
@@ -208,7 +223,8 @@ function buildSearchIndex() {
     const tokens = [...new Set(fold(names.join(' ')).split(' ').filter(Boolean))];
     const by = yearOf(birthEvent(p)), dy = yearOf(deathEvent(p));
     if (!isPrivate(p)) { if (by) tokens.push(String(by)); if (dy) tokens.push(String(dy)); }
-    return { p, tokens, full: fold(displayName(p)) };
+    const name = displayName(p);
+    return { p, tokens, name, full: fold(name) };
   });
 }
 
@@ -232,10 +248,10 @@ export function search(query, limit = 50) {
     }
     if (ok) {
       if (entry.full.startsWith(q.join(' '))) score += 2;
-      results.push({ p: entry.p, score });
+      results.push({ p: entry.p, score, name: entry.name });
     }
   }
-  results.sort((a, b) => b.score - a.score || displayName(a.p).localeCompare(displayName(b.p), locale()));
+  results.sort((a, b) => b.score - a.score || compareText(a.name, b.name));
   return results.slice(0, limit).map((r) => r.p);
 }
 
@@ -328,7 +344,8 @@ export function searchAll(query, limit = 200) {
     }
     if (best) byFact.push({ p, score: best.score, hint: FACT_WORDS[best.f.kind] ? t(FACT_WORDS[best.f.kind], { text: best.f.text }) : `${best.f.kind}: ${best.f.text}` });
   }
-  byFact.sort((a, b) => b.score - a.score || displayName(a.p).localeCompare(displayName(b.p), locale()));
+  const nameOf = new Map(byFact.map((r) => [r, displayName(r.p)]));   // once each, not in every comparison
+  byFact.sort((a, b) => b.score - a.score || compareText(nameOf.get(a), nameOf.get(b)));
   return [...byName, ...byFact].slice(0, limit);
 }
 
@@ -350,7 +367,7 @@ export function places() {
     }
   }
   placeIdx = [...map.values()].map((x) => ({ ...x, people: [...x.people.values()] }))
-    .sort((a, b) => a.name.localeCompare(b.name, locale()));
+    .sort((a, b) => compareText(a.name, b.name));
   return placeIdx;
 }
 export const foldName = (s) => fold(s || '');
@@ -383,7 +400,7 @@ export function surnames() {
     return { key: g.key, name: g.key === '_' ? t('(no surname)') : name, variants: [...g.variants.keys()].filter(Boolean),
       people: sortByBirth([...g.people]), married: sortByBirth([...g.married]),
       count: g.people.size };
-  }).sort((a, b) => (a.key === '_') - (b.key === '_') || a.name.localeCompare(b.name, locale()));
+  }).sort((a, b) => (a.key === '_') - (b.key === '_') || compareText(a.name, b.name));
   return surnameIndex;
 }
 

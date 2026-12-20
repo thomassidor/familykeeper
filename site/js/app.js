@@ -1,24 +1,45 @@
 // Entry point: loads data, hash router and header search (the rest of the header is header.js).
+// Each page's view is loaded the first time it opens; the page start fetches everything at once.
 import { html, th, t, tn, debounce } from './util.js';
 import * as D from './data.js';
-import { renderHome } from './views/home.js';
-import { renderTree } from './views/tree.js';
-import { renderPerson } from './views/person.js';
-import { renderSearch, renderSurnames, renderSurname, renderPlaces, renderPlace } from './views/search.js';
-import { renderResearch, bindFindingImages } from './views/research.js';
-import { renderFullTree } from './views/fulltree.js';
-import { renderTimeline } from './views/timeline.js';
-import { renderCloud } from './views/cloud.js';
-import { renderAlbums } from './views/albums.js';
-import { renderMap } from './views/map.js';
 import * as API from './api.js';
 import * as Header from './header.js';
-import { setLanguage, startLanguage, translatePage, language, chooseLanguage, LANGUAGES, dateLocale } from './i18n.js';
+import { setLanguage, startLanguage, chosenLanguage, loadAdminTexts, translatePage, language, chooseLanguage, LANGUAGES, dateLocale } from './i18n.js';
 
 const app = document.getElementById('app');
 /** A page that could not be shown. */
 const failed = (e) => { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${t('Something went wrong')}</h1><pre>${e?.message || e}</pre></section>`); };
 const titled = (what) => { document.title = `${what} · ${document.body.dataset.siteTitle}`; };
+const loading = () => { app.innerHTML = String(html`<div class="loading" role="status"><span class="spinner" aria-hidden="true"></span> ${t('Loading…')}</div>`); };
+
+// ---------- views, loaded when their page first opens ----------
+// admin: the page needs the admin pages' texts (i18n/da-admin.js)
+const VIEWS = {
+  home: { load: () => import('./views/home.js') },
+  tree: { load: () => import('./views/tree.js') },
+  person: { load: () => import('./views/person.js') },
+  search: { load: () => import('./views/search.js') },
+  research: { load: () => import('./views/research.js') },
+  fulltree: { load: () => import('./views/fulltree.js') },
+  timeline: { load: () => import('./views/timeline.js') },
+  cloud: { load: () => import('./views/cloud.js') },
+  albums: { load: () => import('./views/albums.js') },
+  map: { load: () => import('./views/map.js') },
+  book: { load: () => import('./views/book.js') },
+  poster: { load: () => import('./views/poster.js') },
+  todo: { load: () => import('./views/todo.js') },
+  whatsNew: { load: () => import('./views/whats-new.js') },
+  account: { load: () => import('./views/account.js') },
+  relationship: { load: () => import('./views/relationship.js') },
+  faces: { load: () => import('./views/faces.js') },
+  photo: { load: () => import('./views/admin-photo.js'), admin: true },
+};
+const loaded = new Map();   // view -> its module, once it and its texts are in
+async function loadView(key) {
+  const [mod] = await Promise.all([VIEWS[key].load(), VIEWS[key].admin ? loadAdminTexts() : null]);
+  loaded.set(key, mod);
+  return mod;
+}
 
 // ---------- router ----------
 function parseHash() {
@@ -28,14 +49,53 @@ function parseHash() {
   return { parts, params: new URLSearchParams(query) };
 }
 
-function route() {
-  const { parts, params } = parseHash();
+const notice = (title, text) => () => { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${title}</h1><p>${text}</p></section>`); };
+
+/** What a page is: { view } to load, then draw(module) (may return a promise); title, when it sets none itself. */
+function page({ parts, params }) {
   const [view, arg] = parts;
+  switch (view) {
+    case undefined: case '': return { view: 'home', draw: (v) => v.renderHome(app) };
+    case 'tree': return { view: 'tree', draw: (v) => v.renderTree(app, arg || D.startId()), title: t('Tree') };
+    case 'person': return { view: 'person', draw: (v) => v.renderPerson(app, arg) };
+    case 'search': return { view: 'search', draw: (v) => v.renderSearch(app, params.get('q') || '') };
+    case 'surnames': return { view: 'search', draw: (v) => v.renderSurnames(app) };
+    case 'surname': return { view: 'search', draw: (v) => v.renderSurname(app, arg) };
+    case 'places': return { view: 'search', draw: (v) => v.renderPlaces(app) };
+    case 'place': return { view: 'search', draw: (v) => v.renderPlace(app, arg) };
+    case 'book': return { view: 'book', draw: (v) => v.renderBook(app, arg, params) };
+    case 'poster': return { view: 'poster', draw: (v) => v.renderPoster(app, arg, params) };
+    case 'research': return { view: 'research', draw: (v) => v.renderResearch(app) };
+    case 'full-tree': return { view: 'fulltree', draw: (v) => v.renderFullTree(app), title: t('Full tree') };
+    case 'timeline': return { view: 'timeline', draw: (v) => v.renderTimeline(app, params), title: t('Timeline') };
+    case 'cloud': return { view: 'cloud', draw: (v) => v.renderCloud(app), title: t('Image cloud') };
+    case 'map': return { view: 'map', draw: (v) => v.renderMap(app, params), title: t('Map') };
+    case 'albums': return { view: 'albums', draw: (v) => v.renderAlbums(app, arg, parts[2], params) };
+    case 'todo': return API.canEdit() ? { view: 'todo', draw: (v) => v.renderTodo(app), title: t('To do') }
+      : { draw: notice(t('Contributors only'), t('The to-do list is for contributors and admins.')) };
+    case 'whats-new': return { view: 'whatsNew', draw: (v) => v.renderWhatsNew(app, params), title: t("What's new") };
+    case 'account': return { view: 'account', draw: (v) => v.renderAccount(app), title: t('Your account') };
+    case 'relationship': return { view: 'relationship', draw: (v) => v.renderRelationship(app, params), title: t('How are they related?') };
+    case 'faces': return { view: 'faces', draw: (v) => v.renderFaces(app), title: t('Who is this?') };
+    case 'photo': return API.canEdit() ? { view: 'photo', draw: (v) => v.renderAdminPhoto(app, arg, params, { admin: false }), title: t('Photo') }
+      : { draw: notice(t('Contributors only'), t('Marking people in photos is for contributors and admins.')) };
+    case 'admin': return { draw: () => renderAdmin(parts.slice(1), params) };
+    default: return { draw: notice(t('Page not found'), html`<a href="#/">${t('Go to the start page')}</a>`), title: t('Page not found') };
+  }
+}
+
+let shown = 0;   // goes up with each page: a view that arrives after the reader moved on is not drawn
+function route() {
+  const where = parseHash();
+  const [view, arg] = where.parts;
   const full = ['tree', 'full-tree', 'timeline', 'cloud', 'map'].includes(view) || (view === 'admin' && arg !== 'photo');
   app.classList.toggle('wide', full);
   // a fixed, non-scrolling page only where the view scrolls inside itself (trees, the dating timeline)
   document.body.classList.toggle('tree-mode', full && !(view === 'admin' && arg !== 'dating'));
   Header.markCurrent(view);
+  const seq = ++shown;
+  closeSuggest();
+  if (document.activeElement !== input) input.value = '';   // a search typed earlier does not follow you around
   // the views drawn from people have nothing to draw in an empty tree: point to the start page
   if (['tree', 'full-tree', 'timeline', 'cloud', 'map'].includes(view) && !D.allPeople().length) {
     app.classList.remove('wide'); document.body.classList.remove('tree-mode');
@@ -44,55 +104,29 @@ function route() {
     titled(t('Nobody in the tree yet'));
     return;
   }
+  const pg = page(where);
+  if (!pg.view || loaded.has(pg.view)) { draw(pg, loaded.get(pg.view), full); return; }
+  const slow = setTimeout(() => { if (seq === shown) loading(); }, 150);   // no spinner flash for a quick load
+  loadView(pg.view).then((v) => { if (seq === shown) draw(pg, v, full); },
+    (e) => { if (seq === shown) { console.error(e); failed(e); } }).finally(() => clearTimeout(slow));
+}
+
+function draw(pg, v, full) {
   try {
-    switch (view) {
-      case undefined: case '': renderHome(app); break;
-      case 'tree': renderTree(app, arg || D.startId()); titled(t('Tree')); break;
-      case 'person': renderPerson(app, arg); break;
-      case 'search': renderSearch(app, params.get('q') || ''); break;
-      case 'surnames': renderSurnames(app); break;
-      case 'surname': renderSurname(app, arg); break;
-      case 'places': renderPlaces(app); break;
-      case 'book': import('./views/book.js').then((v) => v.renderBook(app, arg, params)).catch(failed); break;
-      case 'poster': import('./views/poster.js').then((v) => v.renderPoster(app, arg, params)).catch(failed); break;
-      case 'place': renderPlace(app, arg); break;
-      case 'research': renderResearch(app); break;
-      case 'full-tree': renderFullTree(app); titled(t('Full tree')); break;
-      case 'timeline': renderTimeline(app, params); titled(t('Timeline')); break;
-      case 'cloud': renderCloud(app); titled(t('Image cloud')); break;
-      case 'map': renderMap(app, params).catch((e) => { console.error(e); failed(e); }); titled(t('Map')); break;
-      case 'albums': renderAlbums(app, arg, parts[2], params); break;
-      case 'todo': if (!API.canEdit()) { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${t('Contributors only')}</h1><p>${t('The to-do list is for contributors and admins.')}</p></section>`); break; }
-        import('./views/todo.js').then((v) => v.renderTodo(app)).catch(failed);
-        titled(t('To do')); break;
-      case 'whats-new': import('./views/whats-new.js').then((v) => v.renderWhatsNew(app, params)).catch(failed);
-        titled(t("What's new")); break;
-      case 'account': import('./views/account.js').then((v) => v.renderAccount(app)).catch(failed);
-        titled(t('Your account')); break;
-      case 'relationship': import('./views/relationship.js').then((v) => v.renderRelationship(app, params)).catch(failed);
-        titled(t('How are they related?')); break;
-      case 'faces': import('./views/faces.js').then((v) => v.renderFaces(app)).catch(failed);
-        titled(t('Who is this?')); break;
-      case 'photo': if (!API.canEdit()) { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${t('Contributors only')}</h1><p>${t('Marking people in photos is for contributors and admins.')}</p></section>`); break; }
-        import('./views/admin-photo.js').then((v) => v.renderAdminPhoto(app, arg, params, { admin: false })).catch(failed);
-        titled(t('Photo')); break;
-      case 'admin': renderAdmin(parts.slice(1), params).catch((e) => { console.error(e); failed(e); }); break;
-      default: app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${t('Page not found')}</h1><p><a href="#/">${t('Go to the start page')}</a></p></section>`);
-        titled(t('Page not found'));
-    }
+    const done = pg.draw(v);
+    if (done instanceof Promise) done.catch((e) => { console.error(e); failed(e); });
+    if (pg.title) titled(pg.title);
   } catch (e) {
     console.error(e);
     app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${t('Something went wrong')}</h1><pre>${e?.stack || e}</pre></section>`);
   }
   // move focus to the new page heading for screen-reader and keyboard users (not on first load)
-  if (route.ran) {
+  if (draw.ran) {
     const h1 = app.querySelector('h1');
     if (h1) h1.focus({ preventScroll: true });
     if (!full) window.scrollTo(0, 0);
   }
-  route.ran = true;
-  closeSuggest();
-  if (document.activeElement !== input) input.value = '';   // a search typed earlier does not follow you around
+  draw.ran = true;
 }
 
 // ---------- admin pages (loaded only for admins) ----------
@@ -101,7 +135,8 @@ async function renderAdmin(rest, params) {
     app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${t('Admins only')}</h1><p>${t('Sign in with an admin code to use this page.')}</p></section>`);
     return;
   }
-  app.innerHTML = String(html`<div class="loading" role="status"><span class="spinner" aria-hidden="true"></span> ${t('Loading…')}</div>`);
+  loading();
+  await loadAdminTexts();
   const [page, key] = rest;
   if (page === 'photo' && key) {
     const { renderAdminPhoto } = await import('./views/admin-photo.js');
@@ -148,8 +183,8 @@ export async function refreshOverlay() {
 
 /** Load the tree again after a person was added or changed, then show `hash` (or the current page). */
 export async function reloadTree(hash = null) {
-  await D.loadTree();
-  if (API.hasServer()) D.applyOverlay(await API.api('/api/overlay'));
+  const [, overlay] = await Promise.all([D.loadTree(), API.hasServer() ? API.api('/api/overlay') : null]);
+  if (overlay) D.applyOverlay(overlay);
   footerMeta();
   if (hash && location.hash !== hash) location.hash = hash; else route();
 }
@@ -246,16 +281,26 @@ function languageSwitch() {
 }
 
 (async () => {
-  const withServer = await API.connect();
+  // what the first page needs, all started at once: who we are, the tree and the site's settings, what
+  // the server adds to the photos, the language (as soon as it is known) and the first page's view
+  const connected = API.connect();
+  const siteLoaded = D.loadSite();
+  const treeLoaded = D.loadTree({ site: siteLoaded });
+  treeLoaded.catch(() => {});   // awaited below, unless the page goes to sign-in first
+  const overlay = API.early('/api/overlay');   // only read when there is a server (a built site has none)
+  const languageSet = (LANGUAGES[chosenLanguage()] ? Promise.resolve() : siteLoaded).then(() => setLanguage(startLanguage(D.site().locale)));
+  languageSet.catch(() => {});
+  const first = page(parseHash());
+  if (first.view) VIEWS[first.view].load().catch(() => {});   // its errors show when the page is drawn
+  const withServer = await connected;
   if (withServer && !API.currentRole()) { location.href = '/login.html'; return; }
   D.setLiveThumbs(withServer && API.isLive());
   D.setLive(withServer && API.isLive());
   try {
-    await D.loadTree();
-    await setLanguage(startLanguage(D.site().locale));
+    const [, , ov] = await Promise.all([treeLoaded, languageSet, withServer ? overlay() : null]);
     translatePage();
     languageSwitch();
-    if (withServer) D.applyOverlay(await API.api('/api/overlay'));
+    if (withServer) D.applyOverlay(ov);
   } catch (e) {
     console.error(e);
     app.innerHTML = String(html`<section class="panel"><h1>${t('Could not load the family tree')}</h1>
@@ -273,8 +318,9 @@ function languageSwitch() {
   } else Header.hideBuildBadge();
   footerMeta();
   document.getElementById('footer-source').textContent = ` · ${t('Built with familykeeper')}`;
-  bindFindingImages(app);
   if (withServer) { Header.initAccount(); Header.addNavLink('#/whats-new', t("What's new")); Header.addNavLink('#/faces', t('Who is this?')); if (API.canEdit()) Header.addNavLink('#/todo', t('To do')); D.setMe(API.whoAmI().person); }
   addEventListener('hashchange', route);
   route();
+  // pictures in research findings open in the lightbox, on any page that shows them
+  VIEWS.research.load().then((v) => v.bindFindingImages(app)).catch((e) => console.error(e));
 })();

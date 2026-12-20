@@ -279,4 +279,13 @@ export default {
   'Print': 'Udskriv',
   'An SVG keeps every line sharp at any size: a print shop can print it as a poster.': 'En SVG holder hver streg skarp i enhver størrelse: et trykkeri kan udskrive den som plakat.',
   'The ancestors of {name}, {n} generations': 'Aner til {name}, {n} generationer',
+
+  // used outside the admin pages too (da-admin.js loads only for them)
+  'Anyone': 'Alle',
+  'Name': 'Navn',
+  'Copy': 'Kopiér',
+  'Copied': 'Kopieret',
+  'Looking…': 'Leder…',
+  'photo': 'billede',
+  'photos': 'billeder',
 };
