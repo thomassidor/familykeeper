@@ -125,16 +125,26 @@ function timeline(p) {
 }
 
 function familySection(p) {
-  const parentsList = D.allParents(p);
-  const { full, half } = D.siblings(p);
+  const { full, half, other } = D.siblings(p);
   const fams = D.spouseFamilies(p);
   const groups = [];
 
-  if (parentsList.length) {
-    groups.push(html`<div class="fam-group"><h3>Parents</h3><div class="cards">${parentsList.map((x) => personCard(x, relWord(x, 'Father', 'Mother', 'Parent')))}</div></div>`);
+  // each set of parents under its own heading: parents (by birth), adoptive, step, foster
+  const byKind = new Map();
+  for (const f of D.parentFamilies(p)) {
+    const k = D.parentKind(p, f.id);
+    const list = byKind.get(k) || byKind.set(k, []).get(k);
+    for (const id of [f.husband, f.wife]) { const x = D.person(id); if (x && !list.includes(x)) list.push(x); }
   }
-  if (full.length || half.length) {
-    groups.push(html`<div class="fam-group"><h3>Siblings</h3><div class="cards">${full.map((x) => personCard(x, relWord(x, 'Brother', 'Sister', 'Sibling')))}${half.map((x) => personCard(x, relWord(x, 'Half-brother', 'Half-sister', 'Half-sibling')))}</div></div>`);
+  for (const k of ['birth', 'adopted', 'step', 'foster']) {
+    const list = byKind.get(k);
+    if (!list?.length) continue;
+    const [head, father, mother, parent] = D.PARENT_WORDS[k];
+    groups.push(html`<div class="fam-group"><h3>${head}</h3><div class="cards">${list.map((x) => personCard(x, relWord(x, father, mother, parent)))}</div></div>`);
+  }
+  if (full.length || half.length || other.length) {
+    const word = { step: ['Stepbrother', 'Stepsister', 'Step-sibling'], foster: ['Foster brother', 'Foster sister', 'Foster sibling'] };
+    groups.push(html`<div class="fam-group"><h3>Siblings</h3><div class="cards">${full.map((x) => personCard(x, relWord(x, 'Brother', 'Sister', 'Sibling')))}${half.map((x) => personCard(x, relWord(x, 'Half-brother', 'Half-sister', 'Half-sibling')))}${other.map(({ p: x, kind }) => personCard(x, relWord(x, ...word[kind])))}</div></div>`);
   }
   for (const f of fams) {
     const sp = D.spouseIn(f, p);

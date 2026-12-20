@@ -8,6 +8,9 @@ import { reloadTree } from '../app.js';
 const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 const DATE_HINT = 'For example 1901-03-02, 2 March 1901, 1901 or about 1900';
 
+// how a child belongs to a family (person.parentKinds)
+const KINDS = [['birth', 'By birth'], ['adopted', 'Adopted'], ['step', 'Step'], ['foster', 'Foster']];
+
 // the relation words people pick from, and what they mean to the server
 const RELATIONS = [
   ['father', 'Father', 'parent', 'M'], ['mother', 'Mother', 'parent', 'F'], ['parent', 'Parent', 'parent', 'U'],
@@ -175,6 +178,10 @@ export async function openEditPerson(p, opener) {
   for (const e of info.events || []) if (/\p{Lu}{2}/u.test(e.place) && e.place === e.place.toUpperCase()) { e.shownPlace = tidy(e.place); }
   modal(`Edit ${D.displayName(p)}`, html`<form class="pe-form" novalidate>
       ${fieldsHtml(shown, { events: true })}
+      ${info.parentFamilies?.length ? html`<fieldset class="pe-block pe-parents"><legend>Parents</legend>
+        ${info.parentFamilies.map((pf) => html`<label class="pe-field pe-parentkind"><span>${pf.parents.join(' and ') || 'Parents not named'}</span>
+          <select name="parentkind" data-family="${pf.id}">${KINDS.map(([v, l]) => html`<option value="${v}" ${v === pf.kind ? 'selected' : ''}>${l}</option>`)}</select></label>`)}
+        ${info.parentFamilies.length > 1 ? html`<p class="muted small">The tree follows the parents by birth; on the tree you can switch.</p>` : ''}</fieldset>` : ''}
       <fieldset class="pe-block pe-events"><legend>Life events</legend>
         <p class="muted small">Baptism, confirmation, schooling, work, homes, emigration, burial … (birth and death are above). Give a date, a place or a few words; add where it comes from under <em>Note and sources</em>.</p>
         <ol class="pe-evlist">${(info.events || []).map((e) => eventRow(e, info.eventTypes))}</ol>
@@ -207,7 +214,8 @@ export async function openEditPerson(p, opener) {
     form.querySelector('[name=given]').focus();
     bindLists(form, info);
     // what the form showed, to send only what was changed
-    const start = { events: JSON.stringify(readEvents(form, info)), sources: JSON.stringify(readSources(form)), families: readFamilies(form) };
+    const readKinds = () => Object.fromEntries([...form.querySelectorAll('[name=parentkind]')].map((x) => [x.dataset.family, x.value]));
+    const start = { events: JSON.stringify(readEvents(form, info)), sources: JSON.stringify(readSources(form)), families: readFamilies(form), kinds: JSON.stringify(readKinds()) };
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const fields = readFields(form);   // before the form is disabled: disabled fields are not read
@@ -216,6 +224,7 @@ export async function openEditPerson(p, opener) {
       const events = readEvents(form, info), sources = readSources(form), families = readFamilies(form);
       if (JSON.stringify(events) !== start.events) Object.assign(body, { events, eventsBase: info.eventsBase });
       if (JSON.stringify(sources) !== start.sources) Object.assign(body, { sources, sourcesBase: info.sourcesBase });
+      if (JSON.stringify(readKinds()) !== start.kinds) body.parentKinds = readKinds();
       const famChanges = {};
       for (const [fid, evs] of Object.entries(families)) for (const [t, v] of Object.entries(evs)) {
         if (JSON.stringify(v) !== JSON.stringify(start.families[fid]?.[t])) (famChanges[fid] ||= {})[t] = v;
@@ -263,6 +272,8 @@ export function openAddRelative(p, opener) {
       <div class="pe-grid">
         <label class="pe-field" for="pe-rel"><span>The new person is ${name}'s</span>
           <select id="pe-rel" name="rel">${RELATIONS.map(([v, l]) => html`<option value="${v}" ${taken[v] ? 'disabled' : ''} ${v === first ? 'selected' : ''}>${l}${!taken[v] ? '' : v === 'parent' ? ' (both are in the tree)' : ` (${taken[v]} is in the tree)`}</option>`)}</select></label>
+        <label class="pe-field pe-kind" for="pe-kindsel" hidden><span class="pe-kind-label">Kind</span>
+          <select id="pe-kindsel" name="kind">${KINDS.map(([v, l]) => html`<option value="${v}">${l}</option>`)}</select></label>
         <label class="pe-field pe-family" for="pe-fam" hidden><span class="pe-fam-label">In which family</span><select id="pe-fam" name="family"></select></label>
         <fieldset class="pe-field pe-mode wide"><legend>Who</legend>
           <label><input type="radio" name="mode" value="new" checked> Someone new</label>
@@ -283,6 +294,7 @@ export function openAddRelative(p, opener) {
     const out = dlg.querySelector('.pe-out');
     const rel = form.querySelector('[name=rel]');
     const famWrap = form.querySelector('.pe-family'), famSel = form.querySelector('[name=family]');
+    const kindWrap = form.querySelector('.pe-kind'), kindSel = form.querySelector('[name=kind]');
     const newBox = form.querySelector('.pe-new'), oldBox = form.querySelector('.pe-existing');
     const find = form.querySelector('#pe-find'), found = form.querySelector('#pe-found'), picked = form.querySelector('.pe-picked');
     let existing = null;
@@ -291,6 +303,11 @@ export function openAddRelative(p, opener) {
     const relation = () => RELATIONS.find((r) => r[0] === rel.value);
     function update() {
       const [, , as, sex] = relation();
+      // adopted, step or foster: for a parent, a set of parents beside the ones in the tree
+      kindWrap.hidden = !['parent', 'child'].includes(as);
+      form.querySelector('.pe-kind-label').textContent = as === 'parent' ? 'Kind of parent' : 'Kind of child';
+      const other = !kindWrap.hidden && kindSel.value !== 'birth';
+      rel.querySelectorAll('option').forEach((o) => { o.disabled = Boolean(taken[o.value]) && !(other && ['father', 'mother', 'parent'].includes(o.value)); });
       // which family: for a child, the other parent; for a parent or sibling, which parents
       let opts = [];
       if (as === 'child' && spouseFams.length) {
@@ -304,6 +321,7 @@ export function openAddRelative(p, opener) {
         opts = [...soloFams.map((fam) => [fam.id, `yes, the other parent of ${childrenLabel(fam)}`]), ['new', 'no, a partner in a family of their own']];
         form.querySelector('.pe-fam-label').textContent = 'Parent of the children?';
       }
+      if (as === 'parent' && other) opts = [];   // other parents: a family of their own
       famSel.innerHTML = String(html`${opts.map(([v, l]) => html`<option value="${v}">${l}</option>`)}`);
       famWrap.hidden = !opts.length;
       if (sex) form.querySelector(`[name=sex][value=${sex}]`).checked = true;
@@ -315,6 +333,7 @@ export function openAddRelative(p, opener) {
     }
     form.querySelector('#pn-surname').addEventListener('input', (e) => { e.target.dataset.touched = '1'; });
     rel.addEventListener('change', update);
+    kindSel.addEventListener('change', update);
     form.querySelectorAll('[name=mode]').forEach((r) => r.addEventListener('change', () => {
       const ex = form.querySelector('[name=mode]:checked').value === 'existing';
       newBox.hidden = ex; oldBox.hidden = !ex;
@@ -349,7 +368,9 @@ export function openAddRelative(p, opener) {
       e.preventDefault();
       out.innerHTML = '';
       const [, label, as] = relation();
-      const relationBody = { to: p.id, as, ...(famWrap.hidden || !famSel.value ? {} : { family: famSel.value }) };
+      const kind = kindWrap.hidden ? 'birth' : kindSel.value;
+      const relationBody = { to: p.id, as, ...(famWrap.hidden || !famSel.value ? {} : { family: famSel.value }), ...(kind !== 'birth' ? { kind } : {}),
+        ...(as === 'parent' && kind !== 'birth' ? { family: 'new' } : {}) };
       const mode = form.querySelector('[name=mode]:checked').value;
       if (mode === 'existing' && !existing) { out.innerHTML = String(html`<p class="dt-bad">Find and pick the person first.</p>`); return; }
       const body = mode === 'existing' ? { existing, relation: relationBody } : { fields: readFields(form), relation: relationBody };
@@ -377,7 +398,7 @@ export function personChange(r, forId = null) {
   const d = r.detail || {};
   const changes = Array.isArray(d.changes)
     // life events and sources: a list of { from, to } lines (added, removed or changed)
-    ? d.changes.map((c) => html`<li>${c.from && c.to ? html`${c.from} → <strong>${c.to}</strong>` : c.to ? html`added <strong>${c.to}</strong>` : html`removed ${c.from}`}</li>`)
+    ? d.changes.map((c) => html`<li>${c.parents ? `child of ${c.parents}: ` : ''}${c.from && c.to ? html`${c.from} → <strong>${c.to}</strong>` : c.to ? html`added <strong>${c.to}</strong>` : html`removed ${c.from}`}</li>`)
     : Object.entries(d.changes || d.fields || {}).map(([k, c]) => html`<li>${FIELD[k] || k}: ${r.action === 'person.add' ? show(c.to) : html`${show(c.from)} → <strong>${show(c.to)}</strong>`}</li>`);
   const relative = forId && r.entity === 'person' && r.entity_id !== forId;
   const what = d.restored ? 'put back in the tree'
@@ -389,6 +410,7 @@ export function personChange(r, forId = null) {
       'person.link': `linked as ${d.linked || 'a relative'}`,
       'person.update': 'changed',
       'person.events': 'changed the life events',
+      'person.parents': 'changed how they are a child of their families',
       'person.sources': 'changed the sources',
       'person.delete': 'removed from the tree',
       'person.merge': `merged with a second record of them${d.merged ? ` (${d.merged.name}, ${d.merged.id})` : ''}`,

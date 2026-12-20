@@ -18,6 +18,8 @@ import { fieldsOf, diffFields, applyFields, setEvent, parseDate, FIELD_LABEL } f
 
 export const RELATIONS = ['parent', 'partner', 'child', 'sibling'];
 export const FAMILY_EVENTS = ['marriage', 'divorce', 'engagement'];
+/** How a child belongs to a family (person.parentKinds[familyId]; none means by birth). */
+export const PARENT_KINDS = ['birth', 'adopted', 'step', 'foster'];
 
 export const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 const newId = (prefix) => `${prefix}${crypto.randomBytes(5).toString('hex')}`;
@@ -81,7 +83,21 @@ function kin(ed, id, dir) {
 }
 
 /** Link `pid` (sex `sex`) to `to` as `as`. Returns { family }. */
-function link(ed, { to, as, family = null }, pid, sex) {
+function link(ed, relation, pid, sex) {
+  const r = linkFamily(ed, relation, pid, sex);
+  // adopted, step or foster: the child's link to that family says so
+  const kind = relation.kind || 'birth';
+  if (!PARENT_KINDS.includes(kind)) throw bad(`The kind of parents is one of ${PARENT_KINDS.join(', ')}.`);
+  const child = ['child', 'sibling'].includes(relation.as) ? pid : relation.as === 'parent' ? relation.to : null;
+  if (child && kind !== 'birth') {
+    const c = ed.person(child);
+    c.parentKinds = { ...(c.parentKinds || {}), [r.family]: kind };
+    ed.putPerson(c);
+  }
+  return r;
+}
+
+function linkFamily(ed, { to, as, family = null }, pid, sex) {
   const anchor = ed.person(to);
   if (!anchor) throw bad('That person is not in the tree.', 404);
   if (pid === to) throw bad('A person cannot be their own relative.');
@@ -107,6 +123,8 @@ function link(ed, { to, as, family = null }, pid, sex) {
     return { family: newFamily(ed, { ...spouseRoles(to, anchor.sex, null, null), children: [pid] }) };
   }
   if (as === 'parent') {
+    // family 'new': other parents (adoptive, step, foster) beside the ones already there
+    if (family === 'new') return { family: newFamily(ed, { [sex === 'F' ? 'wife' : 'husband']: pid, children: [to] }) };
     if (family && !anchor.childOf.includes(family)) throw bad('Pick one of the families this person is a child in.');
     for (const fid of family ? [family] : anchor.childOf) {
       const f = ed.family(fid);
@@ -232,6 +250,32 @@ export function deletePerson(ed, id, { why = null, reverts = null } = {}) {
   const removedFamilies = families.filter((fid) => ed.dropIfEmpty(fid));
   ed.audit('person.delete', 'person', id, { name: nameOf(p), person: snapshot, removedFamilies, ...because({ why, reverts }) });
   return { id, removedFamilies };
+}
+
+/**
+ * How a person is a child of each of their families: kinds { familyId: birth|adopted|step|foster }
+ * (families not named keep theirs). Returns { id, changes } or { id, unchanged: true }.
+ */
+export function setParentKinds(ed, id, kinds, { why = null, reverts = null, exact = false } = {}) {
+  const p = ed.person(id);
+  if (!p) throw bad('No such person.', 404);
+  const before = { ...(p.parentKinds || {}) };
+  const next = exact ? {} : { ...before };
+  for (const [fid, k] of Object.entries(kinds || {})) {
+    if (!p.childOf.includes(fid)) throw bad('That family is not one this person is a child in.');
+    if (!PARENT_KINDS.includes(k)) throw bad(`The kind of parents is one of ${PARENT_KINDS.join(', ')}.`);
+    if (k === 'birth') delete next[fid]; else next[fid] = k;
+  }
+  for (const fid of Object.keys(next)) if (!p.childOf.includes(fid)) delete next[fid];
+  const same = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
+  if (same(before, next)) return { id, unchanged: true };
+  if (Object.keys(next).length) p.parentKinds = next; else delete p.parentKinds;
+  ed.putPerson(p);
+  const parentsOf = (fid) => { const f = ed.family(fid); return [f?.husband, f?.wife].filter(Boolean).map((x) => nameOf(ed.person(x))).join(' and ') || fid; };
+  const changes = [...new Set([...Object.keys(before), ...Object.keys(next)])].filter((fid) => (before[fid] || 'birth') !== (next[fid] || 'birth'))
+    .map((fid) => ({ family: fid, parents: parentsOf(fid), from: before[fid] || 'birth', to: next[fid] || 'birth' }));
+  ed.audit('person.parents', 'person', id, { name: nameOf(p), changes, before, after: next, ...because({ why, reverts }) });
+  return { id, changes };
 }
 
 const eventInput = (e) => (e ? [e.date?.raw, e.placeLabel || e.place].filter(Boolean).join(', ') : '');

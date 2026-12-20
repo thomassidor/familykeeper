@@ -1160,3 +1160,4 @@ button.chip { font: inherit; cursor: pointer; }
 .dup-form { margin-top: .6rem; }
 .dup-choice { margin: .3rem 0; }
 @media (max-width: 40rem) { .dup-two { grid-template-columns: 1fr; } .dup-eq { display: none; } }
+.tree-parents { font-size: .9rem; } .tree-parents select { margin-left: .3rem; }

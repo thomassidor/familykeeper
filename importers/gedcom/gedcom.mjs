@@ -90,6 +90,23 @@ export function parseGedcom(text) {
 
 const kids = (n, tag) => (n ? n.children.filter((c) => c.tag === tag) : []);
 const kid = (n, tag) => n?.children.find((c) => c.tag === tag);
+
+/** A GEDCOM pedigree word (PEDI, _FREL, _MREL) as a kind of parents: birth, adopted, step, foster; null when unknown. */
+export function parentKindOf(v) {
+  const w = String(v || '').trim().toLowerCase();
+  if (!w) return null;
+  if (/^(birth|natural|biological|bio)$/.test(w)) return 'birth';
+  if (/^adopt/.test(w)) return 'adopted';
+  if (/^step/.test(w)) return 'step';
+  if (/^foster|^guardian/.test(w)) return 'foster';
+  return null;
+}
+/** { parentKinds } for a person's FAMC links ([family id, PEDI value]), with only the ones not by birth; {} when none. */
+function pediKinds(list) {
+  const out = {};
+  for (const [fid, pedi] of list) { const k = parentKindOf(pedi); if (k && k !== 'birth') out[fid] = k; }
+  return Object.keys(out).length ? { parentKinds: out } : {};
+}
 const val = (n, tag) => { const c = n && kid(n, tag); const v = c?.value?.trim(); return v || null; };
 const clean = (s) => (s == null ? null : String(s).replace(/\s+/g, ' ').trim() || null);
 const ptr = (v) => (/^@[^@]+@$/.test(String(v || '').trim()) ? String(v).trim().slice(1, -1) : null);
@@ -303,6 +320,7 @@ export function gedcomToTree(input, { source = 'export.ged', now = new Date(), d
   const roots = parseGedcom(text);
   const people = {};
   const families = {};
+  const childKinds = {};   // person id -> { family id: adopted|step|foster } from _FREL/_MREL
   const famXrefToId = (x) => x;               // "F1" kept as-is
   const indiXrefToId = {};
 
@@ -363,6 +381,8 @@ export function gedcomToTree(input, { source = 'export.ged', now = new Date(), d
         media: parseMedia(r, objects, dialect),
         sources,
         childOf: kids(r, 'FAMC').map((f) => famXrefToId(f.value.replace(/@/g, ''))),
+        // how the person is a child of each family, when not by birth (GEDCOM's PEDI)
+        ...pediKinds(kids(r, 'FAMC').map((f) => [famXrefToId(f.value.replace(/@/g, '')), val(f, 'PEDI')])),
         spouseIn: kids(r, 'FAMS').map((f) => famXrefToId(f.value.replace(/@/g, ''))),
         changed: parseDate(val(kid(r, 'CHAN'), 'DATE'))?.iso || null,
       };
@@ -383,7 +403,18 @@ export function gedcomToTree(input, { source = 'export.ged', now = new Date(), d
         events: r.children.filter((c) => EVENT_TAGS[c.tag]).map(parseEvent),
         media: parseMedia(r, objects, dialect),
       };
+      // the relation to the father and mother some programs write on CHIL (_FREL, _MREL): Adopted, Step, Foster
+      for (const c of kids(r, 'CHIL')) {
+        const rel = [val(c, '_FREL'), val(c, '_MREL')].map(parentKindOf).find((k) => k && k !== 'birth');
+        const pid = indiXrefToId[c.value.replace(/@/g, '')];
+        if (rel && pid) (childKinds[pid] ||= {})[id] = rel;
+      }
     }
+  }
+
+  for (const [pid, kinds] of Object.entries(childKinds)) {
+    const p = people[pid];
+    if (p) p.parentKinds = { ...kinds, ...(p.parentKinds || {}) };
   }
 
   // derived: living flag heuristic (no death info and born less than livingYears ago)

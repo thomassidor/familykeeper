@@ -4,8 +4,8 @@
 // values before and after.
 //
 //   GET    /api/people/:id                       the edit form's fields, the person's family links
-//   PUT    /api/people/:id          {fields}     change details
-//   POST   /api/people              {fields, relation: {to, as, family?}}   add someone, as a relative
+//   PUT    /api/people/:id          {fields?, events?, eventsBase?, sources?, sourcesBase?, families?, parentKinds?}   change details, all in one change
+//   POST   /api/people              {fields, relation: {to, as, family?, kind?}}   add someone, as a relative
 //          {existing, relation}                  link someone already in the tree as a relative
 //          as: parent | partner | child | sibling
 //   DELETE /api/people/:id/links/:family/:role   take the person out of a family (role: husband, wife, child)
@@ -15,7 +15,7 @@
 import { changeTree, readTree, isStored } from '../core/tree-store.mjs';
 import { fieldsOf, FIELD_LABEL, dateInput } from '../core/person-fields.mjs';
 import { livingCutoff } from '../core/research/policy.mjs';
-import { RELATIONS, FAMILY_EVENTS, bad, nameOf, linksOf, updatePerson, addPerson, linkPerson, unlinkPerson, deletePerson, setFamilyEvent } from '../core/tree-edit.mjs';
+import { RELATIONS, FAMILY_EVENTS, PARENT_KINDS, bad, nameOf, linksOf, updatePerson, addPerson, linkPerson, unlinkPerson, deletePerson, setFamilyEvent, setParentKinds } from '../core/tree-edit.mjs';
 import { atLeast } from './auth.mjs';
 import { revertable, undoneBy } from '../core/revert.mjs';
 import { shownDetail } from '../core/merge-people.mjs';
@@ -58,6 +58,8 @@ export function createPeopleApi({ svc, json, readJson, actorName = (a) => a }) {
           return { id: f.id, partner: other ? nameOf(other) : null, events: Object.fromEntries(FAMILY_EVENTS.map((t) => [t, ev(t)])) };
         });
         return { id, fields: fieldsOf(p), added: p.addedBy || null, edited: p.edited || null, links: linksOf(ed, p), canDelete: Boolean(mayDelete(p, who)), labels: FIELD_LABEL,
+          parentFamilies: p.childOf.map((fid) => ed.family(fid)).filter(Boolean).map((f) => ({ id: f.id, kind: p.parentKinds?.[f.id] || 'birth', parents: [f.husband, f.wife].filter(Boolean).map((x) => nameOf(ed.person(x))) })),
+          parentKinds: PARENT_KINDS,
           events: editableEvents(p), eventsBase: eventsBase(p), eventTypes: PERSON_EVENT_TYPES, sources: editableSources(p), sourcesBase: sourcesBase(p), families };
       });
       return out ? json(res, 200, out) : json(res, 404, { error: 'No such person.' });
@@ -71,6 +73,7 @@ export function createPeopleApi({ svc, json, readJson, actorName = (a) => a }) {
         if (body.fields) parts.push(updatePerson(ed, id, body.fields, { livingCutoff: livingCutoff(db) }));
         if (body.events) parts.push(setEvents(ed, id, body.events, { base: body.eventsBase || null }));
         if (body.sources) parts.push(setSources(ed, id, body.sources, { base: body.sourcesBase || null }));
+        if (body.parentKinds) parts.push(setParentKinds(ed, id, body.parentKinds));
         for (const [fid, evs] of Object.entries(body.families || {})) {
           if (!ed.person(id)?.spouseIn.includes(fid)) throw bad('That family is not one of this person\'s.');
           for (const [type, e] of Object.entries(evs || {})) {
