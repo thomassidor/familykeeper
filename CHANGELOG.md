@@ -7,6 +7,10 @@
 - **A setting to stop linking to a site.** `site.hideLinksTo` (a JSON list of host names, e.g.
   `["example.com"]`) leaves out every link to those sites and their subdomains: a person's "Also on"
   links, and the web addresses of sources, photos and albums. The links stay in the data.
+  `site.hideSystems` (a JSON list of source ids) goes with it: the site no longer names those
+  sources: no "Source: …" labels from them, a photo's credit says who added it rather than where it
+  was shared, their document references are left out, and the research page speaks of "the imported
+  tree".
 - **A faster site, above all on a phone.**
   - The server compresses text (brotli or gzip): the tree is about a ninth of the size on the wire.
   - The site's scripts and styles are served under a versioned address that browsers keep; photos and

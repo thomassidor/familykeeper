@@ -256,7 +256,7 @@ export function photoCaption(m, p) {
   // contributors mark who is in it (server: /api/photos/…)
   if (API.canEdit() && API.hasServer() && D.mediaKey(m)) lines.push(html`<span class="lb-meta"><a href="#/photo/${encodeURIComponent(D.mediaKey(m))}">${t('Mark who is in this photo')}</a></span>`);
   if (API.hasServer() && API.currentRole() && D.mediaKey(m)) lines.push(html`<div class="lb-talk" data-photo="${D.mediaKey(m)}"></div>`);
-  if (m.uploadedBy || m.attribution) lines.push(html`<span class="lb-credit muted">${m.attribution ? `© ${m.attribution}` : m.origin === 'upload' ? t('Added by {name}', { name: m.uploadedBy }) : t('Shared on {system} by {name}', { system: D.systemLabel(m.origin), name: m.uploadedBy })}${m.sourceUrl ? html` · <a href="${m.sourceUrl}" target="_blank" rel="noopener noreferrer">${m.album || t('source')} ↗</a>` : ''}</span>`);
+  if (m.uploadedBy || m.attribution) lines.push(html`<span class="lb-credit muted">${m.attribution ? `© ${m.attribution}` : m.origin === 'upload' || D.systemHidden(m.origin) ? t('Added by {name}', { name: m.uploadedBy }) : t('Shared on {system} by {name}', { system: D.systemLabel(m.origin), name: m.uploadedBy })}${m.sourceUrl ? html` · <a href="${m.sourceUrl}" target="_blank" rel="noopener noreferrer">${m.album || t('source')} ↗</a>` : ''}</span>`);
   return html`${lines}`;
 }
 
@@ -319,9 +319,12 @@ const shortDate = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(s.iso || '')
   ? new Date(s.iso + 'T12:00:00').toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) : s.date);
 function lifeSources(x, p) {
   const yr = (s) => (String(s.date || '').match(/\b\d{4}\b/) || [null])[0];
+  // a source the site does not name (site.hideSystems) is left out
+  const sources = arr(x.sources).filter((s) => !D.systemHidden(s.origin));
+  if (!sources.length) return x.confidence ? html`<div class="lf-src">${confidenceBadge(x.confidence)}</div>` : '';
   const count = {};
-  for (const s of arr(x.sources)) if (yr(s)) count[yr(s)] = (count[yr(s)] || 0) + 1;
-  const links = arr(x.sources).map((s) => {
+  for (const s of sources) if (yr(s)) count[yr(s)] = (count[yr(s)] || 0) + 1;
+  const links = sources.map((s) => {
     // the year is enough, unless two records share it: then the full date
     const label = s.origin !== 'research' && D.meta()?.systems?.[s.origin] ? D.systemLabel(s.origin) : !yr(s) ? t('record') : count[yr(s)] > 1 ? shortDate(s) : yr(s);
     if (s.origin === 'research' && s.foundOn === p.id) return html`<a href="#finding-${s.findingId}" data-finding="${s.findingId}" title="${s.title || ''}">${label}</a>`;
@@ -370,7 +373,8 @@ function filmsSection(p) {
 
 function sourcesSection(p) {
   const sources = arr(p.sources).filter(Boolean);
-  const docs = arr(p.media).filter((m) => m && m.kind && !['photo', 'video', 'audio'].includes(m.kind));
+  // a reference to a document on a source the site does not name is nothing to show
+  const docs = arr(p.media).filter((m) => m && m.kind && !['photo', 'video', 'audio'].includes(m.kind) && !(m.kind === 'document-ref' && D.systemHidden(m.origin)));
   if (!sources.length && !docs.length) return '';
   return html`<section class="panel" aria-labelledby="h-sources"><h2 id="h-sources">${t('Sources & documents')}</h2>
     ${sources.length ? html`<ol class="sources">${sources.map((s) => html`<li>
