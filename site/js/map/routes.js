@@ -4,6 +4,9 @@
 // the births of their children (a parent was most likely where their child was born) and the homes
 // research found (residences, from–to). Moments at the same place in a row make one visit. Between
 // two visits the person stays put, then travels in the last part of the gap (at most `travel` years).
+// Some events say where something happened, not where the person lived (an education: the school's
+// town, which may be far from home, by post, or for a short course): they light up their place but
+// are no moment on the person's route.
 //
 //   placeIndex(places, norm)            data/places.json -> lookup(name) -> { id, lat, lon, kind } | null
 //   buildRoutes({ events, residences, locate, parentsOf, lifeOf, now })
@@ -13,6 +16,8 @@
 //   legsUntil(route, t)    the moves made by time t: [{ from, to, arrive, f }] (f < 1: under way)
 
 const TRAVEL = 1.5;
+/** Event types that do not place a person: shown at their place, never a move. */
+export const NOT_WHEREABOUTS = new Set(['education']);
 
 /** A lookup for place names: `norm` makes the names in places.json and those asked for comparable. */
 export function placeIndex(placesJson, norm = (s) => String(s).toLowerCase().replace(/\s+/g, ' ').trim()) {
@@ -62,6 +67,7 @@ export function buildRoutes({ events = [], residences = [], locate, parentsOf = 
     const pl = places.get(loc.id);
     pl.names.add(ev.place);
     pl.events.push(ev);
+    if (NOT_WHEREABOUTS.has(ev.type)) continue;
     for (const id of ev.people || []) add(id, { t: ev.yf, loc, place: ev.place, ev, via: null });
     if (ev.cat === 'birth' && ev.people?.length === 1) {
       for (const pid of parentsOf(ev.people[0])) add(pid, { t: ev.yf, loc, place: ev.place, ev, via: 'child' });
