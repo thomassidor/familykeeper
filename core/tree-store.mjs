@@ -325,6 +325,8 @@ function editorFor(db, actor) {
       writeFamilyRow(st, f, { at, actor, created });
       writeEvents(st, 'family', f.id, f.events);
     },
+    /** Replace the photos and other media of a person or family. */
+    putMedia(kind, id, media) { writeMedia(st, kind, id, media); },
     /** Make `personId` a husband, wife or child in `familyId` (last in the family's and the person's order). */
     link(familyId, personId, role) {
       if (role !== 'child' && q.ofFamily.all(familyId).some((m) => m.role === role)) throw Object.assign(new Error(`That family already has a ${role === 'husband' ? 'husband' : 'wife'}.`), { status: 400 });

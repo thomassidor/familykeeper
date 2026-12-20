@@ -76,6 +76,13 @@ viewer|admin <code>`). Changes made with the shared admin code are logged as "Sh
 on **Admin → Change log** (filter by who made it, by kind of change, or by a person in the tree), on a
 person's page (**History**), or with `familykeeper log`.
 
+**Any change can be undone** from the change log or a person's History (**Undo**), or with
+`familykeeper revert <id>` (the ids are in `familykeeper log`): a change to a person's details, an
+added, linked, unlinked or removed person (they come back with their events, photos and families), a
+marriage, a photo tag or date, a place on the map. The undo is a new change in the log, and can itself
+be undone. It is refused, with the reason, when the same thing was changed again since (undo the later
+change first). Contributors undo their own changes to the tree; admins any change.
+
 ## Keeping the tree in the database
 
 A new familykeeper builds its tree from what you import: a GEDCOM export, your adapters, enrichment
@@ -395,5 +402,4 @@ test/                      node:test
 - Only the first parent family of a person is used for the tree (others appear on the person page).
 - Search covers names and years, not places.
 - The interface is in English only.
-- A change made on the site has no undo button yet; the change log keeps the values before it.
 - A tree starts from an import (a GEDCOM file); the first person of an empty tree cannot be added on the site.

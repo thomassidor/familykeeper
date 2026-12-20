@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Undo.** The change log and a person's History have an **Undo** button, and `familykeeper revert
+  <id>` does the same (`familykeeper log` now shows the ids). It puts back a person's details, takes
+  out a person who was added or a link that was made, puts back a link that was taken out (with the
+  family, if it went too), brings back a removed person with their events, photos and families, and
+  puts back a marriage, a photo tag, a photo date or a place on the map. The undo is a new change that
+  says what it undoes, and can itself be undone. It is refused when the same thing changed again
+  since, or was undone already. Contributors undo their own changes to the tree; admins any.
+  Unlinking and removing people moved into `core/tree-edit.mjs`; a removal now also keeps the
+  families as they were, and a marriage change the whole event before and after.
+
 - **Backups on a schedule.** With `backup.dir` set (a folder on another disk or a synced folder), the
   server writes a dated backup there every `backup.everyHours` (default 24), checks it and removes the
   oldest beyond `backup.keep` (default 14). It runs in a separate process, so the site keeps

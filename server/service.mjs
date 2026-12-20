@@ -6,6 +6,7 @@ import { openDb } from '../core/db.mjs';
 import { dbVfs } from '../core/vfs.mjs';
 import { treeJson } from '../core/materialize.mjs';
 import { datePhoto } from './dating/rules.mjs';
+import { tagView } from '../core/revert.mjs';
 
 const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
 
@@ -118,7 +119,6 @@ export function createService(dbFile) {
     return out;
   };
   // `actor` goes to the audit log: 'admin' for the admin pages, 'cli' for the command line
-  const tagView = (t) => t && { media: t.media_key, person: t.person_id, label: t.label, status: t.status, box: t.x == null ? null : [t.x, t.y, t.w, t.h].map((v) => Math.round(v * 1000) / 1000) };
   function addTag(key, t, actor = 'admin') {
     if (!catalog.get(key)) throw bad('unknown photo');
     const id = db.addTag(key, { source: 'manual', status: 'confirmed', ...clean(t) });

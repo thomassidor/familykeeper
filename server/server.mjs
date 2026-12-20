@@ -262,6 +262,16 @@ async function api(req, res, rawPath, who) {
 
   if (urlPath === '/api/overlay' && m === 'GET') return json(res, 200, svc.overlay());
 
+  // undo one logged change (core/revert.mjs): contributors their own changes to the tree, admins any
+  if (parts[0] === 'revert' && parts[1] && m === 'POST') {
+    if (!atLeast(role, 'contributor')) return json(res, 403, { error: 'Only contributors and admins can undo changes.' });
+    const { revert } = await import('../core/revert.mjs');
+    const q = new URL(req.url, 'http://x').searchParams;
+    const r = revert(svc.db, parts[1], { actor: who.actor, role, dryRun: q.get('dryRun') === '1' });
+    svc.invalidate();
+    return json(res, 200, r);
+  }
+
   // adding people and changing their details: contributors and admins
   if (parts[0] === 'people') {
     if (!atLeast(role, 'contributor')) return json(res, 403, { error: 'Only contributors and admins can change the tree.' });

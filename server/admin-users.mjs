@@ -8,6 +8,7 @@
 //   GET    log?actor&action&entity&entityId&before&limit   the audit log, newest first, with names
 
 import { ROLES } from './auth.mjs';
+import { revertable, undoneBy } from '../core/revert.mjs';
 
 export function createUsersApi({ svc, auth, json, readJson }) {
   const { db } = svc;
@@ -28,7 +29,8 @@ export function createUsersApi({ svc, auth, json, readJson }) {
       });
       const actors = db.raw.prepare('SELECT actor, COUNT(*) n FROM audit_log GROUP BY actor ORDER BY MAX(id) DESC').all()
         .map((r) => ({ actor: r.actor, name: actorName(r.actor), n: r.n }));
-      return json(res, 200, { log: rows.map((r) => ({ ...r, actorName: actorName(r.actor) })), actors });
+      const undone = undoneBy(db, rows.map((r) => r.id));
+      return json(res, 200, { log: rows.map((r) => ({ ...r, actorName: actorName(r.actor), canUndo: revertable(db, r, who, undone).ok, undoneBy: undone.get(r.id) || null })), actors });
     }
 
     if (page !== 'users') return null;

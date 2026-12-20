@@ -15,8 +15,9 @@
 import { changeTree, readTree, isStored } from '../core/tree-store.mjs';
 import { fieldsOf, FIELD_LABEL } from '../core/person-fields.mjs';
 import { livingCutoff } from '../core/research/policy.mjs';
-import { RELATIONS, bad, nameOf, linksOf, updatePerson, addPerson, linkPerson } from '../core/tree-edit.mjs';
+import { RELATIONS, bad, linksOf, updatePerson, addPerson, linkPerson, unlinkPerson, deletePerson } from '../core/tree-edit.mjs';
 import { atLeast } from './auth.mjs';
+import { revertable, undoneBy } from '../core/revert.mjs';
 
 const ROLES = ['husband', 'wife', 'child'];
 
@@ -41,7 +42,8 @@ export function createPeopleApi({ svc, json, readJson, actorName = (a) => a }) {
     if (m === 'GET' && id && sub === 'history') {
       // their own changes, and the relatives and marriages added to them (filed under the relative or the family)
       const rows = db.auditAboutPerson(id, { limit: 200 });
-      return json(res, 200, { history: rows.map((r) => ({ ...r, actorName: actorName(r.actor) })) });
+      const undone = undoneBy(db, rows.map((r) => r.id));
+      return json(res, 200, { history: rows.map((r) => ({ ...r, actorName: actorName(r.actor), canUndo: revertable(db, r, who, undone).ok, undoneBy: undone.get(r.id) || null })) });
     }
     if (m === 'GET' && id && !sub) {
       const out = readTree(db, (ed) => {
@@ -73,17 +75,7 @@ export function createPeopleApi({ svc, json, readJson, actorName = (a) => a }) {
 
     if (m === 'DELETE' && id && sub === 'links' && fam && role) {
       if (!ROLES.includes(role)) throw bad('The role must be husband, wife or child.');
-      const r = change(who, (ed) => {
-        const p = ed.person(id);
-        const f = ed.family(fam);
-        if (!p || !f) throw bad('No such person or family.', 404);
-        const others = linksOf(ed, p).find((l) => l.family === fam && l.role === role);
-        if (!others) throw bad('That link is not in the tree.', 404);
-        ed.unlink(fam, id, role);
-        const gone = ed.dropIfEmpty(fam);
-        ed.audit('person.unlink', 'person', id, { name: nameOf(p), unlinked: others.label, family: fam, role, members: { husband: f.husband, wife: f.wife, children: f.children }, familyRemoved: gone });
-        return { id, familyRemoved: gone };
-      });
+      const r = change(who, (ed) => unlinkPerson(ed, id, fam, role));
       return json(res, 200, r);
     }
 
@@ -92,13 +84,7 @@ export function createPeopleApi({ svc, json, readJson, actorName = (a) => a }) {
         const p = ed.person(id);
         if (!p) throw bad('No such person.', 404);
         if (!mayDelete(p, who)) throw bad('Only an admin, or whoever added this person, can remove them.', 403);
-        const families = [...p.childOf, ...p.spouseIn];
-        // what was removed, so it can be put back by hand from the log
-        const snapshot = { ...p, links: linksOf(ed, p) };
-        ed.deletePerson(id);
-        const removedFamilies = families.filter((fid) => ed.dropIfEmpty(fid));
-        ed.audit('person.delete', 'person', id, { name: nameOf(p), person: snapshot, removedFamilies });
-        return { id, removedFamilies };
+        return deletePerson(ed, id);
       });
       return json(res, 200, r);
     }

@@ -20,6 +20,8 @@
 //   familykeeper backup <file> [--no-secrets] [--force] [--with-media <dir>]   a consistent copy, safe while it runs
 //   familykeeper backup --to-dir <dir> [--keep N] | --scheduled   a dated copy in a folder (backup.dir), oldest removed
 //   familykeeper restore <file> [--force]        put a backup in place (stop the server first)
+//   familykeeper revert <log id> [--dry-run]     undo one change from the log (a person, a link, a marriage, a photo
+//                                                tag or date, a place), as a new change; refused if changed again since
 //   familykeeper check [file] [--media]          integrity and schema check; --media hashes every stored file
 //   familykeeper storage [status] | move inline|sidecar|folder | gc   where media bytes live (core/media-store.mjs)
 //   familykeeper files ls [folder]               the data folder inside the database
@@ -218,6 +220,14 @@ switch (cmd) {
       if (r.media.withMedia) console.log(`  copied ${r.media.copied} new file(s) (${mb(r.media.bytes)}) to ${r.media.withMedia}; ${r.media.kept} were there already`);
       else console.log('  the media folder is NOT in this backup: copy it too (robocopy/rsync), or add --with-media <dir>');
     }
+    break;
+  }
+  case 'revert': case 'undo': {
+    if (!rest[0]) throw new Error('usage: familykeeper revert <log id> [--dry-run]   (the ids are in familykeeper log)');
+    const { revert } = await import('../core/revert.mjs');
+    const d = await db();
+    const r = revert(d, rest[0], { actor: cliActor(), role: 'admin', dryRun });
+    console.log(`${dryRun ? 'Dry run, nothing changed. It would undo' : 'Undid'} change #${r.id}:\n  ${r.lines.join('\n  ')}`);
     break;
   }
   case 'restore': {
@@ -472,7 +482,7 @@ switch (cmd) {
   case 'log': {
     const d = await db();
     for (const r of d.auditLog(Number(opt('limit')) || 30).reverse()) {
-      console.log(`${r.at.slice(0, 19).replace('T', ' ')}  ${r.actor.padEnd(6)} ${r.action.padEnd(20)} ${r.entity_id || ''}${r.detail ? `  ${JSON.stringify(r.detail).slice(0, 120)}` : ''}`);
+      console.log(`#${String(r.id).padEnd(5)} ${r.at.slice(0, 19).replace('T', ' ')}  ${r.actor.padEnd(6)} ${r.action.padEnd(20)} ${r.entity_id || ''}${r.detail ? `  ${JSON.stringify(r.detail).slice(0, 120)}` : ''}`);
     }
     break;
   }
