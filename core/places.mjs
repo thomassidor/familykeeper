@@ -91,7 +91,7 @@ const text = (v, max = 300) => (v == null || v === '' ? null : String(v).replace
  * Store where a place is. `place`: { status = 'found', lat, lon, kind, label, query, source = 'manual', note }.
  * A place found by hand (source manual) is never replaced by the geocoder.
  */
-export function setPlace(db, name, place, actor = 'cli') {
+export function setPlace(db, name, place, actor = 'cli', extra = {}) {
   const n = text(name, 500);
   if (!n) throw bad('give the place name');
   const status = place.status || 'found';
@@ -111,16 +111,16 @@ export function setPlace(db, name, place, actor = 'cli') {
       label = excluded.label, query = excluded.query, source = excluded.source, note = excluded.note, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
     .run(v.key, v.name, v.status, v.lat, v.lon, v.kind, v.label, v.query, v.source, v.note, now(), String(actor));
   const brief = (r) => r && { status: r.status, lat: r.lat, lon: r.lon, kind: r.kind, label: r.label, source: r.source };
-  db.audit(actor, 'place.set', 'place', v.key, { name: v.name, before: brief(before), after: brief(v) });
+  db.audit(actor, 'place.set', 'place', v.key, { name: v.name, before: brief(before), after: brief(v), ...extra });
   return placeRow(db, n);
 }
 
 /** Forget where a place is (the geocoder looks for it again). Returns whether there was a row. */
-export function resetPlace(db, name, actor = 'cli') {
+export function resetPlace(db, name, actor = 'cli', extra = {}) {
   const before = placeRow(db, name);
   if (!before) return false;
   db.raw.prepare('DELETE FROM places WHERE key = ?').run(before.key);
-  db.audit(actor, 'place.reset', 'place', before.key, { name: before.name, before: { status: before.status, lat: before.lat, lon: before.lon, source: before.source } });
+  db.audit(actor, 'place.reset', 'place', before.key, { name: before.name, before: { status: before.status, lat: before.lat, lon: before.lon, kind: before.kind, label: before.label, source: before.source }, ...extra });
   return true;
 }
 

@@ -45,6 +45,20 @@ test('serve without flags reads the tree from the database: a change shows at on
   assert.equal(after.people.I1.name.nickname, 'Live');
   const status = await (await fetch(`${s.base}/api/admin/data`, { headers: { Cookie: admin } })).json();
   assert.equal(status.site.mode, 'live');
+
+  // the change can be undone from the person's history, and then it is marked as undone
+  const hist = async () => (await (await fetch(`${s.base}/api/people/I1/history`, { headers: { Cookie: admin } })).json()).history;
+  const row = (await hist()).find((x) => x.action === 'person.update');
+  assert.equal(row.canUndo, true);
+  const u = await fetch(`${s.base}/api/revert/${row.id}`, { method: 'POST', headers: { Cookie: admin } });
+  assert.equal(u.status, 200);
+  assert.notEqual((await tree()).people.I1.name.nickname, 'Live');
+  const marked = (await hist()).find((x) => x.id === row.id);
+  assert.ok(marked.undoneBy);
+  assert.equal(marked.canUndo, false);
+  assert.equal((await fetch(`${s.base}/api/revert/${row.id}`, { method: 'POST', headers: { Cookie: admin } })).status, 409);
+  const viewer = await signIn(s.base, 'viewer-code-1');
+  assert.equal((await fetch(`${s.base}/api/revert/${row.id}`, { method: 'POST', headers: { Cookie: viewer } })).status, 403);
 });
 
 test('serve --static needs a build and serves it', async (t) => {

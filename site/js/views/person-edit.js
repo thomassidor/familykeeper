@@ -268,7 +268,8 @@ export function personChange(r, forId = null) {
   const d = r.detail || {};
   const changes = Object.entries(d.changes || d.fields || {}).map(([k, c]) => html`<li>${FIELD[k] || k}: ${r.action === 'person.add' ? show(c.to) : html`${show(c.from)} → <strong>${show(c.to)}</strong>`}</li>`);
   const relative = forId && r.entity === 'person' && r.entity_id !== forId;
-  const what = r.action === 'family.update' ? `changed the family of ${(d.names || []).join(' and ') || 'this person'}`
+  const what = d.restored ? 'put back in the tree'
+    : r.action === 'family.update' ? `changed the family of ${(d.names || []).join(' and ') || 'this person'}`
     : relative && r.action === 'person.add' ? `added ${d.name || 'someone'} as ${d.relation?.as || 'a relative'}`
     : relative && r.action === 'person.link' ? `linked ${d.name || 'someone'} as ${d.relation?.as || 'a relative'}`
     : {
@@ -281,11 +282,41 @@ export function personChange(r, forId = null) {
   return { what, changes: changes.length ? html`<ul class="pe-changes">${changes}</ul>` : '', why: d.why ? html`<p class="muted small">Why: ${d.why}</p>` : '' };
 }
 
+/** "Undo" for a logged change that can be undone, or a note that it was (with the server's answer from /api/â€¦/history or /api/admin/log). */
+export function undoHtml(r) {
+  return html`${r.detail?.reverts ? html` <span class="muted small">(undid change #${r.detail.reverts})</span>` : ''}${r.undoneBy ? html` <span class="badge">undone</span>` : ''}${r.canUndo ? html` <button type="button" class="btn btn-small btn-quiet" data-undo="${r.id}">Undo</button>` : ''}`;
+}
+
+/**
+ * Undo buttons in `root`: ask, undo the change (POST /api/revert/<id>), then after(result). A refusal
+ * (changed again since, already undone) is shown beside the button.
+ */
+export function bindUndo(root, after) {
+  root.querySelectorAll('[data-undo]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('Undo this change? It is put back as it was before, as a new change in the log.')) return;
+    b.disabled = true;
+    try {
+      const r = await api(`/api/revert/${b.dataset.undo}`, { method: 'POST' });
+      await after(r);
+    } catch (err) {
+      b.disabled = false;
+      b.insertAdjacentHTML('afterend', String(html` <span class="dt-bad small">${err.message}</span>`));
+    }
+  }));
+}
+
 export async function openHistory(p, opener) {
   const { history } = await api(`/api/people/${encodeURIComponent(p.id)}/history`);
   modal(`Changes to ${D.displayName(p)}`, html`${history.length ? html`<ol class="pe-history">${history.map((r) => {
     const c = personChange(r, p.id);
-    return html`<li><div><strong>${r.actorName}</strong> ${c.what} <span class="muted small">${when(r.at)}</span></div>${c.changes}${c.why}</li>`;
+    return html`<li><div><strong>${r.actorName}</strong> ${c.what} <span class="muted small">${when(r.at)}</span>${undoHtml(r)}</div>${c.changes}${c.why}</li>`;
   })}</ol>` : html`<p class="muted">No changes made on the site yet.</p>`}
-    ${isAdmin() ? html`<p class="small"><a href="#/admin/log?person=${encodeURIComponent(p.id)}">Open in the change log</a></p>` : ''}`, opener, () => {});
+    ${isAdmin() ? html`<p class="small"><a href="#/admin/log?person=${encodeURIComponent(p.id)}">Open in the change log</a></p>` : ''}`, opener, (dlg, close) => {
+    bindUndo(dlg, async () => {
+      close();
+      if (isLive()) await reloadTree();
+      const again = D.person(p.id);
+      if (again) openHistory(again, opener); else location.hash = '#/';
+    });
+  });
 }

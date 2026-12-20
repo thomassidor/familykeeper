@@ -21,6 +21,8 @@ export const FAMILY_EVENTS = ['marriage', 'divorce', 'engagement'];
 
 export const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 const newId = (prefix) => `${prefix}${crypto.randomBytes(5).toString('hex')}`;
+/** What every audit row of a change may add: why it was made, and which logged change it undoes. */
+const because = ({ why = null, reverts = null } = {}) => ({ ...(why ? { why } : {}), ...(reverts ? { reverts } : {}) });
 export const nameOf = (p) => (p ? (p.name?.full || [p.name?.given, p.name?.surname].filter(Boolean).join(' ') || p.id) : null);
 
 const blankPerson = (id) => ({
@@ -151,7 +153,7 @@ function link(ed, { to, as, family = null }, pid, sex) {
  * core/person-fields.mjs). Returns { id, changes } or { id, unchanged: true }.
  * opts: { livingCutoff, why } (why goes into the audit row).
  */
-export function updatePerson(ed, id, fields, { livingCutoff = 1926, why = null } = {}) {
+export function updatePerson(ed, id, fields, { livingCutoff = 1926, why = null, reverts = null } = {}) {
   const p = ed.person(id);
   if (!p) throw bad('No such person.', 404);
   const cur = fieldsOf(p);
@@ -161,18 +163,18 @@ export function updatePerson(ed, id, fields, { livingCutoff = 1926, why = null }
   if (!after('given') && !after('surname')) throw bad('A person needs a name: a given name or a surname.');
   applyFields(p, changes, { livingCutoff });
   ed.putPerson(p);
-  ed.audit('person.update', 'person', id, { name: nameOf(p), changes, ...(why ? { why } : {}) });
+  ed.audit('person.update', 'person', id, { name: nameOf(p), changes, ...because({ why, reverts }) });
   return { id, changes };
 }
 
 /** Add a new person, optionally as a relative ({ to, as, family? }). Returns { id, family? }. */
-export function addPerson(ed, fields, relation = null, { livingCutoff = 1926, why = null } = {}) {
+export function addPerson(ed, fields, relation = null, { livingCutoff = 1926, why = null, reverts = null } = {}) {
   if (relation && !RELATIONS.includes(relation.as)) throw bad(`The relation must be ${RELATIONS.join(', ')}.`);
   const { changes } = diffFields(fieldsOf(blankPerson('x')), fields || {});
   if (!changes.given?.to && !changes.surname?.to) throw bad('Give at least a first name or a surname.');
   const p = applyFields(blankPerson(newId('P-')), changes, { livingCutoff });
   ed.putPerson(p, { created: true });
-  const detail = { name: nameOf(p), fields: changes, ...(why ? { why } : {}) };
+  const detail = { name: nameOf(p), fields: changes, ...because({ why, reverts }) };
   let family;
   if (relation) {
     family = link(ed, relation, p.id, p.sex).family;
@@ -183,15 +185,53 @@ export function addPerson(ed, fields, relation = null, { livingCutoff = 1926, wh
 }
 
 /** Link someone already in the tree as a relative ({ to, as, family? }). Returns { id, family }. */
-export function linkPerson(ed, id, relation, { why = null } = {}) {
+export function linkPerson(ed, id, relation, { why = null, reverts = null } = {}) {
   if (!relation) throw bad('Say how they are related.');
   if (!RELATIONS.includes(relation.as)) throw bad(`The relation must be ${RELATIONS.join(', ')}.`);
   const p = ed.person(id);
   if (!p) throw bad('That person is not in the tree.', 404);
   const l = link(ed, relation, p.id, p.sex);
   const to = ed.person(relation.to);
-  ed.audit('person.link', 'person', p.id, { name: nameOf(p), linked: `${relation.as} of ${nameOf(to)}`, relation: { ...relation, family: l.family }, ...(why ? { why } : {}) });
+  ed.audit('person.link', 'person', p.id, { name: nameOf(p), linked: `${relation.as} of ${nameOf(to)}`, relation: { ...relation, family: l.family }, role: roleIn(ed, l.family, p.id), ...because({ why, reverts }) });
   return { id: p.id, family: l.family };
+}
+
+/** The role (husband, wife, child) `pid` has in `familyId`, or null. */
+function roleIn(ed, familyId, pid) {
+  return ed.members(familyId).find((m) => m.person_id === pid)?.role || null;
+}
+
+/**
+ * Take `id` out of a family (role: husband, wife or child); a family left with one person goes.
+ * Returns { id, familyRemoved }.
+ */
+export function unlinkPerson(ed, id, familyId, role, { why = null, reverts = null } = {}) {
+  const p = ed.person(id);
+  const f = ed.family(familyId);
+  if (!p || !f) throw bad('No such person or family.', 404);
+  const link = linksOf(ed, p).find((l) => l.family === familyId && l.role === role);
+  if (!link) throw bad('That link is not in the tree.', 404);
+  ed.unlink(familyId, id, role);
+  const gone = ed.dropIfEmpty(familyId);
+  ed.audit('person.unlink', 'person', id, { name: nameOf(p), unlinked: link.label, family: familyId, role, members: { husband: f.husband, wife: f.wife, children: f.children }, familyRemoved: gone, ...because({ why, reverts }) });
+  return { id, familyRemoved: gone };
+}
+
+/**
+ * Remove a person and their family links; families left with one person go. The audit row keeps the
+ * whole person and their links, so it can be undone (core/revert.mjs). Returns { id, removedFamilies }.
+ */
+export function deletePerson(ed, id, { why = null, reverts = null } = {}) {
+  const p = ed.person(id);
+  if (!p) throw bad('No such person.', 404);
+  const families = [...p.childOf, ...p.spouseIn];
+  // the families as they were, so an undo can make again the ones that go
+  const fams = Object.fromEntries(families.map((fid) => { const f = ed.family(fid); return [fid, f && { husband: f.husband, wife: f.wife, children: f.children }]; }));
+  const snapshot = { ...p, links: linksOf(ed, p), families: fams };
+  ed.deletePerson(id);
+  const removedFamilies = families.filter((fid) => ed.dropIfEmpty(fid));
+  ed.audit('person.delete', 'person', id, { name: nameOf(p), person: snapshot, removedFamilies, ...because({ why, reverts }) });
+  return { id, removedFamilies };
 }
 
 const eventInput = (e) => (e ? [e.date?.raw, e.placeLabel || e.place].filter(Boolean).join(', ') : '');
@@ -200,18 +240,23 @@ const eventInput = (e) => (e ? [e.date?.raw, e.placeLabel || e.place].filter(Boo
  * Set the date and/or place of the first `type` event of a family (e: { date?, place? }, as typed;
  * an empty string takes it away). Returns { family, changes } or { family, unchanged: true }.
  */
-export function setFamilyEvent(ed, familyId, type, e, { why = null } = {}) {
+export function setFamilyEvent(ed, familyId, type, e, { why = null, reverts = null, event = undefined } = {}) {
   if (!FAMILY_EVENTS.includes(type)) throw bad(`A family event is one of ${FAMILY_EVENTS.join(', ')}.`);
   const f = ed.family(familyId);
   if (!f) throw bad('No such family.', 404);
   if (e.date) { try { parseDate(e.date); } catch (err) { throw bad(`The ${type} date: ${err.message}`); } }
   const before = (f.events || []).find((x) => x?.type === type) || null;
-  setEvent(f, type, e);
+  if (event !== undefined) {
+    // the whole event as it was (an undo): put back exactly, or take away when it was not there
+    f.events ||= [];
+    const i = f.events.findIndex((x) => x?.type === type);
+    if (event && i >= 0) f.events[i] = event; else if (event) f.events.push(event); else if (i >= 0) f.events.splice(i, 1);
+  } else setEvent(f, type, e);
   const now = (f.events || []).find((x) => x?.type === type) || null;
   if (JSON.stringify(before) === JSON.stringify(now)) return { family: familyId, unchanged: true };
   ed.putFamily(f);
   const changes = { [type]: { from: eventInput(before), to: eventInput(now) } };
-  ed.audit('family.update', 'family', familyId, { members: { husband: f.husband, wife: f.wife }, names: [f.husband, f.wife].map((x) => nameOf(x && ed.person(x))).filter(Boolean), changes, ...(why ? { why } : {}) });
+  ed.audit('family.update', 'family', familyId, { members: { husband: f.husband, wife: f.wife }, names: [f.husband, f.wife].map((x) => nameOf(x && ed.person(x))).filter(Boolean), changes, events: { type, before, after: now }, ...because({ why, reverts }) });
   return { family: familyId, changes };
 }
 
