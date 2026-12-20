@@ -1174,3 +1174,15 @@ button.chip { font: inherit; cursor: pointer; }
 .pm-actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .2rem 0 0; }
 @media (max-width: 40rem) { .pm-row { grid-template-columns: 1fr; } .pm-item { grid-template-columns: 1fr; } }
 .pm-item > p { grid-column: 1 / -1; }
+
+/* "Who is this?" */
+.fc-grid { list-style: none; margin: .5rem 0 1.5rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: 1rem; }
+.fc-card { display: grid; grid-template-columns: 7rem 1fr; gap: .75rem; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .6rem; }
+.fc-face { width: 7rem; max-height: 10rem; aspect-ratio: 1; border: 0; padding: 0; border-radius: var(--radius-sm); background-color: var(--bg-2); background-repeat: no-repeat; cursor: zoom-in; align-self: start; }
+.fc-body p { margin: 0 0 .35rem; }
+.fc-quick { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: .35rem; }
+.fc-search { display: grid; gap: .2rem; font-size: .9rem; }
+.fc-search input { width: 100%; }
+.fc-actions { display: flex; gap: .4rem; flex-wrap: wrap; }
+.fc-quick .chip { font: inherit; font-size: .82rem; cursor: pointer; border: 1px solid var(--border); padding: .15rem .55rem; border-radius: 999px; }
+.ap-grid.ap-solo { grid-template-columns: minmax(0, 1fr); max-width: 60rem; margin-inline: auto; }

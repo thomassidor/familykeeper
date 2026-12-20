@@ -9,9 +9,11 @@ const pct = (v) => `${(v * 100).toFixed(3)}%`;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const yrs = (a, b) => (a == null && b == null ? '' : a === b ? `${a}` : `${a ?? '…'}–${b ?? '…'}`);
 
-export async function renderAdminPhoto(app, key) {
-  let detail = await api(`/api/admin/photos/${encodeURIComponent(key)}`);
-  const status = await api('/api/admin/status');
+export async function renderAdminPhoto(app, key, params = null, { admin = true } = {}) {
+  // contributors get the same page for marking people (/api/photos/…); the dating is for admins
+  const base = admin ? '/api/admin' : '/api';
+  let detail = await api(`${base}/photos/${encodeURIComponent(key)}`);
+  const status = admin ? await api('/api/admin/status') : {};
   const order = JSON.parse(sessionStorage.getItem('adm.order') || '[]');
   const at = order.indexOf(key);
   const prev = at > 0 ? order[at - 1] : null, next = at >= 0 && at < order.length - 1 ? order[at + 1] : null;
@@ -27,25 +29,25 @@ export async function renderAdminPhoto(app, key) {
 
   app.innerHTML = String(html`<section class="adm adm-photo" aria-labelledby="ap-h">
     <nav class="ap-nav">
-      <a href="#/admin/dating">← Photo dating</a>
+      ${admin ? html`<a href="#/admin/dating">← Photo dating</a>` : html`<a href="#/faces">Who is this?</a> <button type="button" class="btn btn-quiet ap-back">← Back</button>`}
       <span class="ap-pn">
-        ${prev ? html`<a class="btn" href="#/admin/photo/${encodeURIComponent(prev)}">‹ Previous</a>` : ''}
-        ${at >= 0 ? html`<span class="muted">${at + 1} of ${order.length}</span>` : ''}
-        ${next ? html`<a class="btn" href="#/admin/photo/${encodeURIComponent(next)}">Next ›</a>` : ''}
+        ${admin && prev ? html`<a class="btn" href="#/admin/photo/${encodeURIComponent(prev)}">‹ Previous</a>` : ''}
+        ${admin && at >= 0 ? html`<span class="muted">${at + 1} of ${order.length}</span>` : ''}
+        ${admin && next ? html`<a class="btn" href="#/admin/photo/${encodeURIComponent(next)}">Next ›</a>` : ''}
       </span>
     </nav>
     <h1 id="ap-h" tabindex="-1"></h1>
-    <div class="ap-grid">
+    <div class="ap-grid${admin ? "" : " ap-solo"}">
       <div class="ap-left">
         <div class="ap-stagewrap"><div class="ap-stage"><img src="${src}" alt="" draggable="false"><div class="ap-boxes" aria-label="People placed in the photo"></div></div></div>
         <div class="ap-editor panel" aria-live="polite"></div>
         <div class="ap-people panel"></div>
       </div>
-      <div class="ap-right">
+      ${admin ? html`<div class="ap-right">
         <div class="ap-date panel"></div>
         <div class="ap-evidence panel"></div>
         <div class="ap-ai panel"></div>
-      </div>
+      </div>` : ''}
     </div>
   </section>`);
   const $ = (s) => app.querySelector(s);
@@ -59,9 +61,9 @@ export async function renderAdminPhoto(app, key) {
     renderAll();
   };
   const tagApi = {
-    add: (t) => save(() => api(`/api/admin/photos/${encodeURIComponent(key)}/tags`, { method: 'POST', body: t })),
-    update: (id, t) => save(() => api(`/api/admin/tags/${id}`, { method: 'PATCH', body: t })),
-    remove: (id) => save(() => api(`/api/admin/tags/${id}`, { method: 'DELETE' })),
+    add: (t) => save(() => api(`${base}/photos/${encodeURIComponent(key)}/tags`, { method: 'POST', body: t })),
+    update: (id, t) => save(() => api(`${base}/tags/${id}`, { method: 'PATCH', body: t })),
+    remove: (id) => save(() => api(`${base}/tags/${id}`, { method: 'DELETE' })),
   };
   const nameOf = (id) => detail.candidates.find((c) => c.id === id)?.name || D.displayName(D.person(id));
   const tagById = (id) => detail.tags.find((t) => t.id === id);
@@ -244,7 +246,7 @@ export async function renderAdminPhoto(app, key) {
     if ('acceptAll' in b.dataset) {
       save(async () => {
         let r;
-        for (const x of detail.tags.filter((t) => t.status === 'suggested' && t.person_id)) r = await api(`/api/admin/tags/${x.id}`, { method: 'PATCH', body: { status: 'confirmed' } });
+        for (const x of detail.tags.filter((t) => t.status === 'suggested' && t.person_id)) r = await api(`${base}/tags/${x.id}`, { method: 'PATCH', body: { status: 'confirmed' } });
         return r;
       });
     }
@@ -277,7 +279,7 @@ export async function renderAdminPhoto(app, key) {
       </form>
       <p class="ap-error" role="alert"></p>`);
   }
-  $('.ap-date').addEventListener('click', async (ev) => {
+  $('.ap-date')?.addEventListener('click', async (ev) => {
     const act = ev.target.closest('[data-act]')?.dataset.act;
     if (!act) return;
     const e = detail.dating.estimate;
@@ -294,7 +296,7 @@ export async function renderAdminPhoto(app, key) {
       renderAll();
     }
   });
-  $('.ap-date').addEventListener('submit', (ev) => {
+  $('.ap-date')?.addEventListener('submit', (ev) => {
     ev.preventDefault();
     const f = ev.target;
     save(() => api(`/api/admin/photos/${encodeURIComponent(key)}/date`, { method: 'PUT', body: { year: f.year.value, from: f.from.value, to: f.to.value, note: f.note.value } }));
@@ -362,6 +364,7 @@ export async function renderAdminPhoto(app, key) {
           <td>${p.identification}<span class="muted small"> ${p.how}</span></td></tr>`)}</tbody></table>` : ''}`);
   }
 
-  function renderAll() { renderBoxes(); renderEditor(); renderPeople(); renderDate(); renderEvidence(); renderAi(); }
+  function renderAll() { renderBoxes(); renderEditor(); renderPeople(); if (admin) { renderDate(); renderEvidence(); renderAi(); } }
   renderAll();
+  app.querySelector('.ap-back')?.addEventListener('click', () => history.back());
 }

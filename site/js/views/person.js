@@ -221,7 +221,9 @@ export function photoCaption(m, p) {
   }
   // why the tags were changed is a note for the people who edit, not for every reader
   if (m.tagNote && API.canEdit()) lines.push(html`<span class="lb-meta muted">Tags corrected: ${m.tagNote}</span>`);
-  if (m.uploadedBy || m.attribution) lines.push(html`<span class="lb-credit muted">${m.attribution ? `© ${m.attribution}` : `Shared on ${D.systemLabel(m.origin)} by ${m.uploadedBy}`}${m.sourceUrl ? html` · <a href="${m.sourceUrl}" target="_blank" rel="noopener noreferrer">${m.album || 'source'} ↗</a>` : ''}</span>`);
+  // contributors mark who is in it (server: /api/photos/…)
+  if (API.canEdit() && API.hasServer() && D.mediaKey(m)) lines.push(html`<span class="lb-meta"><a href="#/photo/${encodeURIComponent(D.mediaKey(m))}">Mark who is in this photo</a></span>`);
+  if (m.uploadedBy || m.attribution) lines.push(html`<span class="lb-credit muted">${m.attribution ? `© ${m.attribution}` : m.origin === 'upload' ? `Added by ${m.uploadedBy}` : `Shared on ${D.systemLabel(m.origin)} by ${m.uploadedBy}`}${m.sourceUrl ? html` · <a href="${m.sourceUrl}" target="_blank" rel="noopener noreferrer">${m.album || 'source'} ↗</a>` : ''}</span>`);
   return html`${lines}`;
 }
 

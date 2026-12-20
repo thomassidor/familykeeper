@@ -46,6 +46,11 @@ function route() {
       case 'cloud': renderCloud(app); document.title = `Image cloud · ${document.body.dataset.siteTitle}`; break;
       case 'map': renderMap(app, params).catch((e) => { console.error(e); app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); }); document.title = `Map · ${document.body.dataset.siteTitle}`; break;
       case 'albums': renderAlbums(app, arg, parts[2], params); break;
+      case 'faces': import('./views/faces.js').then((v) => v.renderFaces(app)).catch((e) => { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); });
+        document.title = `Who is this? · ${document.body.dataset.siteTitle}`; break;
+      case 'photo': if (!API.canEdit()) { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Contributors only</h1><p>Marking people in photos is for contributors and admins.</p></section>`); break; }
+        import('./views/admin-photo.js').then((v) => v.renderAdminPhoto(app, arg, params, { admin: false })).catch((e) => { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); });
+        document.title = `Photo · ${document.body.dataset.siteTitle}`; break;
       case 'admin': renderAdmin(parts.slice(1), params).catch((e) => { console.error(e); app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); }); break;
       default: app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Page not found</h1><p><a href="#/">Go to the start page</a></p></section>`);
         document.title = `Page not found · ${document.body.dataset.siteTitle}`;
@@ -230,7 +235,7 @@ document.addEventListener('keydown', (e) => {
   footerMeta();
   document.getElementById('footer-source').textContent = ' · Built with familykeeper';
   bindFindingImages(app);
-  if (withServer) Header.initAccount();
+  if (withServer) { Header.initAccount(); Header.addNavLink('#/faces', 'Who is this?'); }
   addEventListener('hashchange', route);
   route();
 })();

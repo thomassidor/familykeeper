@@ -201,5 +201,25 @@ export function createService(dbFile) {
     }
   }
 
-  return { catalog, db, vfs, tree: () => treeJson(db), dating, overlay, photoList, photoDetail, addTag, updateTag, deleteTag, setDate, clearDate, storeRun, analyze, ctxFor, invalidate };
+  /**
+   * "Who is this?": faces marked on photos that nobody has named yet, and names suggested (by the AI or
+   * by a viewer) that wait for a contributor to check. Each: { id, key, box, label, note, person?, name?,
+   * photo: { local, title, people } }.
+   */
+  function faces() {
+    const byKey = new Map(catalog.list().map((p) => [p.key, p]));
+    const view = (t) => {
+      const p = byKey.get(t.media_key);
+      return p && { id: t.id, key: t.media_key, box: [t.x, t.y, t.w, t.h], label: t.label || null, note: t.note || null, source: t.source || null,
+        ...(t.person_id ? { person: t.person_id, name: name(t.person_id) } : {}),
+        photo: { local: p.local, thumb: p.thumb || null, title: p.title || null, people: p.sourceTagged.map((id) => ({ id, name: name(id) })) } };
+    };
+    const live = db.allTags().filter((t) => t.x != null && t.status !== 'rejected');
+    return {
+      unnamed: live.filter((t) => !t.person_id).map(view).filter(Boolean),
+      toCheck: live.filter((t) => t.person_id && t.status === 'suggested').map(view).filter(Boolean),
+    };
+  }
+
+  return { catalog, db, vfs, tree: () => treeJson(db), dating, overlay, photoList, photoDetail, addTag, updateTag, deleteTag, setDate, clearDate, storeRun, analyze, ctxFor, invalidate, faces };
 }
