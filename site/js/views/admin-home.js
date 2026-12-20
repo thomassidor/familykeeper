@@ -1,6 +1,7 @@
 // The admin start page: what each admin page is for, one click away.
 import { html } from '../util.js';
 import { adminNav } from './admin-nav.js';
+import { api } from '../api.js';
 
 const PAGES = [
   ['#/admin/log', 'Change log', 'Every change made on the site, newest first: who made it and what it was.'],
@@ -14,7 +15,13 @@ const PAGES = [
 export function renderAdminHome(app) {
   app.innerHTML = String(html`<section class="adm-page">
     <header class="adm-head">${adminNav('')}<h1 tabindex="-1">Admin</h1></header>
+    <div class="adm-warn" aria-live="polite"></div>
     <ul class="adm-home">${PAGES.map(([href, title, text]) => html`<li><a class="panel adm-card" href="${href}">
       <strong>${title}</strong><span class="muted">${text}</span></a></li>`)}</ul>
   </section>`);
+  // what needs an admin now: backups that are missing, stale or failing
+  api('/api/admin/status').then((s) => {
+    const w = s.backups?.warning;
+    if (w) app.querySelector('.adm-warn').innerHTML = String(html`<p class="panel dt-bad">${w} <a href="#/admin/data">Backups on Admin â†’ Data</a></p>`);
+  }).catch(() => {});
 }

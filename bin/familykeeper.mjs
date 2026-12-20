@@ -18,6 +18,7 @@
 //                                                change in the change log, instead of "Command line")
 //   familykeeper export gedcom <file.ged>        the tree as GEDCOM 5.5.1, to take it elsewhere
 //   familykeeper backup <file> [--no-secrets] [--force] [--with-media <dir>]   a consistent copy, safe while it runs
+//   familykeeper backup --to-dir <dir> [--keep N] | --scheduled   a dated copy in a folder (backup.dir), oldest removed
 //   familykeeper restore <file> [--force]        put a backup in place (stop the server first)
 //   familykeeper check [file] [--media]          integrity and schema check; --media hashes every stored file
 //   familykeeper storage [status] | move inline|sidecar|folder | gc   where media bytes live (core/media-store.mjs)
@@ -84,7 +85,7 @@ import { resolveConfig } from '../core/config.mjs';
 const argv = process.argv.slice(2);
 const flags = new Set(argv.filter((a) => a.startsWith('--')));
 const VALUE_FLAGS = ['--db', '--port', '--host', '--out', '--born-before', '--limit', '--key', '--people', '--note', '--group', '--into',
-  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--as', '--of', '--by', '--family', '--scope', '--kind'];
+  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--as', '--of', '--by', '--family', '--scope', '--kind', '--to-dir', '--keep'];
 const words = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && VALUE_FLAGS.includes(argv[i - 1])));
 const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : null; };
 // who the change log names for a change made here: "Command line", or with --by <name> that name
@@ -176,6 +177,10 @@ switch (cmd) {
     console.log(`           ${t ? `built ${t.builtAt}${t.fresh ? '' : ' (out of date: rebuilds on next read)'}, ${t.warnings.length} warnings` : 'not built yet'}`);
     const tags = d.allTags();
     console.log(`photos     ${tags.filter((x) => x.status === 'confirmed').length} tags confirmed, ${tags.filter((x) => x.status === 'suggested').length} suggested, ${d.allDates().length} dates set by hand, ${d.latestRuns().size} photos analysed by AI`);
+    const { backupState } = await import('../core/backup-schedule.mjs');
+    const bs = backupState(d);
+    console.log(`backups    ${bs.configured ? `every ${bs.everyHours} h to ${bs.dir}, keeping ${bs.keep}` : 'not scheduled (familykeeper config set backup.dir <folder on another disk>)'}`);
+    console.log(`           ${bs.last ? `last ${bs.last.at.slice(0, 16).replace('T', ' ')} (${bs.last.action})` : 'none yet'}${bs.warning ? `. ${bs.warning}` : ''}`);
     console.log(`sign-in    ${d.setting('code_viewer') && d.setting('code_admin') ? 'viewer and admin codes set' : 'codes not set (the server makes them on first start)'}`);
     break;
   }
@@ -192,7 +197,16 @@ switch (cmd) {
   }
 
   case 'backup': {
-    if (!rest[0]) throw new Error('usage: familykeeper backup <file> [--no-secrets] [--force] [--with-media <dir>]');
+    if (flags.has('--scheduled') || opt('to-dir')) {
+      // a dated backup into backup.dir (or --to-dir), the oldest beyond backup.keep (or --keep) removed
+      const { backupToDir } = await import('../core/backup-schedule.mjs');
+      const d = await db();
+      const r = backupToDir(d, { dir: opt('to-dir'), keep: opt('keep') ? Number(opt('keep')) : null, actor: flags.has('--scheduled') && !opt('by') ? 'server' : cliActor() });
+      console.log(`backup written: ${r.file} (${mb(r.bytes)}), integrity ${r.integrity}${r.pruned.length ? `; removed the oldest: ${r.pruned.join(', ')}` : ''}`);
+      if (r.media.withMedia) console.log(`media folder: copied ${r.media.copied} new file(s) to ${r.media.withMedia}`);
+      break;
+    }
+    if (!rest[0]) throw new Error('usage: familykeeper backup <file> [--no-secrets] [--force] [--with-media <dir>]\n       familykeeper backup --to-dir <dir> [--keep N]   a dated backup in a folder, the oldest removed\n       familykeeper backup --scheduled               the same into backup.dir (what the server runs)');
     const { backup } = await import('../core/backup.mjs');
     const d = await db();
     const r = backup(d, rest[0], { noSecrets: flags.has('--no-secrets'), force, withMedia: opt('with-media') });

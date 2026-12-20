@@ -49,6 +49,16 @@ function reportView(r, { dryRun }) {
   </div>`;
 }
 
+/** Scheduled backups: where, how often, the last one, and what is wrong (core/backup-schedule.mjs). */
+function backupsHtml(b) {
+  if (!b) return '';
+  const last = b.last ? html`The last backup: ${when(b.last.at)}${b.last.file ? html` (<code>${b.last.file}</code>)` : b.last.action === 'backup.download' ? ' (downloaded)' : ''}.` : 'No backup has been made yet.';
+  return html`<p>${b.configured
+    ? html`Every ${plural(b.everyHours, 'hour')} the server writes a backup to <code>${b.dir}</code> and keeps the newest ${b.keep}.`
+    : html`No backups are scheduled. Set <code>backup.dir</code> below to a folder on another disk (or a folder that syncs to the cloud), and the server writes one every day.`} ${last}</p>
+    ${b.warning ? html`<p class="dt-bad">${b.warning}</p>` : ''}`;
+}
+
 export async function renderAdminData(app, params = {}) {
   let dir = params.dir || '';
   const status = await api('/api/admin/data');
@@ -60,6 +70,7 @@ export async function renderAdminData(app, params = {}) {
       <section class="panel dt-status" aria-labelledby="dt-s"><h2 id="dt-s">Database</h2><div class="dt-status-body"></div></section>
       <section class="panel" aria-labelledby="dt-b"><h2 id="dt-b">Backup</h2>
         <p>A consistent copy of the whole database, made while the site keeps running. Keep copies on another disk or in the cloud.</p>
+        ${backupsHtml(status.backups)}
         <p class="dt-row"><a class="btn btn-primary" href="/api/admin/data/backup" download>Download backup</a>
           <a class="btn" href="/api/admin/data/backup?secrets=0" download>Without sign-in secrets</a></p>
         ${status.media?.outside?.n ? html`<p class="dt-bad">${plural(status.media.outside.n, 'media file')} (${mb(status.media.outside.bytes)}) ${status.media.outside.n === 1 ? 'is' : 'are'} kept outside the database file (storage.media = ${status.media.mode}), so ${status.media.outside.n === 1 ? 'it is' : 'they are'} not in this download. Back them up on the server with <code>familykeeper backup &lt;file&gt;</code>${status.media.mode === 'folder' ? html` and <code>--with-media &lt;folder&gt;</code>` : ''}.</p>` : ''}
