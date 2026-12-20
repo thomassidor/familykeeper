@@ -223,6 +223,24 @@ const MIGRATIONS = [
     // that every change raises (core/materialize.mjs rebuilds when it changes)
     `CREATE TABLE IF NOT EXISTS tree_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   ] },
+  // where the places named in the tree are on a map (core/places.mjs): one row per place name, found
+  // by the geocoder (server/geocode.mjs) or set by hand. key: the name without case or extra spaces.
+  // status: found | missing (looked for, not found) | not-a-place. kind: exact | town | area | country.
+  // source: osm (OpenStreetMap) | ai (Claude's own estimate) | manual | demo
+  { version: 7, name: 'places on the map', sql: [
+    `CREATE TABLE IF NOT EXISTS places (
+       key TEXT PRIMARY KEY,
+       name TEXT NOT NULL,
+       status TEXT NOT NULL,
+       lat REAL, lon REAL,
+       kind TEXT,
+       label TEXT,
+       query TEXT,
+       source TEXT NOT NULL,
+       note TEXT,
+       updated_at TEXT NOT NULL,
+       updated_by TEXT)`,
+  ] },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
 

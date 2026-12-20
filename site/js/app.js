@@ -10,6 +10,7 @@ import { renderFullTree } from './views/fulltree.js';
 import { renderTimeline } from './views/timeline.js';
 import { renderCloud } from './views/cloud.js';
 import { renderAlbums } from './views/albums.js';
+import { renderMap } from './views/map.js';
 import * as API from './api.js';
 import * as Header from './header.js';
 
@@ -26,7 +27,7 @@ function parseHash() {
 function route() {
   const { parts, params } = parseHash();
   const [view, arg] = parts;
-  const full = ['tree', 'full-tree', 'timeline', 'cloud'].includes(view) || (view === 'admin' && arg !== 'photo');
+  const full = ['tree', 'full-tree', 'timeline', 'cloud', 'map'].includes(view) || (view === 'admin' && arg !== 'photo');
   app.classList.toggle('wide', full);
   // a fixed, non-scrolling page only where the view scrolls inside itself (trees, the dating timeline)
   document.body.classList.toggle('tree-mode', full && !(view === 'admin' && arg && arg !== 'dating'));
@@ -43,6 +44,7 @@ function route() {
       case 'full-tree': renderFullTree(app); document.title = `Full tree · ${document.body.dataset.siteTitle}`; break;
       case 'timeline': renderTimeline(app, params); document.title = `Timeline · ${document.body.dataset.siteTitle}`; break;
       case 'cloud': renderCloud(app); document.title = `Image cloud · ${document.body.dataset.siteTitle}`; break;
+      case 'map': renderMap(app, params).catch((e) => { console.error(e); app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); }); document.title = `Map · ${document.body.dataset.siteTitle}`; break;
       case 'albums': renderAlbums(app, arg, parts[2], params); break;
       case 'admin': renderAdmin(parts.slice(1), params).catch((e) => { console.error(e); app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); }); break;
       default: app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Page not found</h1><p><a href="#/">Go to the start page</a></p></section>`);
@@ -84,6 +86,10 @@ async function renderAdmin(rest, params) {
     const { renderAdminLog } = await import('./views/admin-log.js');
     await renderAdminLog(app, params);
     document.title = `Change log · Admin · ${document.body.dataset.siteTitle}`;
+  } else if (page === 'places') {
+    const { renderAdminPlaces } = await import('./views/admin-places.js');
+    await renderAdminPlaces(app, params);
+    document.title = `Places · Admin · ${document.body.dataset.siteTitle}`;
   } else if (page === 'data') {
     const { renderAdminData } = await import('./views/admin-data.js');
     await renderAdminData(app, params);
