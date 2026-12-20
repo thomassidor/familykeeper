@@ -3,14 +3,15 @@
 // and travels to the next, leaving a fading trail. Click a person to follow their whole route, or a
 // place for everything that happened there.
 //
-// Where the places are comes from data/places.json (core/places.mjs; Admin → Places finds them).
+// Where the places are comes from data/places.json (core/places.mjs; Admin → Places finds them). The map
+// underneath is the colour map of site/js/map/vector.js, with only land, water, borders, main roads and names.
 
 import { html, fixMojibake, t, th, tn } from '../util.js';
 import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 import * as API from '../api.js';
 import * as Hs from '../history.js';
-import { createMap } from '../map/slippy.js';
+import { createVectorMap } from '../map/vector.js';
 import { placeIndex, buildRoutes, positionAt, legsUntil, coreBounds, isVague, placeTitle } from '../map/routes.js';
 
 const CATS = ['birth', 'death', 'marriage', 'life'];
@@ -328,7 +329,7 @@ export async function renderMap(app, params) {
   const nearestDot = (x, y) => hits.dots.reduce((best, d) => { const dd = Math.hypot(d.x - x, d.y - y); return dd <= d.r && (!best || dd < best.dd) ? { ...d, dd } : best; }, null);
   const nearestMark = (x, y) => hits.marks.reduce((best, m) => { const dd = Math.hypot(m.x - x, m.y - y); return dd <= m.r + 4 && (!best || dd < best.dd) ? { ...m, dd } : best; }, null);
 
-  const map = createMap(view, {
+  const map = await createVectorMap(view, {
     label: t("Map of the family's places. Use the details beside it for the same information as text."),
     onDraw: draw,
     onClick(x, y) {
@@ -353,6 +354,9 @@ export async function renderMap(app, params) {
       tip.style.top = `${Math.max(4, y - 30)}px`;
     },
   });
+
+  // the map library loads the first time: the page may have been left meanwhile
+  if (!view.isConnected) { map.destroy(); return; }
 
   const placeName = (id) => {
     const pl = routes.places.get(id);

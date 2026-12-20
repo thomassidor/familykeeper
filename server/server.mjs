@@ -86,8 +86,9 @@ const TYPES = {
 const BASE_HEADERS = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
   'X-Robots-Tag': 'noindex, nofollow',
-  // scripts only from the site itself; photos may also come from the sites a GEDCOM links to
-  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+  // scripts only from the site itself; photos may also come from the sites a GEDCOM links to; the map
+  // under Map reads its data and lettering from OpenFreeMap (site/js/map/vector.js)
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https://tiles.openfreemap.org; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
 };
 let researchApi = null;
 let dataApi = null;   // made on first use (needs json/send, defined below)
