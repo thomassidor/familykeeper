@@ -7,17 +7,51 @@ import { dbVfs } from '../core/vfs.mjs';
 import { treeJson } from '../core/materialize.mjs';
 import { datePhoto } from './dating/rules.mjs';
 import { tagView } from '../core/revert.mjs';
+import { placesJson as buildPlacesJson } from '../core/places.mjs';
+import crypto from 'node:crypto';
 
 const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
+
+/**
+ * Camera data (EXIF) of photos by content hash, kept in the database (the `materialized` row "exif"),
+ * so it is read from each photo once, not again after every change to the tree or a restart.
+ */
+export function exifStore(db) {
+  const KEY = 'exif';
+  let map = null, dirty = false;
+  const load = () => {
+    if (map) return map;
+    let data = {};
+    try { data = JSON.parse(db.raw.prepare('SELECT data FROM materialized WHERE key = ?').get(KEY)?.data || '{}'); } catch { /* start again */ }
+    return (map = new Map(Object.entries(data)));
+  };
+  const flush = () => {
+    if (!dirty) return;
+    dirty = false;
+    try {
+      db.raw.prepare(`INSERT INTO materialized (key, inputs_hash, built_at, data) VALUES (?, '', ?, ?)
+        ON CONFLICT(key) DO UPDATE SET built_at = excluded.built_at, data = excluded.data`).run(KEY, new Date().toISOString(), JSON.stringify(Object.fromEntries(map)));
+    } catch { dirty = true; }   // busy: next time
+  };
+  return {
+    has: (sha) => load().has(sha),
+    get: (sha) => load().get(sha) ?? null,
+    set(sha, value) {
+      load().set(sha, value ?? null);
+      // written once a batch of photos has been read (a page asks for many at once)
+      if (!dirty) { dirty = true; setImmediate(flush); }
+    },
+  };
+}
 
 /** dbFile: the familykeeper database (core/config.mjs resolveConfig().db). */
 export function createService(dbFile) {
   const db = openDb(dbFile);
   const vfs = dbVfs(db);
-  const catalog = createCatalog({ tree: () => treeJson(db), vfs });
+  const catalog = createCatalog({ tree: () => treeJson(db), vfs, exifStore: exifStore(db) });
   let cache = new Map(), cacheVersion = null;
 
-  function invalidate(key) { if (key) cache.delete(key); else cache.clear(); }
+  function invalidate(key) { catalog.refresh(); if (key) cache.delete(key); else cache.clear(); }
 
   function ctxFor(photo) {
     return {
@@ -221,5 +255,26 @@ export function createService(dbFile) {
     };
   }
 
-  return { catalog, db, vfs, tree: () => treeJson(db), dating, overlay, photoList, photoDetail, addTag, updateTag, deleteTag, setDate, clearDate, storeRun, analyze, ctxFor, invalidate, faces };
+  // The tree parsed, kept per version, for the readers that only look at it (checks, the calendar).
+  // Do not change it: it is shared.
+  let parsed = null;
+  function treeObject() {
+    const t = treeJson(db);
+    if (parsed?.etag !== t.etag) parsed = { etag: t.etag, tree: JSON.parse(t.json) };
+    return parsed.tree;
+  }
+
+  // data/places.json (the map): kept until the tree or anything else in the database changes
+  let places = null;
+  const stampSt = { dv: db.raw.prepare('PRAGMA data_version'), tc: db.raw.prepare('SELECT total_changes() AS n') };
+  function placesJson() {
+    const stamp = `${treeJson(db).etag}:${Object.values(stampSt.dv.get() || {})[0]}:${stampSt.tc.get()?.n}`;
+    if (places?.stamp !== stamp) {
+      const body = Buffer.from(JSON.stringify(buildPlacesJson(db, treeObject())), 'utf8');
+      places = { stamp, body, etag: crypto.createHash('sha256').update(body).digest('hex').slice(0, 32) };
+    }
+    return places;
+  }
+
+  return { catalog, db, vfs, tree: () => treeJson(db), treeObject, placesJson, dating, overlay, photoList, photoDetail, addTag, updateTag, deleteTag, setDate, clearDate, storeRun, analyze, ctxFor, invalidate, faces };
 }
