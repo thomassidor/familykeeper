@@ -71,9 +71,21 @@ export function treeToGedcom(tree, { title = null, now = new Date() } = {}) {
     if (place) sub.push(`2 PLAC ${clean(place).replace(/\n/g, ', ')}`);
     if (e.address) sub.push(...textLines(2, 'ADDR', e.address));
     if (!VALUE_TAGS.has(tag) && e.value) sub.push(...textLines(2, 'NOTE', e.value));
+    if (e.note) sub.push(...textLines(2, 'NOTE', e.note));
+    for (const s of e.sources || []) sub.push(...source(2, s));
     for (const u of e.sourceUrls || []) sub.push(`2 SOUR`, ...textLines(3, 'PAGE', u));
     // an event with nothing to say still says that it happened
     return [`1 ${tag}${value || (!sub.length || (tag === 'EVEN' && sub.length === 1) ? ' Y' : '')}`, ...sub];
+  };
+  // a source written into the record (GEDCOM's "SOUR <text>" form): its title, page and address
+  const source = (lvl, s) => {
+    const t = s?.title || s?.url || 'Source';
+    const out = [...textLines(lvl, 'SOUR', String(t).replace(/\n/g, ' '))];
+    if (s?.page) out.push(...textLines(lvl + 1, 'PAGE', s.page));
+    if (s?.url && s.url !== t) out.push(...textLines(lvl + 1, 'NOTE', s.url));
+    const text = Array.isArray(s?.text) ? s.text : [];
+    if (text.length) out.push(`${lvl + 1} DATA`, ...text.flatMap((x) => textLines(lvl + 2, 'TEXT', x)));
+    return out;
   };
   const media = (m) => {
     const file = m.url || m.local;
@@ -108,6 +120,7 @@ export function treeToGedcom(tree, { title = null, now = new Date() } = {}) {
     const about = Array.isArray(p.about) ? p.about.join('\n\n') : p.about;
     if (about) L.push(...textLines(1, 'NOTE', about));
     for (const note of p.notes || []) { const t = typeof note === 'string' ? note : note?.text; if (t) L.push(...textLines(1, 'NOTE', t)); }
+    for (const s of p.sources || []) L.push(...source(1, s));
     for (const m of p.media || []) L.push(...media(m));
     for (const fid of p.childOf || []) if (tree.families[fid]) L.push(`1 FAMC ${ref(fid, 'F')}`);
     for (const fid of p.spouseIn || []) if (tree.families[fid]) L.push(`1 FAMS ${ref(fid, 'F')}`);

@@ -99,7 +99,10 @@ The tree is stored as people, families, family members, events and photo links, 
 stored rows must give back exactly the tree the files built, or nothing is kept. From then on:
 
 - contributors and admins add people, link relatives, take wrong family links out and change details on
-  each person's page (**Edit details**, **Add relative**); each change goes straight into the rows and
+  each person's page (**Edit details**, **Add relative**): names, birth and death, the life events
+  (baptism, confirmation, schooling, work, homes, emigration, military service, burial …, each with a
+  date, a place, a description, a note and its sources), marriages, engagements and divorces, and the
+  person's sources; each change goes straight into the rows and
   the change log, and shows on the site at once (a site served with `--static` shows it after the
   next `familykeeper build`).
 - the same changes can be made from the command line, with the same checks and change log:
@@ -112,6 +115,8 @@ stored rows must give back exactly the tree the files built, or nothing is kept.
   familykeeper person set I12 spouseGiven=Hugo spouseSurname=Stone family=new   # a later spouse, in a
                                                            # family of their own (not the children's parent)
   familykeeper person add given=Karl surname=Berg --as child --of I12
+  familykeeper person event I12 add type=baptism date="2 March 1871" place=Bath source="Parish register|p. 12"
+  familykeeper person event I12 rm 3                        # the number familykeeper person I12 lists
   ```
 - research is still attached from the research files on every build, as before.
 - the imported files stay in the data folder as the record of where the tree came from. A new GEDCOM,

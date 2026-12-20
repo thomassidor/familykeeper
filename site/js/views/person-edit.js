@@ -32,7 +32,7 @@ function modal(title, body, opener, build) {
   return dlg;
 }
 
-function fieldsHtml(f, { idPrefix = 'pe', isNew = false } = {}) {
+function fieldsHtml(f, { idPrefix = 'pe', isNew = false, events = false } = {}) {
   const id = (k) => `${idPrefix}-${k}`;
   const text = (k, label, extra = {}) => html`<label class="pe-field${extra.wide ? ' wide' : ''}" for="${id(k)}"><span>${label}</span>
     <input id="${id(k)}" name="${k}" value="${f[k] || ''}" autocomplete="off" ${extra.hint ? html`aria-describedby="${id(k)}-hint"` : ''} ${extra.placeholder ? html`placeholder="${extra.placeholder}"` : ''}>
@@ -50,7 +50,7 @@ function fieldsHtml(f, { idPrefix = 'pe', isNew = false } = {}) {
     ${text('deathDate', 'Died', { hint: DATE_HINT })}
     ${text('deathPlace', 'Death place')}
     <label class="pe-check wide"><input type="checkbox" name="deceased" ${f.deceased ? 'checked' : ''}> Has died (also when the date is not known)</label>
-    ${text('occupation', 'Occupation', { wide: true, hint: isNew ? 'Added to the life events.' : 'The latest occupation in the life events: change it here, or empty it to take it out.' })}
+    ${events ? '' : text('occupation', 'Occupation', { wide: true, hint: isNew ? 'Added to the life events.' : 'The latest occupation in the life events: change it here, or empty it to take it out.' })}
     <label class="pe-field wide" for="${id('about')}"><span>About</span>
       <textarea id="${id('about')}" name="about" rows="5">${f.about || ''}</textarea></label>
   </div>`;
@@ -59,10 +59,11 @@ function fieldsHtml(f, { idPrefix = 'pe', isNew = false } = {}) {
 function readFields(form) {
   const fd = new FormData(form);
   const out = {};
-  for (const k of ['given', 'surname', 'marriedSurname', 'nickname', 'birthDate', 'birthPlace', 'deathDate', 'deathPlace', 'occupation', 'about']) out[k] = String(fd.get(k) ?? '');
+  // only the fields the form has (the edit form has no occupation field: occupations are life events)
+  for (const k of ['given', 'surname', 'marriedSurname', 'nickname', 'birthDate', 'birthPlace', 'deathDate', 'deathPlace', 'occupation', 'about']) if (fd.has(k)) out[k] = String(fd.get(k) ?? '');
   out.sex = String(fd.get('sex') || 'U');
   out.deceased = fd.get('deceased') === 'on';
-  if (out.deathDate.trim() || out.deathPlace.trim()) out.deceased = true;
+  if ((out.deathDate || '').trim() || (out.deathPlace || '').trim()) out.deceased = true;
   return out;
 }
 
@@ -79,6 +80,89 @@ async function done(dlg, close, hash, msg) {
 /** Disable the form while a change is sent. Read its fields first: FormData skips disabled fields. */
 function busy(form, on) { form.querySelectorAll('button, input, textarea, select').forEach((el) => { el.disabled = on; }); }
 
+// ---------- life events, marriages and sources in the edit form ----------
+
+const sourceRow = (x = {}, { nested = false } = {}) => html`<li class="pe-src" ${x.i != null ? html`data-i="${x.i}"` : ''}>
+  <input name="src-title" value="${x.title || ''}" placeholder="Source (e.g. church book of St Mary's)" aria-label="Source">
+  <input name="src-page" value="${x.page || ''}" placeholder="Page, entry, details" aria-label="Page or details">
+  <input name="src-url" value="${x.url || ''}" placeholder="https://… (optional)" aria-label="Web address" inputmode="url">
+  <button type="button" class="btn btn-small btn-quiet pe-src-rm" aria-label="Remove this source">Remove</button>
+  ${!nested && (x.date || x.text) ? html`<small class="muted wide">${[x.date, x.text].filter(Boolean).join(' · ')}</small>` : ''}</li>`;
+
+function eventRow(e = {}, types = []) {
+  const has = e.note || (e.sources || []).length;
+  return html`<li class="pe-ev" ${e.i != null ? html`data-i="${e.i}"` : ''}>
+    <div class="pe-ev-grid">
+      <label><span class="sr-only">Kind</span><select name="ev-type">${types.map(([t, l]) => html`<option value="${t}" ${t === (e.type || 'residence') ? 'selected' : ''}>${l}</option>`)}${e.type && !types.some(([t]) => t === e.type) ? html`<option value="${e.type}" selected>${e.type}</option>` : ''}</select></label>
+      <input name="ev-date" value="${e.date || ''}" placeholder="Date" aria-label="Date" title="${DATE_HINT}">
+      <input name="ev-place" value="${e.shownPlace || e.place || ''}" data-stored="${e.place || ''}" data-shown="${e.shownPlace || e.place || ''}" placeholder="Place" aria-label="Place">
+      <input name="ev-value" value="${e.value || ''}" placeholder="What (a job, a school …)" aria-label="Description">
+      <input name="ev-subtype" value="${e.subtype || ''}" placeholder="Which event" aria-label="Which event" ${e.type === 'event' ? '' : 'hidden'}>
+      <button type="button" class="btn btn-small btn-quiet pe-ev-rm" aria-label="Remove this event">Remove</button>
+    </div>
+    <details class="pe-ev-more" ${has ? 'open' : ''}><summary>Note and sources${has ? html` <span class="muted">(${[(e.sources || []).length ? `${e.sources.length} source${e.sources.length === 1 ? '' : 's'}` : null, e.note ? 'note' : null].filter(Boolean).join(', ')})</span>` : ''}</summary>
+      <textarea name="ev-note" rows="2" placeholder="A note" aria-label="Note">${e.note || ''}</textarea>
+      <ol class="pe-ev-sources">${(e.sources || []).map((x) => sourceRow(x, { nested: true }))}</ol>
+      <button type="button" class="btn btn-small pe-ev-src-add">Add a source</button>
+    </details></li>`;
+}
+
+function familyRow(fam) {
+  const ev = (t, label, place = true) => html`<label class="pe-field"><span>${label}</span><input name="fam-${t}-date" data-family="${fam.id}" value="${fam.events[t]?.date || ''}" placeholder="Date" title="${DATE_HINT}"></label>
+    ${place ? html`<label class="pe-field"><span>${label}: place</span><input name="fam-${t}-place" data-family="${fam.id}" value="${fam.events[t]?.place || ''}" placeholder="Place"></label>` : ''}`;
+  return html`<div class="pe-fam" data-family="${fam.id}"><h4>${fam.partner ? `With ${fam.partner}` : 'With a partner not in the tree'}</h4>
+    <div class="pe-grid">${ev('marriage', 'Married')}${ev('engagement', 'Engaged', false)}${ev('divorce', 'Divorced', false)}</div></div>`;
+}
+
+function readEvents(form) {
+  return [...form.querySelectorAll('.pe-evlist > .pe-ev')].map((li) => {
+    const v = (n) => li.querySelector(`[name=${n}]`)?.value ?? '';
+    const placeEl = li.querySelector('[name=ev-place]');
+    // a place stored in capitals and left as shown goes back as stored
+    const place = placeEl.value.trim() === placeEl.dataset.shown && placeEl.dataset.stored ? placeEl.dataset.stored : placeEl.value;
+    return { ...(li.dataset.i != null ? { i: Number(li.dataset.i) } : {}), type: v('ev-type'), date: v('ev-date'), place, value: v('ev-value'),
+      subtype: v('ev-type') === 'event' ? v('ev-subtype') : '', note: v('ev-note'), sources: readSourceList(li.querySelector('.pe-ev-sources')) };
+  });
+}
+const readSourceList = (ol) => [...(ol?.children || [])].map((li) => ({ ...(li.dataset.i != null ? { i: Number(li.dataset.i) } : {}),
+  title: li.querySelector('[name=src-title]').value, page: li.querySelector('[name=src-page]').value, url: li.querySelector('[name=src-url]').value }))
+  .filter((x) => x.i != null || x.title.trim() || x.page.trim() || x.url.trim());
+const readSources = (form) => readSourceList(form.querySelector('.pe-srclist'));
+function readFamilies(form) {
+  const out = {};
+  for (const div of form.querySelectorAll('.pe-fam')) {
+    const v = (n) => div.querySelector(`[name=${n}]`)?.value ?? '';
+    out[div.dataset.family] = { marriage: { date: v('fam-marriage-date'), place: v('fam-marriage-place') }, engagement: { date: v('fam-engagement-date'), place: '' }, divorce: { date: v('fam-divorce-date'), place: '' } };
+  }
+  return out;
+}
+
+/** Add and remove rows in the lists of events and sources. */
+function bindLists(form, info) {
+  const evList = form.querySelector('.pe-evlist'), srcList = form.querySelector('.pe-srclist');
+  form.querySelector('.pe-ev-add').addEventListener('click', () => {
+    evList.insertAdjacentHTML('beforeend', String(eventRow({}, info.eventTypes)));
+    evList.lastElementChild.querySelector('select').focus();
+  });
+  form.querySelector('.pe-src-add').addEventListener('click', () => {
+    srcList.insertAdjacentHTML('beforeend', String(sourceRow()));
+    srcList.lastElementChild.querySelector('input').focus();
+  });
+  form.addEventListener('click', (e) => {
+    const t = e.target;
+    if (t.closest('.pe-ev-rm')) { const li = t.closest('.pe-ev'); (li.nextElementSibling?.querySelector('select') || form.querySelector('.pe-ev-add')).focus(); li.remove(); }
+    else if (t.closest('.pe-src-rm')) { t.closest('.pe-src').remove(); }
+    else if (t.closest('.pe-ev-src-add')) {
+      const ol = t.closest('.pe-ev').querySelector('.pe-ev-sources');
+      ol.insertAdjacentHTML('beforeend', String(sourceRow({}, { nested: true })));
+      ol.lastElementChild.querySelector('input').focus();
+    }
+  });
+  form.addEventListener('change', (e) => {
+    if (e.target.name === 'ev-type') e.target.closest('.pe-ev').querySelector('[name=ev-subtype]').hidden = e.target.value !== 'event';
+  });
+}
+
 // ---------- edit ----------
 
 export async function openEditPerson(p, opener) {
@@ -88,8 +172,21 @@ export async function openEditPerson(p, opener) {
   // as shown, they are sent back as stored, so opening and saving the form changes nothing
   const shown = { ...f };
   for (const k of ['birthPlace', 'deathPlace']) if (typeof f[k] === 'string' && /\p{Lu}{2}/u.test(f[k]) && f[k] === f[k].toUpperCase()) shown[k] = tidy(f[k]);
+  for (const e of info.events || []) if (/\p{Lu}{2}/u.test(e.place) && e.place === e.place.toUpperCase()) { e.shownPlace = tidy(e.place); }
   modal(`Edit ${D.displayName(p)}`, html`<form class="pe-form" novalidate>
-      ${fieldsHtml(shown)}
+      ${fieldsHtml(shown, { events: true })}
+      <fieldset class="pe-block pe-events"><legend>Life events</legend>
+        <p class="muted small">Baptism, confirmation, schooling, work, homes, emigration, burial … (birth and death are above). Give a date, a place or a few words; add where it comes from under <em>Note and sources</em>.</p>
+        <ol class="pe-evlist">${(info.events || []).map((e) => eventRow(e, info.eventTypes))}</ol>
+        <p><button type="button" class="btn btn-small pe-ev-add">Add a life event</button></p>
+      </fieldset>
+      ${info.families?.length ? html`<fieldset class="pe-block pe-fams"><legend>Marriages</legend>
+        ${info.families.map((fam) => familyRow(fam))}</fieldset>` : ''}
+      <fieldset class="pe-block pe-sources"><legend>Sources</legend>
+        <p class="muted small">Where what is known about ${D.givenName(p) || 'this person'} comes from: a church book, a census, a letter, a web page.</p>
+        <ol class="pe-srclist">${(info.sources || []).map((x) => sourceRow(x))}</ol>
+        <p><button type="button" class="btn btn-small pe-src-add">Add a source</button></p>
+      </fieldset>
       ${info.links.length ? html`<fieldset class="pe-links"><legend>Family links</legend>
         <p class="muted small">A link that is wrong can be taken out here; the people themselves stay in the tree.</p>
         <ul>${info.links.map((l) => html`<li><span>${l.label}</span>
@@ -108,13 +205,25 @@ export async function openEditPerson(p, opener) {
     const out = dlg.querySelector('.pe-out');
     dlg.querySelector('.pe-cancel').addEventListener('click', close);
     form.querySelector('[name=given]').focus();
+    bindLists(form, info);
+    // what the form showed, to send only what was changed
+    const start = { events: JSON.stringify(readEvents(form, info)), sources: JSON.stringify(readSources(form)), families: readFamilies(form) };
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const fields = readFields(form);   // before the form is disabled: disabled fields are not read
       for (const k of ['birthPlace', 'deathPlace']) if (shown[k] !== f[k] && fields[k].trim() === shown[k]) fields[k] = f[k];
+      const body = { fields };
+      const events = readEvents(form, info), sources = readSources(form), families = readFamilies(form);
+      if (JSON.stringify(events) !== start.events) Object.assign(body, { events, eventsBase: info.eventsBase });
+      if (JSON.stringify(sources) !== start.sources) Object.assign(body, { sources, sourcesBase: info.sourcesBase });
+      const famChanges = {};
+      for (const [fid, evs] of Object.entries(families)) for (const [t, v] of Object.entries(evs)) {
+        if (JSON.stringify(v) !== JSON.stringify(start.families[fid]?.[t])) (famChanges[fid] ||= {})[t] = v;
+      }
+      if (Object.keys(famChanges).length) body.families = famChanges;
       busy(form, true); out.innerHTML = '';
       try {
-        const r = await api(`/api/people/${encodeURIComponent(p.id)}`, { method: 'PUT', body: { fields } });
+        const r = await api(`/api/people/${encodeURIComponent(p.id)}`, { method: 'PUT', body });
         if (r.unchanged) { close(); return; }
         await done(dlg, close, null, 'Saved.');
       } catch (err) { out.innerHTML = String(errorHtml(err)); busy(form, false); }
@@ -266,7 +375,10 @@ const show = (v) => (v === true ? 'yes' : v === false ? 'no' : v === '' || v == 
  */
 export function personChange(r, forId = null) {
   const d = r.detail || {};
-  const changes = Object.entries(d.changes || d.fields || {}).map(([k, c]) => html`<li>${FIELD[k] || k}: ${r.action === 'person.add' ? show(c.to) : html`${show(c.from)} → <strong>${show(c.to)}</strong>`}</li>`);
+  const changes = Array.isArray(d.changes)
+    // life events and sources: a list of { from, to } lines (added, removed or changed)
+    ? d.changes.map((c) => html`<li>${c.from && c.to ? html`${c.from} → <strong>${c.to}</strong>` : c.to ? html`added <strong>${c.to}</strong>` : html`removed ${c.from}`}</li>`)
+    : Object.entries(d.changes || d.fields || {}).map(([k, c]) => html`<li>${FIELD[k] || k}: ${r.action === 'person.add' ? show(c.to) : html`${show(c.from)} → <strong>${show(c.to)}</strong>`}</li>`);
   const relative = forId && r.entity === 'person' && r.entity_id !== forId;
   const what = d.restored ? 'put back in the tree'
     : r.action === 'family.update' ? `changed the family of ${(d.names || []).join(' and ') || 'this person'}`
@@ -276,6 +388,8 @@ export function personChange(r, forId = null) {
       'person.add': `added${d.linked ? ` as ${d.linked}` : ''}`,
       'person.link': `linked as ${d.linked || 'a relative'}`,
       'person.update': 'changed',
+      'person.events': 'changed the life events',
+      'person.sources': 'changed the sources',
       'person.delete': 'removed from the tree',
       'person.unlink': `taken out of a family${d.unlinked ? ` (was ${d.unlinked})` : ''}`,
     }[r.action] || r.action;

@@ -65,6 +65,8 @@ function eventRow(ev, birth, { who = null, family = false, label: forced = null 
     <div class="ev-body"><strong>${label}</strong>${what.length ? html` ${what}` : ''}
       ${place ? html`<div class="ev-place">${tidy(place)}</div>` : ''}
       ${ev.researchPlace && ev.researchPlace !== place ? html`<div class="ev-place">${tidy(ev.researchPlace)}</div>` : ''}
+      ${ev.note ? html`<div class="ev-note muted">${ev.note}</div>` : ''}
+      ${arr(ev.sources).length ? html`<div class="ev-src muted small">${ev.sources.length === 1 ? 'Source' : 'Sources'}: ${ev.sources.map((s, i) => html`${i ? '; ' : ''}${s.url ? html`<a href="${s.url}" target="_blank" rel="noopener noreferrer">${s.title || s.url}</a>` : s.title || ''}${s.page ? `, ${s.page}` : ''}`)}</div>` : ''}
       ${ev.research ? html`<div class="ev-research"><a href="#finding-${ev.research.id}" data-finding="${ev.research.id}">${ev.researchPlace !== undefined ? 'Checked in records' : 'From research'}</a> ${confidenceBadge(ev.research.confidence)}</div>` : ''}</div></li>`;
 }
 

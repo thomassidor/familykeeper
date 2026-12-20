@@ -14,6 +14,7 @@
 //                                                marriageDate= marriagePlace= (the marriage), spouse=<id> (a partner
 //                                                in the tree) or spouseGiven= spouseSurname= spouseBirthDate= … (a new one)
 //   familykeeper person add field=value … [--as partner|parent|child|sibling --of <id>]   add someone
+//   familykeeper person event <id> add type=baptism date=… place=… value=… note=… source="title|page|url" | rm <n>
 //                                                (person and research commands: --by <name> names who made the
 //                                                change in the change log, instead of "Command line")
 //   familykeeper export gedcom <file.ged>        the tree as GEDCOM 5.5.1, to take it elsewhere
@@ -658,8 +659,32 @@ async function personCommand(d, [sub, a, ...more]) {
     return out;
   };
   const say = (lines) => console.log(`${dryRun ? 'Dry run, nothing stored.\n' : ''}${lines.length ? lines.join('\n') : 'Nothing to change: the tree already says this.'}`);
-  const usage = 'usage: familykeeper person <id> | person set <id> field=value … | person add field=value … [--as partner|parent|child|sibling --of <id>]';
-  if (sub === 'set') {
+  const usage = 'usage: familykeeper person <id> | person set <id> field=value … | person add field=value … [--as partner|parent|child|sibling --of <id>] | person event <id> add type=… | rm <n>';
+  if (sub === 'event') {
+    // familykeeper person event <id> add type=baptism date=… place=… value=… note=… source="title|page|url"
+    // familykeeper person event <id> rm <n>   (n: the number familykeeper person <id> lists)
+    const E = await import('../core/person-events.mjs');
+    const [verb, ...words] = more;
+    if (!a || !['add', 'rm'].includes(verb)) throw new Error('usage: familykeeper person event <id> add type=<kind> date=… place=… value=… note=… source="title|page|url" | rm <n>');
+    const r = edit((ed) => {
+      const p = ed.person(a);
+      if (!p) throw new Error(`There is no person ${a} in the tree.`);
+      const list = E.editableEvents(p);
+      if (verb === 'rm') {
+        const n = Number(words[0]);
+        if (!list[n - 1]) throw new Error(`${a} has no life event number ${words[0]} (see familykeeper person ${a}).`);
+        return E.setEvents(ed, a, list.filter((_, i) => i !== n - 1), { why: 'command line' });
+      }
+      const ev = { type: '', date: '', place: '', value: '', subtype: '', note: '', sources: [] };
+      for (const w of words) {
+        const i = w.indexOf('=');
+        const k = w.slice(0, i).toLowerCase(), v = w.slice(i + 1);
+        if (k === 'source') { const [title, page, url] = v.split('|'); ev.sources.push({ title, page, url }); } else if (i > 0 && k in ev) ev[k] = v; else throw new Error(`"${w}": give type=, date=, place=, value=, subtype=, note= or source=`);
+      }
+      return E.setEvents(ed, a, [...list, ev], { why: 'command line' });
+    });
+    say(!r || r.unchanged ? [] : r.changes.map((c) => (c.from && c.to ? `${c.from} → ${c.to}` : c.to ? `added ${c.to}` : `removed ${c.from}`)));
+  } else if (sub === 'set') {
     if (!a || !more.length) throw new Error(usage);
     const change = T.changeFromPairs(more);
     const r = edit((ed) => T.applyChange(ed, a, change, { livingCutoff: livingCutoff(d), why: 'command line' }));
@@ -681,6 +706,10 @@ async function personCommand(d, [sub, a, ...more]) {
     for (const [k, v] of Object.entries(f)) if (v !== '' && v !== false) console.log(`  ${k.padEnd(15)} ${k === 'about' ? String(v).slice(0, 200).replace(/\n/g, ' ') : v}`);
     for (const l of out.links) console.log(`  ${l.role.padEnd(15)} ${l.label}  [family ${l.family}${l.people.length ? `: ${l.people.map((x) => x.id).join(', ')}` : ''}]`);
     for (const fam of out.fams) for (const e of (fam?.events || []).filter((x) => x.type === 'marriage')) console.log(`  ${'marriage'.padEnd(15)} ${[e.date?.raw, e.placeLabel || e.place].filter(Boolean).join(', ')}  [family ${fam.id}]`);
+    const { editableEvents, eventLine } = await import('../core/person-events.mjs');
+    const evs = editableEvents(out.p);
+    if (evs.length) console.log(`  life events:\n${evs.map((e, i) => `    ${i + 1}. ${eventLine(out.p.events[e.i])}`).join('\n')}`);
+    for (const s of out.p.sources || []) console.log(`  ${'source'.padEnd(15)} ${[s.title, s.page, s.url].filter(Boolean).join(', ')}`);
     console.log(`\nFields: ${Object.keys(FIELD_LABEL).join(', ')}; marriageDate, marriagePlace, spouse=<id>, spouse<Field>.`);
   } else throw new Error(usage);
 }

@@ -13,11 +13,12 @@
 //   GET    /api/people/:id/history               the audit rows about this person
 
 import { changeTree, readTree, isStored } from '../core/tree-store.mjs';
-import { fieldsOf, FIELD_LABEL } from '../core/person-fields.mjs';
+import { fieldsOf, FIELD_LABEL, dateInput } from '../core/person-fields.mjs';
 import { livingCutoff } from '../core/research/policy.mjs';
-import { RELATIONS, bad, linksOf, updatePerson, addPerson, linkPerson, unlinkPerson, deletePerson } from '../core/tree-edit.mjs';
+import { RELATIONS, FAMILY_EVENTS, bad, nameOf, linksOf, updatePerson, addPerson, linkPerson, unlinkPerson, deletePerson, setFamilyEvent } from '../core/tree-edit.mjs';
 import { atLeast } from './auth.mjs';
 import { revertable, undoneBy } from '../core/revert.mjs';
+import { editableEvents, eventsBase, editableSources, sourcesBase, setEvents, setSources, PERSON_EVENT_TYPES } from '../core/person-events.mjs';
 
 const ROLES = ['husband', 'wife', 'child'];
 
@@ -48,16 +49,36 @@ export function createPeopleApi({ svc, json, readJson, actorName = (a) => a }) {
     if (m === 'GET' && id && !sub) {
       const out = readTree(db, (ed) => {
         const p = ed.person(id);
-        return p && { id, fields: fieldsOf(p), added: p.addedBy || null, edited: p.edited || null, links: linksOf(ed, p), canDelete: Boolean(mayDelete(p, who)), labels: FIELD_LABEL };
+        if (!p) return null;
+        // the families the person is a partner in, with their marriage, engagement and divorce
+        const families = p.spouseIn.map((fid) => ed.family(fid)).filter(Boolean).map((f) => {
+          const other = ed.person(f.husband === id ? f.wife : f.husband);
+          const ev = (t) => { const e = (f.events || []).find((x) => x?.type === t); return { date: dateInput(e?.date), place: e?.placeLabel || e?.place || '' }; };
+          return { id: f.id, partner: other ? nameOf(other) : null, events: Object.fromEntries(FAMILY_EVENTS.map((t) => [t, ev(t)])) };
+        });
+        return { id, fields: fieldsOf(p), added: p.addedBy || null, edited: p.edited || null, links: linksOf(ed, p), canDelete: Boolean(mayDelete(p, who)), labels: FIELD_LABEL,
+          events: editableEvents(p), eventsBase: eventsBase(p), eventTypes: PERSON_EVENT_TYPES, sources: editableSources(p), sourcesBase: sourcesBase(p), families };
       });
       return out ? json(res, 200, out) : json(res, 404, { error: 'No such person.' });
     }
 
     if (m === 'PUT' && id && !sub) {
-      const { fields } = await readJson(req);
+      // the details, the life events, the sources and the marriages, in one change
+      const body = await readJson(req);
       const r = change(who, (ed) => {
-        const out = updatePerson(ed, id, fields || {}, { livingCutoff: livingCutoff(db) });
-        return out.unchanged ? { unchanged: true } : out;
+        const parts = [];
+        if (body.fields) parts.push(updatePerson(ed, id, body.fields, { livingCutoff: livingCutoff(db) }));
+        if (body.events) parts.push(setEvents(ed, id, body.events, { base: body.eventsBase || null }));
+        if (body.sources) parts.push(setSources(ed, id, body.sources, { base: body.sourcesBase || null }));
+        for (const [fid, evs] of Object.entries(body.families || {})) {
+          if (!ed.person(id)?.spouseIn.includes(fid)) throw bad('That family is not one of this person\'s.');
+          for (const [type, e] of Object.entries(evs || {})) {
+            if (!FAMILY_EVENTS.includes(type)) throw bad(`A family event is one of ${FAMILY_EVENTS.join(', ')}.`);
+            parts.push(setFamilyEvent(ed, fid, type, { date: String(e?.date ?? ''), place: String(e?.place ?? '') }));
+          }
+        }
+        // changes: what the details part changed (field -> { from, to }), as before life events were here
+        return parts.every((x) => x.unchanged) ? { unchanged: true } : { id, changes: (body.fields && !parts[0].unchanged && parts[0].changes) || {}, changed: parts.filter((x) => !x.unchanged).length };
       });
       return json(res, 200, r);
     }

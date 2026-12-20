@@ -1130,3 +1130,22 @@ button.chip { font: inherit; cursor: pointer; }
 .badge.pl-src-ai { background: var(--probable); color: #fff; }
 .badge.pl-src-manual { background: var(--confirmed); color: #fff; }
 @media (max-width: 900px) { .pl-grid { grid-template-columns: 1fr; } .pl-edit { position: static; } }
+
+/* the edit form's life events, marriages and sources */
+.pe-block { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .6rem .8rem .2rem; margin: 0; }
+.pe-block > legend { font-weight: 600; padding: 0 .3rem; }
+.pe-evlist, .pe-srclist, .pe-ev-sources { list-style: none; margin: .4rem 0; padding: 0; display: grid; gap: .6rem; }
+.pe-ev { border-left: 3px solid var(--border); padding-left: .6rem; }
+.pe-ev-grid { display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(7rem, 1fr) minmax(8rem, 1.4fr) minmax(8rem, 1.4fr) auto; gap: .4rem; align-items: center; }
+.pe-ev-grid [name=ev-subtype]:not([hidden]) { grid-column: 1 / span 2; }
+.pe-ev-more { margin-top: .3rem; font-size: .9rem; }
+.pe-ev-more > summary { cursor: pointer; color: var(--muted); }
+.pe-ev-more textarea { min-height: 2.6rem !important; margin: .3rem 0; width: 100%; }
+.pe-src { display: grid; grid-template-columns: 1.4fr 1fr 1fr auto; gap: .4rem; align-items: center; }
+.pe-src .wide { grid-column: 1 / -1; }
+.pe-fam h4 { margin: .4rem 0 .2rem; font-size: .95rem; }
+@media (max-width: 40rem) {
+  .pe-ev-grid, .pe-src { grid-template-columns: 1fr 1fr; }
+  .pe-ev-grid .pe-ev-rm, .pe-src .pe-src-rm { justify-self: start; }
+}
+.ev-note, .ev-src { font-size: .88rem; margin-top: .15rem; white-space: pre-line; }

@@ -17,8 +17,9 @@ import { fieldsOf, diffFields, parseDate, FIELD_LABEL } from './person-fields.mj
 import { bad, nameOf, linksOf, updatePerson, deletePerson, unlinkPerson, setFamilyEvent } from './tree-edit.mjs';
 import { setPlace, resetPlace, placeRow } from './places.mjs';
 import { livingCutoff } from './research/policy.mjs';
+import { currentEvents, restoreEvents } from './person-events.mjs';
 
-const TREE = new Set(['person.update', 'person.add', 'person.link', 'person.unlink', 'person.delete', 'family.update']);
+const TREE = new Set(['person.update', 'person.events', 'person.sources', 'person.add', 'person.link', 'person.unlink', 'person.delete', 'family.update']);
 const PHOTO = new Set(['photo.tag.add', 'photo.tag.update', 'photo.tag.delete', 'photo.date.set', 'photo.date.clear']);
 const PLACE = new Set(['place.set', 'place.reset']);
 export const REVERTABLE = new Set([...TREE, ...PHOTO, ...PLACE]);
@@ -101,6 +102,24 @@ function treeRevert(db, ed, row, d, opts, lines) {
       }
       const r = updatePerson(ed, pid, back, { livingCutoff: livingCutoff(db), ...opts });
       lines.push(r.unchanged ? `${nameOf(p)}: nothing to put back` : `${nameOf(p)}: ${Object.entries(r.changes).map(([k, c]) => `${FIELD_LABEL[k]} back to ${c.to === '' ? '(none)' : c.to}`).join(', ')}`);
+      return;
+    }
+    case 'person.events': {
+      const p = ed.person(pid);
+      if (!p) throw bad(`${d.name || pid} is no longer in the tree.`, 404);
+      if (JSON.stringify(currentEvents(p)) !== JSON.stringify(d.after || [])) throw changedSince(`The life events of ${nameOf(p)}`);
+      restoreEvents(ed, pid, d.before || [], opts);
+      lines.push(`${nameOf(p)}: the life events are back as they were`);
+      return;
+    }
+    case 'person.sources': {
+      const p = ed.person(pid);
+      if (!p) throw bad(`${d.name || pid} is no longer in the tree.`, 404);
+      if (JSON.stringify(p.sources || []) !== JSON.stringify(d.after || [])) throw changedSince(`The sources of ${nameOf(p)}`);
+      p.sources = d.before || [];
+      ed.putPerson(p);
+      ed.audit('person.sources', 'person', pid, { name: nameOf(p), changes: (d.changes || []).map((c) => ({ from: c.to, to: c.from })), before: d.after, after: p.sources, ...opts });
+      lines.push(`${nameOf(p)}: the sources are back as they were`);
       return;
     }
     case 'person.add': {
