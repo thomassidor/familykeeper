@@ -253,7 +253,7 @@ export const researcherTools = [
       eventType: { type: 'string' }, date: { type: 'object', properties: { raw: { type: 'string' }, iso: { type: 'string' } } }, place: { type: 'string' },
       description: { type: 'string' }, quote: { type: 'string' },
       relative: { type: 'object' }, confidence: { type: 'string', enum: CONF }, conflictsWith: { type: 'string' },
-      change: { type: 'object', description: 'With conflictsWith: the correction this record supports, for the owner to approve in one step. { fields: { birthDate, birthPlace, deathDate, deathPlace, given, surname, marriedSurname, sex, occupation, … }, spouse: "<id in the tree>" or { given, surname, sex, birthDate }, marriage: { date, place } }. Dates as 1871-03-02, 1871 or "about 1870". Only what the record shows.' },
+      change: { type: 'object', description: 'With conflictsWith: the correction this record supports, for the owner to approve in one step. { fields: { birthDate, birthPlace, deathDate, deathPlace, given, surname, marriedSurname, sex, occupation, … }, spouse: "<id in the tree>" or { given, surname, sex, birthDate }, marriage: { date, place }, family: "new" when the spouse is not the parent of the person\'s children already in the tree (a later marriage) }. Dates as 1871-03-02, 1871 or "about 1870". Only what the record shows.' },
       privateDetails: { type: 'boolean' },
       facts: { type: 'array', items: { type: 'object' } }, images: { type: 'array', items: { type: 'string' } },
       sources: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, url: { type: 'string' }, repository: { type: 'string' }, citation: { type: 'string' }, accessed: { type: 'string' } } }, minItems: 1 },

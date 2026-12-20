@@ -49,7 +49,9 @@
 //                                     [--canary-url U --canary-match regex]
 //   familykeeper research queue                  proposals and questions;  approve <id> | reject <id> [--note]
 //   familykeeper research approve <id> [field=value …] [--no-apply]   an approved tree fix corrects the tree:
-//                                                with the change the researcher proposed, or the one given here
+//                                                with the change the researcher proposed, or the one given here;
+//                                                --family new|<id>: where its spouse goes (a family of their own,
+//                                                or that family of the person's, as its children's other parent)
 //   familykeeper research pause | resume | mode manual|supervised|autonomous
 //   familykeeper research browser on|off         let researchers (Claude Code) also use Claude in Chrome
 //   familykeeper research requests [--limit N]   the request log (what every task fetched, when)
@@ -77,7 +79,7 @@ import { resolveConfig } from '../core/config.mjs';
 const argv = process.argv.slice(2);
 const flags = new Set(argv.filter((a) => a.startsWith('--')));
 const VALUE_FLAGS = ['--db', '--port', '--host', '--out', '--born-before', '--limit', '--key', '--people', '--note', '--group', '--into',
-  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--as', '--of', '--by'];
+  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--as', '--of', '--by', '--family'];
 const words = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && VALUE_FLAGS.includes(argv[i - 1])));
 const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : null; };
 // who the change log names for a change made here: "Command line", or with --by <name> that name
@@ -539,7 +541,7 @@ async function researchCommand(d, [sub, a, b, ...more]) {
       const { changeFromPairs } = await import('../core/tree-edit.mjs');
       const pairs = [b, ...more].filter(Boolean);
       const change = pairs.length ? changeFromPairs(pairs) : null;
-      const p = O.decide(d, Number(a), sub === 'approve', { by: actor, note: opt('note'), change, apply: !flags.has('--no-apply'), dryRun });
+      const p = O.decide(d, Number(a), sub === 'approve', { by: actor, note: opt('note'), change, family: opt('family'), apply: !flags.has('--no-apply'), dryRun });
       console.log(`${p.dryRun ? 'Dry run, nothing stored. ' : ''}#${p.id} ${p.dryRun ? (sub === 'approve' ? 'would be approved' : 'would be rejected') : p.state}: ${p.title}`);
       if (p.applied) console.log(p.applied.lines.length ? p.applied.lines.map((l) => `  ${l}`).join('\n') : '  The tree already says this; nothing changed.');
       if (p.hint) console.log(`  ${p.hint}`);

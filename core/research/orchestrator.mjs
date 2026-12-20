@@ -215,7 +215,9 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
    \`conflictsWith\`; never "correct" by preference. Corrections are decided by the owner. With a conflict,
    put the correction the record supports in \`change\`, so the owner can approve it in one step:
    \`{ fields: {birthDate, birthPlace, deathDate, deathPlace, given, surname, …}, spouse: <id in the tree> or
-   {given, surname, sex, birthDate}, marriage: {date, place} }\`, dates as 1871-03-02, 1871 or about 1870.
+   {given, surname, sex, birthDate}, marriage: {date, place}, family: "new" }\`, dates as 1871-03-02, 1871 or about 1870.
+   Give \`family: "new"\` with a spouse who is not the parent of the person's children already in the tree
+   (a later marriage, for example).
    Only what this record shows; leave a field out when the record does not settle it.
 5. Save every image that belongs to a finding (record page, gravestone, newspaper, photo, map) with
    fetch_image, and crop the relevant entry of a large page (\`crop\`). Only images the public may view.
@@ -458,12 +460,15 @@ const DRY = Symbol('dry run');
  * dryRun (show what it would do; nothing is stored) }.
  * Returns the proposal, with { applied: { lines, family?, spouse? } } or { hint } for a tree fix.
  */
-export function decide(db, proposalId, approve, { by = 'admin', note = null, change = null, apply = true, dryRun = false } = {}) {
+export function decide(db, proposalId, approve, { by = 'admin', note = null, change = null, family = null, apply = true, dryRun = false } = {}) {
   const p = S.getProposal(db, proposalId);
   if (!p) throw new OrchestratorError(`There is no proposal ${proposalId}.`);
   if (p.state !== 'open') throw new OrchestratorError(`Proposal ${proposalId} is ${p.state} already.`);
   if (change && !(approve && p.kind === 'tree-fix')) throw new OrchestratorError('A change goes only with approving a tree fix.');
-  const fix = approve && p.kind === 'tree-fix' && apply ? (change || p.payload?.change || null) : null;
+  // family: where the change's spouse goes ('new', or a family id), when the owner says so on approving
+  const base = approve && p.kind === 'tree-fix' && apply ? (change || p.payload?.change || null) : null;
+  const fix = base && family ? { ...base, family } : base;
+  if (family && !fix?.spouse) throw new OrchestratorError('A family goes only with approving a tree fix that adds a spouse.');
   if (fix) {
     try { checkChange(fix); } catch (e) { throw new OrchestratorError(e.message); }
     if (!p.payload?.person) throw new OrchestratorError(`Proposal ${proposalId} names no person, so its change cannot be made.`);

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **A new spouse no longer becomes the parent of children by accident.** Adding a spouse to someone who
+  is the only parent of children in the tree put the spouse into that family, as the children's other
+  parent: right for "add the children's father", wrong for a later marriage. A change (a tree fix, or
+  `familykeeper person set`) now says where the spouse goes with `family=new` (a family of their own)
+  or `family=<id>` (that family, as its children's other parent), and is refused with that choice
+  spelled out when it does not. `research approve <id> --family new|<id>`, and on Admin → Research
+  **Accept, spouse in a family of their own**. Adding a partner on a person's page asks whether they
+  are the other parent of the children with no other parent recorded. Researchers give
+  `family: "new"` in a finding's `change` for a later marriage.
+
 - **A person's History shows everything done to them, with who and why.** The History on a person's
   page (and Admin → Change log for one person) now also lists the relatives added or linked to them
   and the changes to their marriages, which were filed under the relative or the family and so did not

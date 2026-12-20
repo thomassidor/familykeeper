@@ -102,6 +102,8 @@ stored rows must give back exactly the tree the files built, or nothing is kept.
   familykeeper person set I12 birthDate=1871-03-02 deathDate=1938-10-14 --dry-run
   familykeeper person set I12 spouseGiven=Anna spouseSurname=Berg spouseSex=F marriageDate=1895-05-20
   familykeeper person set I12 spouse=I40 marriagePlace=Bath  # someone already in the tree
+  familykeeper person set I12 spouseGiven=Hugo spouseSurname=Stone family=new   # a later spouse, in a
+                                                           # family of their own (not the children's parent)
   familykeeper person add given=Karl surname=Berg --as child --of I12
   ```
 - research is still attached from the research files on every build, as before.
