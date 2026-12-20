@@ -1,6 +1,8 @@
 // Talks to the family-tree server (server/server.mjs). When the site is opened from a plain
 // static server there is no API: then everything works read-only, without sign-in or admin pages.
 
+import { t } from './i18n.js';
+
 let me = { role: null }, server = false;
 
 export async function api(path, { method = 'GET', body } = {}) {
@@ -13,7 +15,8 @@ export async function api(path, { method = 'GET', body } = {}) {
   let data = null;
   try { data = await res.json(); } catch { /* not JSON */ }
   if (res.status === 401 && path !== '/api/login') { location.href = '/login.html'; throw new Error('Signed out'); }
-  if (!res.ok) throw Object.assign(new Error(data?.error || `HTTP ${res.status}`), { status: res.status, data });
+  // the server's messages are in English; the ones da.js knows are shown in Danish
+  if (!res.ok) throw Object.assign(new Error(data?.error ? t(data.error) : `HTTP ${res.status}`), { status: res.status, data });
   return data;
 }
 

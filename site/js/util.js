@@ -1,4 +1,7 @@
 // Small shared helpers: escaping, text normalisation, dates.
+import { t, language } from './i18n.js';
+
+export { t, tn } from './i18n.js';
 
 // ---------- HTML escaping / templating ----------
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -12,6 +15,11 @@ export function html(strings, ...vals) {
   let out = strings[0];
   vals.forEach((v, i) => { out += render(v) + strings[i + 1]; });
   return raw(out);
+}
+/** A translated text with markup in its {placeholders}: th('See the {link}.', {link: html`<a …>…</a>`}).
+ *  The text is escaped; a value is escaped unless it is raw (html``). */
+export function th(s, vars = {}) {
+  return raw(esc(t(s)).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? render(vars[k]) : m)));
 }
 function render(v) {
   if (v == null || v === false) return '';
@@ -60,18 +68,21 @@ export function cap(s) { return s ? s[0].toUpperCase() + s.slice(1) : s; }
 export function humanize(key) { return cap(String(key).replace(/_/g, ' ')); }
 
 // ---------- dates ----------
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const MONTHS = {
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+  da: ['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december'],
+};
 const QUAL = { about: 'c.', estimated: 'est.', calculated: 'calc.', before: 'before', after: 'after' };
 
 export function formatDate(d, { short = false } = {}) {
   if (!d) return '';
   if (!d.year) return d.raw || '';
-  const parts = [];
-  if (d.day && d.month && !short) parts.push(`${d.day} ${MONTHS[d.month - 1]} ${d.year}`);
-  else if (d.month && !short) parts.push(`${MONTHS[d.month - 1]} ${d.year}`);
+  const parts = [], da = language() === 'da', M = MONTHS[da ? 'da' : 'en'];
+  if (d.day && d.month && !short) parts.push(da ? `${d.day}. ${M[d.month - 1]} ${d.year}` : `${d.day} ${M[d.month - 1]} ${d.year}`);
+  else if (d.month && !short) parts.push(`${M[d.month - 1]} ${d.year}`);
   else parts.push(String(d.year));
   const q = d.qualifier && QUAL[d.qualifier];
-  return q ? `${q} ${parts[0]}` : parts[0];
+  return q ? `${t(q)} ${parts[0]}` : parts[0];
 }
 
 export function yearOf(ev) { return ev?.date?.year ?? null; }
@@ -94,4 +105,5 @@ export function debounce(fn, ms) {
   return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
 }
 
-export function plural(n, one, many = one + 's') { return `${n} ${n === 1 ? one : many}`; }
+/** "3 photos": the number and the word for it, in the site's language. */
+export function plural(n, one, many = one + 's') { return `${n} ${t(n === 1 ? one : many)}`; }

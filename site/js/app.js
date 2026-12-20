@@ -13,6 +13,7 @@ import { renderAlbums } from './views/albums.js';
 import { renderMap } from './views/map.js';
 import * as API from './api.js';
 import * as Header from './header.js';
+import { setLanguage, startLanguage, translatePage, language, chooseLanguage, LANGUAGES } from './i18n.js';
 
 const app = document.getElementById('app');
 
@@ -222,6 +223,16 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------- boot ----------
+/** In the footer: the other language, for everyone (the static site too). */
+function languageSwitch() {
+  const other = language() === 'da' ? 'en' : 'da';
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'linkish lang-switch'; b.lang = other;
+  b.textContent = LANGUAGES[other];
+  b.addEventListener('click', () => { chooseLanguage(other); location.reload(); });
+  document.querySelector('.site-footer p')?.append(' · ', b);
+}
+
 (async () => {
   const withServer = await API.connect();
   if (withServer && !API.currentRole()) { location.href = '/login.html'; return; }
@@ -229,6 +240,9 @@ document.addEventListener('keydown', (e) => {
   D.setLive(withServer && API.isLive());
   try {
     await D.loadTree();
+    await setLanguage(startLanguage(D.site().locale));
+    translatePage();
+    languageSwitch();
     if (withServer) D.applyOverlay(await API.api('/api/overlay'));
   } catch (e) {
     console.error(e);
