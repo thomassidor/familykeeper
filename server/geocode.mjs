@@ -9,7 +9,7 @@
 //      used when it was sure enough, and the place is marked as found by AI.
 // Places set by hand are never touched. Both services see place names only, never people.
 //
-//   geocodePlaces(db, tree, { scope, limit, actor, onProgress, ai, search, sleep })
+//   geocodePlaces(db, tree, { scope, limit, actor, onProgress, ai, search, sleep, now })
 //     scope: 'new' (no row yet, the default) | 'missing' (also those not found before) | 'all' (all but hand-set)
 //     ai / search / sleep: replaceable for tests
 
@@ -156,7 +156,7 @@ export function decide(answer, results) {
  */
 export async function geocodePlaces(db, tree, {
   scope = 'new', limit = Infinity, actor = 'cli', onProgress = () => {},
-  ai = null, search = searchNominatim, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), minIntervalMs = MIN_INTERVAL_MS,
+  ai = null, search = searchNominatim, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), minIntervalMs = MIN_INTERVAL_MS, now = Date.now,
 } = {}) {
   const rows = placeRows(db);
   const wanted = (p) => {
@@ -189,11 +189,11 @@ export async function geocodePlaces(db, tree, {
   const lookup = async (a) => {
     const k = `${a.countryCode || ''}|${a.query.toLowerCase()}`;
     if (cache.has(k)) return cache.get(k);
-    const wait = minIntervalMs - (Date.now() - last);
+    const wait = minIntervalMs - (now() - last);
     if (wait > 0) await sleep(wait);
-    last = Date.now();
+    last = now();
     try { const r = await search(a.query, { countryCode: a.countryCode, contact: db.setting('places.contact') || '' }); cache.set(k, r); return r; }
-    finally { last = Date.now(); }
+    finally { last = now(); }
   };
   let done = 0;
   for (const p of todo) {

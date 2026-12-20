@@ -107,12 +107,12 @@ test('geocoding: batches to Claude, one OpenStreetMap search per distinct query,
         : answer(c.n, { query: 'Old Harbour', lat: 10, lon: 10, confidence: 'low' }))); };
   const search = async (q, { countryCode }) => { searched.push([q, countryCode]); return q === 'Old Harbour' ? [] : [{ lat: 51.46, lon: -2.59, label: 'Millbrook, Somerset, England' }]; };
   const progress = [];
-  const r = await geocodePlaces(db, TREE, { ai, search, sleep: async (ms) => { slept.push(ms); }, minIntervalMs: 1000, actor: 'admin', onProgress: (p) => progress.push(p.phase) });
+  const r = await geocodePlaces(db, TREE, { ai, search, sleep: async (ms) => { slept.push(ms); }, now: () => 5000, minIntervalMs: 1000, actor: 'admin', onProgress: (p) => progress.push(p.phase) });
   assert.equal(asked.length, 1, 'one batch');
   assert.deepEqual(asked[0].sort(), ['Millbrook', 'Old Harbour', 'Riverton Church']);
   assert.deepEqual(searched.sort(), [['Millbrook, England', 'gb'], ['Old Harbour', null]], 'the same query is searched once');
   assert.equal(slept.length, 1);
-  assert.ok(slept[0] > 900, 'a second between searches');
+  assert.equal(slept[0], 1000, 'a second between searches');
   assert.deepEqual([r.looked, r.found, r.missing, r.byAi], [3, 2, 1, 0]);
   assert.equal(placeRow(db, 'Riverton Church').kind, 'exact');
   assert.equal(placeRow(db, 'Riverton').source, 'manual');
