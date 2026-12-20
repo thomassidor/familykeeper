@@ -16,6 +16,7 @@ const now = () => new Date().toISOString();
 const PAGE = 20000;
 const CONF = ['confirmed', 'probable', 'possible'];
 const NAME = /^[a-z0-9][a-z0-9._-]{0,80}\.(jpe?g|png|gif|webp|tiff?)$/i;
+const VIEWS = { full: 1600, small: 800, none: 0 };   // the long side of the copy fetch_image shows
 
 const tree = (db) => JSON.parse(treeJson(db).json);
 const lifeOf = (p) => [p.birth?.date?.raw || p.birth?.date?.year, p.death?.date?.raw || p.death?.date?.year].map((x) => x || '?').join(' – ');
@@ -132,15 +133,17 @@ export const researcherTools = [
   },
   {
     name: 'fetch_image',
-    description: 'Fetch an image (a record page, gravestone, newspaper clipping, photo, map) through the archive rules, keep it for the research group, and look at it. Give the image\'s own address; for known archives a viewer address works too (it is turned into the image address). Crop the relevant entry of a large page with crop (fractions 0–1 of the width and height). Name it like "1885-baptism-anna.jpg"; use that name in record_finding.',
+    description: 'Fetch an image (a record page, gravestone, newspaper clipping, photo, map) through the archive rules, keep it for the research group, and look at it. Give the image\'s own address; for known archives a viewer address works too (it is turned into the image address). Crop the relevant entry of a large page with crop (fractions 0–1 of the width and height). Name it like "1885-baptism-anna.jpg"; use that name in record_finding. Every image you look at stays in your context and is paid for again on every later turn: with view "small" you get a smaller copy, and with view "none" the image is only kept (for an image you have read already, or need not read).',
     input: { type: 'object', properties: {
       task_id: { type: 'integer', description: T }, url: { type: 'string' },
       name: { type: 'string', description: 'File name: lower-case letters, digits, dots, dashes; ends in .jpg, .png, .gif, .webp or .tif.' },
       crop: { type: 'object', properties: { left: { type: 'number' }, top: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' } }, description: 'Optional crop, as fractions of the image.' },
       description: { type: 'string', description: 'What the image shows.' },
+      view: { type: 'string', enum: ['full', 'small', 'none'], description: 'What you get to look at: full (default, up to 1600 px), small (up to 800 px) or none (the image is only kept).' },
     }, required: ['task_id', 'url', 'name'] },
-    async run(db, { task_id, url, name, crop = null, description = null }, ctx = {}) {
+    async run(db, { task_id, url, name, crop = null, description = null, view = 'full' }, ctx = {}) {
       const t = activeTask(db, task_id);
+      if (!Object.hasOwn(VIEWS, view)) throw new ToolError('view is full, small or none.');
       if (!NAME.test(name)) throw new ToolError('Give the image a file name of lower-case letters, digits, dots and dashes, ending in .jpg, .png, .gif, .webp or .tif.');
       const exists = db.raw.prepare("SELECT 1 FROM research_staging WHERE task_id = ? AND kind = 'image' AND json_extract(payload, '$.name') = ?").get(t.id, name);
       if (exists) throw new ToolError(`An image named ${name} is kept already in this task: choose another name.`);
@@ -152,10 +155,13 @@ export const researcherTools = [
       const im = await storeImage(db, r.body, crop);
       const finalName = crop && !/\.jpe?g$/i.test(name) ? name.replace(/\.[a-z]+$/i, '.jpg') : name;
       stage(db, t.id, 'image', { name: finalName, url: direct !== url ? url : r.url, meta: { source: direct !== url ? url : r.url, image: direct !== url ? r.url : undefined, description, width: im.width, height: im.height, crop: crop || undefined } }, im.sha);
-      // a copy the model can read: at most 1600 px on the long side
+      const text = `Kept as ${finalName} (${im.width}×${im.height}${crop ? ', cropped' : ''}). Refer to it in record_finding images: ["${finalName}"].`;
+      if (view === 'none') return { text };
+      // a copy the model can read: at most 1600 px (small: 800 px) on the long side
+      const px = VIEWS[view];
       const blob = mediaStore(db).get(im.sha);
-      const view = await sharp(blob, { failOn: 'none' }).resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer();
-      return { text: `Kept as ${finalName} (${im.width}×${im.height}${crop ? ', cropped' : ''}). Refer to it in record_finding images: ["${finalName}"].`, image: { data: view.toString('base64'), mimeType: 'image/jpeg' } };
+      const copy = await sharp(blob, { failOn: 'none' }).resize({ width: px, height: px, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer();
+      return { text, image: { data: copy.toString('base64'), mimeType: 'image/jpeg' } };
     },
   },
   {
@@ -357,6 +363,8 @@ export const driverTools = [
       const lines = [`Research is ${o.paused ? 'PAUSED' : 'active'} (${o.mode} mode, browser ${policy(db).browser ? 'on: researchers may also use Claude in Chrome' : 'off'}). Leads: ${Object.entries(o.leads).map(([k, v]) => `${v} ${k}`).join(', ')}.`];
       const b = o.requests;
       lines.push(`Requests in the last 24 hours: ${b.used} of the daily budget of ${b.limit} (${b.left} left; a round needs ${b.need}).${b.enoughAt ? ` Enough are free for a round at ${utc(b.enoughAt)}.` : ''}`);
+      const sp = o.spend;
+      lines.push(`Model use recorded in the last 24 hours: $${sp.usd.toFixed(2)} at API prices (the API runner stops at $${o.budget.usdPerDay} a day)${sp.unrecorded ? `; ${sp.unrecorded} task(s) of that time have none recorded (for Claude Code tasks: familykeeper research usage)` : ''}.`);
       const full = o.sources.filter((x) => x.access !== 'forbidden' && !x.requestsLeft);
       if (full.length) lines.push(...full.map((x) => `${x.name}: its ${x.policy.dailyCap} requests a day are used up${x.freeAt ? ` until ${utc(x.freeAt)}` : ''}.`));
       if (o.round) {

@@ -19,6 +19,7 @@ import { isStored, changeTree } from '../tree-store.mjs';
 import { applyChange, checkChange, describeChange } from '../tree-edit.mjs';
 import { runCanary, requestUse, utc } from './fetcher.mjs';
 import * as S from './store.mjs';
+import { daySpend } from './usage.mjs';
 
 const now = () => new Date().toISOString();
 const today = () => now().slice(0, 10);
@@ -186,6 +187,9 @@ ${x.sources.join('\n') || '- none registered: any site you open gets cautious li
   builds its addresses. \`render: true\` runs the page's JavaScript in a headless browser first.
 - fetch_image needs an image's own address; for known archives a viewer address works too (see the notes
   under each source above). When an address gives a web page instead, look for the image address in it.
+- Every image and page you read stays in your context, and the whole context is read again on every turn.
+  Keep an image you have read already (or a crop of it) with fetch_image \`view: "none"\`; for a quick
+  look at a page's layout use \`view: "small"\`, then crop the entry you need.
 - Web search finds pages, indexes, transcriptions and other researchers' work; open what you use with
   fetch_page${x.browser ? ' (or browser_visit and the browser)' : ''} so it can be cited.
 ${x.browser ? `
@@ -514,7 +518,7 @@ export function overview(db) {
   const round = runningRound(db);
   const { take, skipped, budget } = selectLeads(db);
   return {
-    paused: pol.paused, mode: pol.mode, budget: pol.budget, requests: budget,
+    paused: pol.paused, mode: pol.mode, budget: pol.budget, requests: budget, spend: daySpend(db),
     leads: counts,
     next: take.map(({ lead, sources }) => ({ id: lead.id, title: lead.title, priority: lead.priority, sources: sources.map((s) => s.id) })),
     waiting: skipped.filter((x) => x.reason !== 'round is full').slice(0, 30).map(({ lead, reason }) => ({ id: lead.id, title: lead.title, reason })),

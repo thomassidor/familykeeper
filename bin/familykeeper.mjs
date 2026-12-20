@@ -52,6 +52,7 @@
 //   familykeeper research plan                   areas and leads;  research lead <id> <state>
 //   familykeeper research verify <round> | --group <g>   re-open the pages findings cite; flag what they don't show
 //   familykeeper research review <round>         verify, then a planner (Claude API) proposes lead states, leads, questions
+//   familykeeper research usage [--transcripts <dir>] [--dry-run]   record Claude Code tasks' model use from its transcripts
 //   familykeeper research sources                the source registry and its limits
 //   familykeeper research pack <name>            add a source pack's archives (packs/sources/<name>.json)
 //   familykeeper research source <id> [--state ok|blocked] [--access open|owner|login|forbidden]
@@ -626,6 +627,17 @@ async function researchCommand(d, [sub, a, b, ...more]) {
       console.log(`Round ${r.round} started:`);
       for (const t of r.tasks) console.log(`  task ${t.id}  ${t.lead}  → ${t.group}`);
       console.log('\nRun each task with an agent that has the familykeeper MCP tools: "Call get_task with task_id <id> and follow the brief."');
+      return;
+    }
+    case 'usage': {
+      // research usage [--transcripts <dir>] [--dry-run]: Claude Code tasks' tokens and cost, from its own transcripts
+      const U = await import('../core/research/usage.mjs');
+      const r = U.importTranscriptUsage(d, { dir: opt('transcripts') || U.claudeProjectDir(), dryRun: flags.has('--dry-run') });
+      const k = (n) => `${Math.round((n || 0) / 1000)}k`;
+      for (const x of r.tasks) console.log(`task ${x.task}  ${x.models.join(', ')}  out ${k(x.usage.output_tokens)}, cache read ${k(x.usage.cache_read_input_tokens)}, cache write ${k(x.usage.cache_creation_input_tokens)}  $${x.cost.toFixed(2)}${x.files > 1 ? `  (${x.files} transcripts)` : ''}`);
+      for (const x of r.skipped) console.log(`  left out: ${x.file} (task ${x.task}): ${x.why}`);
+      const total = r.tasks.reduce((s, x) => s + x.cost, 0);
+      console.log(`${r.tasks.length} task(s), $${total.toFixed(2)} at API prices, from ${r.dir}.${flags.has('--dry-run') ? ' Dry run: nothing stored.' : ''}`);
       return;
     }
     case 'tasks': {

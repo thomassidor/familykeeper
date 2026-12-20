@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **The planner after a round runs again.** It asked the model for a forced tool choice, which current
+  models refuse, and a round run with the Claude API handed it no model at all; both failures went
+  only to the log. It now asks for the tool in its prompt, thinks at high effort, falls back to another
+  model when one declines, and an answer without proposals is an error rather than an empty plan.
+- **What Claude Code research costs.** `familykeeper research usage` reads Claude Code's own
+  transcripts (its sub-agents' files under `~/.claude/projects/<the project folder>`, or
+  `--transcripts <dir>`) and records each research task's model, tokens and cost at API prices.
+  Running it again gives the same result; `--dry-run` only shows it. `research status` shows the
+  model use recorded in the last 24 hours, next to the daily budget of the API runner, and how many
+  tasks have none recorded. The prices live in `core/research/usage.mjs`.
+- **fetch_image can keep an image without showing it.** Every image a researcher looks at stays in
+  its context and is read again on every later turn, which is most of what a long task costs.
+  `view: "none"` only keeps the image, `view: "small"` shows an 800 px copy, and the default is the
+  1600 px copy as before. The brief says when to use them.
 - **Admin → Research reads at a glance.** The page was one long scroll; now the research switch
   stays on top and the rest is in tabs: Overview (what waits for you, by kind; each family line's
   areas, open leads and findings; the next round; the latest events), Needs you (the queue by kind,

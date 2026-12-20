@@ -156,16 +156,24 @@ function roundMaterial(db, round, vfs, pol) {
  * Ask the planner about a finished round. client: an Anthropic client (client.beta.messages.create).
  * Returns { proposals: [ids], rejected: [why …], usage }.
  */
-export async function planAfterRound(db, round, { client, model = PLANNER_MODEL, by = 'planner' } = {}) {
+export async function planAfterRound(db, round, { client, model = null, by = 'planner' } = {}) {
+  model ||= PLANNER_MODEL;   // a runner passes null when no model was chosen
   if (!client) throw new O.OrchestratorError('The planner needs the Claude API (ANTHROPIC_API_KEY).');
   const vfs = dbVfs(db);
   const pol = policy(db);
   const material = roundMaterial(db, round, vfs, pol);
+  // current models refuse a forced tool choice: the system prompt asks for the tool, and an answer
+  // without it is an error (logged), not an empty plan
   const res = await client.beta.messages.create({
-    model, max_tokens: 4000, system: PLAN_SYSTEM, tools: [PLAN_TOOL], tool_choice: { type: 'tool', name: 'propose' },
-    messages: [{ role: 'user', content: `Write titles and reasons in ${pol.language}.\n\n${JSON.stringify(material, null, 1)}` }],
+    model, max_tokens: 16000, system: PLAN_SYSTEM, tools: [PLAN_TOOL], tool_choice: { type: 'auto' },
+    thinking: { type: 'adaptive' }, output_config: { effort: 'high' },
+    betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+    messages: [{ role: 'user', content: `Write titles and reasons in ${pol.language}. Answer with the propose tool.\n\n${JSON.stringify(material, null, 1)}` }],
   });
-  const input = (res.content || []).find((b) => b.type === 'tool_use' && b.name === 'propose')?.input || {};
+  if (res.stop_reason === 'refusal') throw new O.OrchestratorError(`The planner declined${res.stop_details?.explanation ? `: ${res.stop_details.explanation}` : ''}.`);
+  const call = (res.content || []).find((b) => b.type === 'tool_use' && b.name === 'propose');
+  if (!call) throw new O.OrchestratorError(`The planner answered without proposals (${res.stop_reason || 'no reason given'}).`);
+  const input = call.input || {};
   const leads = new Map(S.listLeads(db).map((l) => [l.id, l]));
   const titles = new Set([...leads.values()].map((l) => norm(l.title)));
   const dropped = pol.droppedTopics.map(norm).filter(Boolean);
