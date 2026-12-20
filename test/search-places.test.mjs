@@ -36,3 +36,19 @@ test('search by place and occupation; the places index', async () => {
     assert.ok(b.people.some((x) => x.kinds.has('marriage')), 'marriages count for the place');
   } finally { globalThis.fetch = realFetch; }
 });
+
+test('site.hideLinksTo: links to the hidden sites and their subdomains are left out, others kept', async () => {
+  const { hideLinks } = await import('../site/js/data.js');
+  const tree = { people: { I1: {
+    links: [{ label: 'Old', url: 'https://www.old.example/people/1' }, { label: 'Kept', url: 'https://kept.example/1' }],
+    oldUrl: 'https://old.example/people/1',
+    occupations: [{ title: 'Smith', sources: [{ title: 'Profile', url: 'http://old.example/p/1' }, { title: 'Census', url: 'https://kept.example/c' }] }],
+    media: [{ id: 'm1', url: 'https://media.old.example/x.jpg', sourceUrl: 'https://notold.example/a' }],
+  } } };
+  hideLinks(tree, ['old.example']);
+  const p = tree.people.I1;
+  assert.deepEqual(p.links.map((l) => l.label), ['Kept']);
+  assert.equal('oldUrl' in p, false);
+  assert.deepEqual(p.occupations[0].sources, [{ title: 'Profile' }, { title: 'Census', url: 'https://kept.example/c' }]);
+  assert.deepEqual(p.media[0], { id: 'm1', sourceUrl: 'https://notold.example/a' });
+});

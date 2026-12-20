@@ -6,6 +6,9 @@
 //                       interface in Danish (site/js/i18n.js)
 //   site.historyPacks   JSON list of packs/history/<name>.json (default ["world"])
 //   site.historyExtra   JSON list of more events: [{ from, to?, title, text? }]
+//   site.hideLinksTo    JSON list of web sites (host names, e.g. ["example.com"]) the site never links
+//                       to: links to them and their subdomains are left out everywhere (a source the
+//                       family no longer uses). The data keeps them.
 //
 // Packs are looked for in <folder of familykeeper.json>/packs/history, then in familykeeper's own.
 
@@ -56,5 +59,6 @@ export function siteConfig(db) {
     title: s['site.title'] || null,
     locale: s['site.locale'] || 'en',
     history: historyEvents(json(s['site.historyPacks'], ['world']), json(s['site.historyExtra'], [])),
+    hideLinksTo: [].concat(json(s['site.hideLinksTo'], [])).map((h) => String(h).trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '')).filter(Boolean),
   };
 }

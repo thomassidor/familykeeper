@@ -250,6 +250,7 @@ are most likely to want:
 | `site.locale` | the site's language (`da` is Danish, anything else English) and how names sort and fold, e.g. `en`, `da`, `de` |
 | `site.historyPacks` | timeline packs from `packs/history/`, e.g. `["world","dk"]` |
 | `site.historyExtra` | your own timeline events, `[{"from":1893,"to":1914,"title":"…","text":"…"}]` |
+| `site.hideLinksTo` | web sites the site never links to, e.g. `["example.com"]`: a source you no longer use (the data keeps the links) |
 | `tree.rootPerson` | who the site starts from (a person id) |
 | `privacy.assumeDeceasedAfterYears` | people born longer ago than this count as deceased (default 100) |
 | `ai.model`, `ai.familyContext` | the model for photo dating, and a sentence about the family it is told |

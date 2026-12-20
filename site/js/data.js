@@ -8,7 +8,7 @@ import { N_ } from './i18n.js';
 export const DATA_BASE = 'data/';
 
 let T = null;          // raw tree
-let S = { title: null, locale: 'en', history: [] };   // data/site.json (core/site-config.mjs)
+let S = { title: null, locale: 'en', history: [], hideLinksTo: [] };   // data/site.json (core/site-config.mjs)
 let searchIndex = null;
 let surnameIndex = null;
 let dataVersion = 0;   // goes up each time the tree is loaded again or the photo overlay applied: views with caches check it
@@ -38,6 +38,7 @@ export async function loadTree({ site = loadSite() } = {}) {
       searchIndex = null; surnameIndex = null; placeIdx = null; dataVersion++;
       setTextFixes(T.meta.textFixes);
       await site;
+      hideLinks(T, S.hideLinksTo);
       return T;
     } catch (e) {
       lastErr = e;
@@ -45,6 +46,34 @@ export async function loadTree({ site = loadSite() } = {}) {
     }
   }
   throw lastErr;
+}
+
+/**
+ * Leave out every link to the given web sites (site.hideLinksTo: host names, their subdomains too):
+ * a person's links elsewhere go, and a source, photo or album keeps its title but loses its web
+ * address (any `url` or `…Url` field). Changes `tree` in place.
+ */
+export function hideLinks(tree, hosts) {
+  const hs = arr(hosts).map((h) => String(h).toLowerCase()).filter(Boolean);
+  if (!hs.length) return tree;
+  const hidden = (v) => {
+    if (typeof v !== 'string' || !/^https?:\/\//i.test(v)) return false;
+    let host;
+    try { host = new URL(v).hostname.toLowerCase(); } catch { return false; }
+    return hs.some((h) => host === h || host.endsWith(`.${h}`));
+  };
+  const walk = (o) => {
+    if (Array.isArray(o)) { for (const x of o) walk(x); return; }
+    if (!o || typeof o !== 'object') return;
+    for (const k of Object.keys(o)) {
+      const v = o[k];
+      if ((k === 'url' || k.endsWith('Url')) && hidden(v)) delete o[k];
+      else if (k === 'links' && Array.isArray(v)) o[k] = v.filter((l) => !hidden(l?.url));
+      else if (v && typeof v === 'object') walk(v);
+    }
+  };
+  walk(tree);
+  return tree;
 }
 
 export const meta = () => T.meta;

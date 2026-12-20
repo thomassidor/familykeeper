@@ -81,3 +81,17 @@ test('a place written several ways gets one name: the written town the found lab
   assert.equal(placeTitle(ix('Albion'), ['Albion']), 'Albion');
   assert.equal(placeTitle({ id: 'x', kind: 'town' }, ['HIGH STREET 4, Millbrook', 'Millbrook']), 'Millbrook', 'no label: the shortest name');
 });
+
+test('an education lights up its place but is no move: the person stays where they lived', () => {
+  const events = [
+    ev(['A'], 'birth', 1900.5, 'Millbrook'),
+    ev(['A'], 'education', 1918.5, 'Riverton'),
+    ev(['A'], 'death', 1960.5, 'Millbrook'),
+  ];
+  const { people, places } = buildRoutes({ events, locate, lifeOf: () => ({ died: 1960.5, deceased: true }), now: 2026.99 });
+  const a = people.get('A');
+  assert.equal(a.visits.length, 1);
+  assert.deepEqual(legsUntil(a), []);
+  assert.equal(positionAt(a, 1918.5).loc.id, locate('Millbrook').id);
+  assert.deepEqual(places.get(locate('Riverton').id).events.map((e) => e.type), ['education']);
+});

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The map no longer moves people to where they studied.** An education lights up its place, but
+  the school's town is not taken as where the person lived: their dot stays put.
+- **A setting to stop linking to a site.** `site.hideLinksTo` (a JSON list of host names, e.g.
+  `["example.com"]`) leaves out every link to those sites and their subdomains: a person's "Also on"
+  links, and the web addresses of sources, photos and albums. The links stay in the data.
 - **A faster site, above all on a phone.**
   - The server compresses text (brotli or gzip): the tree is about a ninth of the size on the wire.
   - The site's scripts and styles are served under a versioned address that browsers keep; photos and
