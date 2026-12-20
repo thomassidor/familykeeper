@@ -16,6 +16,7 @@ import { callTool } from '../core/research/tools.mjs';
 import { serveMcp } from '../core/research/mcp.mjs';
 import { runTask } from '../core/research/runner-api.mjs';
 import { tmpdir } from './helpers.mjs';
+import { shortTitle } from '../core/text.mjs';
 
 const GED = `0 HEAD
 1 CHAR UTF-8
@@ -461,18 +462,33 @@ test('a whole round from Claude Code over MCP: brief, fetch, image, findings, pr
   db.close();
 });
 
+test('shortTitle: the first sentence, or a cut at a whole word, never after an abbreviation', () => {
+  assert.equal(shortTitle('  Short   one. '), 'Short one.');
+  const t = shortTitle(`Add Peter Smith (b. 3 May 1801, d. 1870) to the tree as Mary's first husband and the boy's stepfather in St. John's. ${'More words here. '.repeat(10)}`);
+  assert.equal(t, "Add Peter Smith (b. 3 May 1801, d. 1870) to the tree as Mary's first husband and the boy's stepfather in St. John's.");
+  const cut = shortTitle('word '.repeat(60));
+  assert.ok(cut.length <= 140 && cut.endsWith('word…'), cut);
+});
+
 test('approving proposals changes the plan; autonomous mode applies plan changes at once', async () => {
   const { db } = demo();
   const r = await O.startRound(db, { max: 1 });
   const id = r.tasks[0].id;
   await fetchForTask(db, { taskId: id, url: `${base}/record/1` });   // searched, and found nothing
-  await callTool(db, 'finish_task', { task_id: id, summary: 'Nothing found.', open_questions: ['Try the 1880 census.'] });
+  const long = `Read the 1887 marriage of Carl and Anna (b. 2 Mar 1856, St. Mary's parish), with the witnesses and remarks, to settle her parents. Then look for their first child.`;
+  await callTool(db, 'finish_task', { task_id: id, summary: 'Nothing found.', open_questions: ['Try the 1880 census.', long] });
+  // a long question: its first sentence is the title, and the whole question is kept in why
+  const longLead = S.listProposals(db, 'open').find((p) => p.kind === 'new-lead' && p.payload.title.startsWith('Read the 1887'));
+  assert.equal(longLead.payload.title, long.slice(0, long.indexOf(' Then')));
+  assert.ok(longLead.payload.why.startsWith(long));
   const lead = S.listProposals(db, 'open').find((p) => p.kind === 'lead-state');
   O.decide(db, lead.id, true, { by: 'test' });
   assert.equal(S.getLead(db, 'carl-baptism').state, 'done');
-  const nl = S.listProposals(db, 'open').find((p) => p.kind === 'new-lead');
+  const nl = S.listProposals(db, 'open').find((p) => p.kind === 'new-lead' && p.payload.title === 'Try the 1880 census.');
   O.decide(db, nl.id, true, { by: 'test' });
   assert.ok(S.listLeads(db).some((l) => l.title === 'Try the 1880 census.' && l.state === 'ready'));
+  O.decide(db, longLead.id, true, { by: 'test' });
+  assert.ok(S.listLeads(db).some((l) => l.title === longLead.payload.title && l.why.startsWith(long)));
   assert.throws(() => O.decide(db, nl.id, false), /approved already/);
   assert.ok(db.auditLog(20).some((a) => a.action === 'research.proposal.approve'));
 

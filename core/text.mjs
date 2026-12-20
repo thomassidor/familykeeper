@@ -24,3 +24,18 @@ export const AREA_WORDS = ['village', 'herred', 'hundred', 'township', 'gemeinde
 const words = (list) => new RegExp(`\\b(${list.join('|')})\\b`, 'gi');
 export const PARISH_RE = words(PARISH_WORDS);
 export const PLACE_WORDS_RE = words([...PARISH_WORDS, ...AREA_WORDS]);
+
+/**
+ * A title for a longer text: its first sentence when that fits in max characters, else the text cut at
+ * the last whole word with "…". Text that fits is returned as it is (spaces collapsed). Never cuts a word.
+ */
+export function shortTitle(s, max = 140) {
+  const text = String(s ?? '').replace(/\s+/g, ' ').trim();
+  if (text.length <= max) return text;
+  // a sentence ends at . ? or ! before a capital, not after a short word ("b.", "c.", "St.")
+  const first = text.match(/^(.+?(?<!(?:^|[\s(])\p{L}{1,3})[.?!])(?=\s+["'(]?\p{Lu})/u)?.[1];
+  if (first && first.length <= max && first.length >= 20) return first;
+  const cut = text.slice(0, max - 1);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:–—-]+$/u, '')}…`;
+}

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Suggested leads keep the whole question.** A researcher's open question became a suggested lead
+  whose title was the question's first 140 characters, cut mid-word, and the rest was lost. Now the
+  title is its first sentence, or the start cut at a whole word with "…", and a longer question is kept
+  whole in the lead's "why", which the queue, the plan and the next task's brief show. The planner's
+  suggested leads are shortened the same way.
 - **One Photos page for every photo.** Photos → All photos (`#/photos`) replaces Albums, which showed only
   the photos of imports that came with albums. It has every photo once, from people's pages, uploads
   and imported albums, tagged or not, oldest first (or newest first, or as added), 240 at a time. Filter
