@@ -14,6 +14,8 @@ import { editableEvents, eventsBase, setEvents, setSources, editableSources, sou
 import { revert } from '../core/revert.mjs';
 import { treeToGedcom } from '../core/gedcom-export.mjs';
 import { tmpdir } from './helpers.mjs';
+// personal sign-in codes, made with the test database
+let adminCode;
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 function stored(name) {
@@ -110,12 +112,12 @@ test('the command line lists, adds and removes life events', () => {
 test('over HTTP: the form gets events, sources and marriages and stores them in one change', async (t) => {
   const { db, file } = stored('ev-http');
   const { createAuth } = await import('../server/auth.mjs');
-  createAuth(db).setCode('admin', 'admin-code-1');
+  adminCode = createAuth(db).addUser({ name: 'Test Admin', role: 'admin' }).code;
   db.close();
   const { startServer, signIn } = await import('./helpers.mjs');
   const s = await startServer(file);
   t.after(() => s.stop());
-  const cookie = await signIn(s.base, 'admin-code-1');
+  const cookie = await signIn(s.base, adminCode);
   const get = async () => (await fetch(`${s.base}/api/people/I1`, { headers: { Cookie: cookie } })).json();
   const info = await get();
   assert.ok(info.eventTypes.length > 10);

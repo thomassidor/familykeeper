@@ -12,6 +12,8 @@ import { createAuth } from '../server/auth.mjs';
 import { storeTree } from '../core/tree-store.mjs';
 import { createService } from '../server/service.mjs';
 import { tmpdir, startServer, signIn } from './helpers.mjs';
+// personal sign-in codes, made with the test database
+let adminCode;
 
 function demoDb(name) {
   const dir = tmpdir(name);
@@ -19,7 +21,7 @@ function demoDb(name) {
   const db = openDb(dbFile);
   loadDemo(db);
   storeTree(db, { actor: 'cli' });
-  createAuth(db).setCode('admin', 'admin-code-1');
+  adminCode = createAuth(db).addUser({ name: 'Test Admin', role: 'admin' }).code;
   db.close();
   return { dir, dbFile };
 }
@@ -39,7 +41,7 @@ test('text is compressed as the browser accepts, and an unchanged one is a 304',
   const { dbFile } = demoDb('caching-compress');
   const s = await startServer(dbFile);
   t.after(() => s.stop());
-  const Cookie = await signIn(s.base, 'admin-code-1');
+  const Cookie = await signIn(s.base, adminCode);
 
   const plain = await get(`${s.base}/data/tree.json`, { Cookie });
   assert.equal(plain.status, 200);
@@ -76,7 +78,7 @@ test('index.html points at versioned addresses, which browsers keep; the tree is
   const { dbFile } = demoDb('caching-versioned');
   const s = await startServer(dbFile);
   t.after(() => s.stop());
-  const Cookie = await signIn(s.base, 'admin-code-1');
+  const Cookie = await signIn(s.base, adminCode);
 
   const index = await get(`${s.base}/`, { Cookie });
   assert.equal(index.status, 200);

@@ -7,6 +7,8 @@ import { openDb } from '../core/db.mjs';
 import { loadDemo } from '../core/demo.mjs';
 import { storeTree } from '../core/tree-store.mjs';
 import { tmpdir, startServer, signIn } from './helpers.mjs';
+// personal sign-in codes, made with the test database
+let viewerCode;
 
 test('contributors mark faces; anyone answers "Who is this?"; a viewer\'s answer waits for a check', async (t) => {
   const file = path.join(tmpdir('faces'), 'demo.fkdb');
@@ -15,7 +17,7 @@ test('contributors mark faces; anyone answers "Who is this?"; a viewer\'s answer
   storeTree(db, { actor: 'cli' });
   const { createAuth } = await import('../server/auth.mjs');
   const auth = createAuth(db);
-  auth.setCode('viewer', 'viewer-code-1');
+  viewerCode = auth.addUser({ name: 'Test Viewer', role: 'viewer' }).code;
   const carl = auth.addUser({ name: 'Carl', role: 'contributor' }).code;
   const vera = auth.addUser({ name: 'Vera', role: 'viewer' }).code;
   db.close();

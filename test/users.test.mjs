@@ -4,6 +4,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -17,7 +18,6 @@ import { storeTree } from '../core/tree-store.mjs';
 import { tmpdir } from './helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const ADMIN = 'shared-admin-code';
 let server, base, dbFile;
 const codes = {};
 
@@ -29,7 +29,6 @@ before(async () => {
   loadDemo(db);
   storeTree(db);
   const auth = createAuth(db);
-  auth.setCode('admin', ADMIN);
   for (const [name, role] of [['Vera', 'viewer'], ['Carl', 'contributor'], ['Cleo', 'contributor'], ['Ada', 'admin']]) codes[name] = auth.addUser({ name, role }, 'test').code;
   db.close();
   const port = await freePort();
@@ -54,15 +53,24 @@ async function signIn(code) {
 }
 const jsonOf = async (r) => ({ status: r.status, body: await r.json() });
 
-test('the shared admin code cannot be turned off while no personal admin account is active', () => {
-  const db = openDb(path.join(tmpdir('users-unit'), 'u.fkdb'));
+test('an upgraded database drops the shared codes older versions had, and their sessions are refused', () => {
+  const file = path.join(tmpdir('users-unit'), 'u.fkdb');
+  let db = openDb(file);
   const auth = createAuth(db);
-  auth.setCode('admin', 'some-admin-code');
-  assert.throws(() => auth.clearCode('admin'), /personal admin/);
-  auth.addUser({ name: 'Admin', role: 'admin' });
-  auth.clearCode('admin');
-  assert.equal(auth.sharedCodes().admin, false);
-  assert.equal(auth.signIn('some-admin-code'), null);
+  // as an older version left it: a shared admin code, and no migration 11 yet
+  db.raw.exec("INSERT INTO secrets (key, value, updated_at) VALUES ('code_admin', 'salt:hash', 'x'), ('code_admin_version', '3', 'x'); DELETE FROM schema_migrations WHERE version = 11;");
+  const secret = db.setting('session_secret');
+  db.close();
+  db = openDb(file);
+  assert.equal(db.raw.prepare("SELECT COUNT(*) n FROM secrets WHERE key LIKE 'code%'").get().n, 0, 'the shared codes are gone');
+  assert.equal(db.setting('session_secret'), secret, 'other secrets stay');
+  // a session cookie of the shared admin code, signed with the right key, signs in no one
+  const body = `admin.${Date.now() + 864e5}.3`;
+  const sig = crypto.createHmac('sha256', secret).update(body).digest('base64url');
+  assert.equal(createAuth(db).principalFromRequest({ headers: { cookie: `ft_session=${body}.${sig}` } }), null);
+  assert.equal(createAuth(db).hasAdmin(), false);
+  createAuth(db).addUser({ name: 'Admin', role: 'admin' });
+  assert.equal(createAuth(db).hasAdmin(), true);
   db.close();
 });
 
@@ -193,16 +201,13 @@ test('a reset code signs the old sessions out', async () => {
   await signIn(codes.Vera);
 });
 
-test('shared codes: the admin code cannot be turned off without a personal admin, and turning off signs out', async () => {
-  const shared = await signIn(ADMIN);
-  const me = await (await req('/api/me', { cookie: shared })).json();
-  assert.deepEqual([me.role, me.shared, me.name], ['admin', true, 'Shared admin code']);
-  const r = await jsonOf(await req('/api/admin/users/shared/admin/off', { cookie: shared, method: 'POST', body: {} }));
-  assert.equal(r.status, 200, 'Ada is an active admin');
-  assert.equal(r.body.signedOut, true);
-  assert.equal((await req('/api/me', { cookie: shared })).status, 200);
-  assert.deepEqual(await (await req('/api/me', { cookie: shared })).json(), { role: null });
-  assert.equal((await req('/api/login', { method: 'POST', body: { code: ADMIN } })).status, 401);
+test('there are no shared codes to set or turn off', async () => {
+  const ada = await signIn(codes.Ada);
+  const me = await (await req('/api/me', { cookie: ada })).json();
+  assert.deepEqual([me.role, me.name, 'shared' in me], ['admin', 'Ada', false]);
+  assert.equal('shared' in (await (await req('/api/admin/users', { cookie: ada })).json()), false);
+  assert.equal((await req('/api/admin/users/shared/admin/off', { cookie: ada, method: 'POST', body: {} })).status, 404);
+  assert.equal((await req('/api/admin/data/codes', { cookie: ada, method: 'POST', body: { role: 'viewer', code: 'abcdef' } })).status, 404);
 });
 
 test('the change log names everyone, filters by who and by kind, and holds no codes', async () => {
@@ -211,8 +216,8 @@ test('the change log names everyone, filters by who and by kind, and holds no co
   assert.equal((await req('/api/admin/data/settings/site.title', { cookie: ada, method: 'PUT', body: { value: 'The demo family' } })).status, 200);
   const { log, actors } = await (await req('/api/admin/log?limit=500', { cookie: ada })).json();
   const names = new Set(log.map((r) => r.actorName));
-  for (const n of ['Carl', 'Ada', 'Shared admin code']) assert.ok(names.has(n), `${n} is in the log`);
-  for (const a of ['person.add', 'person.update', 'person.link', 'person.unlink', 'person.delete', 'settings.set', 'user.add', 'user.update', 'user.disable', 'user.code.reset', 'auth.code.off', 'auth.signin']) {
+  for (const n of ['Carl', 'Ada']) assert.ok(names.has(n), `${n} is in the log`);
+  for (const a of ['person.add', 'person.update', 'person.link', 'person.unlink', 'person.delete', 'settings.set', 'user.add', 'user.update', 'user.disable', 'user.code.reset', 'auth.signin']) {
     assert.ok(log.some((r) => r.action === a), `${a} is logged`);
   }
   assert.equal(log.find((r) => r.action === 'settings.set').actorName, 'Ada', 'admin-page changes name who made them');
@@ -221,7 +226,7 @@ test('the change log names everyone, filters by who and by kind, and holds no co
   const mine = await (await req(`/api/admin/log?actor=${encodeURIComponent(adaId)}&action=user.`, { cookie: ada })).json();
   assert.ok(mine.log.length && mine.log.every((r) => r.actorName === 'Ada' && r.action.startsWith('user.')));
   const text = JSON.stringify(log);
-  for (const c of [...Object.values(codes), ADMIN]) assert.ok(!text.includes(c), 'no code in the log');
+  for (const c of Object.values(codes)) assert.ok(!text.includes(c), 'no code in the log');
 });
 
 test('a backup without secrets has no personal code hashes either', async () => {

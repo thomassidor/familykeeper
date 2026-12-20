@@ -1,7 +1,7 @@
 // Memories about a person and comments on a photo (core/memories.mjs). Everyone signed in:
 //
-//   GET    /api/memories?person=<id> | ?photo=<media key>   { items, canWrite, needName }
-//   POST   /api/memories   { person | photo, body, name? }  name: when signed in with a shared code
+//   GET    /api/memories?person=<id> | ?photo=<media key>   { items, canWrite }
+//   POST   /api/memories   { person | photo, body }
 //   PATCH  /api/memories/<id>   { body }                    the author, or an admin
 //   DELETE /api/memories/<id>                               the author, or an admin (it can be undone)
 //
@@ -27,7 +27,7 @@ export function createMemoriesApi({ svc, json, readJson }) {
       const person = query.get('person'), photo = query.get('photo');
       if (!person && !photo) return json(res, 400, { error: 'Say whose memories: ?person=<id> or ?photo=<key>.' });
       const rows = person ? memoriesFor(db, 'person', aliasesOf(person)) : memoriesFor(db, 'photo', [photo]);
-      return json(res, 200, { items: rows.map((r) => shownMemory(db, r, who)), canWrite: true, needName: Boolean(who.shared) });
+      return json(res, 200, { items: rows.map((r) => shownMemory(db, r, who)), canWrite: true });
     }
     if (parts.length === 1 && m === 'POST') {
       const b = (await readJson(req)) || {};
@@ -36,7 +36,7 @@ export function createMemoriesApi({ svc, json, readJson }) {
       if (!kind) return json(res, 400, { error: 'Say who or which photo it is about.' });
       if (kind === 'person' && !svc.catalog.life(subject)) return json(res, 404, { error: `There is no person ${subject} in the tree.` });
       if (kind === 'photo' && !svc.catalog.get(subject)) return json(res, 404, { error: 'There is no such photo.' });
-      const id = addMemory(db, who, { kind, subject, body: b.body, name: b.name, label: label(kind, subject) });
+      const id = addMemory(db, who, { kind, subject, body: b.body, label: label(kind, subject) });
       return json(res, 200, { item: shownMemory(db, memoryRow(db, id), who) });
     }
     if (parts.length === 2) {

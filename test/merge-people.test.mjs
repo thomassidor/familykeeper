@@ -14,6 +14,8 @@ import { setEvents } from '../core/person-events.mjs';
 import { findDuplicates, comparePeople, mergePeople, dismissPair, dismissedPairs } from '../core/merge-people.mjs';
 import { revert } from '../core/revert.mjs';
 import { tmpdir } from './helpers.mjs';
+// personal sign-in codes, made with the test database
+let viewerCode, adminCode;
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tree = (db) => JSON.parse(treeJson(db).json);
@@ -109,13 +111,13 @@ test('over HTTP: admins list, compare, merge and dismiss; others may not', async
   const { db, file, dup } = withDuplicate('merge-http');
   const { createAuth } = await import('../server/auth.mjs');
   const auth = createAuth(db);
-  auth.setCode('admin', 'admin-code-1');
-  auth.setCode('viewer', 'viewer-code-1');
+  adminCode = auth.addUser({ name: 'Test Admin', role: 'admin' }).code;
+  viewerCode = auth.addUser({ name: 'Test Viewer', role: 'viewer' }).code;
   db.close();
   const { startServer, signIn } = await import('./helpers.mjs');
   const s = await startServer(file);
   t.after(() => s.stop());
-  const admin = await signIn(s.base, 'admin-code-1'), viewer = await signIn(s.base, 'viewer-code-1');
+  const admin = await signIn(s.base, adminCode), viewer = await signIn(s.base, viewerCode);
   const call = (p, cookie, opts = {}) => fetch(`${s.base}${p}`, { ...opts, headers: { Cookie: cookie, 'Content-Type': 'application/json' } });
   assert.equal((await call('/api/admin/duplicates', viewer)).status, 403);
   const list = await (await call('/api/admin/duplicates', admin)).json();

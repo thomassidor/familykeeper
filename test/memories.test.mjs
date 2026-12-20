@@ -15,30 +15,29 @@ test('memories: anyone signed in writes, the author or an admin changes, removal
   storeTree(db, { actor: 'cli' });
   const { createAuth } = await import('../server/auth.mjs');
   const auth = createAuth(db);
-  auth.setCode('viewer', 'viewer-code-1');
-  auth.setCode('admin', 'admin-code-1');
+  const admin = auth.addUser({ name: 'Ada', role: 'admin' }).code;
   const vera = auth.addUser({ name: 'Vera', role: 'viewer' }).code;
   const carl = auth.addUser({ name: 'Carl', role: 'contributor' }).code;
+  // written with the shared viewer code older versions had: the name the writer gave is kept
+  db.raw.prepare("INSERT INTO memories (subject_kind, subject, body, author_actor, author_name, created_at) VALUES ('person', 'I1', 'He sang\nevery Sunday.', 'viewer', 'Aunt May', '2020-01-01T00:00:00.000Z')").run();
   db.close();
   const s = await startServer(file);
   t.after(() => s.stop());
-  const [shared, v, c, a] = [await signIn(s.base, 'viewer-code-1'), await signIn(s.base, vera), await signIn(s.base, carl), await signIn(s.base, 'admin-code-1')];
+  const [v, c, a] = [await signIn(s.base, vera), await signIn(s.base, carl), await signIn(s.base, admin)];
   const call = async (p, cookie, method = 'GET', body) => {
     const r = await fetch(`${s.base}${p}`, { method, headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
     return { status: r.status, body: await r.json() };
   };
 
   assert.equal((await fetch(`${s.base}/api/memories?person=I1`)).status, 401);
-  let r = await call('/api/memories?person=I1', shared);
-  assert.deepEqual([r.body.items, r.body.needName], [[], true]);
-  assert.equal((await call('/api/memories', shared, 'POST', { person: 'I1', body: 'He sang.' })).status, 400, 'a shared code gives a name');
-  r = await call('/api/memories', shared, 'POST', { person: 'I1', body: '  He sang  \r\nevery Sunday. ', name: 'Aunt May' });
+  let r = await call('/api/memories?person=I1', v);
+  assert.deepEqual(r.body.items.map((x) => [x.author, x.canChange]), [['Aunt May', false]], 'an older memory keeps the name given with it');
+  assert.equal((await call('/api/memories?person=I1', a)).body.items[0].canChange, true, 'an admin may change it');
+  r = await call('/api/memories', v, 'POST', { person: 'I1', body: '  I remember  \r\nhis hat. ', name: 'Someone else' });
   assert.equal(r.status, 200);
-  assert.equal(r.body.item.body, 'He sang\nevery Sunday.');
-  assert.equal(r.body.item.author, 'Aunt May');
-  assert.equal(r.body.item.canChange, false, 'a shared code cannot change it afterwards');
-  const vm = (await call('/api/memories', v, 'POST', { person: 'I1', body: 'I remember his hat.' })).body.item;
-  assert.equal(vm.author, 'Vera');
+  const vm = r.body.item;
+  assert.equal(vm.body, 'I remember\nhis hat.');
+  assert.equal(vm.author, 'Vera', 'the author is who signed in, whatever name is sent');
   assert.equal(vm.canChange, true);
   assert.equal((await call('/api/memories', v, 'POST', { person: 'NOPE', body: 'x' })).status, 404);
   assert.equal((await call('/api/memories', v, 'POST', { person: 'I1', body: '   ' })).status, 400);
@@ -54,7 +53,7 @@ test('memories: anyone signed in writes, the author or an admin changes, removal
   const db2 = openDb(file);
   const del = db2.raw.prepare("SELECT id FROM audit_log WHERE action = 'memory.delete'").get().id;
   const edit = db2.raw.prepare("SELECT detail FROM audit_log WHERE action = 'memory.edit'").get();
-  assert.equal(JSON.parse(edit.detail).before, 'I remember his hat.');
+  assert.equal(JSON.parse(edit.detail).before, 'I remember\nhis hat.');
   db2.close();
   assert.equal((await call(`/api/revert/${del}`, c, 'POST')).status, 403, 'not Carl\'s memory');
   assert.equal((await call(`/api/revert/${del}`, a, 'POST')).status, 200);
@@ -80,8 +79,8 @@ test('memories follow a person merged into another', async () => {
   const s = await startServer(file);
   try {
     const { createAuth } = await import('../server/auth.mjs');
-    const db3 = openDb(file); createAuth(db3).setCode('viewer', 'viewer-code-1'); db3.close();
-    const cookie = await signIn(s.base, 'viewer-code-1');
+    const db3 = openDb(file); const { code } = createAuth(db3).addUser({ name: 'Vera', role: 'viewer' }); db3.close();
+    const cookie = await signIn(s.base, code);
     const r = await (await fetch(`${s.base}/api/memories?person=I8`, { headers: { Cookie: cookie } })).json();
     assert.deepEqual(r.items.map((x) => x.body), ['Kind and funny.']);
     const db4 = openDb(file);

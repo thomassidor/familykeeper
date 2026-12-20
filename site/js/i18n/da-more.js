@@ -208,7 +208,6 @@ export default {
   'Look back a year': 'Se et år tilbage',
 
   // views/account.js
-  'You are signed in with a shared code, so the site does not know who you are. Ask an admin for a code of your own.': 'Du er logget ind med en fælles kode, så siden ved ikke, hvem du er. Bed en administrator om din egen kode.',
   'You in the tree': 'Dig i træet',
   'Birthdays in your calendar': 'Fødselsdage i din kalender',
   'The weekly e-mail': 'Den ugentlige e-mail',

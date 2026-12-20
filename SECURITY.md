@@ -8,8 +8,8 @@ details, research notes. Treat a running instance like any other private web app
 - **Personal sign-in codes** with a role (viewer, contributor, admin), made by an admin and shown once.
   Codes are random (about 59 bits), stored as an HMAC (to find the account) and a scrypt hash; the role
   is read on every request, so a change of role or a turned-off account takes effect at once. Resetting
-  a code or turning an account off signs its sessions out. The older shared viewer and admin codes are
-  stored as scrypt hashes and can be turned off. `backup --no-secrets` leaves every code hash out.
+  a code or turning an account off signs its sessions out. There are no shared codes: every sign-in is one
+  person. `backup --no-secrets` leaves every code hash out.
   Sign-in attempts are rate limited.
 - **Roles are checked on the server**: viewers only read; contributors may add and change people and
   their family links (and remove only people they added themselves); only admins reach the admin API.

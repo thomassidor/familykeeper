@@ -1,10 +1,10 @@
-// Memories about a person and comments on a photo. Everyone signed in writes them (viewers too; with
-// a shared code they give their name). The author changes or removes their own; admins any. Removing
+// Memories about a person and comments on a photo. Everyone signed in writes them (viewers too). The
+// author changes or removes their own; admins any. Removing
 // keeps the row (deleted_at), so it can be undone from the change log.
 //
 //   memoriesFor(db, kind, subjects)        the live ones, oldest first
 //   recentMemories(db, { since, limit })   newest first, for "What's new"
-//   addMemory(db, who, { kind, subject, body, name, label }, opts)   -> id
+//   addMemory(db, who, { kind, subject, body, label }, opts)   -> id
 //   editMemory(db, who, id, body, opts) / removeMemory(db, who, id, opts) / restoreMemory(db, id, actor, opts)
 //   mayChangeMemory(row, who)
 //
@@ -25,7 +25,8 @@ const cleanBody = (body) => {
 
 export const memoryRow = (db, id) => db.raw.prepare('SELECT * FROM memories WHERE id = ?').get(Number(id)) || null;
 
-/** The author's name for showing: the name given with a shared code, or the user's name now. */
+/** The author's name for showing: the user's name now, or the name kept with it (older memories
+ *  written with a shared code had the writer's name typed in). */
 function authorOf(db, r) {
   if (r.author_actor.startsWith('user:')) {
     const u = db.raw.prepare('SELECT name FROM users WHERE id = ?').get(Number(r.author_actor.slice(5)));
@@ -37,13 +38,13 @@ function authorOf(db, r) {
 export function shownMemory(db, r, who = null) {
   return {
     id: r.id, kind: r.subject_kind, subject: r.subject, body: r.body, author: authorOf(db, r),
-    at: r.created_at, edited: r.updated_at || null, mine: Boolean(who && !who.shared && r.author_actor === who.actor),
+    at: r.created_at, edited: r.updated_at || null, mine: Boolean(who && r.author_actor === who.actor),
     canChange: mayChangeMemory(r, who),
   };
 }
 
-/** The author (a personal sign-in, not a shared code: those are many people) or an admin. */
-export const mayChangeMemory = (r, who) => Boolean(who && (who.role === 'admin' || (!who.shared && r.author_actor === who.actor)));
+/** The author or an admin. */
+export const mayChangeMemory = (r, who) => Boolean(who && (who.role === 'admin' || r.author_actor === who.actor));
 
 export function memoriesFor(db, kind, subjects) {
   const list = [...new Set([].concat(subjects).filter(Boolean).map(String))];
@@ -62,12 +63,11 @@ export function memoryCounts(db, kind) {
   return new Map(db.raw.prepare('SELECT subject, COUNT(*) n FROM memories WHERE subject_kind = ? AND deleted_at IS NULL GROUP BY subject').all(kind).map((r) => [r.subject, r.n]));
 }
 
-export function addMemory(db, who, { kind, subject, body, name = null, label = null }, opts = {}) {
+export function addMemory(db, who, { kind, subject, body, label = null }, opts = {}) {
   if (!KINDS.has(kind)) throw bad('A memory is about a person or a photo.');
   if (!subject) throw bad('Say who or which photo it is about.');
   const text = cleanBody(body);
-  let author = who.shared ? String(name || '').trim().slice(0, 80) : who.name || null;
-  if (who.shared && !author) throw bad('Give your name, so the family knows who wrote it.');
+  const author = who.name || null;
   const at = now();
   const id = Number(db.raw.prepare('INSERT INTO memories (subject_kind, subject, body, author_actor, author_name, created_at) VALUES (?, ?, ?, ?, ?, ?)')
     .run(kind, String(subject), text, who.actor, author, at).lastInsertRowid);
