@@ -144,7 +144,7 @@ async function renderAdmin(rest, params) {
     titled(`${t('Photo')} · ${t('Admin')}`);
   } else if (page === 'research') {
     const { renderAdminResearch } = await import('./views/admin-research.js');
-    await renderAdminResearch(app);
+    await renderAdminResearch(app, key);
   } else if (page === 'users') {
     const { renderAdminUsers } = await import('./views/admin-users.js');
     await renderAdminUsers(app);

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Admin → Research reads at a glance.** The page was one long scroll; now the research switch
+  stays on top and the rest is in tabs: Overview (what waits for you, by kind; each family line's
+  areas, open leads and findings; the next round; the latest events), Needs you (the queue by kind,
+  each with a line on what it is and what its buttons do; suggested leads under the area they would
+  join; and the leads only you can do), Plan (with a family-line filter; leads are one line until
+  opened), Findings, Sources (blocked ones first) and Log. Approving or rejecting keeps you on the same
+  tab and at the same place, so a long queue can be worked through. The address keeps the tab.
 - **A corrected name keeps the old one as "as in the imported tree"**, without naming where the tree
   was imported from.
 - **The map no longer moves people to where they studied.** An education lights up its place, but
