@@ -98,10 +98,8 @@ export function renderHome(app) {
   const visible = people.filter((p) => !D.isPrivate(p));
   const births = visible.map((p) => D.birthEvent(p)?.date?.year).filter(Boolean);
   const earliest = births.length ? Math.min(...births) : null;
-  // a photo with several people sits on each of their pages: count it once, and add album photos nobody is tagged in
-  const photoKeys = new Set(people.flatMap((p) => D.photos(p).map(D.mediaKey)));
-  for (const set of D.albumSets()) for (const a of set.albums) for (const m of a.photos || []) photoKeys.add(D.mediaKey(m));
-  const photoCount = photoKeys.size;
+  // a photo with several people sits on each of their pages: counted once, with album photos nobody is tagged in
+  const photoCount = D.allPhotos().length;
   const famCount = D.familyCount();
 
   // generations: depth of ancestors above root

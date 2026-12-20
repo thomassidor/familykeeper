@@ -446,6 +446,32 @@ export function albumSets() {
   return Object.entries(T.albums && typeof T.albums === 'object' ? T.albums : {}).map(([id, a]) => ({ id, ...a, albums: arr(a?.albums) }));
 }
 
+let photoIdx = null, photoIdxVersion = -1;
+/**
+ * Every photo in the tree once, from people's pages and from the photo albums (photos nobody is
+ * tagged in are only there): { m, key, album } in the order they came, `album` { set, id, title } when
+ * it is in one. Flags and coats of arms used as profile pictures are left out, and so are the photos of
+ * people the site keeps private. `on`: the people whose page the photo is on.
+ */
+export function allPhotos() {
+  if (photoIdx && photoIdxVersion === dataVersion) return photoIdx;
+  const map = new Map();
+  const add = (m, album, on) => {
+    if (!m?.local || (m.kind && m.kind !== 'photo') || m.notAPhoto) return;
+    const key = mediaKey(m) || m.local;
+    let ph = map.get(key);
+    if (!ph) map.set(key, ph = { m, key, album, on: [] });
+    else if (album && !ph.album) ph.album = album;
+    if (on && !ph.on.includes(on)) ph.on.push(on);
+  };
+  // a person's copy first: edits on the site are made there
+  for (const p of Object.values(T.people)) if (!isPrivate(p)) for (const m of photos(p)) add(m, null, p.id);
+  for (const s of albumSets()) for (const a of s.albums) for (const m of arr(a.photos)) add(m, { set: s.id, id: a.id, title: a.title || a.id }, null);
+  photoIdx = [...map.values()];
+  photoIdxVersion = dataVersion;
+  return photoIdx;
+}
+
 export function applyOverlay(ov) {
   if (!ov) return;
   dataVersion++;   // photo tags and dates change what the timeline, cloud and full tree show

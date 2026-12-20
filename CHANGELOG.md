@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **One Photos page for every photo.** Photos → All photos (`#/photos`) replaces Albums, which showed only
+  the photos of imports that came with albums. It has every photo once, from people's pages, uploads
+  and imported albums, tagged or not, oldest first (or newest first, or as added), 240 at a time. Filter
+  by caption, person or nobody named, decade or undated, and source; an imported album is a choice
+  under its source, with its link and credit. Old album addresses (`#/albums/<set>/<album>`) open the
+  page with that album chosen. The start page counts photos the same way, now leaving out flags and
+  coats of arms used as profile pictures.
 - **A plainer map.** The map under Map is now in colour but shows only land, woods, water, borders, the
   main roads and the names of places: no buildings, shop or church symbols, road numbers, street names,
   small roads, paths or railways, and more roads only as you zoom in. It has a light and a dark version
