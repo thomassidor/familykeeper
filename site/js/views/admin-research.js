@@ -181,6 +181,7 @@ export async function renderAdminResearch(app) {
           <button type="button" class="btn btn-primary" data-act="round" ${o.paused || o.round ? 'disabled' : ''}>Start a round</button>
         </div>
         <p class="muted small">${MODE_HELP[o.mode]} A round takes up to ${o.budget.tasksPerRound} ready leads; it runs here with the Claude API (up to $${o.budget.usdPerTask} a task, $${o.budget.usdPerRound} a round, $${o.budget.usdPerDay} a day), or from Claude Code with <code>familykeeper mcp</code>.</p>
+        ${o.requests ? html`<p class="small">Requests in the last 24 hours: <strong>${o.requests.used} of ${o.requests.limit}</strong> (the daily budget, all sources together; a round needs ${o.requests.need} free).${o.requests.enoughAt ? html` <strong>Enough are free for a round at ${when(o.requests.enoughAt)}.</strong>` : ''}</p>` : ''}
         <div class="rs-out" role="status"></div>
       </div>
 
@@ -210,7 +211,7 @@ export async function renderAdminResearch(app) {
       <p class="muted small">The research tools enforce these limits for every agent and task together, and log every request. A source that refuses requests is blocked and its tasks stop.</p>
       <ul class="rs-archives">${o.sources.map((s) => { const [label, cls] = SRC[s.state] || [s.state, 's-off']; return html`<li>
         <div class="rs-q-head"><span class="rs-state ${s.access === 'open' ? cls : 's-off'}">${s.access === 'open' ? label : ACCESS[s.access]}</span> <strong>${s.url ? html`<a href="${s.url}" target="_blank" rel="noopener noreferrer">${s.name}</a>` : s.name}</strong>
-          <span class="muted small">${s.domains.join(', ')}${s.requestsToday ? ` · ${s.requestsToday} requests in 24 h` : ''}</span></div>
+          <span class="muted small">${s.domains.join(', ')}${s.requestsToday ? ` · ${s.requestsToday} of ${s.policy.dailyCap} requests in 24 h` : ''}${s.freeAt ? ` · more from ${when(s.freeAt)}` : ''}</span></div>
         <p>${s.rules}${s.blocked_until ? html` <strong>Blocked until ${when(s.blocked_until)}.</strong>` : ''}${s.unavailable && s.access === 'open' ? html` <span class="muted">(${s.unavailable})</span>` : ''}</p>
         ${s.notes ? html`<details><summary>Notes</summary><p class="small" style="white-space:pre-line">${s.notes}</p></details>` : ''}
         <details><summary>Change</summary><form class="rs-src-form" data-src="${s.id}">

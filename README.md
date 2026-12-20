@@ -188,8 +188,11 @@ The research orchestrator runs rounds of research agents over the research plan 
 database). It is plain code: it picks the ready leads, writes each task's brief, and gives the agents
 its tools. Those tools enforce each source's rules for every agent together: seconds between requests,
 requests per task and per day, how many tasks at once, no signing in, no off-limits sites, nothing about
-people who may be living. Every request is logged; a finding citing a page the task never opened is
-flagged; an archive that refuses requests is blocked and its tasks stop. Results come back as research
+people who may be living. A source's pause after a round holds for every request of a later round. The
+daily request budget (`research.budget.requestsPerDay`, all sources together) and each source's daily cap
+count the last 24 hours; `research status` shows how much is used and when enough is free for a round,
+and no round starts that would stop at its first request. Every request is logged; a finding citing a
+page the task never opened is flagged; an archive that refuses requests is blocked and its tasks stop. Results come back as research
 groups, checked like any other change, and as proposals for you (tree fixes, plan changes, questions).
 A tree fix shows the correction the researcher proposes; approving it (on **Admin → Research**, or
 `research approve <id>`, optionally with your own `field=value` correction) makes it in the tree kept in
