@@ -383,6 +383,20 @@ export const driverTools = [
     },
   },
   {
+    name: 'verify_round',
+    description: "After a round: re-open every page its findings cite, within the archive limits, and check each shows the finding's quote, the person's name and the year. Findings a page does not back up go to the owner as 'check-finding' items. Call it when a round has ended, before reporting to the owner.",
+    input: { type: 'object', properties: { round_id: { type: 'integer', description: 'The round (the latest finished if left out).' } } },
+    async run(db, { round_id = null }, ctx = {}) {
+      const r = round_id ? db.raw.prepare('SELECT * FROM research_rounds WHERE id = ?').get(round_id) : db.raw.prepare("SELECT * FROM research_rounds WHERE status = 'done' ORDER BY id DESC LIMIT 1").get();
+      if (!r) throw new ToolError('No finished round.');
+      if (r.status === 'running') throw new ToolError(`Round ${r.id} is still running.`);
+      const { verifyFindings } = await import('./review.mjs');
+      const v = await verifyFindings(db, { round: r.id, fetchImpl: ctx.fetchImpl, by: 'agent:claude-code' });
+      return { text: [`Round ${r.id}: ${v.checked} finding(s) checked against their pages, ${v.ok} backed up, ${v.flagged.length} to check, ${v.unreachable.length} not reachable, ${v.notChecked} without a web source.`,
+        ...v.flagged.map((f) => `- ${f.finding} (${f.title}): the page does not show ${f.missing.join(', ')}`)].join('\n') };
+    },
+  },
+  {
     name: 'round_report',
     description: 'The report of a round (the latest if no id).',
     input: { type: 'object', properties: { round_id: { type: 'integer' } } },

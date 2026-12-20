@@ -139,5 +139,10 @@ export async function runRound(db, { client = null, model = null, max = null, tr
   await Promise.allSettled(r.tasks.map((t) => runTask(db, t.id, { client, model, fetchImpl, signal })));
   await closeRenderer();
   O.closeRound(db, r.round);
+  if (policy(db).review && !policy(db).paused) {
+    // check the findings against their pages, then plan from the round; neither may lose the round
+    const { reviewRound } = await import('./review.mjs');
+    try { r.review = await reviewRound(db, r.round, { client, fetchImpl, model }); } catch (e) { S.logEvent(db, 'plan', `The review after round ${r.round} failed: ${e.message}`, { roundId: r.round }); }
+  }
   return { ...r, report: db.raw.prepare('SELECT report_md FROM research_rounds WHERE id = ?').get(r.round).report_md };
 }

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Research: a verifier and a planner after each round.**
+  - **The verifier** re-opens every page a finding cites, within each archive's limits (logged like any
+    request), and checks that the page shows the finding's quote, the person's name and the year. A
+    finding its pages do not back up becomes a *check-finding* item for the owner.
+  - **The planner** (Claude API) reads the round and the plan and proposes lead states (done, waiting
+    until a date, needs you), new leads and questions. Its proposals go to the same queue as the
+    researchers'. Leads that exist already, unknown areas and dropped topics are set aside.
+  - Rounds run with `--runner api` do both (setting `research.review`, on by default). Claude Code
+    rounds have a new MCP tool, `verify_round`. The command line has `research verify <round>` and
+    `research review <round>`.
+  - An approved "waiting" lead keeps its date, and a new lead keeps where to search.
 - **Print: person pages, a family book, a pedigree poster.**
   - Person pages print cleanly: black on white whatever the theme, without the menu, buttons or
     forms.
@@ -20,7 +31,6 @@
   - **Places** (`#/places`, in the menu) lists every place named in the tree by country, with a
     filter. Each place's page (`#/place/<key>`) lists who was born, baptised, married, lived, died or
     was buried there, and links to the map, which now opens on a place with `#/map?place=<name>`.
-
 - **A to-do list.** **To do** (`#/todo`, in the menu for contributors and admins) checks the tree:
   dates that cannot be right (died before being born, married at eight, events before birth or long
   after death), children born after a parent died, very young or very old parents, lifespans over 110,

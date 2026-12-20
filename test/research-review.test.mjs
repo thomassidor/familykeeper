@@ -1,0 +1,143 @@
+// After a round: the verifier re-opens cited pages (a fake archive on 127.0.0.1) and the planner
+// (a stand-in for the Claude API) proposes plan changes. No real archive or model is contacted.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import http from 'node:http';
+import { openDb } from '../core/db.mjs';
+import { dbVfs } from '../core/vfs.mjs';
+import * as S from '../core/research/store.mjs';
+import * as O from '../core/research/orchestrator.mjs';
+import { fetchForTask } from '../core/research/fetcher.mjs';
+import { callTool } from '../core/research/tools.mjs';
+import { verifyFindings, planAfterRound, missingIn, norm } from '../core/research/review.mjs';
+import { tmpdir } from './helpers.mjs';
+
+const GED = `0 HEAD
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Anna /Example/
+1 SEX F
+1 BIRT
+2 DATE 1850
+1 DEAT
+2 DATE 1901
+0 @I3@ INDI
+1 NAME Carl /Example/
+1 SEX M
+1 BIRT
+2 DATE 1875
+0 TRLR
+`;
+
+let server, base;
+const hits = [];
+before(async () => {
+  server = http.createServer((req, res) => {
+    hits.push(req.url);
+    if (req.url === '/record/12') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end('<main><h1>Baptisms 1875</h1><p>No. 12: Carl, son of Bo Example and Anna, baptised 2 May 1875 in Bækby church.</p></main>'); }
+    if (req.url === '/record/13') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end('<main><h1>Burials 1899</h1><p>No. 4: Maria Olsdatter, widow, aged 70.</p></main>'); }
+    res.writeHead(404); res.end('not found');
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => server.close());
+
+function demo() {
+  const db = openDb(path.join(tmpdir('research-review'), 'demo.fkdb'));
+  dbVfs(db).write('sources/family.ged', GED);
+  db.setSetting('research.allowPrivateHosts', '1');
+  S.upsertSource(db, { id: 'demo-archive', name: 'Demo parish archive', url: `${base}/`, domains: ['127.0.0.1'], policy: { minIntervalSec: 0.2, maxPerTask: 10, maxParallelTasks: 1, cooldownSec: 0, dailyCap: 100 } });
+  S.upsertArea(db, { id: 'example-branch', kind: 'branch', title: 'The Example family', people: ['I1', 'I3'] }, 0);
+  S.upsertLead(db, 'example-branch', { id: 'carl-baptism', title: "Carl Example's baptism", state: 'ready', priority: 1, where: 'Demo parish archive (127.0.0.1)', people: ['I3'] }, 0);
+  S.upsertLead(db, 'example-branch', { id: 'anna-death', title: "Anna Example's death", state: 'ready', priority: 2, where: 'Demo parish archive (127.0.0.1)', people: ['I1'] }, 1);
+  return db;
+}
+
+test('a page backs up a finding when it shows its quote, name and year', () => {
+  const page = 'Baptisms 1875. No. 12: Carl, son of Bo Example and Anna, baptised 2 May 1875 in Bækby church.';
+  const carl = { name: { given: 'Carl', surname: 'Example' } };
+  assert.deepEqual(missingIn(page, { quote: 'Carl, son of Bo Example and Anna', date: { iso: '1875-05-02' } }, carl), []);
+  assert.deepEqual(missingIn(page, { quote: 'Carl son of Bo Exampel and Anna', date: { raw: '1875' } }, carl), [], 'one word spelt otherwise is fine');
+  assert.deepEqual(missingIn(page, { quote: 'Carl, son of Oswin Quarrel and Edda', date: { iso: '1876' } }, carl), ['quote', 'year']);
+  assert.deepEqual(missingIn(page, {}, { name: { given: 'Maria', surname: 'Olsdatter' } }), ['name']);
+  assert.equal(norm('Bækby  Sogn'), 'baekby sogn');
+});
+
+test('the verifier re-opens cited pages within the limits and flags findings they do not back up', async () => {
+  const db = demo();
+  const r = await O.startRound(db, { max: 1 });
+  const id = r.tasks[0].id;
+  await fetchForTask(db, { taskId: id, url: `${base}/record/12` });
+  await fetchForTask(db, { taskId: id, url: `${base}/record/13` });
+  await callTool(db, 'record_finding', { task_id: id, person_id: 'I3', title: 'Baptised 1875', kind: 'event', date: { iso: '1875-05-02' }, quote: 'Carl, son of Bo Example and Anna', confidence: 'confirmed', sources: [{ title: 'Parish book', url: `${base}/record/12` }] });
+  await callTool(db, 'record_finding', { task_id: id, person_id: 'I1', title: 'Buried 1901', kind: 'event', date: { iso: '1901' }, quote: 'Anna Example, aged 51', confidence: 'probable', sources: [{ title: 'Burials', url: `${base}/record/13` }] });
+  await callTool(db, 'record_finding', { task_id: id, person_id: 'I1', title: 'From a book', kind: 'fact', confidence: 'possible', sources: [{ citation: 'A printed book, p. 4' }] });
+  await callTool(db, 'finish_task', { task_id: id, summary: 'Found the baptism.' });
+  const before = hits.length;
+
+  const v = await verifyFindings(db, { round: r.round });
+  assert.equal(v.checked, 2);
+  assert.equal(v.ok, 1);
+  assert.equal(v.notChecked, 1);
+  assert.equal(v.flagged.length, 1);
+  assert.deepEqual(v.flagged[0].missing, ['quote', 'name', 'year']);
+  assert.equal(hits.length - before, 2, 'each page is fetched once');
+  // through the archive's limits: logged like any request, without a task
+  assert.equal(db.raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE task_id IS NULL').get().n, 2);
+  const flag = S.listProposals(db, 'open').filter((p) => p.kind === 'check-finding');
+  assert.equal(flag.length, 1);
+  assert.match(flag[0].title, /Buried 1901.*does not show its quote, the name, the year/);
+  // again: no second item for the same finding
+  await verifyFindings(db, { round: r.round });
+  assert.equal(S.listProposals(db, 'open').filter((p) => p.kind === 'check-finding').length, 1);
+  // the same over MCP, for Claude Code rounds
+  const out = await callTool(db, 'verify_round', {});
+  assert.match(out.text, /2 finding\(s\) checked against their pages, 1 backed up, 1 to check/);
+  assert.ok(db.auditLog(20).some((a) => a.action === 'research.verify'));
+  db.close();
+});
+
+test('the planner proposes lead states, new leads and questions; what does not fit the plan is set aside', async () => {
+  const db = demo();
+  db.setSetting('research.droppedTopics', 'DNA tests');
+  const r = await O.startRound(db, { max: 1 });
+  const id = r.tasks[0].id;
+  await fetchForTask(db, { taskId: id, url: `${base}/record/12` });
+  await callTool(db, 'finish_task', { task_id: id, summary: 'Found the baptism.', open_questions: ['Who were the godparents?'] });
+  const seen = [];
+  const client = { beta: { messages: { create: async (p) => {
+    seen.push(p);
+    return { usage: { input_tokens: 900, output_tokens: 120 }, stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'propose', input: {
+      leadStates: [{ lead: 'carl-baptism', state: 'done', why: 'The baptism is found.' }, { lead: 'nope', state: 'done', why: 'x' }, { lead: 'anna-death', state: 'waiting', waitUntil: '2027-01-01', why: 'The archive opens new scans in January.' }],
+      newLeads: [{ area: 'example-branch', title: "Carl Example's confirmation about 1889", why: 'He was baptised here, so likely confirmed here.', where: 'Demo parish archive' },
+        { area: 'example-branch', title: "Anna Example's death", why: 'duplicate' }, { area: 'example-branch', title: 'Order DNA tests for the family', why: 'x' }, { area: 'nowhere', title: 'X', why: 'x' }],
+      questions: [{ question: 'Does the family have Carl\'s confirmation certificate?', why: 'Records may not survive.' }],
+    } }] };
+  } } } };
+  const p = await planAfterRound(db, r.round, { client });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].tool_choice.name, 'propose');
+  const sent = seen[0].messages[0].content;
+  assert.match(sent, /Found the baptism/);
+  assert.match(sent, /Who were the godparents/);
+  assert.match(sent, /anna-death/);
+  assert.equal(p.proposals.length, 4);
+  assert.equal(p.rejected.length, 4);
+  const open = S.listProposals(db, 'open').filter((x) => x.payload?.from === 'planner');
+  assert.deepEqual(open.map((x) => x.kind).sort(), ['lead-state', 'lead-state', 'new-lead', 'question']);
+  // manual mode: nothing changes until the owner approves
+  assert.equal(S.getLead(db, 'anna-death').state, 'ready');
+  const wait = open.find((x) => x.payload.lead === 'anna-death');
+  O.decide(db, wait.id, true, { by: 'test' });
+  assert.equal(S.getLead(db, 'anna-death').state, 'waiting');
+  assert.equal(S.getLead(db, 'anna-death').waitUntil, '2027-01-01');
+  const nl = open.find((x) => x.kind === 'new-lead');
+  O.decide(db, nl.id, true, { by: 'test' });
+  const added = S.listLeads(db).find((l) => /confirmation about 1889/.test(l.title));
+  assert.equal(added.where, 'Demo parish archive');
+  assert.ok(db.auditLog(20).some((a) => a.action === 'research.plan'));
+  await assert.rejects(planAfterRound(db, r.round, {}), /needs the Claude API/);
+  db.close();
+});
