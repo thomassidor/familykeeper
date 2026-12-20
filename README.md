@@ -89,6 +89,12 @@ given), and who is in them; the file goes on each of them. Whoever added a file,
 changes or removes it (**Change or remove files**). Removed files are kept under `media/removed/`
 in the data folder, so a removal can be undone like any change.
 
+**Who is in a photo**: contributors open a photo (**Mark who is in this photo** in the photo viewer),
+drag a box around a face and say who it is, and confirm or correct the AI's suggestions; dating a
+photo stays on the admin pages. **Who is this?** (in the menu) lists the faces nobody has named yet.
+Anyone signed in can answer. A contributor's answer names the face; a viewer's answer is a
+suggestion that waits under *Names to check* for a contributor to confirm.
+
 **Several sets of parents**: a child's link to each family says how they belong to it: by birth,
 adopted, step or foster (**Edit details** → Parents, or **Add relative** → kind; from GEDCOM's `PEDI`
 and `_FREL`/`_MREL`, and written back the same way). The person page lists each set under its own

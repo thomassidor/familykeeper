@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Contributors mark people in photos; "Who is this?".** The photo page for marking faces (boxes,
+  names, the AI's suggestions) opens for contributors from the photo viewer (*Mark who is in this
+  photo*, `#/photo/<key>`), without the dating controls, which stay admin-only (`/api/photos/…`,
+  `/api/tags/…`). A new page, **Who is this?** (`#/faces`, `/api/faces`), lists the faces nobody has
+  named, with the people in the photo as quick answers. Anyone signed in can answer. A
+  contributor's answer names the face; a viewer's is stored as a suggestion ("Suggested by …") that
+  contributors confirm or reject under *Names to check*. Contributors can undo their own photo tag
+  changes.
+
 - **Contributors add photos, films and documents.** Add photos or files on a person's page: several
   files at once (jpg, png, gif, webp; mp4, mov, webm; mp3, m4a, wav, ogg; pdf, txt; nothing a
   browser would run), each with a caption and a date (the camera's date from a JPEG when none is

@@ -272,6 +272,48 @@ async function api(req, res, rawPath, who) {
     return json(res, 200, r);
   }
 
+  // marking people in photos (boxes, names, the AI's suggestions): contributors and admins. Dating a
+  // photo stays on the admin pages.
+  if ((parts[0] === 'photos' || parts[0] === 'tags') && parts[1]) {
+    if (!atLeast(role, 'contributor')) return json(res, 403, { error: 'Only contributors and admins can mark people in photos.' });
+    if (parts[0] === 'photos') {
+      const key = parts[1];
+      if (parts.length === 2 && m === 'GET') {
+        const d = svc.photoDetail(key);
+        return d ? json(res, 200, d) : json(res, 404, { error: 'Unknown photo' });
+      }
+      if (parts[2] === 'tags' && parts.length === 3 && m === 'POST') {
+        if (!svc.catalog.get(key)) return json(res, 404, { error: 'Unknown photo' });
+        return json(res, 200, { id: svc.addTag(key, await readJson(req), who.actor), detail: svc.photoDetail(key) });
+      }
+    } else {
+      const id = Number(parts[1]);
+      const key = svc.db.tag(id)?.media_key;
+      if (!key) return json(res, 404, { error: 'Unknown tag' });
+      if (m === 'PATCH') { svc.updateTag(id, await readJson(req), who.actor); return json(res, 200, svc.photoDetail(key)); }
+      if (m === 'DELETE') { svc.deleteTag(id, who.actor); return json(res, 200, svc.photoDetail(key)); }
+    }
+    return json(res, 404, { error: 'Not found' });
+  }
+
+  // "Who is this?": faces nobody has named. Anyone signed in may answer; a viewer's answer is a
+  // suggestion a contributor checks.
+  if (parts[0] === 'faces') {
+    if (parts.length === 1 && m === 'GET') return json(res, 200, { ...svc.faces(), canName: atLeast(role, 'contributor') });
+    if (parts[2] === 'answer' && m === 'POST') {
+      const id = Number(parts[1]);
+      const t = svc.db.tag(id);
+      if (!t || t.x == null || t.status === 'rejected') return json(res, 404, { error: 'That face is not on the list any more.' });
+      if (t.person_id && t.status === 'confirmed') return json(res, 409, { error: 'Someone has named this face already.' });
+      const { person } = (await readJson(req)) || {};
+      if (!person) return json(res, 400, { error: 'Say who it is: { person }.' });
+      const by = who.name || (role === 'viewer' ? 'a viewer' : role);
+      svc.updateTag(id, atLeast(role, 'contributor') ? { person_id: String(person), status: 'confirmed', note: null } : { person_id: String(person), status: 'suggested', note: `Suggested by ${by} on "Who is this?"` }, who.actor);
+      return json(res, 200, { ok: true, confirmed: atLeast(role, 'contributor') });
+    }
+    return json(res, 404, { error: 'Not found' });
+  }
+
   // photos, films and documents added on a person's page: contributors and admins
   if (parts[0] === 'media' && parts.length === 1) {
     if (!atLeast(role, 'contributor')) return json(res, 403, { error: 'Only contributors and admins can add files.' });

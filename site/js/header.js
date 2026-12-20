@@ -71,6 +71,14 @@ function fit() {
   if (!wasOpen || more.hidden) setOpen(more, false);
   markMore();
 }
+/** A main link that only the live site has (e.g. "Who is this?"), after the others. */
+export function addNavLink(href, label) {
+  if (links.some((a) => a.getAttribute('href') === href)) return;
+  const a = document.createElement('a');
+  a.href = href; a.textContent = label;
+  links.push(a);
+  refit();
+}
 const markMore = () => more.classList.toggle('has-current', Boolean(morePanel.querySelector('[aria-current]')));
 let queued = 0;
 const refit = () => { cancelAnimationFrame(queued); queued = requestAnimationFrame(fit); };
