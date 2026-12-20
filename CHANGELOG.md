@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- **On this day, What's new, a calendar and a weekly e-mail.**
+  - The home page shows what comes up in the next two weeks (birthdays of the living, wedding
+    anniversaries of living couples) and what happened on this day in the family's history (births,
+    deaths and marriages). Guessed dates ("about 1900") are left out.
+  - **What's new** (`#/whats-new`, in the menu on the live site) lists what the family added and
+    changed: people added or changed, files, memories and comments, people found in photos, records
+    joined. Changes that were undone are left out, and it marks what is new since your last visit.
+  - **Your account** (`#/account`, in the account menu, for users with their own code) shows who
+    you are in the tree and gives a private calendar link
+    (`/calendar/<id>-<key>.ics`, birthdays and anniversaries for Google, Apple or Outlook calendars;
+    a new link on request). It also turns on the **weekly e-mail**: what comes up in the week and what
+    is new, sent on `digest.day` at `digest.hour` through the mail account in `mail.host`, `mail.port`,
+    `mail.secure`, `mail.user`, `mail.from`. The password is set with
+    `familykeeper mail password`, which reads it from the input and keeps it a secret.
+  - The e-mail goes out through a small built-in SMTP client (STARTTLS or TLS, AUTH PLAIN or LOGIN),
+    so no new dependency.
+  - New commands: `familykeeper mail test <address>`, `familykeeper digest [--user <id>]` (shows
+    the e-mail) and `familykeeper digest --send`. New setting `site.url` for links in e-mails and the
+    calendar. New user columns `email`, `digest` and `calendar_key` (schema 10).
+
 - **You in the tree, and how you are related.** A user is linked to their own person: by an admin
   on Admin → Users (a new *In the tree* column), or by pressing **This is me** on their person page,
   which an admin then confirms or turns down (an admin's own choice holds at once). Once linked:

@@ -23,6 +23,8 @@ const ACTIONS = {
   'memory.add': 'wrote', 'memory.edit': 'changed', 'memory.delete': 'removed', 'memory.restore': 'put back',
   'media.add': 'added a file', 'media.update': 'changed a file', 'media.delete': 'removed a file',
   'user.add': 'added a user', 'user.update': 'changed a user', 'user.disable': 'turned off a user', 'user.enable': 'turned on a user', 'user.code.reset': 'made a new code for a user',
+  'user.mail': 'changed their weekly e-mail', 'user.calendar.renew': 'made a new calendar link',
+  'digest.sent': 'sent the weekly e-mail', 'digest.failed': 'could not send the weekly e-mail',
   'user.person': 'linked a user to their person', 'user.claim': 'said who they are in the tree', 'user.claim.reject': 'turned down who a user said they are',
 };
 const ROLE = { viewer: 'Viewer', contributor: 'Contributor', admin: 'Admin' };
@@ -66,6 +68,7 @@ function describe(r) {
     const where = a?.status === 'found' ? `${a.lat}, ${a.lon}${a.source && a.source !== 'manual' ? ` (${a.source === 'osm' ? 'OpenStreetMap' : a.source === 'ai' ? "Claude's estimate" : a.source})` : ''}` : a?.status === 'missing' ? 'not found' : a?.status === 'not-a-place' ? 'not a place' : '';
     return html`${what}: <a href="#/admin/places?show=all">${d.name || r.entity_id}</a>${where ? html` <span class="muted">→ ${where}</span>` : ''}`;
   }
+  if (r.action === 'digest.sent' || r.action === 'digest.failed') return html`${what}: ${d.sent ?? 0} sent, ${d.skipped ?? 0} with nothing new${d.failed?.length ? html` <span class="muted">(${d.failed.length} failed: ${d.failed[0].error})</span>` : ''}`;
   if (r.action === 'place.geocode.done') return html`${what}: ${d.looked} looked for, ${d.found} found, ${d.missing} not found${d.errors ? html` <span class="muted">(${d.errors} error${d.errors === 1 ? '' : 's'})</span>` : ''}`;
   return html`${what}${r.entity_id ? html`: <code>${r.entity_id}</code>` : ''}`;
 }

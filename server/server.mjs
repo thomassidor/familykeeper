@@ -271,6 +271,35 @@ async function api(req, res, rawPath, who) {
   if (urlPath === '/api/title') return json(res, 200, { title: svc.db.setting('site.title') || null });
   if (!role) return json(res, 401, { error: 'Sign in first.' });
 
+  // What's new: the family's recent changes, for everyone signed in (core/whats-new.mjs)
+  if (urlPath === '/api/whats-new' && m === 'GET') {
+    const q = new URL(req.url, 'http://x').searchParams;
+    const days = Math.min(365, Math.max(1, Number(q.get('days')) || 30));
+    const { whatsNew } = await import('../core/whats-new.mjs');
+    const items = whatsNew(svc.db, { since: new Date(Date.now() - days * 864e5).toISOString(), actorName: auth.actorName,
+      personName: (id) => svc.catalog.life(livePerson(id) || id)?.name || null, photoTitle: (k) => svc.catalog.get(k)?.title || null });
+    return json(res, 200, { days, items });
+  }
+
+  // Your account: the calendar link and the weekly e-mail (users with their own code)
+  if (urlPath === '/api/me/account') {
+    if (!who.userId) return json(res, 400, { error: 'Signed in with a shared code, there is no account of your own. Ask an admin for your own code.' });
+    const view = (renew = false) => ({ ...auth.mailOf(who.userId), calendar: auth.calendarPath(who.userId, { renew }), mailOn: Boolean(svc.db.setting('mail.host')), siteUrl: svc.db.setting('site.url') || null });
+    if (m === 'GET') return json(res, 200, view());
+    if (m === 'PUT') {
+      const b = (await readJson(req)) || {};
+      const before = auth.mailOf(who.userId);
+      const after = auth.setMail(who.userId, { email: b.email, digest: b.digest });
+      if (before.email !== after.email || before.digest !== after.digest) svc.db.audit(who.actor, 'user.mail', 'user', String(who.userId), { name: who.name, digest: after.digest, email: Boolean(after.email) });
+      return json(res, 200, view());
+    }
+    if (m === 'POST' && new URL(req.url, 'http://x').searchParams.get('renew') === 'calendar') {
+      svc.db.audit(who.actor, 'user.calendar.renew', 'user', String(who.userId), { name: who.name });
+      return json(res, 200, view(true));
+    }
+    return json(res, 405, { error: 'Not allowed' });
+  }
+
   // "This is me": a user with their own code says which person they are. An admin's own choice holds
   // at once; anyone else's waits for an admin to confirm it on Admin → Users.
   if (urlPath === '/api/me/person') {
@@ -478,6 +507,16 @@ const server = http.createServer(async (req, res) => {
     const who = auth.principalFromRequest(req);
     const role = who?.role || null;
     if (rawPath.startsWith('/api/')) return await api(req, res, rawPath, who);
+    // a user's private calendar link: no sign-in (a calendar app fetches it), the key in the link
+    // is the secret (Your account makes a new one)
+    const cal = /^\/calendar\/(\d+)-([A-Za-z0-9_-]{16,64})\.ics$/.exec(rawPath);
+    if (cal && (req.method === 'GET' || req.method === 'HEAD')) {
+      const u = auth.userForCalendar(cal[1], cal[2]);
+      if (!u) return send(res, 404, 'Not found');
+      const { familyCalendar } = await import('../core/ics.mjs');
+      const ics = familyCalendar(JSON.parse(svc.tree().json), { name: (id) => svc.catalog.life(id)?.name || id, title: svc.db.setting('site.title') || 'Family birthdays', url: svc.db.setting('site.url') || null });
+      return send(res, 200, ics, { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'private, max-age=3600' });
+    }
     if (PUBLIC.has(urlPath) || PUBLIC_FONT.test(urlPath)) return sendFile(req, res, urlPath);
     if (!role) {
       if (urlPath === '/' || urlPath === '/index.html') return send(res, 302, '', { Location: '/login.html' });
@@ -510,7 +549,22 @@ server.listen(PORT, HOST, () => {
   if (LIVE) setTimeout(warmThumbs, 3000).unref();
   setTimeout(backupWhenDue, 60_000).unref();
   setInterval(backupWhenDue, 10 * 60_000).unref();
+  setInterval(digestWhenDue, 15 * 60_000).unref();
 });
+
+// The weekly e-mail (core/digest.mjs): when mail.* is set and someone asked for it, once a week.
+let sendingDigest = false;
+async function digestWhenDue() {
+  if (sendingDigest) return;
+  try {
+    const { digestDue, sendDigests } = await import('../core/digest.mjs');
+    if (!digestDue(svc.db)) return;
+    sendingDigest = true;
+    const r = await sendDigests(svc.db, { actorName: auth.actorName });
+    console.log(`weekly e-mail: ${r.sent} sent, ${r.skipped} with nothing new${r.failed.length ? `, ${r.failed.length} failed (${r.failed[0].error})` : ''}`);
+  } catch (e) { console.warn(`weekly e-mail: ${e.message}`); }
+  finally { sendingDigest = false; }
+}
 
 // Scheduled backups (core/backup-schedule.mjs): when backup.dir is set and the last one is older than
 // backup.everyHours, a child process writes the next, so the site keeps answering while it runs.

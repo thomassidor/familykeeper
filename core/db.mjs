@@ -265,11 +265,18 @@ const MIGRATIONS = [
     'ALTER TABLE users ADD COLUMN person_id TEXT',
     'ALTER TABLE users ADD COLUMN person_claim TEXT',
   ] },
+  // a user's e-mail address and whether they want the weekly digest (core/digest.mjs), and the key in
+  // their private calendar link (a secret: left out of backup --no-secrets)
+  { version: 10, name: 'digest and calendar', sql: [
+    'ALTER TABLE users ADD COLUMN email TEXT',
+    'ALTER TABLE users ADD COLUMN digest INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE users ADD COLUMN calendar_key TEXT',
+  ] },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
 
 /** Settings that are secrets: kept in their own table, left out of `backup --no-secrets`. */
-export const isSecretKey = (k) => k === 'session_secret' || k.startsWith('code_');
+export const isSecretKey = (k) => k === 'session_secret' || k.startsWith('code_') || k === 'mail.pass';
 
 const now = () => new Date().toISOString();
 

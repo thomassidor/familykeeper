@@ -34,7 +34,7 @@ export function backup(db, file, { noSecrets = false, force = false, withMedia =
   db.raw.exec(`VACUUM INTO ${sqlString(file)}`);
   if (noSecrets) {
     const c = new DatabaseSync(file);
-    c.exec('DELETE FROM secrets; UPDATE users SET code_lookup = NULL, code_hash = NULL; VACUUM;');
+    c.exec('DELETE FROM secrets; UPDATE users SET code_lookup = NULL, code_hash = NULL, calendar_key = NULL; VACUUM;');
     c.close();
   }
   const media = { mode: store.mode };
