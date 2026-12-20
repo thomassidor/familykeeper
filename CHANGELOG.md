@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A corrected name keeps the old one as "as in the imported tree"**, without naming where the tree
+  was imported from.
 - **The map no longer moves people to where they studied.** An education lights up its place, but
   the school's town is not taken as where the person lived: their dot stays put.
 - **A setting to stop linking to a site.** `site.hideLinksTo` (a JSON list of host names, e.g.
