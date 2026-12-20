@@ -13,6 +13,12 @@
   - A page loads only the code it needs: each page's view is fetched the first time it opens, the
     admin texts only on the admin pages, the editing form only when editing starts. Who is signed in,
     the tree, the site's settings, the photo overlay and the language are fetched at the same time.
+  - The timeline draws only the years on screen (and half a screen each side), so it opens and filters
+    several times quicker; the image cloud lays itself out with a grid instead of comparing every pair,
+    and loads no photos while zoomed far out; the full tree is kept between visits; "Who is this?" uses
+    thumbnails, loaded as they come into view; the photo viewer shows a thumbnail at once, then a large
+    copy, with a link to the full size.
+  - Fixed: after an edit, the timeline, image cloud and map no longer show the tree as it was before.
 
 - **A quicker `familykeeper build`.** A rebuild keeps the photos and thumbnails of the last build that did
   not change (`<out>/.familykeeper-build.json` names their content), so it writes only what changed;

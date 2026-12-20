@@ -2,13 +2,14 @@
 // axis along the bottom, every dated event stacked just above the axis, and world
 // history just above the events. Both parts scroll sideways together.
 
-import { html, t } from '../util.js';
+import { html, raw, t } from '../util.js';
 import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 import { openLightbox } from '../lightbox.js';
 import * as Hs from '../history.js';
 
 const AXIS_H = 46, LANE = 22, HIST_LANE = 26, PAD = 40;
+const CHUNK = 800;   // px of timeline put into the page at a time
 const CATS = ['birth', 'death', 'marriage', 'life'];
 // the filter chips (history.js CAT_LABEL), in the site's language
 const CAT_TEXT = { birth: N_('Births & baptisms'), death: N_('Deaths & burials'), marriage: N_('Marriages'), life: N_('Work, homes & records') };
@@ -30,6 +31,17 @@ const save = () => {
 
 const textWidth = (text, px = 6.1) => text.length * px;
 const overlaps = (a0, a1, b0, b1, gap = 0) => a0 < b1 + gap && b0 < a1 + gap;
+
+// an event's icon and text, the same at every zoom and filter: made once per event
+const inner = new WeakMap();
+function evInner(e) {
+  let h = inner.get(e);
+  if (h == null) {
+    h = String(html`<span class="tl-icon" aria-hidden="true">${e.icon}</span><span class="sr-only">${e.label}: </span><span class="tl-ev-text">${e.who}</span>${e.research ? html`<span class="tl-check" aria-label="${t('checked in records')}">✓</span>` : ''}`);
+    inner.set(e, h);
+  }
+  return raw(h);
+}
 
 /** Greedy lane packing: items sorted by x0; returns a lane index for each. */
 function packLanes(items, gap = 5) {
@@ -90,7 +102,8 @@ export function renderTimeline(app, params) {
   const range = app.querySelector('.tl-range input');
   let scale = null;
   let photoList = [];
-  let pending = [];   // photos not loaded yet; loaded as they come near the screen
+  let shown = new Map();       // chunk number → its elements in the page
+  let fillChunks = () => {};
 
   function draw(centerYear) {
     const evs = allEvents.filter((e) => state.cats.has(e.cat) && (!state.direct || e.direct));
@@ -141,10 +154,14 @@ export function renderTimeline(app, params) {
     // (in the order they were placed, so the layout is the same as checking them all)
     const BIN = 200, bins = new Map();
     const binsOf = (l, r) => { const out = []; for (let b = Math.floor(l / BIN); b <= Math.floor(r / BIN); b++) out.push(b); return out; };
-    const lowest = (l, r, s) => {
+    // the placed photos near a stretch, in the order they were placed
+    const nearby = (l, r) => {
       const near = new Set();
       for (const b of binsOf(l - 6, r + 6)) for (const i of bins.get(b) || []) near.add(i);
-      const cand = [...near].sort((a, b) => a - b).map((i) => placed[i]).filter((q) => overlaps(q.l, q.r, l, r, 6));
+      return [...near].sort((a, b) => a - b).map((i) => placed[i]).filter((q) => overlaps(q.l, q.r, l, r, 6));
+    };
+    const lowest = (around, l, r, s) => {
+      const cand = around.filter((q) => overlaps(q.l, q.r, l, r, 6));
       let y = 14;
       for (let guard = 0; guard < 300; guard++) {
         const hit = cand.find((q) => overlaps(q.y, q.y + q.s, y, y + s, 6));
@@ -156,12 +173,14 @@ export function renderTimeline(app, params) {
     for (const it of phItems) {
       const cx = X(it.p.yf);
       let best = null;
+      // every place tried below is within 1.3 sizes of the middle: look up the neighbours once
+      const around = nearby(cx - 1.3 * it.s, cx + 1.3 * it.s);
       // shrink a photo before letting it spill out of the strip
       for (const f of [1, 0.8, 0.62, 0.48]) {
         const s = Math.max(40, Math.round(it.s * f));
         for (const dx of [0, -0.4, 0.4, -0.8, 0.8]) {
           const l = cx - s / 2 + dx * s, r = l + s;
-          const y = lowest(l, r, s);
+          const y = lowest(around, l, r, s);
           if (!best || (y + s <= limit && (best.y + best.s > limit || y < best.y - 4))) best = { l, r, y, s };
         }
         if (best.y + best.s <= limit) break;
@@ -192,30 +211,56 @@ export function renderTimeline(app, params) {
       const s = y > end ? !sparse : scale.yearWidth(y) < scale.base * 0.4;
       if (s !== sparse) { segs.push(html`<line class="${sparse ? 'sparse' : ''}" x1="${X(segStart)}" x2="${X(y)}" y1="0.5" y2="0.5"/>`); segStart = y; sparse = s; }
     }
-    const marks = evs.map((e) => html`<line class="mark cat-${e.cat}" x1="${X(e.yf)}" x2="${X(e.yf)}" y1="-6" y2="0"/>`);
+
+    // ----- the elements: only the stretch of time on screen (and half a screen either side) is in the
+    // page; the rest is added in chunks as it scrolls near (fillChunks) and taken out when far away
+    const chunks = new Map();
+    const chunk = (c) => chunks.get(c) || chunks.set(c, { ev: [], ph: [], mk: [] }).get(c);
+    evItems.forEach((it, i) => chunk(Math.floor(it.x0 / CHUNK)).ev.push(i));
+    placed.forEach((q) => chunk(Math.floor(q.l / CHUNK)).ph.push(q));
+    for (const e of evs) chunk(Math.floor(X(e.yf) / CHUNK)).mk.push(e);
+    const photoTitle = (q) => `${q.p.record ? (q.p.m.caption || q.p.record.title) : D.displayName(q.p.owner)}${q.p.range ? ` · ${t('{date} (estimated, not confirmed)', { date: q.p.takenRaw })}` : q.p.takenRaw ? ` · ${q.p.takenRaw}` : ` · ${t('undated, shown within their lifetime')}`}`;
+    const stemsHtml = (list) => html`${list.map((q) => html`<span class="tl-stem" style="left:${q.cx}px;height:${q.y}px"></span>`)}`;
+    const photosHtml = (list) => html`${list.map((q) => html`
+      <button type="button" class="tl-photo${q.p.estimated === 'lifetime' ? ' estimated' : ''}${q.p.range ? ` est est-${q.p.estimated}` : ''}${q.p.record ? ' record' : ''}${q.p.direct ? ' direct' : ''}" data-i="${listIndex.get(q)}"
+        style="left:${Math.round(q.l)}px;bottom:${q.y}px;width:${q.s}px;height:${q.s}px" title="${photoTitle(q)}">
+        <img src="${D.thumbUrl(q.p.m, D.thumbSize(q.s))}" alt="${t('Photo of {name}', { name: D.displayName(q.p.owner) })}" decoding="async">
+        ${q.p.range ? html`<span class="est-corner" aria-hidden="true">≈</span><span class="tl-range" aria-hidden="true" style="left:${Math.round(X(q.p.range.from) - q.l - 3)}px;width:${Math.max(4, Math.round(X(q.p.range.to + 1) - X(q.p.range.from)))}px;bottom:${-q.y + 1}px"></span>` : ''}</button>`)}`;
+    const eventsHtml = (list) => html`${list.map((i) => { const it = evItems[i]; return html`<a class="tl-ev cat-${it.e.cat}${it.big ? ' big' : ''}${it.e.research ? ' res' : ''}" href="${it.e.href}"
+          style="left:${Math.round(it.x0)}px;bottom:${4 + evLanes[i] * LANE}px;max-width:${Math.round(it.x1 - it.x0)}px" title="${Hs.eventText(it.e)}">${evInner(it.e)}</a>`; })}`;
+    const marksHtml = (list) => html`${list.map((e) => html`<line class="mark cat-${e.cat}" x1="${X(e.yf)}" x2="${X(e.yf)}" y1="-6" y2="0"/>`)}`;
 
     photoStage.style.width = `${width}px`;
-    photoStage.innerHTML = String(html`${placed.map((q) => html`<span class="tl-stem" style="left:${q.cx}px;height:${q.y}px"></span>`)}${placed.map((q) => html`
-      <button type="button" class="tl-photo${q.p.estimated === 'lifetime' ? ' estimated' : ''}${q.p.range ? ` est est-${q.p.estimated}` : ''}${q.p.record ? ' record' : ''}${q.p.direct ? ' direct' : ''}" data-i="${listIndex.get(q)}"
-        style="left:${Math.round(q.l)}px;bottom:${q.y}px;width:${q.s}px;height:${q.s}px"
-        title="${q.p.record ? (q.p.m.caption || q.p.record.title) : D.displayName(q.p.owner)}${q.p.range ? ` · ${t('{date} (estimated, not confirmed)', { date: q.p.takenRaw })}` : q.p.takenRaw ? ` · ${q.p.takenRaw}` : ` · ${t('undated, shown within their lifetime')}`}">
-        <img data-src="${D.thumbUrl(q.p.m, D.thumbSize(q.s))}" alt="${t('Photo of {name}', { name: D.displayName(q.p.owner) })}" decoding="async">
-        ${q.p.range ? html`<span class="est-corner" aria-hidden="true">≈</span><span class="tl-range" aria-hidden="true" style="left:${Math.round(X(q.p.range.from) - q.l - 3)}px;width:${Math.max(4, Math.round(X(q.p.range.to + 1) - X(q.p.range.from)))}px;bottom:${-q.y + 1}px"></span>` : ''}</button>`)}`);
-    pending = [...photoStage.querySelectorAll('img[data-src]')].map((img) => {
-      const b = img.parentElement;
-      return { img, l: parseFloat(b.style.left), r: parseFloat(b.style.left) + parseFloat(b.style.width) };
-    });
-
+    photoStage.innerHTML = '<div class="tl-layer tl-stems"></div><div class="tl-layer tl-phs"></div>';
     stage.style.width = `${width}px`;
     stage.innerHTML = String(html`
       <div class="tl-content" style="height:${contentH}px">
         ${hist.map((h) => html`<div class="tl-hist${h.h.to ? ' span' : ''}" style="left:${h.x0}px;width:${Math.max(2, h.x1 - h.x0)}px;bottom:${h.y}px" title="${h.h.from}${h.h.to ? `–${h.h.to}` : ''}: ${h.h.title}${h.h.text ? `. ${h.h.text}` : ''}">
           <span>${h.h.title} <span class="muted">${h.h.from}${h.h.to ? `–${h.h.to}` : ''}</span></span></div>`)}
-        ${evItems.map((it, i) => html`<a class="tl-ev cat-${it.e.cat}${it.big ? ' big' : ''}${it.e.research ? ' res' : ''}" href="${it.e.href}"
-          style="left:${Math.round(it.x0)}px;bottom:${4 + evLanes[i] * LANE}px;max-width:${Math.round(it.x1 - it.x0)}px" title="${Hs.eventText(it.e)}">
-          <span class="tl-icon" aria-hidden="true">${it.e.icon}</span><span class="sr-only">${it.e.label}: </span><span class="tl-ev-text">${it.text}</span>${it.e.research ? html`<span class="tl-check" aria-label="${t('checked in records')}">✓</span>` : ''}</a>`)}
+        <div class="tl-layer tl-evs"></div>
       </div>
-      <svg class="tl-axis" width="${width}" height="${AXIS_H}" aria-hidden="true"><g transform="translate(0 8)">${segs}${ticks}${marks}</g></svg>`);
+      <svg class="tl-axis" width="${width}" height="${AXIS_H}" aria-hidden="true"><g transform="translate(0 8)">${segs}${ticks}<g class="tl-marks"></g></g></svg>`);
+    const layers = { stems: photoStage.querySelector('.tl-stems'), phs: photoStage.querySelector('.tl-phs'), evs: stage.querySelector('.tl-evs'), mk: stage.querySelector('.tl-marks') };
+    const SVGNS = 'http://www.w3.org/2000/svg';
+    shown = new Map();
+    fillChunks = (lo, hi) => {
+      const c0 = Math.floor(lo / CHUNK), c1 = Math.floor(hi / CHUNK);
+      for (const [c, els] of shown) if (c < c0 - 1 || c > c1 + 1) { for (const el of els) el.remove(); shown.delete(c); }
+      for (let c = c0; c <= c1; c++) {
+        if (shown.has(c) || !chunks.has(c)) continue;
+        const { ev, ph, mk } = chunks.get(c);
+        const els = [document.createElement('div'), document.createElement('div'), document.createElement('div'), document.createElementNS(SVGNS, 'g')];
+        els.forEach((el) => el.setAttribute('class', 'tl-chunk'));
+        els[0].innerHTML = String(stemsHtml(ph));
+        els[1].innerHTML = String(photosHtml(ph));
+        els[2].innerHTML = String(eventsHtml(ev));
+        els[3].innerHTML = String(marksHtml(mk));
+        // in time order in the page, so the Tab key goes through them in order
+        const after = [...shown.keys()].filter((k) => k > c).sort((x, y) => x - y)[0];
+        [layers.stems, layers.phs, layers.evs, layers.mk].forEach((layer, k) => layer.insertBefore(els[k], after == null ? null : shown.get(after)[k]));
+        shown.set(c, els);
+      }
+    };
 
     // keep the same year in the middle of the screen
     scroller.scrollLeft = centerYear == null ? 0 : X(centerYear) - scroller.clientWidth / 2;
@@ -226,12 +271,7 @@ export function renderTimeline(app, params) {
   function centerYear() { return scale.yearAt(scroller.scrollLeft + scroller.clientWidth / 2 - PAD); }
   function sync() {
     photoBox.scrollLeft = scroller.scrollLeft;
-    const lo = scroller.scrollLeft - scroller.clientWidth, hi = scroller.scrollLeft + 2 * scroller.clientWidth;
-    pending = pending.filter((it) => {
-      if (it.r < lo || it.l > hi) return true;
-      it.img.src = it.img.dataset.src; it.img.removeAttribute('data-src');
-      return false;
-    });
+    fillChunks(scroller.scrollLeft - scroller.clientWidth / 2, scroller.scrollLeft + 1.5 * scroller.clientWidth);
     const y = Math.floor(centerYear());
     yearEl.textContent = String(y);
     eraEl.textContent = Hs.worldHistory().filter((h) => h.to && h.from <= y && y <= h.to).map((h) => h.title).join(' · ');
@@ -280,8 +320,9 @@ export function renderTimeline(app, params) {
   photoStage.addEventListener('click', (e) => {
     const b = e.target.closest('.tl-photo');
     if (!b || dragged) return;
-    const items = photoList.map((q) => ({ src: q.p.src, title: D.displayName(q.p.owner), caption: String(Hs.captionFor(q.p)), boxes: q.p.m ? D.boxesFor(q.p.m) : [] }));
-    openLightbox(items, Number(b.dataset.i), b);
+    // captions and boxes are made only for the photos actually shown
+    const items = photoList.map((q) => ({ src: q.p.src, m: q.p.m, title: D.displayName(q.p.owner), caption: () => String(Hs.captionFor(q.p)), boxes: () => (q.p.m ? D.boxesFor(q.p.m) : []) }));
+    openLightbox(items, Number(b.dataset.i), b, { openerFor: (i) => photoStage.querySelector(`.tl-photo[data-i="${i}"]`) });
   });
 
   // filters and zoom

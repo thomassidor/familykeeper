@@ -11,7 +11,7 @@ let T = null;          // raw tree
 let S = { title: null, locale: 'en', history: [] };   // data/site.json (core/site-config.mjs)
 let searchIndex = null;
 let surnameIndex = null;
-let dataVersion = 0;   // goes up each time the tree is loaded again (after an edit): views with caches check it
+let dataVersion = 0;   // goes up each time the tree is loaded again or the photo overlay applied: views with caches check it
 
 const arr = (x) => (Array.isArray(x) ? x : []);
 const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
@@ -417,6 +417,7 @@ export function albumSets() {
 
 export function applyOverlay(ov) {
   if (!ov) return;
+  dataVersion++;   // photo tags and dates change what the timeline, cloud and full tree show
   const albumPhotos = albumSets().flatMap((s) => s.albums.flatMap((a) => arr(a.photos)));
   for (const m of [...Object.values(T.people).flatMap((p) => arr(p.media)), ...albumPhotos]) {
     const key = mediaKey(m);

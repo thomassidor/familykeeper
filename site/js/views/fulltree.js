@@ -268,7 +268,18 @@ function card(n) {
     <span class="tcard-text"><span class="tcard-name">${D.displayName(p)}</span><span class="tcard-years">${D.lifeYears(p)}</span></span></a>`;
 }
 
+// The page once built, kept while the tree stays the same: coming back to it re-attaches it (where it
+// was left) instead of building a few thousand elements again.
+let built = null;
+
 export function renderFullTree(app) {
+  const key = `${D.version()}|${D.locale()}`;
+  if (built?.key !== key || !built.section) built = { key, ...buildFullTree(app) };
+  else app.replaceChildren(built.section);
+  built.reset();
+}
+
+function buildFullTree(app) {
   const { nodes, paths, labels, minX } = computeLayout();
   const LABEL_W = 60;
   const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y);
@@ -352,23 +363,29 @@ export function renderFullTree(app) {
   for (const p of paths) for (const id of p.ids) (byPerson.get(id) || byPerson.set(id, []).get(id)).push(p);
   const pathEls = new Map([...app.querySelectorAll('.ft-lines path')].map((el) => [el.dataset.f, el]));
   const cardEls = new Map([...app.querySelectorAll('.ftcard')].map((el) => [el.dataset.id, el]));
-  let lit = [], litId = null;
-  const clear = () => { for (const el of lit) el.classList.remove('hl'); lit = []; litId = null; page.classList.remove('hovering'); };
+  // The page's hovering class dims everything else, which restyles the whole tree: it is set when
+  // the pointer comes onto a card and taken off when it has left them all (not on every card in
+  // between, nor in the gaps between neighbouring cards).
+  let lit = [], litId = null, leaving = 0;
+  const unlight = () => { for (const el of lit) el.classList.remove('hl'); lit = []; litId = null; };
+  const clear = () => { clearTimeout(leaving); leaving = 0; unlight(); page.classList.remove('hovering'); };
+  const clearSoon = () => { clearTimeout(leaving); leaving = setTimeout(clear, 120); };
   const light = (id) => {
+    clearTimeout(leaving); leaving = 0;
     if (id === litId) return;          // still the same person (the pointer moved onto the photo or name)
-    clear();
+    unlight();
     litId = id;
     for (const p of byPerson.get(id) || []) {
       const el = pathEls.get(p.id); if (el) { el.classList.add('hl'); lit.push(el); el.parentNode.append(el); }
       for (const pid of p.ids) { const c = cardEls.get(pid); if (c) { c.classList.add('hl'); lit.push(c); } }
     }
-    page.classList.add('hovering');
+    if (!page.classList.contains('hovering')) page.classList.add('hovering');
   };
   const cards = app.querySelector('.tree-cards');
   cards.addEventListener('pointerover', (e) => { const a = e.target.closest('.ftcard'); if (a && vp.dataset.dragged !== '1') light(a.dataset.id); });
-  cards.addEventListener('pointerout', (e) => { if (!e.relatedTarget?.closest?.('.ftcard')) clear(); });
+  cards.addEventListener('pointerout', (e) => { if (!e.relatedTarget?.closest?.('.ftcard')) clearSoon(); });
   cards.addEventListener('focusin', (e) => { const a = e.target.closest('.ftcard'); if (a) light(a.dataset.id); });
-  cards.addEventListener('focusout', clear);
+  cards.addEventListener('focusout', (e) => { if (!e.relatedTarget?.closest?.('.ftcard')) clear(); });
   cards.addEventListener('click', (e) => { if (vp.dataset.dragged === '1') e.preventDefault(); });
 
   // find a person
@@ -384,5 +401,9 @@ export function renderFullTree(app) {
     light(n.p.id);
     el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
   });
-  app.querySelector('#ft-q').addEventListener('input', (e) => e.target.setCustomValidity(''));
+  const q = app.querySelector('#ft-q');
+  q.addEventListener('input', (e) => e.target.setCustomValidity(''));
+  // back on the page: nothing left lit from the last visit, an empty search
+  const reset = () => { clear(); q.value = ''; q.setCustomValidity(''); };
+  return { section: page, reset };
 }
