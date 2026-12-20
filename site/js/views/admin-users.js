@@ -4,7 +4,6 @@ import { html, debounce, t, th, cap } from '../util.js';
 import { N_, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
 import { api, ROLE_LABEL } from '../api.js';
-import { adminNav } from './admin-nav.js';
 
 const when = (iso) => (iso ? new Date(iso).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 const ROLE_HELP = {
@@ -21,7 +20,7 @@ export async function renderAdminUsers(app) {
   let state = await api('/api/admin/users');
 
   app.innerHTML = String(html`<section class="adm adm-data adm-users" aria-labelledby="us-h">
-    <header class="adm-head">${adminNav('users')}<h1 id="us-h" tabindex="-1">${t('Users')}</h1>
+    <header class="adm-head"><h1 id="us-h" tabindex="-1">${t('Users')}</h1>
       <p class="muted">${t('Everyone signs in with their own code, so every change shows who made it. Roles:')}
         ${Object.entries(ROLE_HELP).map(([r, help], i) => html`${i ? '; ' : ''}<strong>${role(r)}</strong> ${t(help)}`)}.</p></header>
     <div class="us-reveal" aria-live="polite"></div>

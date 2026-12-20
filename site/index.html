@@ -67,6 +67,19 @@
           <a href="#/todo" data-needs="edit" hidden><span class="rl-name" data-i18n>To do</span><span class="rl-desc" data-i18n>What in the tree may need putting right</span></a>
         </div>
       </div>
+      <div class="hd-menu room" data-room="admin" data-needs="admin" hidden>
+        <button class="hd-trigger" type="button" aria-expanded="false" aria-controls="room-admin"><span class="room-label" data-i18n>Admin</span><svg class="i-chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg></button>
+        <div id="room-admin" class="hd-panel room-panel" hidden>
+          <a href="#/admin"><span class="rl-name" data-i18n>Overview</span><span class="rl-desc" data-i18n>What needs an admin, and every admin page</span></a>
+          <a href="#/admin/dating"><span class="rl-name" data-i18n>Photo dating</span><span class="rl-desc" data-i18n>Every photo on one timeline, with its likely years</span></a>
+          <a href="#/admin/research"><span class="rl-name" data-i18n>Research</span><span class="rl-desc" data-i18n>The research runs: their plan, questions for you, sources</span></a>
+          <a href="#/admin/places"><span class="rl-name" data-i18n>Places</span><span class="rl-desc" data-i18n>Put the places on the map right</span></a>
+          <a href="#/admin/duplicates"><span class="rl-name" data-i18n>Duplicates</span><span class="rl-desc" data-i18n>People who may be in the tree twice</span></a>
+          <a href="#/admin/data"><span class="rl-name" data-i18n>Data</span><span class="rl-desc" data-i18n>Backups, imports, the data folder and settings</span></a>
+          <a href="#/admin/users"><span class="rl-name" data-i18n>Users</span><span class="rl-desc" data-i18n>Who can sign in, and their codes</span></a>
+          <a href="#/admin/log"><span class="rl-name" data-i18n>Change log</span><span class="rl-desc" data-i18n>Every change made on the site, newest first</span></a>
+        </div>
+      </div>
     </nav>
     <form id="search-form" class="search" role="search" autocomplete="off">
       <label for="search-q" class="sr-only" data-i18n>Search people and pages</label>
@@ -94,6 +107,7 @@
     <a href="#/map" data-room="places"><span data-i18n>Places & time</span></a>
     <a href="#/albums" data-room="photos"><span data-i18n>Photos</span></a>
     <a href="#/research" data-room="research"><span data-i18n>Research</span></a>
+    <a href="#/admin" data-room="admin" data-needs="admin" hidden><span data-i18n>Admin</span></a>
   </nav>
   <noscript><p class="panel">This site needs JavaScript to show the family tree.</p></noscript>
 </body>

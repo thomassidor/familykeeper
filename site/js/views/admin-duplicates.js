@@ -4,7 +4,6 @@
 // merge can be undone from the person's History or the change log. Data: /api/admin/duplicates/…
 import { html, t, tn, th } from '../util.js';
 import { api } from '../api.js';
-import { adminNav } from './admin-nav.js';
 import { reloadTree } from '../app.js';
 
 // "A", "A and B", "A, B and C"
@@ -23,7 +22,7 @@ const weight = (f) => f.events + f.photos * 2 + f.children * 2 + f.parents.lengt
 
 export async function renderAdminDuplicates(app, params = new URLSearchParams()) {
   app.innerHTML = String(html`<section class="adm adm-data adm-dups" aria-labelledby="dp-h">
-    <header class="adm-head">${adminNav('duplicates')}<h1 id="dp-h" tabindex="-1">${t('Duplicates')}</h1>
+    <header class="adm-head"><h1 id="dp-h" tabindex="-1">${t('Duplicates')}</h1>
       <p class="muted">${t("People who may be in the tree twice: the same name, and years, parents or a partner that fit. Merging keeps one of them and moves the other's life events, photos, family links and sources to it; families that become the same are merged too. Old links to the other still work. A merge can be undone from the person's History or the change log.")}</p></header>
     <div class="dp-out" aria-live="polite"></div>
     <section class="panel" aria-labelledby="dp-l"><h2 id="dp-l">${t('Likely pairs')}</h2><div class="dp-list"><p class="muted">${t('Looking…')}</p></div></section>

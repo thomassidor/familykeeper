@@ -92,7 +92,7 @@ function route() {
   app.classList.toggle('wide', full);
   // a fixed, non-scrolling page only where the view scrolls inside itself (trees, the dating timeline)
   document.body.classList.toggle('tree-mode', full && !(view === 'admin' && arg !== 'dating'));
-  Header.markCurrent(view);
+  Header.markCurrent(view, arg);
   const seq = ++shown;
   closeSuggest();
   if (document.activeElement !== input) input.value = '';   // a search typed earlier does not follow you around
@@ -334,7 +334,7 @@ function languageSwitch() {
   } else Header.hideBuildBadge();
   footerMeta();
   document.getElementById('footer-source').textContent = ` · ${t('Built with familykeeper')}`;
-  if (withServer) { Header.initAccount(); Header.showLivePages({ canEdit: API.canEdit() }); D.setMe(API.whoAmI().person); }
+  if (withServer) { Header.initAccount(); Header.showLivePages({ canEdit: API.canEdit(), isAdmin: API.isAdmin() }); D.setMe(API.whoAmI().person); }
   addEventListener('hashchange', route);
   route();
   // pictures in research findings open in the lightbox, on any page that shows them

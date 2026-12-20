@@ -4,7 +4,6 @@ import { html, t, tn, th } from '../util.js';
 import { N_, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
 import { api, ROLE_LABEL } from '../api.js';
-import { adminNav } from './admin-nav.js';
 import { personChange, undoHtml, bindUndo } from './person-edit.js';
 import { reloadTree } from '../app.js';
 import { isLive } from '../api.js';
@@ -93,7 +92,7 @@ export async function renderAdminLog(app, params) {
   let rows = [], actors = [], more = false;
 
   app.innerHTML = String(html`<section class="adm adm-data adm-log" aria-labelledby="lg-h">
-    <header class="adm-head">${adminNav('log')}<h1 id="lg-h" tabindex="-1">${t('Change log')}</h1>
+    <header class="adm-head"><h1 id="lg-h" tabindex="-1">${t('Change log')}</h1>
       <p class="muted">${t('Every change to the people in the tree, the photos, the data, the settings and the users: who made it, when, and what it was. Nothing is ever taken out of this log.')}</p>
       <form class="adm-controls lg-filters" role="search" aria-label="${t('Filter the log')}">
         <label>${t('Who')} <select name="actor"><option value="">${t('Anyone')}</option></select></label>
