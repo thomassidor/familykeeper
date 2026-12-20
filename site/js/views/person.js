@@ -423,6 +423,7 @@ export function renderPerson(app, id) {
             <button type="button" class="btn" data-add-relative>Add relative</button>
             <button type="button" class="btn" data-add-media>Add photos or files</button>` : ''}
         </div>
+        <p class="print-links small no-print"><button type="button" class="linkish" data-print>Print this page</button> · <a href="#/book/${encodeURIComponent(p.id)}">Family book</a> · <a href="#/poster/${encodeURIComponent(p.id)}">Pedigree poster</a></p>
         ${outLinks.length ? html`<p class="out-links muted small">Also on ${outLinks.map((l, i) => html`${i ? (i === outLinks.length - 1 ? ' and ' : ', ') : ''}<a href="${l.url}" target="_blank" rel="noopener noreferrer">${l.label}<span aria-hidden="true"> ↗</span></a>`)}</p>` : ''}
       </div>
     </header>
@@ -468,6 +469,7 @@ export function renderPerson(app, id) {
     const el = document.getElementById(`finding-${a.dataset.finding}`);
     if (el) { el.closest('details')?.setAttribute('open', ''); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); }
   }));
+  app.querySelector('[data-print]')?.addEventListener('click', () => print());
   app.querySelector('[data-this-is-me]')?.addEventListener('click', async (e) => {
     const b = e.currentTarget;
     if (!confirm(`Are you ${D.displayName(p)}? ${API.isAdmin() ? 'The site will start the tree from you.' : 'An admin confirms it, then the site starts the tree from you and shows how everyone is related to you.'}`)) return;

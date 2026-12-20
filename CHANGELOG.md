@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Print: person pages, a family book, a pedigree poster.**
+  - Person pages print cleanly: black on white whatever the theme, without the menu, buttons or
+    forms.
+  - The **family book** (`#/book/<id>?of=ancestors|descendants&gens=N`, *Family book* on a person's
+    page) has a title page, then a page for each person: dates, photo, parents, partners and
+    children, life events and story. It numbers ancestors the usual way (1, 2, 3 …) and writes the
+    number beside every name that has its own page. Print it, or save it as PDF from the print
+    dialog.
+  - The **pedigree poster** (`#/poster/<id>?gens=N`) draws up to nine generations of ancestors as
+    an SVG to download, which a print shop can print at any size.
+
 - **Search by place and occupation; a Places index.**
   - The search page finds people by where they were born, married, lived, died or were buried, and
     by their occupation ("Bristol", "born in Bristol", "died in Akron", "lived in Uppsala",
