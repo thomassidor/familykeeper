@@ -39,6 +39,7 @@ test('a lead can name its model and effort; start_round passes them on to each s
   assert.match(text, /Anna Example's death\n\nModel: opus\. Effort: high\./);
   assert.match(text, /1880 census\n\nModel: sonnet\. Effort: medium\./);
   assert.match(text, /familykeeper research usage/);
+  assert.match(text, /one more sub-agent \(model: opus, effort: high\) with the prompt "Call the familykeeper tool plan_round with round_id \d+/);
   assert.match(text, /at 80% or more, start no new round/);
   const tasks = O.roundTasks(db, O.runningRound(db).id);
   assert.deepEqual(tasks.map((t) => t.model), ['claude-opus-5-5', 'claude-sonnet-5-5']);

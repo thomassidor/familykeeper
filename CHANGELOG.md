@@ -20,10 +20,20 @@
 - **The cost of research is complete.** Web searches count ($10 per 1,000), an answer from a fallback
   model costs at that model's prices, and the planner's cost goes with its round, in the round's and
   the day's spend.
-- **A stop near the plan's limits for Claude Code rounds.** With `research.planLimitPercent` set (for
-  example 80), `start_round` tells the session that runs the rounds to start no new round once any of
-  its plan's usage limits is at that percentage. `start_round` also asks it to verify the round and to
-  record what the agents used (`familykeeper research usage`).
+- **Research on a Claude subscription, without the Claude API.**
+  - The planner after a round can run in Claude Code: `plan_round` gives it the round's material and
+    the planner's instructions, and `propose_plan` takes its answer, with the same checks as the
+    planner run with the API. `start_round` asks the session that runs the round to start a planning
+    sub-agent once the researchers have finished.
+  - The planner (either kind) now sees the new leads already waiting for the owner, and proposes
+    neither those again nor a state already proposed for a lead, so the queue no longer fills with
+    repeats.
+  - With `research.planLimitPercent` set (for example 80), `start_round` tells the session that runs
+    the rounds to start no new round once any of its plan's usage limits is at that percentage.
+    `start_round` also asks it to verify the round and to record what the agents used
+    (`familykeeper research usage`).
+  - `research status` shows the model use in API list prices as a measure to compare tasks by, and
+    mentions the API runner's daily stop only where tasks have run with the API.
 - **The planner after a round runs again.** It asked the model for a forced tool choice, which current
   models refuse, and a round run with the Claude API handed it no model at all; both failures went
   only to the log. It now asks for the tool in its prompt, thinks at high effort, falls back to another

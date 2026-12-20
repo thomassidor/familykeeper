@@ -99,6 +99,34 @@ test('the verifier re-opens cited pages within the limits and flags findings the
   db.close();
 });
 
+test('without the Claude API, Claude Code plans: plan_round gives it the material, propose_plan takes its answer', async () => {
+  const db = demo();
+  const r = await O.startRound(db, { max: 1 });
+  const id = r.tasks[0].id;
+  await fetchForTask(db, { taskId: id, url: `${base}/record/12` });
+  assert.match((await callTool(db, 'plan_round', { round_id: r.round })).text, /still running/);
+  await callTool(db, 'finish_task', { task_id: id, summary: 'Found the baptism.', open_questions: ['Who were the godparents?'] });
+
+  const brief = (await callTool(db, 'plan_round', {})).text;   // the latest finished round
+  assert.match(brief, new RegExp(`Planning after round ${r.round}`));
+  assert.match(brief, /Answer only with the propose_plan tool/);
+  assert.match(brief, /Found the baptism/);
+  assert.match(brief, /"proposedLeads"[\s\S]*Who were the godparents/, 'the leads proposed already are in the material');
+
+  const answer = { round_id: r.round, leadStates: [{ lead: 'anna-death', state: 'waiting', waitUntil: '2027-01-01', why: 'New scans in January.' }],
+    newLeads: [{ area: 'example-branch', title: "Carl Example's confirmation about 1889", why: 'Likely confirmed here.' }, { area: 'example-branch', title: 'Who were the godparents?', why: 'x' }] };
+  const out = (await callTool(db, 'propose_plan', answer)).text;
+  assert.match(out, /2 proposal\(s\)/);
+  assert.match(out, /"Who were the godparents\?": exists or is proposed/);
+  // the same answer again proposes nothing new
+  assert.match((await callTool(db, 'propose_plan', answer)).text, /0 proposal\(s\)/);
+  assert.equal((await callTool(db, 'propose_plan', { round_id: 999 })).isError, true);
+
+  // with no task run on the Claude API, the status speaks of no bill
+  assert.match((await callTool(db, 'research_status', {})).text, /a measure, not a bill/);
+  db.close();
+});
+
 test('the planner proposes lead states, new leads and questions; what does not fit the plan is set aside', async () => {
   const db = demo();
   db.setSetting('research.droppedTopics', 'DNA tests');
@@ -126,10 +154,12 @@ test('the planner proposes lead states, new leads and questions; what does not f
   assert.match(sent, /Found the baptism/);
   assert.match(sent, /Who were the godparents/);
   assert.match(sent, /anna-death/);
-  assert.equal(p.proposals.length, 4);
-  assert.equal(p.rejected.length, 4);
+  // carl-baptism: the researcher proposed "done" already, so the planner's "done" is not a second one
+  assert.equal(p.proposals.length, 3);
+  assert.equal(p.rejected.length, 5);
+  assert.ok(p.rejected.includes('lead carl-baptism: done is proposed already'));
   const open = S.listProposals(db, 'open').filter((x) => x.payload?.from === 'planner');
-  assert.deepEqual(open.map((x) => x.kind).sort(), ['lead-state', 'lead-state', 'new-lead', 'question']);
+  assert.deepEqual(open.map((x) => x.kind).sort(), ['lead-state', 'new-lead', 'question']);
   // manual mode: nothing changes until the owner approves
   assert.equal(S.getLead(db, 'anna-death').state, 'ready');
   const wait = open.find((x) => x.payload.lead === 'anna-death');

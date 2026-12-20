@@ -11,6 +11,7 @@ import { policy, personBlocked, agentModel } from './policy.mjs';
 import * as O from './orchestrator.mjs';
 import * as S from './store.mjs';
 import { checkChange } from '../tree-edit.mjs';
+import { PLAN_INPUT } from './review.mjs';
 
 const now = () => new Date().toISOString();
 const PAGE = 20000;
@@ -351,6 +352,9 @@ export const researcherTools = [
 
 // ---------- the tools that drive a round (for the Claude Code session that runs it) ----------
 
+const PLANNER_PROMPT = (round) => `Call the familykeeper tool plan_round with round_id ${round} and follow it: answer with propose_plan.`;
+const roundOf = (db, id) => (id ? db.raw.prepare('SELECT * FROM research_rounds WHERE id = ?').get(id) : db.raw.prepare("SELECT * FROM research_rounds WHERE status = 'done' ORDER BY id DESC LIMIT 1").get());
+
 const RUNNER_PROMPT = (id, browser) => `You are a research agent. Call the familykeeper tool get_task with task_id ${id} and follow that brief exactly. Use the familykeeper tools, web search to find pages (open them with fetch_page)${browser ? ', and a browser (Claude in Chrome, in a tab of your own) where the brief says so: call browser_visit before every page you open in it' : ''}. End with finish_task.`;
 
 export const driverTools = [
@@ -366,7 +370,9 @@ export const driverTools = [
       const b = o.requests;
       lines.push(`Requests in the last 24 hours: ${b.used} of the daily budget of ${b.limit} (${b.left} left; a round needs ${b.need}).${b.enoughAt ? ` Enough are free for a round at ${utc(b.enoughAt)}.` : ''}`);
       const sp = o.spend;
-      lines.push(`Model use recorded in the last 24 hours: $${sp.usd.toFixed(2)} at API prices (the API runner stops at $${o.budget.usdPerDay} a day)${sp.unrecorded ? `; ${sp.unrecorded} task(s) of that time have none recorded (for Claude Code tasks: familykeeper research usage)` : ''}.`);
+      const api = Boolean(db.raw.prepare("SELECT 1 FROM research_tasks WHERE runner = 'api' LIMIT 1").get());
+      // on a Claude subscription the dollars are no bill, only a measure to compare tasks by; the plan's limits pace it
+      lines.push(`Model use recorded in the last 24 hours: $${sp.usd.toFixed(2)} at API list prices (${api ? `the API runner stops at $${o.budget.usdPerDay} a day` : 'on a Claude subscription a measure, not a bill'})${sp.unrecorded ? `; ${sp.unrecorded} task(s) of that time have none recorded (for Claude Code tasks: familykeeper research usage)` : ''}.`);
       const full = o.sources.filter((x) => x.access !== 'forbidden' && !x.requestsLeft);
       if (full.length) lines.push(...full.map((x) => `${x.name}: its ${x.policy.dailyCap} requests a day are used up${x.freeAt ? ` until ${utc(x.freeAt)}` : ''}.`));
       if (o.round) {
@@ -389,7 +395,7 @@ export const driverTools = [
       const pol = policy(db);
       return { text: [`Round ${r.round} started with ${r.tasks.length} task(s). Start one sub-agent per task now, in parallel, with exactly these prompts, each with the model and effort given for it${pol.browser ? ' (give them web search and Claude in Chrome as well as the familykeeper tools)' : ''}:`, '',
         ...r.tasks.map((t) => `## Task ${t.id}: ${t.title}\n\nModel: ${agentModel(t.model)}. Effort: ${t.effort}.\n\n${RUNNER_PROMPT(t.id, pol.browser)}\n`),
-        'When all have finished, call verify_round, record what the agents used (the command line: familykeeper research usage), then call research_status and tell the owner what was found and what waits for them. Do not research yourself.',
+        `When all have finished: call verify_round; then start one more sub-agent (model: opus, effort: high) with the prompt "${PLANNER_PROMPT(r.round)}"; record what the agents used (the command line: familykeeper research usage); then call research_status and tell the owner what was found and what waits for them. Do not research or plan yourself.`,
         ...(pol.planLimitPercent ? [`Before you start another round, look at the plan's usage limits: if any is at ${pol.planLimitPercent}% or more, start no new round, and tell the owner.`] : [])].join('\n') };
     },
   },
@@ -405,6 +411,31 @@ export const driverTools = [
       const v = await verifyFindings(db, { round: r.id, fetchImpl: ctx.fetchImpl, by: 'agent:claude-code' });
       return { text: [`Round ${r.id}: ${v.checked} finding(s) checked against their pages, ${v.ok} backed up, ${v.flagged.length} to check, ${v.unreachable.length} not reachable, ${v.notChecked} without a web source.`,
         ...v.flagged.map((f) => `- ${f.finding} (${f.title}): the page does not show ${f.missing.join(', ')}`)].join('\n') };
+    },
+  },
+  {
+    name: 'plan_round',
+    description: "After a round, for planning in Claude Code (no Claude API needed): the planner's instructions and the round's material (its tasks' summaries, findings, open questions and searches without result; the plan's areas and leads; the leads already proposed). Decide from it, then answer with propose_plan. Best run in a sub-agent of its own.",
+    input: { type: 'object', properties: { round_id: { type: 'integer', description: 'The round (the latest finished if left out).' } } },
+    async run(db, { round_id = null }) {
+      const r = roundOf(db, round_id);
+      if (!r) throw new ToolError('No finished round.');
+      if (r.status === 'running') throw new ToolError(`Round ${r.id} is still running.`);
+      const { planBrief } = await import('./review.mjs');
+      const b = planBrief(db, r.id, { tool: 'propose_plan' });
+      return { text: `# Planning after round ${r.id}\n\n${b.system}\n\nCall propose_plan once, with round_id ${r.id}. Do not fetch or research anything.\n\n## The material\n\n${b.text}` };
+    },
+  },
+  {
+    name: 'propose_plan',
+    description: "The planner's answer after a round (see plan_round): a state for leads the round worked on, new leads that follow from it, and questions only the owner can answer. They go to the owner's queue (in autonomous mode, plan changes apply at once). What does not fit the plan is set aside, and the reply says why.",
+    input: { type: 'object', properties: { round_id: { type: 'integer' }, leadStates: PLAN_INPUT.properties.leadStates, newLeads: PLAN_INPUT.properties.newLeads, questions: PLAN_INPUT.properties.questions }, required: ['round_id'] },
+    async run(db, { round_id, leadStates = [], newLeads = [], questions = [] }) {
+      const r = roundOf(db, round_id);
+      if (!r || r.status === 'running') throw new ToolError(`Round ${round_id} has not finished.`);
+      const { applyPlan } = await import('./review.mjs');
+      const p = applyPlan(db, r.id, { leadStates, newLeads, questions }, { by: 'agent:claude-code' });
+      return { text: `${p.proposals.length} proposal(s) for the owner after round ${r.id}.${p.rejected.length ? `\nSet aside: ${p.rejected.join('; ')}.` : ''}`, stop: true };
     },
   },
   {
