@@ -1,0 +1,194 @@
+# Putting familykeeper online
+
+familykeeper is one program and one database file. Online, it needs four things around it:
+
+- a machine that stays on;
+- HTTPS in front;
+- backups that leave that machine;
+- a way to update.
+
+This guide sets up each one and ends with a restore drill, the only way to know the backups work.
+
+Two ways to run it: [on a machine with Node](#a-on-a-machine-with-node), or [in containers](#b-in-containers).
+Both put [Caddy](https://caddyserver.com) in front for HTTPS. Caddy gets and renews the certificate
+itself.
+
+## What you need
+
+- **A machine that stays on.** A small cloud server (1 CPU and 1 GB of memory is plenty for a family),
+  or a computer at home.
+- **A domain name** whose address points at that machine, e.g. `family.example.org`.
+  - At home, the router must forward ports 80 and 443 to the machine.
+  - Without that, use a tunnel (Cloudflare Tunnel, Tailscale Funnel) and skip Caddy: the tunnel gives
+    the HTTPS.
+- **Room for photos.** The database holds them: count about what the photo folder takes today, twice
+  over for backups.
+- **Somewhere else for the backups:** another disk, a folder that syncs to the cloud, or another machine.
+
+## A. On a machine with Node
+
+Install Node 22.13 or newer and Caddy from their sites (on Debian and Ubuntu: the NodeSource and Caddy
+package repositories). Then:
+
+```sh
+sudo useradd --system --create-home --home-dir /srv/familykeeper familykeeper
+sudo -u familykeeper -i
+git clone <the familykeeper repository> app
+cd app && npm ci --omit=dev
+node bin/familykeeper.mjs init --db /srv/familykeeper/family.fkdb            # or init --demo to try it
+node bin/familykeeper.mjs import gedcom ~/our-tree.ged --db /srv/familykeeper/family.fkdb   # if you have one
+```
+
+`init` prints the sign-in codes once. Keep them in a password manager.
+
+To bring an existing database across, copy a backup of it (`familykeeper backup family-copy.fkdb` on the
+old machine) and put it in place with `familykeeper restore family-copy.fkdb --db /srv/familykeeper/family.fkdb`.
+
+**Keep it running** with systemd: `/etc/systemd/system/familykeeper.service`:
+
+```ini
+[Unit]
+Description=familykeeper
+After=network.target
+
+[Service]
+User=familykeeper
+WorkingDirectory=/srv/familykeeper/app
+ExecStart=/usr/bin/node bin/familykeeper.mjs serve --db /srv/familykeeper/family.fkdb
+Restart=on-failure
+# the site answers only on this machine; Caddy brings the world in
+Environment=TRUST_PROXY=loopback
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```sh
+sudo systemctl enable --now familykeeper
+```
+
+**HTTPS with Caddy:** `/etc/caddy/Caddyfile`:
+
+```
+family.example.org {
+    reverse_proxy 127.0.0.1:5175
+    encode gzip
+}
+```
+
+```sh
+sudo systemctl reload caddy
+```
+
+Open `https://family.example.org` and sign in.
+
+- Caddy tells familykeeper the visitor's address and that the visit came over HTTPS, so sign-in limits
+  count each visitor and the sign-in cookie is marked secure.
+- The server listens on 127.0.0.1 only (the default), so nothing reaches it except through Caddy.
+
+On Windows, run the same `serve` command as a service (for example with NSSM, or a Task Scheduler task
+"at startup"), and Caddy for Windows with the same Caddyfile.
+
+## B. In containers
+
+With Docker and Docker Compose, in a copy of the repository:
+
+```sh
+docker compose build
+docker compose run --rm familykeeper node bin/familykeeper.mjs init      # or init --demo
+DOMAIN=family.example.org BACKUP_DIR=/mnt/backup-disk/familykeeper docker compose --profile https up -d
+```
+
+- The database lives in the `familykeeper-data` volume.
+- To import a GEDCOM: `docker compose up -d`, `docker compose cp our-tree.ged familykeeper:/data/`, then
+  `docker compose exec familykeeper node bin/familykeeper.mjs import gedcom /data/our-tree.ged`.
+- `--profile https` also starts Caddy, which answers on ports 80 and 443 for `DOMAIN` and fetches the
+  certificate.
+- Leave the profile out if you have your own proxy. The site is then on `127.0.0.1:5175` of the host.
+- Run any command inside the container the same way, e.g. `docker compose exec familykeeper node
+  bin/familykeeper.mjs status`.
+
+## Settings for a site online
+
+```sh
+familykeeper config set site.url https://family.example.org   # links in e-mails and calendar feeds
+familykeeper config set site.title "The Example family"
+familykeeper config set site.locale da                          # the interface in Danish (the default is English)
+```
+
+For the weekly e-mail, set `mail.host`, `mail.port`, `mail.user` and `mail.from`, then
+`familykeeper mail password` (it reads the password without showing it) and
+`familykeeper mail test you@example.org`. The README has the details.
+
+## Backups that leave the machine
+
+A backup on the same disk dies with the disk. Point the scheduled backups at another one:
+
+```sh
+familykeeper config set backup.dir /mnt/backup-disk/familykeeper    # in containers: /backups
+familykeeper config set backup.keep 14
+```
+
+- The server writes a dated, checked copy every day (`backup.everyHours`) and keeps the newest 14.
+- `familykeeper status` and **Admin → Data** show the last one.
+- A failure is in the change log and on the admin start page.
+
+Then get copies off the machine, at least weekly. Any of these will do:
+
+- **A synced folder.** Make `backup.dir` a folder that a sync program (Syncthing, Dropbox, OneDrive,
+  Nextcloud) copies to another computer.
+- **Off-site copies.** Use `rclone sync` or `restic backup` from cron to object storage
+  (S3-compatible, Backblaze B2).
+- **Another machine pulls.** `rsync` from another machine, run on that machine, so a break-in here
+  cannot delete those copies.
+
+Backups made with `familykeeper backup --no-secrets` leave out sign-in codes, mail passwords and
+calendar keys; use those for copies you hand to someone.
+
+## Updating
+
+```sh
+familykeeper backup before-update.fkdb        # always, first
+cd /srv/familykeeper/app && git pull && npm ci --omit=dev
+sudo systemctl restart familykeeper
+```
+
+In containers: `git pull && docker compose build --pull && docker compose up -d` (with the same
+`DOMAIN`, `BACKUP_DIR` and `--profile`).
+
+The database upgrades itself when the new version opens it, and the CHANGELOG lists what changed. An
+older version cannot open an upgraded database. To go back, restore `before-update.fkdb` together with
+the older version.
+
+## The restore drill
+
+Do this once after setting up, then every few months. It takes ten minutes and proves the backups
+can be restored.
+
+1. Take the newest backup **from the other disk or the cloud**, not from the server.
+2. Check it without changing anything:
+   ```sh
+   familykeeper check family-2026-12-01.fkdb
+   ```
+   It should say `"integrity": "ok"`.
+3. Restore it into a scratch database, never over the real one:
+   ```sh
+   familykeeper restore family-2026-12-01.fkdb --db /tmp/drill.fkdb
+   familykeeper serve --db /tmp/drill.fkdb --port 5199
+   ```
+4. Open `http://127.0.0.1:5199`. Sign in, look up a few people, open some photos, and check that the
+   newest changes you remember are there.
+5. Stop it and delete `/tmp/drill.fkdb`.
+
+If the photos are kept in a sidecar file or a folder (`storage.media`), check that the backup has them
+too: `familykeeper check --media --db /tmp/drill.fkdb`.
+
+**When the server is lost:**
+
+1. Set up a new machine with A or B above.
+2. Restore the newest backup in place of `init`:
+   `familykeeper restore <backup> --db /srv/familykeeper/family.fkdb`.
+3. Point the domain at the new machine.
+
+Everyone's codes and sign-ins still work, unless the backup was made with `--no-secrets`. In that
+case, set new codes with `familykeeper set-code viewer|admin <code>` and `familykeeper user`.

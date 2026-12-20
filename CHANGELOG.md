@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **A hosting guide** (`docs/deploying.md`). It covers:
+  - a machine with Node (systemd, Caddy) or containers;
+  - HTTPS;
+  - the settings for a site online;
+  - backups that leave the machine;
+  - updating;
+  - a restore drill, and what to do when the server is lost.
+
+  `compose.yaml` now starts Caddy with HTTPS for `DOMAIN` with `--profile https`, and mounts a
+  backup folder at `/backups` (`BACKUP_DIR`).
 - **Research: a verifier and a planner after each round.**
   - **The verifier** re-opens every page a finding cites, within each archive's limits (logged like any
     request), and checks that the page shows the finding's quote, the person's name and the year. A

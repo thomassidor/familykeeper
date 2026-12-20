@@ -1,13 +1,35 @@
+# familykeeper in a container; docs/deploying.md explains each step.
+#   docker compose run --rm familykeeper node bin/familykeeper.mjs init --demo   (once; note the codes)
+#   docker compose up -d                                     the site on http://127.0.0.1:5175 only
+#   DOMAIN=family.example.org docker compose --profile https up -d   with Caddy in front: HTTPS on 80/443
 services:
   familykeeper:
     build: .
     ports:
-      - "127.0.0.1:5175:5175"   # put a reverse proxy with HTTPS in front before opening it up
+      - "127.0.0.1:5175:5175"   # only this machine; the world comes in through Caddy (or your own proxy)
     environment:
       # the proxy reaches the container from a private address; only this machine can reach the port
       TRUST_PROXY: private
     volumes:
       - familykeeper-data:/data
+      # scheduled backups: familykeeper config set backup.dir /backups (a folder on another disk)
+      - ${BACKUP_DIR:-./backups}:/backups
     restart: unless-stopped
+
+  # HTTPS with a certificate from Let's Encrypt, renewed by itself. Needs DOMAIN pointing at this machine
+  # and ports 80 and 443 open to it. Only started with --profile https.
+  caddy:
+    image: caddy:2
+    profiles: [https]
+    command: caddy reverse-proxy --from ${DOMAIN:?set DOMAIN to the site's name, e.g. family.example.org} --to familykeeper:5175
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy-data:/data
+    depends_on: [familykeeper]
+    restart: unless-stopped
+
 volumes:
   familykeeper-data:
+  caddy-data:
