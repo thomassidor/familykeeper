@@ -13,7 +13,7 @@
 //   familykeeper person set <id> field=value …   change them: birthDate=1871-03-02 deathPlace=Bath given="Anna Marie"
 //                                                marriageDate= marriagePlace= (the marriage), spouse=<id> (a partner
 //                                                in the tree) or spouseGiven= spouseSurname= spouseBirthDate= … (a new one)
-//   familykeeper person add field=value … [--as partner|parent|child|sibling --of <id>]   add someone
+//   familykeeper person add field=value … [--as partner|parent|child|sibling --of <id>] [--kind adopted|step|foster]   add someone
 //   familykeeper person event <id> add type=baptism date=… place=… value=… note=… source="title|page|url" | rm <n>
 //                                                (person and research commands: --by <name> names who made the
 //                                                change in the change log, instead of "Command line")
@@ -735,7 +735,9 @@ async function personCommand(d, [sub, a, ...more]) {
     if (!pairs.length) throw new Error(usage);
     const change = T.changeFromPairs(pairs);
     if (change.spouse != null || change.marriage) throw new Error('Add the person first; then person set <id> spouse=… marriageDate=….');
-    const relation = opt('as') ? { as: opt('as'), to: opt('of') } : null;
+    // --kind adopted|step|foster: other parents (a family of their own for a parent), or a child who is not by birth
+    const kind = opt('kind') && opt('kind') !== 'birth' ? opt('kind') : null;
+    const relation = opt('as') ? { as: opt('as'), to: opt('of'), ...(opt('family') ? { family: opt('family') } : kind && opt('as') === 'parent' ? { family: 'new' } : {}), ...(kind ? { kind } : {}) } : null;
     if (relation && !relation.to) throw new Error('--as needs --of <id>.');
     const r = edit((ed) => T.addPerson(ed, change.fields, relation, { livingCutoff: livingCutoff(d), why: 'command line' }));
     say([`added ${r.id}${relation ? ` as ${relation.as} of ${relation.to}${r.family ? ` (family ${r.family})` : ''}` : ''}`]);

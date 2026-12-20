@@ -115,7 +115,9 @@ function layout(centerId) {
   const cx = placeDesc(out, center, 0, blockLeft, 0, 'center');
 
   // siblings to the left
-  const sibs = state.siblings ? D.siblings(center).full : [];
+  // the siblings of the parents shown (by birth, or the set chosen above)
+  const mf = D.mainParentFamily(center);
+  const sibs = !state.siblings ? [] : mf && D.parentKind(center, mf.id) !== 'birth' ? D.childrenOf(mf).filter((x) => x.id !== center.id) : D.siblings(center).full;
   const groupXs = sibs.map((_, i) => cx - (sibs.length - i) * SLOT);
   sibs.forEach((s, i) => out.nodes.push({ p: s, x: groupXs[i], y: 0, role: 'sibling' }));
   groupXs.push(cx);
@@ -156,6 +158,15 @@ function card(n) {
     <span class="tcard-years">${D.lifeYears(p)}</span></span></a>`;
 }
 
+/** With several sets of parents (by birth, adoptive, step, foster): which the tree follows. */
+function parentChoice(p) {
+  const fams = D.parentFamilies(p);
+  if (fams.length < 2) return '';
+  const cur = D.mainParentFamily(p)?.id;
+  const label = (f) => `${D.PARENT_WORDS[D.parentKind(p, f.id)][0]}: ${[f.husband, f.wife].map(D.person).filter(Boolean).map((x) => D.givenName(x).split(' ')[0]).join(' and ') || 'unknown'}`;
+  return html`<label class="tree-parents">Show <select id="t-parents">${fams.map((f) => html`<option value="${f.id}" ${f.id === cur ? raw('selected') : ''}>${label(f)}</option>`)}</select></label>`;
+}
+
 // the zoom of the tree on screen: kept when a click centres the tree on someone else
 let lastK = null;
 
@@ -178,6 +189,7 @@ export function renderTree(app, id, { refit = false } = {}) {
         <span class="muted">${D.lifeYears(center)}</span>
         <a class="btn btn-small" href="#/person/${encodeURIComponent(center.id)}">Open profile</a>
         ${center.id !== D.rootId() ? html`<a class="btn btn-small btn-ghost" href="#/tree">Back to ${D.givenName(D.person(D.rootId())).split(' ')[0] || 'start'}</a>` : ''}
+        ${parentChoice(center)}
       </div>
       <div class="tree-controls">
         <label><span class="hide-phone">Generations </span>up <select id="t-up">${opt(state.up, 8)}</select></label>
@@ -213,6 +225,7 @@ export function renderTree(app, id, { refit = false } = {}) {
   app.querySelector('#t-up').addEventListener('change', (e) => { state.up = +e.target.value; localStorage.setItem('tree.up', state.up); rerender(); });
   app.querySelector('#t-down').addEventListener('change', (e) => { state.down = +e.target.value; localStorage.setItem('tree.down', state.down); rerender(); });
   app.querySelector('#t-sib').addEventListener('change', (e) => { state.siblings = e.target.checked; localStorage.setItem('tree.siblings', state.siblings ? '1' : '0'); rerender(); });
+  app.querySelector('#t-parents')?.addEventListener('change', (e) => { D.setFollow(center.id, e.target.value); rerender(); });
 
   // centre card -> profile
   app.querySelector('.tree-cards').addEventListener('click', (e) => {

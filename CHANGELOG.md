@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Several sets of parents.** A child's link to a family has a kind: birth, adopted, step or
+  foster (`person.parentKinds`). Read from GEDCOM (`PEDI` on `FAMC`, `_FREL`/`_MREL` on `CHIL`) and
+  exported the same way. The person page lists parents by kind (Adoptive parents, Step-parents,
+  Foster parents) and step and foster siblings; the tree follows the birth parents and its **Show**
+  menu switches to another set. Edit details sets the kind per family (logged as `person.parents`,
+  undoable); Add relative adds adoptive, step or foster parents beside the ones in the tree
+  (`familykeeper person add … --as parent --of <id> --kind adopted`).
+
 - **Duplicates: merge two records of one person.** Admin → Duplicates (and `familykeeper duplicates`)
   lists people who may be in the tree twice, with why (the same name; birth or death years within
   two years; the same parents; a partner of the same name; the same birthplace). Compare and merge

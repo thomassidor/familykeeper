@@ -122,7 +122,14 @@ export function treeToGedcom(tree, { title = null, now = new Date() } = {}) {
     for (const note of p.notes || []) { const t = typeof note === 'string' ? note : note?.text; if (t) L.push(...textLines(1, 'NOTE', t)); }
     for (const s of p.sources || []) L.push(...source(1, s));
     for (const m of p.media || []) L.push(...media(m));
-    for (const fid of p.childOf || []) if (tree.families[fid]) L.push(`1 FAMC ${ref(fid, 'F')}`);
+    // how the person is a child of each family: PEDI for adopted and foster (GEDCOM 5.5.1 has no step;
+    // that is written on the family's CHIL as _FREL/_MREL, as several programs do), birth when there are several
+    for (const fid of p.childOf || []) {
+      if (!tree.families[fid]) continue;
+      L.push(`1 FAMC ${ref(fid, 'F')}`);
+      const kind = p.parentKinds?.[fid] || 'birth';
+      if (kind === 'adopted' || kind === 'foster' || (kind === 'birth' && p.childOf.length > 1)) L.push(`2 PEDI ${kind}`);
+    }
     for (const fid of p.spouseIn || []) if (tree.families[fid]) L.push(`1 FAMS ${ref(fid, 'F')}`);
   }
 
@@ -130,7 +137,12 @@ export function treeToGedcom(tree, { title = null, now = new Date() } = {}) {
     L.push(`0 ${ref(f.id, 'F')} FAM`);
     if (f.husband && tree.people[f.husband]) L.push(`1 HUSB ${ref(f.husband, 'I')}`);
     if (f.wife && tree.people[f.wife]) L.push(`1 WIFE ${ref(f.wife, 'I')}`);
-    for (const c of f.children || []) if (tree.people[c]) L.push(`1 CHIL ${ref(c, 'I')}`);
+    for (const c of f.children || []) {
+      if (!tree.people[c]) continue;
+      L.push(`1 CHIL ${ref(c, 'I')}`);
+      const kind = tree.people[c].parentKinds?.[f.id];
+      if (kind && kind !== 'birth') { const w = { adopted: 'Adopted', step: 'Step', foster: 'Foster' }[kind]; L.push(`2 _FREL ${w}`, `2 _MREL ${w}`); }
+    }
     for (const e of f.events || []) if (e?.type) L.push(...event(e));
     for (const m of f.media || []) L.push(...media(m));
   }

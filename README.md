@@ -83,6 +83,11 @@ marriage, a photo tag or date, a place on the map. The undo is a new change in t
 be undone. It is refused, with the reason, when the same thing was changed again since (undo the later
 change first). Contributors undo their own changes to the tree; admins any change.
 
+**Several sets of parents**: a child's link to each family says how they belong to it: by birth,
+adopted, step or foster (**Edit details** → Parents, or **Add relative** → kind; from GEDCOM's `PEDI`
+and `_FREL`/`_MREL`, and written back the same way). The person page lists each set under its own
+heading; the tree follows the parents by birth, and a **Show** menu on the tree switches to another set.
+
 **People who are in the tree twice** are listed on **Admin → Duplicates** (or `familykeeper
 duplicates`): the same name, and birth and death years, parents or a partner that fit. **Compare and
 merge** shows where the two differ and what comes over; the merge keeps one person and moves the

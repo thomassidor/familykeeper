@@ -131,8 +131,28 @@ export function silhouette(p) {
 export function parentFamilies(p) { return arr(p?.childOf).map(family).filter(Boolean); }
 export function spouseFamilies(p) { return arr(p?.spouseIn).map(family).filter(Boolean); }
 
+/** How `p` is a child of family `fid`: birth, adopted, step or foster. */
+export const parentKind = (p, fid) => p?.parentKinds?.[fid] || 'birth';
+/** Headings and words for each kind of parents: [group, father, mother, parent]. */
+export const PARENT_WORDS = {
+  birth: ['Parents', 'Father', 'Mother', 'Parent'],
+  adopted: ['Adoptive parents', 'Adoptive father', 'Adoptive mother', 'Adoptive parent'],
+  step: ['Step-parents', 'Stepfather', 'Stepmother', 'Step-parent'],
+  foster: ['Foster parents', 'Foster father', 'Foster mother', 'Foster parent'],
+};
+// the parents the tree follows for a person with several sets, when someone chose (this browser tab)
+const follow = new Map(Object.entries((() => { try { return JSON.parse(sessionStorage.getItem('tree.follow') || '{}'); } catch { return {}; } })()));
+export function setFollow(pid, fid) {
+  follow.set(pid, fid);
+  try { sessionStorage.setItem('tree.follow', JSON.stringify(Object.fromEntries(follow))); } catch { /* private mode */ }
+}
+/** The parents shown for a person (the tree, "Father"/"Mother"): the chosen set, else by birth, else the first. */
+export function mainParentFamily(p) {
+  const pf = parentFamilies(p);
+  return pf.find((f) => f.id === follow.get(p?.id)) || pf.find((f) => parentKind(p, f.id) === 'birth') || pf[0] || null;
+}
 export function parents(p) {
-  const f = parentFamilies(p)[0];
+  const f = mainParentFamily(p);
   return { father: person(f?.husband), mother: person(f?.wife), family: f || null };
 }
 export function allParents(p) {
@@ -149,7 +169,11 @@ export function childrenOf(f) { return sortByBirth(arr(f?.children).map(person).
 /** Siblings split into full siblings and half siblings (share one parent). */
 export function siblings(p) {
   const full = new Set(), half = new Set();
-  const pf = parentFamilies(p);
+  // brothers and sisters through the birth or adoptive family; step and foster siblings are in `other`
+  const all = parentFamilies(p);
+  const pf = all.filter((f) => ['birth', 'adopted'].includes(parentKind(p, f.id)));
+  const other = new Map();
+  for (const f of all) if (!pf.includes(f)) for (const c of arr(f.children)) if (c !== p.id) other.set(c, parentKind(p, f.id));
   for (const f of pf) for (const c of arr(f.children)) if (c !== p.id) full.add(c);
   const parentIds = new Set(pf.flatMap((f) => [f.husband, f.wife]).filter(Boolean));
   for (const pid of parentIds) {
@@ -158,7 +182,9 @@ export function siblings(p) {
       for (const c of arr(f.children)) if (c !== p.id && !full.has(c)) half.add(c);
     }
   }
-  return { full: sortByBirth([...full].map(person).filter(Boolean)), half: sortByBirth([...half].map(person).filter(Boolean)) };
+  for (const c of [...full, ...half]) other.delete(c);
+  return { full: sortByBirth([...full].map(person).filter(Boolean)), half: sortByBirth([...half].map(person).filter(Boolean)),
+    other: sortByBirth([...other.keys()].map(person).filter(Boolean)).map((x) => ({ p: x, kind: other.get(x.id) })) };
 }
 
 export function sortByBirth(list) {

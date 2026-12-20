@@ -14,13 +14,13 @@
 
 import { changeTree, isStored } from './tree-store.mjs';
 import { fieldsOf, diffFields, parseDate, FIELD_LABEL } from './person-fields.mjs';
-import { bad, nameOf, linksOf, updatePerson, deletePerson, unlinkPerson, setFamilyEvent } from './tree-edit.mjs';
+import { bad, nameOf, linksOf, updatePerson, deletePerson, unlinkPerson, setFamilyEvent, setParentKinds } from './tree-edit.mjs';
 import { setPlace, resetPlace, placeRow } from './places.mjs';
 import { livingCutoff } from './research/policy.mjs';
 import { currentEvents, restoreEvents } from './person-events.mjs';
 import { undoMerge } from './merge-people.mjs';
 
-const TREE = new Set(['person.update', 'person.events', 'person.sources', 'person.add', 'person.link', 'person.unlink', 'person.delete', 'person.merge', 'family.update']);
+const TREE = new Set(['person.update', 'person.events', 'person.sources', 'person.add', 'person.link', 'person.unlink', 'person.delete', 'person.merge', 'person.parents', 'family.update']);
 const PHOTO = new Set(['photo.tag.add', 'photo.tag.update', 'photo.tag.delete', 'photo.date.set', 'photo.date.clear']);
 const PLACE = new Set(['place.set', 'place.reset']);
 export const REVERTABLE = new Set([...TREE, ...PHOTO, ...PLACE]);
@@ -103,6 +103,16 @@ function treeRevert(db, ed, row, d, opts, lines) {
       }
       const r = updatePerson(ed, pid, back, { livingCutoff: livingCutoff(db), ...opts });
       lines.push(r.unchanged ? `${nameOf(p)}: nothing to put back` : `${nameOf(p)}: ${Object.entries(r.changes).map(([k, c]) => `${FIELD_LABEL[k]} back to ${c.to === '' ? '(none)' : c.to}`).join(', ')}`);
+      return;
+    }
+    case 'person.parents': {
+      const p = ed.person(pid);
+      if (!p) throw bad(`${d.name || pid} is no longer in the tree.`, 404);
+      const now = Object.entries(p.parentKinds || {}).sort(), was = Object.entries(d.after || {}).sort();
+      if (JSON.stringify(now) !== JSON.stringify(was)) throw changedSince(`The kinds of parents of ${nameOf(p)}`);
+      const back = Object.fromEntries(Object.entries(d.before || {}).filter(([fid]) => p.childOf.includes(fid)));
+      setParentKinds(ed, pid, back, { exact: true, ...opts });
+      lines.push(`${nameOf(p)}: the kinds of parents are back as they were`);
       return;
     }
     case 'person.merge': {

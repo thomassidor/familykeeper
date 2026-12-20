@@ -211,6 +211,9 @@ function mergedPerson(keep, other, take) {
     if (!Array.isArray(keep[k]) && !Array.isArray(other[k])) continue;
     p[k] = unionBy(Array.isArray(keep[k]) ? keep[k] : [], Array.isArray(other[k]) ? other[k] : [], json);
   }
+  // how the person is a child of each family: the kept person's, then the other's for the families that come over
+  const kinds = { ...(other.parentKinds || {}), ...(keep.parentKinds || {}) };
+  if (Object.keys(kinds).length) p.parentKinds = kinds;
   for (const k of ['contact', 'extIds']) {
     if (other[k] && typeof other[k] === 'object' && !Array.isArray(other[k])) p[k] = { ...other[k], ...(keep[k] || {}) };
   }
