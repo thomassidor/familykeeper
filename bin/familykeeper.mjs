@@ -13,6 +13,8 @@
 //                                                marriageDate= marriagePlace= (the marriage), spouse=<id> (a partner
 //                                                in the tree) or spouseGiven= spouseSurname= spouseBirthDate= … (a new one)
 //   familykeeper person add field=value … [--as partner|parent|child|sibling --of <id>]   add someone
+//                                                (person and research commands: --by <name> names who made the
+//                                                change in the change log, instead of "Command line")
 //   familykeeper export gedcom <file.ged>        the tree as GEDCOM 5.5.1, to take it elsewhere
 //   familykeeper backup <file> [--no-secrets] [--force] [--with-media <dir>]   a consistent copy, safe while it runs
 //   familykeeper restore <file> [--force]        put a backup in place (stop the server first)
@@ -75,9 +77,11 @@ import { resolveConfig } from '../core/config.mjs';
 const argv = process.argv.slice(2);
 const flags = new Set(argv.filter((a) => a.startsWith('--')));
 const VALUE_FLAGS = ['--db', '--port', '--host', '--out', '--born-before', '--limit', '--key', '--people', '--note', '--group', '--into',
-  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--as', '--of'];
+  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--as', '--of', '--by'];
 const words = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && VALUE_FLAGS.includes(argv[i - 1])));
 const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : null; };
+// who the change log names for a change made here: "Command line", or with --by <name> that name
+const cliActor = () => (opt('by') ? `cli:${opt('by').replace(/\s+/g, ' ').trim().slice(0, 80)}` : 'cli');
 const dryRun = flags.has('--dry-run'), force = flags.has('--force');
 const [cmd, ...rest] = words;
 const config = resolveConfig();
@@ -436,7 +440,7 @@ async function researchCommand(d, [sub, a, b, ...more]) {
   const O = await import('../core/research/orchestrator.mjs');
   const S = await import('../core/research/store.mjs');
   const { policy, MODES } = await import('../core/research/policy.mjs');
-  const actor = 'cli';
+  const actor = cliActor();
   const num = (n) => (opt(n) == null ? undefined : Number(opt(n)));
   switch (sub) {
     case 'status': {
@@ -583,7 +587,7 @@ async function personCommand(d, [sub, a, ...more]) {
   // one transaction; with --dry-run it is rolled back after showing what it did
   const edit = (fn) => {
     let out;
-    try { changeTree(d, 'cli', (ed) => { out = fn(ed); if (dryRun) throw DRY; }); } catch (e) { if (e !== DRY) throw e; }
+    try { changeTree(d, cliActor(), (ed) => { out = fn(ed); if (dryRun) throw DRY; }); } catch (e) { if (e !== DRY) throw e; }
     return out;
   };
   const say = (lines) => console.log(`${dryRun ? 'Dry run, nothing stored.\n' : ''}${lines.length ? lines.join('\n') : 'Nothing to change: the tree already says this.'}`);

@@ -25,7 +25,7 @@ function describe(r) {
     const p = D.person(r.entity_id);
     const c = personChange(r);
     const who = p ? html`<a href="#/person/${encodeURIComponent(p.id)}">${D.displayName(p)}</a>` : html`${d.name || r.entity_id}${r.action === 'person.delete' ? '' : html` <span class="muted small">(not in the tree now)</span>`}`;
-    return html`${who} ${c.what}${c.changes}`;
+    return html`${who} ${c.what}${c.changes}${c.why}`;
   }
   const what = ACTIONS[r.action] || r.action;
   if (r.action === 'auth.signin') return html`${what}`;

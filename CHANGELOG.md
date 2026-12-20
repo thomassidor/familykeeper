@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A person's History shows everything done to them, with who and why.** The History on a person's
+  page (and Admin → Change log for one person) now also lists the relatives added or linked to them
+  and the changes to their marriages, which were filed under the relative or the family and so did not
+  show. Each entry shows why it was made when that is known, such as the research queue item and
+  finding an approved tree fix came from. `familykeeper person …` and `familykeeper research …` take
+  `--by <name>`, so the log names who made a change from the command line instead of "Command line".
+
 - **Research waits for its budget instead of wasting rounds.** `research status` (and the MCP tool
   `research_status`, and Admin → Research) shows the requests made in the last 24 hours against the
   daily budget, how many a round needs (an eighth of the budget, at most a round's), and when enough are

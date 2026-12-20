@@ -18,7 +18,7 @@ export function createUsersApi({ svc, auth, json, readJson }) {
     const [page, a, b] = seg;
 
     if (page === 'log' && m === 'GET') {
-      const rows = db.auditQuery({
+      const rows = q.get('person') ? db.auditAboutPerson(q.get('person'), { limit: Number(q.get('limit')) || 100 }) : db.auditQuery({
         limit: Number(q.get('limit')) || 100,
         actor: q.get('actor') || null,
         action: q.get('action') || null,

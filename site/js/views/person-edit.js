@@ -241,28 +241,36 @@ export function openAddRelative(p, opener) {
 // ---------- history ----------
 
 const FIELD = { given: 'given names', surname: 'surname', marriedSurname: 'married surname', nickname: 'nickname', sex: 'sex', birthDate: 'birth date',
-  birthPlace: 'birth place', deathDate: 'death date', deathPlace: 'death place', deceased: 'has died', occupation: 'occupation', about: 'about' };
+  birthPlace: 'birth place', deathDate: 'death date', deathPlace: 'death place', deceased: 'has died', occupation: 'occupation', about: 'about',
+  marriage: 'marriage', engagement: 'engagement', divorce: 'divorce' };
 const show = (v) => (v === true ? 'yes' : v === false ? 'no' : v === '' || v == null ? '(empty)' : String(v).length > 80 ? `${String(v).slice(0, 80)}…` : String(v));
 
-/** One audit row about a person, as a short line (also used by Admin → Change log). */
-export function personChange(r) {
+/**
+ * One audit row about a person, as a short line (also used by Admin → Change log). forId: the person whose
+ * history this is, when the row is about a relative added or linked to them, or a family of theirs.
+ */
+export function personChange(r, forId = null) {
   const d = r.detail || {};
   const changes = Object.entries(d.changes || d.fields || {}).map(([k, c]) => html`<li>${FIELD[k] || k}: ${r.action === 'person.add' ? show(c.to) : html`${show(c.from)} → <strong>${show(c.to)}</strong>`}</li>`);
-  const what = {
-    'person.add': `added${d.linked ? ` as ${d.linked}` : ''}`,
-    'person.link': `linked as ${d.linked || 'a relative'}`,
-    'person.update': 'changed',
-    'person.delete': 'removed from the tree',
-    'person.unlink': `taken out of a family${d.unlinked ? ` (was ${d.unlinked})` : ''}`,
-  }[r.action] || r.action;
-  return { what, changes: changes.length ? html`<ul class="pe-changes">${changes}</ul>` : '' };
+  const relative = forId && r.entity === 'person' && r.entity_id !== forId;
+  const what = r.action === 'family.update' ? `changed the family of ${(d.names || []).join(' and ') || 'this person'}`
+    : relative && r.action === 'person.add' ? `added ${d.name || 'someone'} as ${d.relation?.as || 'a relative'}`
+    : relative && r.action === 'person.link' ? `linked ${d.name || 'someone'} as ${d.relation?.as || 'a relative'}`
+    : {
+      'person.add': `added${d.linked ? ` as ${d.linked}` : ''}`,
+      'person.link': `linked as ${d.linked || 'a relative'}`,
+      'person.update': 'changed',
+      'person.delete': 'removed from the tree',
+      'person.unlink': `taken out of a family${d.unlinked ? ` (was ${d.unlinked})` : ''}`,
+    }[r.action] || r.action;
+  return { what, changes: changes.length ? html`<ul class="pe-changes">${changes}</ul>` : '', why: d.why ? html`<p class="muted small">Why: ${d.why}</p>` : '' };
 }
 
 export async function openHistory(p, opener) {
   const { history } = await api(`/api/people/${encodeURIComponent(p.id)}/history`);
   modal(`Changes to ${D.displayName(p)}`, html`${history.length ? html`<ol class="pe-history">${history.map((r) => {
-    const c = personChange(r);
-    return html`<li><div><strong>${r.actorName}</strong> ${c.what} <span class="muted small">${when(r.at)}</span></div>${c.changes}</li>`;
+    const c = personChange(r, p.id);
+    return html`<li><div><strong>${r.actorName}</strong> ${c.what} <span class="muted small">${when(r.at)}</span></div>${c.changes}${c.why}</li>`;
   })}</ol>` : html`<p class="muted">No changes made on the site yet.</p>`}
     ${isAdmin() ? html`<p class="small"><a href="#/admin/log?person=${encodeURIComponent(p.id)}">Open in the change log</a></p>` : ''}`, opener, () => {});
 }
