@@ -28,6 +28,8 @@ export function createCatalog({ tree, vfs }) {
   /** The name of a system the data came from ("Geni", an adapter's or enrichment file's label). */
   const systemLabel = (s) => { load(); return T.meta?.systems?.[s]?.label || (s === 'gedcom' ? 'the GEDCOM file' : s || 'the source'); };
   const families = () => { load(); return T.families; };
+  /** Ids merged into others (Duplicates): { removed id: kept id }. */
+  const merged = () => { load(); return T.merged || {}; };
 
   function life(id) {
     const p = people()[id];
@@ -103,5 +105,5 @@ export function createCatalog({ tree, vfs }) {
     return exifCache.get(photo.key);
   }
 
-  return { list, get, life, familiesAsParent, exifOf, people, families, systemLabel, version: () => { load(); return version; } };
+  return { list, get, life, familiesAsParent, exifOf, people, families, merged, systemLabel, version: () => { load(); return version; } };
 }

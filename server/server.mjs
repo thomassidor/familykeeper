@@ -91,7 +91,7 @@ const BASE_HEADERS = {
 };
 let researchApi = null;
 let dataApi = null;   // made on first use (needs json/send, defined below)
-let usersApi = null, peopleApi = null, placesApi = null, duplicatesApi = null, mediaApi = null;
+let usersApi = null, peopleApi = null, placesApi = null, duplicatesApi = null, mediaApi = null, memoriesApi = null;
 
 function resolveFile(urlPath) {
   for (const [prefix, dir] of mounts) {
@@ -312,6 +312,14 @@ async function api(req, res, rawPath, who) {
       return json(res, 200, { ok: true, confirmed: atLeast(role, 'contributor') });
     }
     return json(res, 404, { error: 'Not found' });
+  }
+
+  // memories about a person and comments on a photo: everyone signed in
+  if (parts[0] === 'memories') {
+    memoriesApi ||= (await import('./memories-api.mjs')).createMemoriesApi({ svc, json, readJson });
+    const handled = await memoriesApi(req, res, parts, new URL(req.url, 'http://x').searchParams, { ...who, role });
+    if (handled !== null) return handled;
+    return json(res, 405, { error: 'Not allowed' });
   }
 
   // photos, films and documents added on a person's page: contributors and admins

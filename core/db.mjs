@@ -241,6 +241,24 @@ const MIGRATIONS = [
        updated_at TEXT NOT NULL,
        updated_by TEXT)`,
   ] },
+  // memories about a person and comments on a photo (core/memories.mjs). subject: a person id or a
+  // photo's media key. author: the user's actor ("user:3"), or the shared role with the name they gave.
+  // A removed one keeps its row (deleted_at) so the removal can be undone.
+  { version: 8, name: 'memories and comments', sql: [
+    `CREATE TABLE IF NOT EXISTS memories (
+       id INTEGER PRIMARY KEY,
+       subject_kind TEXT NOT NULL CHECK (subject_kind IN ('person', 'photo')),
+       subject TEXT NOT NULL,
+       body TEXT NOT NULL,
+       author_actor TEXT NOT NULL,
+       author_name TEXT,
+       created_at TEXT NOT NULL,
+       updated_at TEXT,
+       deleted_at TEXT,
+       deleted_by TEXT)`,
+    'CREATE INDEX IF NOT EXISTS memories_subject ON memories (subject_kind, subject)',
+    'CREATE INDEX IF NOT EXISTS memories_created ON memories (created_at)',
+  ] },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
 

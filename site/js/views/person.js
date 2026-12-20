@@ -223,6 +223,7 @@ export function photoCaption(m, p) {
   if (m.tagNote && API.canEdit()) lines.push(html`<span class="lb-meta muted">Tags corrected: ${m.tagNote}</span>`);
   // contributors mark who is in it (server: /api/photos/…)
   if (API.canEdit() && API.hasServer() && D.mediaKey(m)) lines.push(html`<span class="lb-meta"><a href="#/photo/${encodeURIComponent(D.mediaKey(m))}">Mark who is in this photo</a></span>`);
+  if (API.hasServer() && API.currentRole() && D.mediaKey(m)) lines.push(html`<div class="lb-talk" data-photo="${D.mediaKey(m)}"></div>`);
   if (m.uploadedBy || m.attribution) lines.push(html`<span class="lb-credit muted">${m.attribution ? `© ${m.attribution}` : m.origin === 'upload' ? `Added by ${m.uploadedBy}` : `Shared on ${D.systemLabel(m.origin)} by ${m.uploadedBy}`}${m.sourceUrl ? html` · <a href="${m.sourceUrl}" target="_blank" rel="noopener noreferrer">${m.album || 'source'} ↗</a>` : ''}</span>`);
   return html`${lines}`;
 }
@@ -417,6 +418,7 @@ export function renderPerson(app, id) {
         ${addedFromSection(p)}
         ${aboutSection(p)}
         ${timeline(p)}
+        ${API.hasServer() ? html`<section class="panel memories" aria-labelledby="h-mem"><h2 id="h-mem">Memories</h2><div class="mem-body" data-person="${p.id}"><p class="muted">Loading…</p></div></section>` : ''}
         ${researchPanel(p)}
       </div>
       <div class="col-side">
@@ -431,6 +433,8 @@ export function renderPerson(app, id) {
     ${gallery(p)}`}
   </article>`);
 
+  const memEl = app.querySelector('.mem-body[data-person]');
+  if (memEl) import('../memories.js').then((mm) => mm.mountMemories(memEl, { person: p.id }));
   const ph2 = priv ? [] : photosInOrder(p);
   const items = ph2.map((m) => ({ src: D.mediaUrl(m), title: m.title || D.displayName(p), caption: String(photoCaption(m, p)), boxes: D.boxesFor(m) }));
   // closing the viewer goes back to the photo last shown, not the one first opened

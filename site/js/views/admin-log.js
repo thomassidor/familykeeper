@@ -9,7 +9,7 @@ import { reloadTree } from '../app.js';
 import { isLive } from '../api.js';
 
 const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
-const KINDS = [['', 'All changes'], ['person.', 'People'], ['tree.', 'The whole tree'], ['photo.', 'Photos'], ['media.', 'Files'], ['user.', 'Users'], ['auth.', 'Sign-in and codes'],
+const KINDS = [['', 'All changes'], ['person.', 'People'], ['tree.', 'The whole tree'], ['photo.', 'Photos'], ['media.', 'Files'], ['memory.', 'Memories and comments'], ['user.', 'Users'], ['auth.', 'Sign-in and codes'],
   ['settings.', 'Settings'], ['files', 'Data folder'], ['import.', 'Imports'], ['research.', 'Research'], ['place.', 'Places on the map'], ['backup', 'Backups']];
 const ACTIONS = {
   'tree.store': 'moved the tree into the database', 'tree.store.file': 'kept a research file', 'tree.export': 'exported the tree as GEDCOM',
@@ -20,6 +20,7 @@ const ACTIONS = {
   'photo.tag.delete': 'removed a photo tag', 'photo.date.set': 'set a photo date', 'photo.date.clear': 'cleared a photo date',
   'place.set': 'placed on the map', 'place.reset': 'took off the map, to be looked up again', 'place.geocode.done': 'looked up places',
   'duplicates.dismiss': 'marked two people as not the same person',
+  'memory.add': 'wrote', 'memory.edit': 'changed', 'memory.delete': 'removed', 'memory.restore': 'put back',
   'media.add': 'added a file', 'media.update': 'changed a file', 'media.delete': 'removed a file',
   'user.add': 'added a user', 'user.update': 'changed a user', 'user.disable': 'turned off a user', 'user.enable': 'turned on a user', 'user.code.reset': 'made a new code for a user',
 };
@@ -48,6 +49,13 @@ function describe(r) {
   if (r.entity === 'media') {
     const names = d.names || [];
     return html`${d.restored ? 'put back a file' : what}: “${d.title || r.entity_id}”${names.length ? html` <span class="muted">(${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''})</span>` : ''}`;
+  }
+  if (r.entity === 'memory') {
+    const about = d.kind === 'person'
+      ? html`a memory of <a href="#/person/${encodeURIComponent(d.subject)}">${d.label || d.subject}</a>`
+      : html`a comment on the photo “${d.label || d.subject}”`;
+    const text = d.after ?? d.body ?? '';
+    return html`${what} ${about}${d.author && r.action !== 'memory.add' ? html` <span class="muted">by ${d.author}</span>` : ''}: <span class="muted">“${text.length > 140 ? `${text.slice(0, 140)}…` : text}”</span>`;
   }
   if (r.entity === 'place') {
     const a = d.after;
