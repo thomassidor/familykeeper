@@ -89,6 +89,13 @@ given), and who is in them; the file goes on each of them. Whoever added a file,
 changes or removes it (**Change or remove files**). Removed files are kept under `media/removed/`
 in the data folder, so a removal can be undone like any change.
 
+**What's new, on this day, calendar and e-mail**: the home page shows the birthdays and anniversaries
+coming up and what happened on this day in the family's history. **What's new** lists what the family
+added lately. Under **Your account**, everyone with their own code gets a private calendar link with
+the family's birthdays and anniversaries, and can ask for a weekly e-mail. For the e-mail, set
+`mail.host`, `mail.from`, `mail.user` and `site.url` (`familykeeper config set …`), then the password
+with `familykeeper mail password`, and check it with `familykeeper mail test <your address>`.
+
 **You in the tree**: link each user to their own person (Admin → Users, or **This is me** on their
 page, which an admin confirms). The tree and home page then start from them, and every person page
 says how that person is related to them: "Your second cousin once removed", with the line between

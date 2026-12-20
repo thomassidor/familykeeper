@@ -70,6 +70,10 @@
 //                                                OpenStreetMap looks each one up (one a second); hand-set ones stay
 //   familykeeper places set <name> <lat> <lon> [--kind exact|town|area|country] | not-a-place <name> | reset <name>
 //   familykeeper config [list] | get <key> | set <key> <value> | unset <key>   settings
+//   familykeeper mail password                   set mail.pass, read from the input (never from the command line)
+//   familykeeper mail test <address>             send a test e-mail with the mail.* settings
+//   familykeeper digest [--user <id>]            show the weekly e-mail as it would go out now
+//   familykeeper digest --send                   send it now to everyone who asked for it
 //   familykeeper history [--limit N]             the import history
 //   familykeeper log [--limit N]                 the audit log: who changed what
 //   familykeeper migrate-legacy <project-dir>    one-time import of a pre-familykeeper project folder
@@ -90,7 +94,7 @@ import { resolveConfig } from '../core/config.mjs';
 
 const argv = process.argv.slice(2);
 const flags = new Set(argv.filter((a) => a.startsWith('--')));
-const VALUE_FLAGS = ['--take', '--db', '--port', '--host', '--out', '--born-before', '--limit', '--key', '--people', '--note', '--group', '--into',
+const VALUE_FLAGS = ['--user', '--take', '--db', '--port', '--host', '--out', '--born-before', '--limit', '--key', '--people', '--note', '--group', '--into',
   '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--as', '--of', '--by', '--family', '--scope', '--kind', '--to-dir', '--keep'];
 const words = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && VALUE_FLAGS.includes(argv[i - 1])));
 const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : null; };
@@ -498,6 +502,7 @@ switch (cmd) {
     const { isSecretKey } = await import('../core/db.mjs');
     const d = await db();
     const [sub, k, ...v] = rest;
+    if (k === 'mail.pass') throw new Error('mail.pass is a secret: set it with  familykeeper mail password  (it reads the password from the input)');
     if (k && isSecretKey(k)) throw new Error(`${k} is a secret; use set-code for sign-in codes`);
     if (!sub || sub === 'list') for (const [key, val] of Object.entries(d.settings())) console.log(`${key} = ${val}`);
     else if (sub === 'get' && k) console.log(d.setting(k) ?? '(not set)');
@@ -514,6 +519,51 @@ switch (cmd) {
     break;
   }
 
+  case 'mail': {
+    const d = await db();
+    if (rest[0] === 'password') {
+      // from the input, so it is not in the shell's history or the process list
+      let pw = '';
+      if (process.stdin.isTTY) process.stdout.write('Password for the mail account (the input is shown; end with Enter): ');
+      for await (const chunk of process.stdin) { pw += chunk; if (process.stdin.isTTY && pw.includes('\n')) break; }
+      pw = pw.replace(/\r?\n[\s\S]*$/, '');
+      if (!pw) throw new Error('No password given.');
+      d.setSetting('mail.pass', pw);
+      d.audit(cliActor(), 'settings.set', 'setting', 'mail.pass', { secret: true });   // never the value
+      console.log('mail.pass set.');
+      break;
+    }
+    if (rest[0] === 'test' && rest[1]) {
+      const { sendMail, mailSettings } = await import('../core/smtp.mjs');
+      const m = mailSettings(d);
+      if (!m) throw new Error('Set mail.host (and mail.from, mail.user, mail.pass) first: familykeeper config set mail.host smtp.example.com');
+      const r = await sendMail({ ...m, to: rest[1], subject: `${d.setting('site.title') || 'familykeeper'}: test e-mail`, text: 'This is a test from familykeeper. The weekly e-mail can be sent from this account.', fromName: d.setting('site.title') || null });
+      console.log(`Sent to ${r.accepted}: ${r.reply}`);
+      break;
+    }
+    throw new Error('usage: familykeeper mail password | test <address>');
+  }
+  case 'digest': {
+    const d = await db();
+    const { createAuth } = await import('../server/auth.mjs');
+    const actorName = createAuth(d).actorName;
+    if (flags.has('--send')) {
+      const { sendDigests } = await import('../core/digest.mjs');
+      const r = await sendDigests(d, { actorName, actor: cliActor() });
+      console.log(`${r.sent} sent, ${r.skipped} with nothing new${r.failed.length ? `, ${r.failed.length} failed:\n  ${r.failed.map((f) => `user ${f.user}: ${f.error}`).join('\n  ')}` : ''}`);
+      break;
+    }
+    const { digestFor, lastSent, lastSlot } = await import('../core/digest.mjs');
+    const { treeJson } = await import('../core/materialize.mjs');
+    const u = opt('user') ? d.raw.prepare('SELECT id, name, email FROM users WHERE id = ?').get(Number(opt('user')))
+      : d.raw.prepare('SELECT id, name, email FROM users WHERE digest = 1 AND email IS NOT NULL AND disabled_at IS NULL ORDER BY id').get() || { name: 'you' };
+    if (!u) throw new Error(`There is no user ${opt('user')}.`);
+    const m = digestFor(d, { tree: JSON.parse(treeJson(d).json), user: u, actorName });
+    console.log(`Subject: ${m.subject}${m.empty ? '   (nothing to say: it would not be sent)' : ''}\n\n${m.text}\n`);
+    const n = d.raw.prepare('SELECT COUNT(*) n FROM users WHERE digest = 1 AND email IS NOT NULL AND disabled_at IS NULL').get().n;
+    console.log(`${n} user(s) asked for it. Last sent: ${lastSent(d) || 'never'}; last due: ${lastSlot(d).toLocaleString()}.${d.setting('mail.host') ? '' : ' Mail is not set up (mail.host).'}`);
+    break;
+  }
   case 'history': {
     const d = await db();
     for (const r of d.importHistory(Number(opt('limit')) || 30).reverse()) {

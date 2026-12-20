@@ -2,7 +2,36 @@
 import { html, tidy, plural, fixMojibake } from '../util.js';
 import * as D from '../data.js';
 import { personCard } from './person.js';
+import { comingUp, onThisDay } from '../days.js';
 import { placeIndex, placeTitle, isVague } from '../map/routes.js';
+import * as API from '../api.js';
+
+const DAY_FMT = { weekday: 'long', day: 'numeric', month: 'long' };
+const names = (ids) => ids.map((id) => D.person(id)).filter(Boolean);
+const link = (p) => html`<a href="#/person/${encodeURIComponent(p.id)}">${D.displayName(p)}</a>`;
+const both = (ids) => { const ps = names(ids); return html`${ps.map((p, i) => html`${i ? ' and ' : ''}${link(p)}`)}`; };
+const ordinalYears = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
+
+/** Birthdays and anniversaries in the next two weeks, and what happened on this day. */
+function daysSection() {
+  const tree = D.treeDoc();
+  const soon = comingUp(tree, { days: 14 });
+  const past = onThisDay(tree);
+  if (!soon.length && !past.length) return '';
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const when = (on) => (on === today ? 'Today' : new Date(`${on}T12:00`).toLocaleDateString(undefined, DAY_FMT));
+  return html`<div class="two-col days">
+    ${soon.length ? html`<section class="panel" aria-labelledby="h-soon"><h2 id="h-soon">Coming up</h2><ul class="days-list">
+      ${soon.map((x) => html`<li><span class="days-when">${when(x.on)}</span>
+        ${x.kind === 'birthday' ? html`${link(D.person(x.people[0]))} turns ${x.years}` : html`${both(x.people)}: ${ordinalYears(x.years)} wedding anniversary`}</li>`)}</ul>
+      ${API.hasServer() && API.whoAmI().userId ? html`<p class="small"><a href="#/account">Put birthdays in your calendar</a></p>` : ''}</section>` : ''}
+    ${past.length ? html`<section class="panel" aria-labelledby="h-otd"><h2 id="h-otd">On this day</h2><ul class="days-list">
+      ${past.slice(0, 8).map((x) => html`<li><span class="days-when">${x.year}</span>
+        ${x.kind === 'birth' ? html`${link(D.person(x.people[0]))} was born` : x.kind === 'death' ? html`${link(D.person(x.people[0]))} died` : html`${both(x.people)} married`}${x.place ? html` <span class="muted">in ${tidy(x.place.split(',')[0])}</span>` : ''}</li>`)}</ul>
+      ${past.length > 8 ? html`<p class="muted small">And ${past.length - 8} more.</p>` : ''}</section>` : ''}
+  </div>`;
+}
 
 const barsHtml = (top) => html`${top.map(([name, n]) => html`<li><span class="bar-label">${name}</span><span class="bar" style="--w:${Math.round((n / top[0][1]) * 100)}%"></span><span class="bar-n">${n}</span></li>`)}`;
 
@@ -92,6 +121,8 @@ export function renderHome(app) {
       <div><dt>Back to</dt><dd>${earliest ?? '—'}</dd></div>
     </dl>
   </section>
+
+  ${daysSection()}
 
   ${oldest.length ? html`<section class="panel" aria-labelledby="h-oldest"><h2 id="h-oldest">Oldest ancestors</h2>
     <div class="cards cards-grid">${oldest.map((p) => personCard(p, tidy(D.birthEvent(p)?.placeLabel?.split(',')[0] || '')))}</div></section>` : ''}

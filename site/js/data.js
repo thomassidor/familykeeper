@@ -57,6 +57,8 @@ export const buildMode = () => T.meta?.build?.mode || (liveServer ? 'live' : 'de
 /** Contact details are shown on the live site behind sign-in and in a private build, never in a public one. */
 export const showContact = () => buildMode() === 'private' || buildMode() === 'live';
 export const allPeople = () => Object.values(T.people);
+/** The tree document itself ({ people, families, … }), for code shared with the server (days.js). */
+export const treeDoc = () => T;
 export const familyCount = () => Object.keys(T.families).length;
 export const allFamilies = () => Object.values(T.families);
 export const person = (id) => (id && T.people[id]) || null;

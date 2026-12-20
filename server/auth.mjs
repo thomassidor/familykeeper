@@ -158,6 +158,37 @@ export function createAuth(db) {
     db.raw.prepare('UPDATE users SET person_claim = ? WHERE id = ?').run(person || null, u.id);
     return publicUser(st.byId.get(u.id));
   }
+  // ---------- e-mail digest and calendar link ----------
+  /** { email, digest } for the user's own settings page. */
+  function mailOf(id) { const u = st.byId.get(Number(id)); return u ? { email: u.email || null, digest: Boolean(u.digest) } : null; }
+  function setMail(id, { email, digest }) {
+    const u = st.byId.get(Number(id));
+    if (!u) throw Object.assign(new Error('No such user.'), { status: 404 });
+    const e = email == null ? u.email : String(email).trim().slice(0, 200) || null;
+    if (e && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(e)) throw Object.assign(new Error('That does not look like an e-mail address.'), { status: 400 });
+    const want = digest == null ? Boolean(u.digest) : Boolean(digest);
+    if (want && !e) throw Object.assign(new Error('Give an e-mail address for the weekly e-mail.'), { status: 400 });
+    db.raw.prepare('UPDATE users SET email = ?, digest = ? WHERE id = ?').run(e, want ? 1 : 0, u.id);
+    return mailOf(u.id);
+  }
+  /** Who gets the weekly e-mail: active users who asked for it. */
+  const digestUsers = () => db.raw.prepare('SELECT id, name, email, person_id FROM users WHERE digest = 1 AND email IS NOT NULL AND disabled_at IS NULL').all();
+  /** The user's private calendar link (/calendar/<id>-<key>.ics); a new key when asked, or when there is none. */
+  function calendarPath(id, { renew = false } = {}) {
+    const u = st.byId.get(Number(id));
+    if (!u || u.disabled_at) return null;
+    let key = u.calendar_key;
+    if (!key || renew) { key = crypto.randomBytes(18).toString('base64url'); db.raw.prepare('UPDATE users SET calendar_key = ? WHERE id = ?').run(key, u.id); }
+    return `/calendar/${u.id}-${key}.ics`;
+  }
+  /** The user a calendar link belongs to, or null (a wrong or renewed key, a user turned off). */
+  function userForCalendar(id, key) {
+    const u = st.byId.get(Number(id));
+    if (!u || u.disabled_at || !u.calendar_key || typeof key !== 'string') return null;
+    const a = Buffer.from(key), b = Buffer.from(u.calendar_key);
+    return a.length === b.length && crypto.timingSafeEqual(a, b) ? publicUser(u) : null;
+  }
+
   const listUsers = () => st.all.all().map(publicUser);
   const getUser = (id) => publicUser(st.byId.get(Number(id)));
   /** A display name for an audit-log actor: "user:3" → the user's name, "admin" → "Shared admin code". */
@@ -229,7 +260,7 @@ export function createAuth(db) {
 
   return {
     setCode, clearCode, sharedCodes, hasCodes, signIn, roleForCode, cookieFor, clearCookie, principalFromRequest, roleFromRequest,
-    addUser, resetCode, updateUser, setDisabled, setPerson, setClaim, listUsers, getUser, actorName,
+    addUser, resetCode, updateUser, setDisabled, setPerson, setClaim, mailOf, setMail, digestUsers, calendarPath, userForCalendar, listUsers, getUser, actorName,
   };
 }
 

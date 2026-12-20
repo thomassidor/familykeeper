@@ -46,6 +46,10 @@ function route() {
       case 'cloud': renderCloud(app); document.title = `Image cloud · ${document.body.dataset.siteTitle}`; break;
       case 'map': renderMap(app, params).catch((e) => { console.error(e); app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); }); document.title = `Map · ${document.body.dataset.siteTitle}`; break;
       case 'albums': renderAlbums(app, arg, parts[2], params); break;
+      case 'whats-new': import('./views/whats-new.js').then((v) => v.renderWhatsNew(app, params)).catch((e) => { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); });
+        document.title = `What's new · ${document.body.dataset.siteTitle}`; break;
+      case 'account': import('./views/account.js').then((v) => v.renderAccount(app)).catch((e) => { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); });
+        document.title = `Your account · ${document.body.dataset.siteTitle}`; break;
       case 'relationship': import('./views/relationship.js').then((v) => v.renderRelationship(app, params)).catch((e) => { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); });
         document.title = `How are they related? · ${document.body.dataset.siteTitle}`; break;
       case 'faces': import('./views/faces.js').then((v) => v.renderFaces(app)).catch((e) => { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); });
@@ -237,7 +241,7 @@ document.addEventListener('keydown', (e) => {
   footerMeta();
   document.getElementById('footer-source').textContent = ' · Built with familykeeper';
   bindFindingImages(app);
-  if (withServer) { Header.initAccount(); Header.addNavLink('#/faces', 'Who is this?'); D.setMe(API.whoAmI().person); }
+  if (withServer) { Header.initAccount(); Header.addNavLink('#/whats-new', "What's new"); Header.addNavLink('#/faces', 'Who is this?'); D.setMe(API.whoAmI().person); }
   addEventListener('hashchange', route);
   route();
 })();

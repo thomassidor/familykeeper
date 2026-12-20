@@ -144,6 +144,7 @@ const svg = (d) => raw(`<svg viewBox="0 0 24 24" width="20" height="20" aria-hid
 const ICON = {
   admin: svg('M4 7h10M18 7h2M4 17h4M12 17h8M14 4.5v5M8 14.5v5'),   // sliders
   out: svg('M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10'),
+  me: svg('M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5'),
 };
 function initials(name) {
   const words = String(name || '').trim().split(/\s+/).filter(Boolean);
@@ -165,6 +166,7 @@ export function initAccount() {
     <div id="account-panel" class="hd-panel" hidden>
       <div class="acct-who"><span class="avatar avatar-lg" aria-hidden="true">${initials(name)}</span>
         <span class="acct-text"><span class="acct-name">${name}</span><span class="acct-role">${detail}</span></span></div>
+      ${me.userId ? html`<a class="acct-admin acct-me" href="#/account">${ICON.me}Your account</a>` : ''}
       ${API.isAdmin() ? html`<a class="acct-admin" href="#/admin">${ICON.admin}Admin</a>` : ''}
       <div class="acct-theme"></div>
       <button class="acct-out" type="button">${ICON.out}Sign out</button>
