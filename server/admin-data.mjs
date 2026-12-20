@@ -12,6 +12,7 @@ import { storedInfo, treeRevision } from '../core/tree-store.mjs';
 import { treeToGedcom } from '../core/gedcom-export.mjs';
 import { withImpact } from '../core/impact.mjs';
 import { backup } from '../core/backup.mjs';
+import { backupState } from '../core/backup-schedule.mjs';
 import { storagePaths } from '../core/media-store.mjs';
 import { isSecretKey } from '../core/db.mjs';
 import { cleanRel } from '../core/vfs.mjs';
@@ -32,6 +33,9 @@ export const KNOWN_SETTINGS = {
   'pipeline.gedcomDialect': 'Read the GEDCOM in this dialect (generic, or the name of a site whose export it is), whatever its header says. Usually left empty.',
   'pipeline.adapters': 'Adapters this data needs, as a JSON list; the tree is not built without them. Empty: the ones whose input is there.',
   'storage.maxUploadMB': 'The largest media file an upload may be (default 4096).',
+  'backup.dir': 'A folder for backups made on a schedule, on another disk or a synced folder. Empty: no scheduled backups.',
+  'backup.everyHours': 'How often the server makes a scheduled backup, in hours (default 24).',
+  'backup.keep': 'How many scheduled backups to keep in backup.dir; the oldest go (default 14).',
   'storage.media': 'Where media bytes are kept (inline, sidecar, folder). Change it with: familykeeper storage move <mode>.',
   ...Object.assign({}, ...adapters().map((a) => a.settings || {})),
 };
@@ -97,6 +101,7 @@ export function createDataApi({ svc, config, auth, live, json, send, headers }) 
         codes: auth.sharedCodes(),
         site: live ? { mode: 'live' } : { mode: 'dist', dist: distInfo(config.distDir), lastDataChange: lastDataChange(db) },
         imports: db.importHistory(15),
+        backups: backupState(db),
         media: mediaOutside(),
       });
     }

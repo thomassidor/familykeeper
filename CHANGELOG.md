@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Backups on a schedule.** With `backup.dir` set (a folder on another disk or a synced folder), the
+  server writes a dated backup there every `backup.everyHours` (default 24), checks it and removes the
+  oldest beyond `backup.keep` (default 14). It runs in a separate process, so the site keeps
+  answering. `familykeeper backup --scheduled` does the same from cron or the Task Scheduler, and
+  `backup --to-dir <dir> --keep N` into any folder. Every backup and failure is in the change log;
+  `familykeeper status`, Admin → Data and the Admin overview show the last backup and warn when there
+  is none, it is too old, or the last one failed.
+
 - **The site shows every change at once.** `familykeeper serve` now serves the site straight from the
   database, as `--dev` did: an edit on a person's page, a photo tag or a new setting shows on the
   next page load, with no `familykeeper build` in between, and the contact details the private build

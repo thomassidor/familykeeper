@@ -33,6 +33,8 @@ import { cleanRel } from '../core/vfs.mjs';
 import { siteConfig } from '../core/site-config.mjs';
 import { placesJson } from '../core/places.mjs';
 import { createThumbs, THUMBABLE } from './thumbs.mjs';
+import { backupState } from '../core/backup-schedule.mjs';
+import { spawn } from 'node:child_process';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -298,6 +300,7 @@ async function api(req, res, rawPath, who) {
     return json(res, 200, {
       aiCredentials: Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || fs.existsSync(path.join(home, '.config', 'anthropic'))),
       model: svc.db.setting('ai.model') || (await import('./dating/analyze.mjs')).MODEL,
+      backups: backupState(svc.db),
     });
   }
   if (seg[0] === 'research' && m !== 'GET') {
@@ -394,7 +397,28 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, HOST, () => {
   console.log(`familykeeper at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}/  (${LIVE ? 'live: site and data from the database' : `built site in ${CONFIG.distDir}, --static`}; database ${CONFIG.db})`);
   if (LIVE) setTimeout(warmThumbs, 3000).unref();
+  setTimeout(backupWhenDue, 60_000).unref();
+  setInterval(backupWhenDue, 10 * 60_000).unref();
 });
+
+// Scheduled backups (core/backup-schedule.mjs): when backup.dir is set and the last one is older than
+// backup.everyHours, a child process writes the next, so the site keeps answering while it runs.
+let backingUp = false;
+function backupWhenDue() {
+  if (backingUp) return;
+  let st;
+  try { st = backupState(svc.db); } catch (e) { console.warn(`backups: ${e.message}`); return; }
+  if (!st.due) return;
+  backingUp = true;
+  const child = spawn(process.execPath, [path.join(ROOT, 'bin', 'familykeeper.mjs'), 'backup', '--scheduled', '--db', CONFIG.db], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  child.stdout.on('data', (d) => { out += d; });
+  child.stderr.on('data', (d) => { out += d; });
+  child.on('exit', (code) => {
+    backingUp = false;
+    console.log(code === 0 ? out.trim() : `scheduled backup failed (${code}): ${out.trim()}`);
+  });
+}
 
 // Make the thumbnails of every photo in the tree in the background, so pages full of photos are
 // quick on the first visit too (the ones a page asks for are made first, on request).

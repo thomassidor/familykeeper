@@ -152,6 +152,7 @@ export function createAuth(db) {
     if (m) return st.byId.get(Number(m[1]))?.name || `user ${m[1]}`;
     if (SHARED_NAME[actor]) return SHARED_NAME[actor];
     if (actor === 'cli') return 'Command line';
+    if (actor === 'server') return 'The server';
     if (/^cli:./.test(actor || '')) return `${actor.slice(4)} (command line)`;   // familykeeper … --by <name>
     return actor || '';
   }

@@ -61,7 +61,7 @@ export const treeRevision = (db) => metaValue(db, 'revision') || 0;
 
 /** The names the tree shows for who made a change: users by id, the shared codes, the command line. */
 function actorNames(db) {
-  const names = new Map([['admin', 'Shared admin code'], ['viewer', 'Shared viewer code'], ['cli', 'Command line']]);
+  const names = new Map([['admin', 'Shared admin code'], ['viewer', 'Shared viewer code'], ['cli', 'Command line'], ['server', 'The server']]);
   for (const u of db.raw.prepare('SELECT id, name FROM users').all()) names.set(`user:${u.id}`, u.name);
   return (a) => (a ? names.get(a) || (/^cli:./.test(a) ? `${a.slice(4)} (command line)` : a) : null);
 }

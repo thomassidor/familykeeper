@@ -263,6 +263,22 @@ folder is copied too, only the files the target does not have yet. `familykeeper
 back (stop the server first) and upgrades it if it is from an older version. `familykeeper check <file>`
 tests a backup without changing anything. Keep copies on another drive.
 
+**Scheduled backups.** Set a folder on another disk (or one that syncs to the cloud) and the server
+writes a dated backup there every day, checks it, and keeps the newest 14:
+
+```sh
+familykeeper config set backup.dir "D:/familykeeper-backups"
+familykeeper config set backup.everyHours 24     # the default
+familykeeper config set backup.keep 14           # the default
+familykeeper backup --scheduled                  # one now, the same way (cron / Task Scheduler can run this)
+familykeeper backup --to-dir <dir> --keep 7      # into another folder
+```
+
+The server runs them in a separate process, so the site keeps answering. Each backup and each failure
+is in the change log; `familykeeper status`, **Admin → Data** and the Admin overview show the last one
+and warn when there is none, it is older than twice the schedule, or the last try failed. Media kept in
+a folder (`storage.media folder`) is copied, new files only, to `<backup.dir>/media`.
+
 ## Admin: photo dating and tagging
 
 Sign in with the admin code and open **Admin**.
