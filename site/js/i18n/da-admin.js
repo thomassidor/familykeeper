@@ -1,7 +1,6 @@
 // Danish for admin: see da.js.
 export default {
   // admin-nav.js
-  'Admin pages': 'Administrationssider',
   'Admin': 'Administration',
   'Photo dating': 'Datering af billeder',
   'Research': 'Forskning',

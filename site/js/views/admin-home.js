@@ -1,7 +1,6 @@
 // The admin start page: what each admin page is for, one click away.
 import { html, t, tn, th } from '../util.js';
 import { N_ } from '../i18n.js';
-import { adminNav } from './admin-nav.js';
 import { api } from '../api.js';
 
 const PAGES = [
@@ -15,7 +14,7 @@ const PAGES = [
 
 export function renderAdminHome(app) {
   app.innerHTML = String(html`<section class="adm-page">
-    <header class="adm-head">${adminNav('')}<h1 tabindex="-1">${t('Admin')}</h1></header>
+    <header class="adm-head"><h1 tabindex="-1">${t('Admin')}</h1></header>
     <div class="adm-warn" aria-live="polite"></div>
     <ul class="adm-home">${PAGES.map(([href, title, text]) => html`<li><a class="panel adm-card" href="${href}">
       <strong>${t(title)}</strong><span class="muted">${t(text)}</span></a></li>`)}</ul>

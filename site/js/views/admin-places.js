@@ -4,7 +4,6 @@
 import { html, t, tn, th } from '../util.js';
 import { N_ } from '../i18n.js';
 import { api } from '../api.js';
-import { adminNav } from './admin-nav.js';
 import { createMap } from '../map/slippy.js';
 import { placesChanged } from './map.js';
 import { EVENT_LABEL } from './person.js';
@@ -35,7 +34,7 @@ export async function renderAdminPlaces(app, params) {
   let pin = null;       // where it is put in the editor: { lat, lon }
 
   app.innerHTML = String(html`<section class="adm adm-data adm-places" aria-labelledby="pl-h">
-    <header class="adm-head">${adminNav('places')}<h1 id="pl-h" tabindex="-1">${t('Places')}</h1>
+    <header class="adm-head"><h1 id="pl-h" tabindex="-1">${t('Places')}</h1>
       <p class="muted">${th('Where the places named in the tree are on {map}. {find} sends the place names (never people) to Claude, which says what each one is, and then to OpenStreetMap, which finds it, one a second. Anything can be put right by hand here; places set by hand are never changed by a later search.', {
         map: html`<a href="#/map">${t('the map')}</a>`, find: html`<strong>${t('Find places')}</strong>`,
       })}</p></header>

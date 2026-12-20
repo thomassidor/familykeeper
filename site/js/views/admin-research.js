@@ -7,7 +7,6 @@ import { N_, tn, dateLocale } from '../i18n.js';
 import { api } from '../api.js';
 import { loadTree } from '../data.js';
 import { refreshOverlay } from '../app.js';
-import { adminNav } from './admin-nav.js';
 
 const STATE = {
   ok: [N_('Working'), 's-ok'], blocked: [N_('Blocked'), 's-bad'], login: [N_('Needs a login'), 's-off'], 'off-limits': [N_('Off limits'), 's-off'],
@@ -318,7 +317,6 @@ export async function renderAdminResearch(app, tab) {
 
   app.innerHTML = String(html`<section class="adm rs" aria-labelledby="rs-h">
     <header class="adm-head">
-      ${adminNav('research')}
       <h1 id="rs-h" tabindex="-1">${t('Research')}</h1>
     </header>
     <div class="rs-body">

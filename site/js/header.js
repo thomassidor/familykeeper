@@ -10,19 +10,21 @@ const tabs = document.querySelector('.room-tabs');
 const bar = document.querySelector('.room-bar');
 const themeBtn = document.getElementById('theme-toggle');
 const searchInput = document.getElementById('search-q');
-const folded = matchMedia('(max-width: 1100px)');   // search is a button: keep in step with styles.css
+const folded = matchMedia('(max-width: 1180px)');   // search is a button: keep in step with styles.css
 let account = null;
 
 /** The rooms, read from the header: { id, menu, label, links: [<a>] }. */
 const ROOMS = [...header.querySelectorAll('.room')].map((menu) => ({
   id: menu.dataset.room, menu, label: menu.querySelector('.room-label'), links: [...menu.querySelectorAll('.room-panel a')],
 }));
-/** The page a link goes to: "#/full-tree" -> "full-tree". */
-const pageOf = (a) => a.getAttribute('href').replace(/^#\/?/, '').split('/')[0];
+/** Which page an address is: its first part ("#/full-tree" -> "full-tree"), on the admin pages its
+ *  first two ("#/admin/users" -> "admin/users", "#/admin" -> "admin/"). */
+const pageKey = (view, arg) => (view === 'admin' ? `admin/${arg || ''}` : view || '');
+const pageOf = (a) => pageKey(...a.getAttribute('href').replace(/^#\/?/, '').split('/'));
 /** Pages that belong to a room without being one of its tabs (one person, one photo). */
 const ALSO = { person: 'family', photo: 'photos' };
 /** Pages shown under another page's tab. */
-const TAB_OF = { surname: 'surnames', place: 'places' };
+const TAB_OF = { surname: 'surnames', place: 'places', 'admin/photo': 'admin/dating' };
 
 // ---------- theme ----------
 function applyTheme(t) {
@@ -64,14 +66,14 @@ header.addEventListener('focusout', (e) => {
 });
 
 // ---------- pages only the live site has ----------
-/** Show the pages that need the server ("Who is this?", What's new) and, for editors, To do. */
-export function showLivePages({ canEdit }) {
-  for (const el of document.querySelectorAll('[data-needs]')) {
-    if (el.dataset.needs === 'server' || (el.dataset.needs === 'edit' && canEdit)) el.hidden = false;
-  }
+/** Show the pages that need the server ("Who is this?", What's new), To do for editors and the Admin
+ *  room for admins. */
+export function showLivePages({ canEdit, isAdmin }) {
+  const may = { server: true, edit: canEdit, admin: isAdmin };
+  for (const el of document.querySelectorAll('[data-needs]')) if (may[el.dataset.needs]) el.hidden = false;
 }
 /** Every page in the rooms that is shown, for search: { href, label, room }. */
-export const pages = () => ROOMS.flatMap((r) => r.links.filter((a) => !a.hidden).map((a) => ({
+export const pages = () => ROOMS.filter((r) => !r.menu.hidden).flatMap((r) => r.links.filter((a) => !a.hidden).map((a) => ({
   href: a.getAttribute('href'), label: a.querySelector('.rl-name').textContent, room: r.label.textContent,
 })));
 
@@ -92,8 +94,9 @@ export const isFolded = () => folded.matches;
 const mark = (a, on) => (on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
 /** Called on every route: marks the current room and page, shows the room's pages as tabs (on the
  *  rooms' own pages, not on one person or one photo) and closes what was open. */
-export function markCurrent(view) {
-  const tab = TAB_OF[view] || view || '';
+export function markCurrent(view, arg) {
+  const key = pageKey(view, arg);
+  const tab = TAB_OF[key] || key;
   const inTabs = ROOMS.find((r) => r.links.some((a) => pageOf(a) === tab));
   const room = inTabs || ROOMS.find((r) => r.id === ALSO[view]);
   for (const r of ROOMS) {
@@ -115,9 +118,6 @@ export function markCurrent(view) {
     }));
     tabs.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
-  account?.classList.toggle('has-current', view === 'admin');
-  const admin = account?.querySelector('.acct-admin');
-  if (admin && view === 'admin') admin.setAttribute('aria-current', 'page'); else admin?.removeAttribute('aria-current');
   closeMenus();
   if (header.classList.contains('searching')) { header.classList.remove('searching'); searchInput.blur(); }
 }
@@ -144,10 +144,9 @@ export function hideBuildBadge() {
 }
 { const b = localStorage.getItem('site.badge'); if (b) showBuildBadge(b); }
 
-// ---------- account menu (only with the server: who is signed in, admin, theme, sign out) ----------
+// ---------- account menu (only with the server: who is signed in, your account, theme, sign out) ----------
 const svg = (d) => raw(`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="${d}"/></svg>`);
 const ICON = {
-  admin: svg('M4 7h10M18 7h2M4 17h4M12 17h8M14 4.5v5M8 14.5v5'),   // sliders
   out: svg('M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10'),
   me: svg('M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5'),
   news: svg('M6 4h12v16H6zM9 8h6M9 12h6M9 16h3'),   // a page
@@ -173,7 +172,6 @@ export function initAccount() {
       <div class="acct-who"><span class="avatar avatar-lg" aria-hidden="true">${initials(name)}</span>
         <span class="acct-text"><span class="acct-name">${name}</span><span class="acct-role">${detail}</span></span></div>
       ${me.userId ? html`<a class="acct-admin acct-me" href="#/account">${ICON.me}${t('Your account')}</a>` : ''}
-      ${API.isAdmin() ? html`<a class="acct-admin" href="#/admin">${ICON.admin}${t('Admin')}</a>` : ''}
       <a class="acct-new" href="#/whats-new">${ICON.news}${t("What's new")}</a>
       <div class="acct-theme"></div>
       <button class="acct-out" type="button">${ICON.out}${t('Sign out')}</button>

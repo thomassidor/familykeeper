@@ -5,7 +5,6 @@ import { html, t, tn, th, plural, cap } from '../util.js';
 import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 import { api } from '../api.js';
-import { adminNav } from './admin-nav.js';
 
 const NOW = new Date().getFullYear();
 // "confirmed" and not "Confirmed" (that is the church confirmation, on the person page)
@@ -41,7 +40,6 @@ export async function renderAdminDating(app, params) {
   app.innerHTML = String(html`<section class="adm adm-dating" aria-labelledby="adm-h">
     <header class="adm-head">
       <div>
-        ${adminNav('dating')}
         <h1 id="adm-h" tabindex="-1">${t('Photo dating')}</h1>
         <p class="muted adm-summary"></p>
       </div>

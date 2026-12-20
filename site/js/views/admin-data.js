@@ -5,7 +5,6 @@
 import { html, raw, plural, t, tn, th } from '../util.js';
 import { N_, dateLocale } from '../i18n.js';
 import { api } from '../api.js';
-import { adminNav } from './admin-nav.js';
 
 const mb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : t('{n} bytes', { n }));
 const when = (iso) => (iso ? new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
@@ -74,7 +73,7 @@ export async function renderAdminData(app, params = {}) {
   const status = await api('/api/admin/data');
 
   app.innerHTML = String(html`<section class="adm adm-data" aria-labelledby="dt-h">
-    <header class="adm-head">${adminNav('data')}<h1 id="dt-h" tabindex="-1">${t('Data')}</h1>
+    <header class="adm-head"><h1 id="dt-h" tabindex="-1">${t('Data')}</h1>
       <p class="muted">${t('Everything lives in one database file. Changes are checked and previewed before they are stored, and every change is logged.')}</p></header>
     <div class="dt-grid">
       <section class="panel dt-status" aria-labelledby="dt-s"><h2 id="dt-s">${t('Database')}</h2><div class="dt-status-body"></div></section>

@@ -31,6 +31,9 @@
   menu for the first time. The links no longer move into a "More" menu as the window narrows: where
   space runs short, search folds into a button instead. On a phone the four rooms are a bar at the
   bottom of the screen. Search suggests pages too: typing "ma" offers the map.
+- **Admin is a room in the main menu**, for admins only, instead of an item in the account menu. Its
+  pages (Overview, Photo dating, Research, Places, Duplicates, Data, Users, Change log) are its tabs,
+  in place of the admin pages' own row of links.
 - **A corrected name keeps the old one as "as in the imported tree"**, without naming where the tree
   was imported from.
 - **The map no longer moves people to where they studied.** An education lights up its place, but
