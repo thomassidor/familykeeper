@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **A faster site, above all on a phone.**
+  - The server compresses text (brotli or gzip): the tree is about a ninth of the size on the wire.
+  - The site's scripts and styles are served under a versioned address that browsers keep; photos and
+    thumbnails are kept for an hour and then shown from the browser's copy while it checks for a new
+    one. A second visit fetches almost nothing.
+  - The photo overlay answers 304 when nothing changed. Camera data is read from each photo once and
+    kept in the database, so an edit to the tree no longer makes the server read every photo again.
+  - A new `lg` thumbnail size (1600 px) for a photo opened on its own.
+
 - **Start from nothing.**
   - `familykeeper init` without `--demo` keeps an empty tree in the database at once.
   - The start page says the tree is empty and offers **Add the first person** to anyone who may edit
