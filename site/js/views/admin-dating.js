@@ -1,17 +1,21 @@
 // Admin: every photo on one timeline, with a bar for the span of years it was probably taken in.
 // Faint band = years that are possible at all (people alive, before upload); bar = the estimate,
 // coloured by confidence; dot = best year; ◆ = the source's date; │ = uploaded.
-import { html } from '../util.js';
+import { html, t, tn, th, plural, cap } from '../util.js';
+import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 import { api } from '../api.js';
 import { adminNav } from './admin-nav.js';
 
 const NOW = new Date().getFullYear();
-const CONF_LABEL = { confirmed: 'Confirmed', probable: 'Probable', possible: 'Possible' };
+// "confirmed" and not "Confirmed" (that is the church confirmation, on the person page)
+const CONF_WORD = { confirmed: N_('confirmed'), probable: N_('probable'), possible: N_('possible') };
+const confLabel = (c) => (CONF_WORD[c] ? cap(t(CONF_WORD[c])) : '');
 const FILTERS = [
-  ['open', 'Not confirmed'], ['review', 'Needs review'], ['undated', 'Undated'],
-  ['possible', 'Possible'], ['probable', 'Probable'], ['confirmed', 'Confirmed'], ['all', 'All'],
+  ['open', N_('Not confirmed')], ['review', N_('Needs review')], ['undated', N_('Undated')],
+  ['possible', CONF_WORD.possible], ['probable', CONF_WORD.probable], ['confirmed', CONF_WORD.confirmed], ['all', N_('All')],
 ];
+const filterLabel = (k, l) => (CONF_WORD[k] ? confLabel(k) : t(l));
 
 function mediaIndex() {
   const idx = new Map();
@@ -38,29 +42,30 @@ export async function renderAdminDating(app, params) {
     <header class="adm-head">
       <div>
         ${adminNav('dating')}
-        <h1 id="adm-h" tabindex="-1">Photo dating</h1>
+        <h1 id="adm-h" tabindex="-1">${t('Photo dating')}</h1>
         <p class="muted adm-summary"></p>
       </div>
       <div class="adm-controls">
-        <div class="chips" role="group" aria-label="Show">${FILTERS.map(([k, l]) => html`<button type="button" class="chip" data-f="${k}" aria-pressed="false">${l} <span class="chip-n"></span></button>`)}</div>
-        <label class="adm-sort">Sort <select>
-          <option value="year">by year</option><option value="width">most uncertain first</option><option value="name">by name</option>
+        <div class="chips" role="group" aria-label="${t('Show')}">${FILTERS.map(([k, l]) => html`<button type="button" class="chip" data-f="${k}" aria-pressed="false">${filterLabel(k, l)} <span class="chip-n"></span></button>`)}</div>
+        <label class="adm-sort">${t('Sort')} <select>
+          <option value="year">${t('by year')}</option><option value="width">${t('most uncertain first')}</option><option value="name">${t('by name')}</option>
         </select></label>
-        <span class="adm-zoom"><button type="button" class="btn btn-icon" data-z="-1" aria-label="Zoom out">−</button><button type="button" class="btn btn-icon" data-z="1" aria-label="Zoom in">+</button></span>
+        <span class="adm-zoom"><button type="button" class="btn btn-icon" data-z="-1" aria-label="${t('Zoom out')}">−</button><button type="button" class="btn btn-icon" data-z="1" aria-label="${t('Zoom in')}">+</button></span>
         <button type="button" class="btn btn-primary adm-ai" hidden></button>
         <span class="adm-progress" role="status"></span>
       </div>
-      ${status.aiCredentials ? '' : html`<details class="notice adm-note"><summary>AI dating is off on this server</summary>
-        <p>It needs Claude API credentials on the server: run <code>ant auth login</code> or set
-        <code>ANTHROPIC_API_KEY</code>, then restart the server. Without them, Claude Code agents can do the same job:
-        <code>familykeeper make-tasks</code>, then <code>familykeeper import-answers</code>.</p></details>`}
-      <ul class="adm-legend" aria-label="Legend">
-        <li><span class="lg lg-hard"></span> possible years (alive, before upload)</li>
-        <li><span class="lg lg-confirmed"></span> confirmed</li><li><span class="lg lg-probable"></span> probable</li><li><span class="lg lg-possible"></span> possible</li>
-        <li><span class="lg-dot"></span> best year</li><li><span class="lg-src">◆</span> the source's date (hollow: a scan date)</li><li><span class="lg-up">│</span> uploaded</li>
+      ${status.aiCredentials ? '' : html`<details class="notice adm-note"><summary>${t('AI dating is off on this server')}</summary>
+        <p>${th('It needs Claude API credentials on the server: run {login} or set {key}, then restart the server. Without them, Claude Code agents can do the same job: {makeTasks}, then {importAnswers}.', {
+          login: html`<code>ant auth login</code>`, key: html`<code>ANTHROPIC_API_KEY</code>`,
+          makeTasks: html`<code>familykeeper make-tasks</code>`, importAnswers: html`<code>familykeeper import-answers</code>`,
+        })}</p></details>`}
+      <ul class="adm-legend" aria-label="${t('Legend')}">
+        <li><span class="lg lg-hard"></span> ${t('possible years (alive, before upload)')}</li>
+        <li><span class="lg lg-confirmed"></span> ${t('confirmed')}</li><li><span class="lg lg-probable"></span> ${t('probable')}</li><li><span class="lg lg-possible"></span> ${t('possible')}</li>
+        <li><span class="lg-dot"></span> ${t('best year')}</li><li><span class="lg-src">◆</span> ${t("the source's date (hollow: a scan date)")}</li><li><span class="lg-up">│</span> ${t('uploaded')}</li>
       </ul>
     </header>
-    <div class="adm-tl" tabindex="0" aria-label="Photos on a timeline"><div class="adm-axis" aria-hidden="true"></div><ol class="adm-rows"></ol></div>
+    <div class="adm-tl" tabindex="0" aria-label="${t('Photos on a timeline')}"><div class="adm-axis" aria-hidden="true"></div><ol class="adm-rows"></ol></div>
   </section>`);
 
   const $ = (s) => app.querySelector(s);
@@ -96,7 +101,10 @@ export async function renderAdminDating(app, params) {
       b.querySelector('.chip-n').textContent = counts[b.dataset.f] ?? '';
     });
     const ai = photos.filter((p) => p.ai).length;
-    $('.adm-summary').textContent = `${photos.length} photos · ${counts.confirmed} confirmed, ${counts.probable} probable, ${counts.possible} possible, ${counts.undated} undated · ${ai} analysed by the AI · ${photos.reduce((a, p) => a + p.tags.placed, 0)} people placed in photos`;
+    $('.adm-summary').textContent = t('{photos} · {confirmed} confirmed, {probable} probable, {possible} possible, {undated} undated · {ai} analysed by the AI · {placed} people placed in photos', {
+      photos: plural(photos.length, 'photo'), confirmed: counts.confirmed, probable: counts.probable, possible: counts.possible, undated: counts.undated,
+      ai, placed: photos.reduce((a, p) => a + p.tags.placed, 0),
+    });
 
     const rows = visible();
     sessionStorage.setItem('adm.order', JSON.stringify(rows.map((r) => r.key)));
@@ -118,36 +126,36 @@ export async function renderAdminDating(app, params) {
       const thumb = m ? D.thumbUrl(m) : `data/${ph.local}`;
       // one person: the whole name (a first name alone is often shared); more: first names
       const names = ph.people.length === 1 ? [ph.people[0].name] : ph.people.map((p) => p.name.split(' ')[0]);
-      const who = names.length > 3 ? `${names.slice(0, 3).join(', ')} +${names.length - 3}` : names.join(', ') || ph.title || 'Photo';
+      const who = names.length > 3 ? `${names.slice(0, 3).join(', ')} +${names.length - 3}` : names.join(', ') || ph.title || t('Photo');
       const c = conf(ph);
       const e = ph.estimate;
       const href = `#/admin/photo/${encodeURIComponent(ph.key)}`;
-      const tip = e ? `${e.label} (${e.from}–${e.to}), ${e.confidence}: ${e.basis}` : ph.status === 'not-a-photo' ? 'Not a photograph' : 'No estimate yet';
+      const tip = e ? `${e.label} (${e.from}–${e.to}), ${CONF_WORD[e.confidence] ? t(CONF_WORD[e.confidence]) : e.confidence}: ${e.basis}` : ph.status === 'not-a-photo' ? t('Not a photograph') : t('No estimate yet');
       return html`<li class="adm-row c-${c}">
         <a class="adm-label" href="${href}">
           <img src="${thumb}" alt="" loading="lazy" decoding="async">
           <span class="adm-who">${who}</span>
-          <span class="adm-date">${e ? html`<strong>${e.label}</strong> <span class="badge b-${c}">${CONF_LABEL[c] || ''}${ph.status === 'manual' ? ' · by hand' : ''}</span>` : html`<span class="badge b-${c}">${c === 'not' ? 'Not a photo' : 'Undated'}</span>`}
-            ${ph.ai ? '' : html`<span class="adm-flag" title="Not analysed by the AI yet">no AI</span>`}
-            ${ph.conflicts ? html`<span class="adm-flag warn" title="Some evidence disagrees">⚠ ${ph.conflicts}</span>` : ''}
-            ${ph.tags.suggested ? html`<span class="adm-flag" title="Tags suggested by the AI to review">${ph.tags.suggested} to review</span>` : ''}</span>
+          <span class="adm-date">${e ? html`<strong>${e.label}</strong> <span class="badge b-${c}">${confLabel(c)}${ph.status === 'manual' ? ` · ${t('by hand')}` : ''}</span>` : html`<span class="badge b-${c}">${c === 'not' ? t('Not a photo') : t('Undated')}</span>`}
+            ${ph.ai ? '' : html`<span class="adm-flag" title="${t('Not analysed by the AI yet')}">${t('no AI')}</span>`}
+            ${ph.conflicts ? html`<span class="adm-flag warn" title="${t('Some evidence disagrees')}">⚠ ${ph.conflicts}</span>` : ''}
+            ${ph.tags.suggested ? html`<span class="adm-flag" title="${t('Tags suggested by the AI to review')}">${t('{n} to review', { n: ph.tags.suggested })}</span>` : ''}</span>
         </a>
         <a class="adm-track" href="${href}" style="width:${W}px" title="${tip}" tabindex="-1" aria-hidden="true">
           ${ph.hard ? html`<span class="adm-hard" style="left:${x(ph.hard.from)}px;width:${Math.max(2, x(ph.hard.to + 1) - x(ph.hard.from))}px"></span>` : ''}
           ${e ? html`<span class="adm-bar" style="left:${x(e.from)}px;width:${Math.max(4, x(e.to + 1) - x(e.from))}px"></span><span class="adm-dot" style="left:${x(e.year + 0.5)}px"></span>` : ''}
-          ${ph.sourceDate?.year ? html`<span class="adm-src ${ph.sourceDatePlausible === false ? 'scan' : ''}" style="left:${x(ph.sourceDate.year + 0.5)}px" title="Date given by ${ph.sourceLabel}: ${ph.sourceDate.raw}">◆</span>` : ''}
+          ${ph.sourceDate?.year ? html`<span class="adm-src ${ph.sourceDatePlausible === false ? 'scan' : ''}" style="left:${x(ph.sourceDate.year + 0.5)}px" title="${t('Date given by {source}: {date}', { source: ph.sourceLabel, date: ph.sourceDate.raw })}">◆</span>` : ''}
           ${ph.uploadedYear ? html`<span class="adm-up" style="left:${x(ph.uploadedYear + 0.5)}px"></span>` : ''}
         </a>
       </li>`;
     })}`);
-    if (!rows.length) $('.adm-rows').innerHTML = '<li class="adm-empty muted">No photos in this group.</li>';
+    if (!rows.length) $('.adm-rows').innerHTML = String(html`<li class="adm-empty muted">${t('No photos in this group.')}</li>`);
     $('.adm-tl').style.setProperty('--px', `${px}px`);
     $('.adm-tl').style.setProperty('--grid-start', `${-((start % 10) * px)}px`);
 
     const todo = photos.filter((p) => !p.ai && p.status !== 'manual' && p.status !== 'not-a-photo');
     const btn = $('.adm-ai');
     btn.hidden = !status.aiCredentials || (!todo.length && !busy);
-    btn.textContent = busy ? 'Stop' : `Analyse ${todo.length} photo${todo.length === 1 ? '' : 's'} with AI`;
+    btn.textContent = busy ? t('Stop') : tn(todo.length, 'Analyse {n} photo with AI', 'Analyse {n} photos with AI');
   }
 
   app.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => { state.filter = b.dataset.f; sessionStorage.setItem('adm.filter', state.filter); render(); }));
@@ -163,12 +171,12 @@ export async function renderAdminDating(app, params) {
     if (busy) { stop = true; return; }
     const todo = photos.filter((p) => !p.ai && p.status !== 'manual' && p.status !== 'not-a-photo');
     if (!todo.length) return;
-    if (!confirm(`Send ${todo.length} photo(s) to the Claude API (${status.model}) for analysis?\nThis costs roughly $0.05–0.20 per photo.`)) return;
+    if (!confirm(tn(todo.length, 'Send {n} photo to the Claude API ({model}) for analysis?\nThis costs roughly $0.05–0.20 per photo.', 'Send {n} photos to the Claude API ({model}) for analysis?\nThis costs roughly $0.05–0.20 per photo.', { model: status.model }))) return;
     busy = true; stop = false; render();
     let n = 0, failed = 0;
     for (const ph of todo) {
       if (stop) break;
-      $('.adm-progress').textContent = `Analysing ${++n} of ${todo.length}…`;
+      $('.adm-progress').textContent = t('Analysing {n} of {total}…', { n: ++n, total: todo.length });
       try { await api(`/api/admin/photos/${encodeURIComponent(ph.key)}/analyze`, { method: 'POST' }); }
       catch (e) {
         failed++;
@@ -179,7 +187,7 @@ export async function renderAdminDating(app, params) {
       render();
     }
     busy = false;
-    $('.adm-progress').textContent = `${n - failed} analysed${failed ? `, ${failed} failed` : ''}${stop ? ' (stopped)' : ''}.`;
+    $('.adm-progress').textContent = `${[t('{n} analysed', { n: n - failed }), failed ? t('{n} failed', { n: failed }) : ''].filter(Boolean).join(', ')}${stop ? ` ${t('(stopped)')}` : ''}.`;
     D.applyOverlay(await api('/api/overlay'));
     render();
   });

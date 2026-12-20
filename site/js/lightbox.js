@@ -1,5 +1,5 @@
 // Accessible photo lightbox using <dialog>.
-import { html } from './util.js';
+import { html, t } from './util.js';
 
 let dlg, items = [], index = 0, opener = null, openerFor = null;
 
@@ -7,13 +7,13 @@ function ensure() {
   if (dlg) return;
   dlg = document.createElement('dialog');
   dlg.className = 'lightbox';
-  dlg.setAttribute('aria-label', 'Photo viewer');
+  dlg.setAttribute('aria-label', t('Photo viewer'));
   dlg.innerHTML = String(html`
     <figure><div class="lb-stage"><img alt=""><div class="lb-boxes"></div></div><figcaption></figcaption></figure>
-    <button type="button" class="lb-btn lb-close" aria-label="Close">×</button>
-    <button type="button" class="lb-btn lb-names" aria-pressed="false" title="Show who is who" hidden>Names</button>
-    <button type="button" class="lb-btn lb-prev" aria-label="Previous photo">‹</button>
-    <button type="button" class="lb-btn lb-next" aria-label="Next photo">›</button>`);
+    <button type="button" class="lb-btn lb-close" aria-label="${t('Close')}">×</button>
+    <button type="button" class="lb-btn lb-names" aria-pressed="false" title="${t('Show who is who')}" hidden>${t('Names')}</button>
+    <button type="button" class="lb-btn lb-prev" aria-label="${t('Previous photo')}">‹</button>
+    <button type="button" class="lb-btn lb-next" aria-label="${t('Next photo')}">›</button>`);
   document.body.append(dlg);
   dlg.querySelector('.lb-close').addEventListener('click', () => dlg.close());
   const namesBtn = dlg.querySelector('.lb-names');

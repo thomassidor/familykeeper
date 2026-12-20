@@ -3,7 +3,7 @@
 // around it. Clusters drift left to right through time, the father's side above and
 // the mother's side below, with lines for family ties. Bigger means more significant.
 
-import { html, raw, plural } from '../util.js';
+import { html, raw, plural, t, th } from '../util.js';
 import * as D from '../data.js';
 import { openLightbox } from '../lightbox.js';
 import { setupPanZoom } from './tree.js';
@@ -167,9 +167,9 @@ function clusterHtml(n, i) {
     <span class="cl-halo" style="width:${c.radius * 2}px;height:${c.radius * 2}px"></span>
     ${c.items.map((it, j) => it.kind === 'photo'
       ? html`<button type="button" class="cl-photo${it.ph.direct ? ' direct' : ''}${it.ph.record ? ' record' : ''}${it.ph.range ? ` est est-${it.ph.estimated}` : ''}" data-j="${j}" style="left:${Math.round(it.x - it.s / 2)}px;top:${Math.round(it.y - it.s / 2)}px;width:${it.s}px;height:${it.s}px"
-          title="${D.displayName(it.ph.owner)}${it.ph.takenRaw ? ` · ${it.ph.takenRaw}${it.ph.range ? ' (estimated, not confirmed)' : ''}` : ''}"><img src="${D.thumbUrl(it.ph.m, thumbFor(it.s))}" alt="Photo of ${D.displayName(it.ph.owner)}" loading="lazy" decoding="async">${it.ph.range && it.s >= 44 ? html`<span class="est-corner" aria-hidden="true">≈</span>` : ''}</button>`
+          title="${D.displayName(it.ph.owner)}${it.ph.takenRaw ? ` · ${it.ph.takenRaw}${it.ph.range ? ` ${t('(estimated, not confirmed)')}` : ''}` : ''}"><img src="${D.thumbUrl(it.ph.m, thumbFor(it.s))}" alt="${t('Photo of {name}', { name: D.displayName(it.ph.owner) })}" loading="lazy" decoding="async">${it.ph.range && it.s >= 44 ? html`<span class="est-corner" aria-hidden="true">≈</span>` : ''}</button>`
       : html`<a class="cl-event cat-${it.e.cat}${it.e.research ? ' res' : ''}" href="${it.e.href}" style="left:${Math.round(it.x - it.s / 2)}px;top:${Math.round(it.y - it.s / 2)}px;width:${it.s}px;height:${it.s}px;font-size:${(it.s / 64).toFixed(2)}rem" title="${Hs.eventText(it.e)}">
-          <span class="cl-ev-icon" aria-hidden="true">${it.e.icon}</span><span class="cl-ev-label">${it.e.label}</span><span class="cl-ev-year">${it.e.date.year}</span></a>`)}
+          <span class="cl-ev-icon" aria-hidden="true">${it.e.icon}</span><span class="cl-ev-label">${t(it.e.label)}</span><span class="cl-ev-year">${it.e.date.year}</span></a>`)}
     <a class="cl-person sex-${sex}" href="#/person/${encodeURIComponent(p.id)}" style="width:${c.portrait}px;height:${c.portrait}px;left:${-c.portrait / 2}px;top:${-c.portrait / 2}px">
       <img src="${ph ? D.thumbUrl(ph, thumbFor(c.portrait)) : D.silhouette(p)}" alt="" loading="lazy" decoding="async">
       <span class="cl-name">${D.displayName(p)}<span>${D.lifeYears(p)}</span></span></a>
@@ -190,20 +190,20 @@ export function renderCloud(app) {
   <section class="tree-page cloud-page" aria-labelledby="cl-title">
     <div class="tree-toolbar">
       <div class="tree-title">
-        <h1 id="cl-title" tabindex="-1">Image cloud</h1>
+        <h1 id="cl-title" tabindex="-1">${t('Image cloud')}</h1>
         <span class="muted">${plural(nodes.length, 'person', 'people')} · ${plural(photoCount, 'photo')}</span>
       </div>
       <div class="tree-controls">
-        <span class="cl-legend muted"><span class="cl-key side-up">Father's side</span> above, <span class="cl-key side-down">mother's side</span> below · older to the left · bigger = more significant</span>
-        <label class="check"><input type="checkbox" id="cl-direct" ${state.direct ? raw('checked') : ''}> Direct line only</label>
-        <span class="zoom-btns" role="group" aria-label="Zoom">
-          <button type="button" class="btn btn-icon" data-zoom="out" aria-label="Zoom out">−</button>
-          <button type="button" class="btn btn-icon" data-zoom="fit" aria-label="Show everything">⤢</button>
-          <button type="button" class="btn btn-icon" data-zoom="in" aria-label="Zoom in">+</button>
+        <span class="cl-legend muted">${th('{father} above, {mother} below · older to the left · bigger = more significant', { father: html`<span class="cl-key side-up">${t("Father's side")}</span>`, mother: html`<span class="cl-key side-down">${t("mother's side")}</span>` })}</span>
+        <label class="check"><input type="checkbox" id="cl-direct" ${state.direct ? raw('checked') : ''}> ${t('Direct line only')}</label>
+        <span class="zoom-btns" role="group" aria-label="${t('Zoom')}">
+          <button type="button" class="btn btn-icon" data-zoom="out" aria-label="${t('Zoom out')}">−</button>
+          <button type="button" class="btn btn-icon" data-zoom="fit" aria-label="${t('Show everything')}">⤢</button>
+          <button type="button" class="btn btn-icon" data-zoom="in" aria-label="${t('Zoom in')}">+</button>
         </span>
       </div>
     </div>
-    <div class="tree-viewport cloud-viewport" tabindex="0" aria-label="Image cloud. Drag or use arrow keys to pan, plus and minus to zoom.">
+    <div class="tree-viewport cloud-viewport" tabindex="0" aria-label="${t('Image cloud. Drag or use arrow keys to pan, plus and minus to zoom.')}">
       <div class="tree-canvas" style="width:${cw}px;height:${ch}px">
         <div class="cl-guides" style="transform:translate(${ox}px,${oy}px)">${guides.map((g) => html`
           <div class="cl-guide" style="left:${g.x}px;top:${box.minY}px;height:${ch}px"><span>${g.y}</span><span class="bottom">${g.y}</span></div>`)}</div>
@@ -213,7 +213,7 @@ export function renderCloud(app) {
         <div class="cl-clusters" style="transform:translate(${ox}px,${oy}px)">${nodes.map(clusterHtml)}</div>
       </div>
     </div>
-    <p class="tree-hint muted">Scroll to zoom, drag to move. Click a photo to view it, a portrait to open the profile, a bubble to see the event.</p>
+    <p class="tree-hint muted">${t('Scroll to zoom, drag to move. Click a photo to view it, a portrait to open the profile, a bubble to see the event.')}</p>
   </section>`);
 
   const vp = app.querySelector('.tree-viewport');

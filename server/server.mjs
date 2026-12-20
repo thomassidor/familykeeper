@@ -71,7 +71,7 @@ if (!auth.hasCodes()) {
 const mounts = LIVE
   ? [['/', path.join(ROOT, 'site')]]
   : [['/', CONFIG.distDir]];
-const PUBLIC = new Set(['/login.html', '/js/login.js', '/js/theme-early.js', '/img/favicon.svg']);
+const PUBLIC = new Set(['/login.html', '/js/login.js', '/js/i18n.js', '/js/i18n/da.js', '/js/i18n/da-site.js', '/js/i18n/da-pages.js', '/js/i18n/da-more.js', '/js/i18n/da-admin.js', '/js/theme-early.js', '/img/favicon.svg']);
 // the site's own fonts, which the sign-in page uses too; they hold nothing of the family
 const PUBLIC_FONT = /^\/fonts\/[a-z0-9-]+\.woff2$/;
 
@@ -268,7 +268,7 @@ async function api(req, res, rawPath, who) {
       person: livePerson(who.person), claim: livePerson(who.claim) });
   }
   // the sign-in page shows the site's name (only when the owner set one: site.title)
-  if (urlPath === '/api/title') return json(res, 200, { title: svc.db.setting('site.title') || null });
+  if (urlPath === '/api/title') return json(res, 200, { title: svc.db.setting('site.title') || null, locale: svc.db.setting('site.locale') || null });
   if (!role) return json(res, 401, { error: 'Sign in first.' });
 
   // the to-do page: checks on the tree and what waits elsewhere (contributors and admins)

@@ -2,13 +2,16 @@
 // axis along the bottom, every dated event stacked just above the axis, and world
 // history just above the events. Both parts scroll sideways together.
 
-import { html } from '../util.js';
+import { html, t } from '../util.js';
+import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 import { openLightbox } from '../lightbox.js';
 import * as Hs from '../history.js';
 
 const AXIS_H = 46, LANE = 22, HIST_LANE = 26, PAD = 40;
 const CATS = ['birth', 'death', 'marriage', 'life'];
+// the filter chips (history.js CAT_LABEL), in the site's language
+const CAT_TEXT = { birth: N_('Births & baptisms'), death: N_('Deaths & burials'), marriage: N_('Marriages'), life: N_('Work, homes & records') };
 
 const state = {
   zoom: Number(localStorage.getItem('tl.zoom')) || 1,
@@ -50,32 +53,32 @@ export function renderTimeline(app, params) {
   <section class="tl-page" aria-labelledby="tl-title">
     <div class="tree-toolbar tl-toolbar">
       <div class="tree-title">
-        <h1 id="tl-title" tabindex="-1">Timeline</h1>
+        <h1 id="tl-title" tabindex="-1">${t('Timeline')}</h1>
         <span class="tl-now" aria-live="polite"><strong class="tl-year"></strong> <span class="tl-era muted"></span></span>
-        <span class="zoom-btns" role="group" aria-label="Zoom">
-          <button type="button" class="btn btn-icon" data-zoom="out" aria-label="Zoom out">−</button>
-          <button type="button" class="btn btn-icon" data-zoom="in" aria-label="Zoom in">+</button>
+        <span class="zoom-btns" role="group" aria-label="${t('Zoom')}">
+          <button type="button" class="btn btn-icon" data-zoom="out" aria-label="${t('Zoom out')}">−</button>
+          <button type="button" class="btn btn-icon" data-zoom="in" aria-label="${t('Zoom in')}">+</button>
         </span>
       </div>
       <div class="tree-controls">
-        <span class="tl-filters" role="group" aria-label="Show">
-          ${CATS.map((c) => html`<button type="button" class="chip cat-${c}" data-cat="${c}" aria-pressed="${state.cats.has(c)}"><span class="tl-dot"></span>${Hs.CAT_LABEL[c]}</button>`)}
-          <button type="button" class="chip cat-world" data-opt="world" aria-pressed="${state.world}"><span class="tl-dot"></span>World history</button>
-          <button type="button" class="chip" data-opt="undated" aria-pressed="${state.undated}">Undated photos</button>
-          <button type="button" class="chip" data-opt="direct" aria-pressed="${state.direct}">Direct line only</button>
+        <span class="tl-filters" role="group" aria-label="${t('Show')}">
+          ${CATS.map((c) => html`<button type="button" class="chip cat-${c}" data-cat="${c}" aria-pressed="${state.cats.has(c)}"><span class="tl-dot"></span>${t(CAT_TEXT[c] || Hs.CAT_LABEL[c])}</button>`)}
+          <button type="button" class="chip cat-world" data-opt="world" aria-pressed="${state.world}"><span class="tl-dot"></span>${t('World history')}</button>
+          <button type="button" class="chip" data-opt="undated" aria-pressed="${state.undated}">${t('Undated photos')}</button>
+          <button type="button" class="chip" data-opt="direct" aria-pressed="${state.direct}">${t('Direct line only')}</button>
         </span>
       </div>
-      <label class="tl-range"><span class="sr-only">Jump to year</span><input type="range" min="${start}" max="${end}" step="1" value="${start}"></label>
+      <label class="tl-range"><span class="sr-only">${t('Jump to year')}</span><input type="range" min="${start}" max="${end}" step="1" value="${start}"></label>
     </div>
     <div class="tl-wrap">
-      <div class="tl-photos" aria-label="Photos"><div class="tl-photo-stage"></div></div>
-      <div class="tl-scroll" tabindex="0" aria-label="Timeline of events. Scroll or drag sideways to move through time.">
+      <div class="tl-photos" aria-label="${t('Photos')}"><div class="tl-photo-stage"></div></div>
+      <div class="tl-scroll" tabindex="0" aria-label="${t('Timeline of events. Scroll or drag sideways to move through time.')}">
         <div class="tl-stage"></div>
       </div>
       <div class="tl-cursor" aria-hidden="true"></div>
     </div>
-    <p class="tree-hint muted">Scroll or drag to move through time (Shift + scroll: up and down). Quiet years are squeezed: the axis is dashed there.
-      Bold = your direct line, marriages and big moves · ✓ checked in the records · ≈ estimated photo date · dashed photo = undated.</p>
+    <p class="tree-hint muted">${t('Scroll or drag to move through time (Shift + scroll: up and down). Quiet years are squeezed: the axis is dashed there.')}
+      ${t('Bold = your direct line, marriages and big moves · ✓ checked in the records · ≈ estimated photo date · dashed photo = undated.')}</p>
   </section>`);
 
   const photoBox = app.querySelector('.tl-photos');
@@ -195,8 +198,8 @@ export function renderTimeline(app, params) {
     photoStage.innerHTML = String(html`${placed.map((q) => html`<span class="tl-stem" style="left:${q.cx}px;height:${q.y}px"></span>`)}${placed.map((q) => html`
       <button type="button" class="tl-photo${q.p.estimated === 'lifetime' ? ' estimated' : ''}${q.p.range ? ` est est-${q.p.estimated}` : ''}${q.p.record ? ' record' : ''}${q.p.direct ? ' direct' : ''}" data-i="${listIndex.get(q)}"
         style="left:${Math.round(q.l)}px;bottom:${q.y}px;width:${q.s}px;height:${q.s}px"
-        title="${q.p.record ? (q.p.m.caption || q.p.record.title) : D.displayName(q.p.owner)}${q.p.range ? ` · ${q.p.takenRaw} (estimated, not confirmed)` : q.p.takenRaw ? ` · ${q.p.takenRaw}` : ' · undated, shown within their lifetime'}">
-        <img data-src="${D.thumbUrl(q.p.m, D.thumbSize(q.s))}" alt="Photo of ${D.displayName(q.p.owner)}" decoding="async">
+        title="${q.p.record ? (q.p.m.caption || q.p.record.title) : D.displayName(q.p.owner)}${q.p.range ? ` · ${t('{date} (estimated, not confirmed)', { date: q.p.takenRaw })}` : q.p.takenRaw ? ` · ${q.p.takenRaw}` : ` · ${t('undated, shown within their lifetime')}`}">
+        <img data-src="${D.thumbUrl(q.p.m, D.thumbSize(q.s))}" alt="${t('Photo of {name}', { name: D.displayName(q.p.owner) })}" decoding="async">
         ${q.p.range ? html`<span class="est-corner" aria-hidden="true">≈</span><span class="tl-range" aria-hidden="true" style="left:${Math.round(X(q.p.range.from) - q.l - 3)}px;width:${Math.max(4, Math.round(X(q.p.range.to + 1) - X(q.p.range.from)))}px;bottom:${-q.y + 1}px"></span>` : ''}</button>`)}`);
     pending = [...photoStage.querySelectorAll('img[data-src]')].map((img) => {
       const b = img.parentElement;
@@ -210,7 +213,7 @@ export function renderTimeline(app, params) {
           <span>${h.h.title} <span class="muted">${h.h.from}${h.h.to ? `–${h.h.to}` : ''}</span></span></div>`)}
         ${evItems.map((it, i) => html`<a class="tl-ev cat-${it.e.cat}${it.big ? ' big' : ''}${it.e.research ? ' res' : ''}" href="${it.e.href}"
           style="left:${Math.round(it.x0)}px;bottom:${4 + evLanes[i] * LANE}px;max-width:${Math.round(it.x1 - it.x0)}px" title="${Hs.eventText(it.e)}">
-          <span class="tl-icon" aria-hidden="true">${it.e.icon}</span><span class="sr-only">${it.e.label}: </span><span class="tl-ev-text">${it.text}</span>${it.e.research ? html`<span class="tl-check" aria-label="checked in records">✓</span>` : ''}</a>`)}
+          <span class="tl-icon" aria-hidden="true">${it.e.icon}</span><span class="sr-only">${it.e.label}: </span><span class="tl-ev-text">${it.text}</span>${it.e.research ? html`<span class="tl-check" aria-label="${t('checked in records')}">✓</span>` : ''}</a>`)}
       </div>
       <svg class="tl-axis" width="${width}" height="${AXIS_H}" aria-hidden="true"><g transform="translate(0 8)">${segs}${ticks}${marks}</g></svg>`);
 

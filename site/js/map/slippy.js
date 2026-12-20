@@ -9,6 +9,8 @@
 // The tiles are loaded by the viewer's browser from tile.openstreetmap.org, with the site's address as
 // referrer (OpenStreetMap's tile policy asks for it); the rest of the site sends no referrer.
 
+import { t } from '../i18n.js';
+
 const TILE = 256;
 export const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 export const ATTRIBUTION = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors';
@@ -22,15 +24,15 @@ export const latToY = (lat) => {
 export const xToLon = (x) => x * 360 - 180;
 export const yToLat = (y) => (180 / Math.PI) * Math.atan(Math.sinh(Math.PI - 2 * Math.PI * y));
 
-export function createMap(el, { minZoom = 1, maxZoom = 18, onDraw = () => {}, onClick = null, onHover = null, tileUrl = TILE_URL, label = 'Map' } = {}) {
+export function createMap(el, { minZoom = 1, maxZoom = 18, onDraw = () => {}, onClick = null, onHover = null, tileUrl = TILE_URL, label = '' } = {}) {
   el.classList.add('sm');
   el.innerHTML = `<div class="sm-tiles" aria-hidden="true"></div><canvas class="sm-canvas" aria-hidden="true"></canvas>
-    <div class="sm-zoom" role="group" aria-label="Zoom"><button type="button" class="btn btn-icon" data-z="1" aria-label="Zoom in">+</button><button type="button" class="btn btn-icon" data-z="-1" aria-label="Zoom out">−</button></div>
+    <div class="sm-zoom" role="group" aria-label="${t('Zoom')}"><button type="button" class="btn btn-icon" data-z="1" aria-label="${t('Zoom in')}">+</button><button type="button" class="btn btn-icon" data-z="-1" aria-label="${t('Zoom out')}">−</button></div>
     <div class="sm-attrib">${ATTRIBUTION}</div>`;
   if (!el.hasAttribute('tabindex')) el.tabIndex = 0;
   el.setAttribute('role', 'application');
-  el.setAttribute('aria-roledescription', 'map');
-  el.setAttribute('aria-label', label);
+  el.setAttribute('aria-roledescription', t('map'));
+  el.setAttribute('aria-label', label || t('Map'));
   const tilesEl = el.querySelector('.sm-tiles');
   const canvas = el.querySelector('.sm-canvas');
   const ctx = canvas.getContext('2d');

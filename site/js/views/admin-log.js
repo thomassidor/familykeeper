@@ -1,48 +1,55 @@
 // Admin → Change log: every change, who made it and what it was, newest first. Filter by person who
 // made it, by kind of change, or by a person in the tree (#/admin/log?person=<id>). Data: /api/admin/log
-import { html } from '../util.js';
+import { html, t, tn, th } from '../util.js';
+import { N_, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
-import { api } from '../api.js';
+import { api, ROLE_LABEL } from '../api.js';
 import { adminNav } from './admin-nav.js';
 import { personChange, undoHtml, bindUndo } from './person-edit.js';
 import { reloadTree } from '../app.js';
 import { isLive } from '../api.js';
 
-const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
-const KINDS = [['', 'All changes'], ['person.', 'People'], ['tree.', 'The whole tree'], ['photo.', 'Photos'], ['media.', 'Files'], ['memory.', 'Memories and comments'], ['user.', 'Users'], ['auth.', 'Sign-in and codes'],
-  ['settings.', 'Settings'], ['files', 'Data folder'], ['import.', 'Imports'], ['research.', 'Research'], ['place.', 'Places on the map'], ['backup', 'Backups']];
+const when = (iso) => (iso ? new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+const KINDS = [['', N_('All changes')], ['person.', N_('People')], ['tree.', N_('The whole tree')], ['photo.', N_('Photos')], ['media.', N_('Files')], ['memory.', N_('Memories and comments')], ['user.', N_('Users')], ['auth.', N_('Sign-in and codes')],
+  ['settings.', N_('Settings')], ['files', N_('Data folder')], ['import.', N_('Imports')], ['research.', N_('Research')], ['place.', N_('Places on the map')], ['backup', N_('Backups')]];
 const ACTIONS = {
-  'tree.store': 'moved the tree into the database', 'tree.store.file': 'kept a research file', 'tree.export': 'exported the tree as GEDCOM',
-  'files.upload': 'uploaded a file', 'files.remove': 'removed a file', 'files.put': 'stored a file', 'import.gedcom': 'imported a GEDCOM', 'research.import': 'stored research',
-  'backup.scheduled': 'made a scheduled backup', 'backup.failed': 'could not make a scheduled backup', 'backup': 'made a backup',
-  'settings.set': 'changed a setting', 'settings.unset': 'removed a setting', 'auth.code.change': 'changed a shared code', 'auth.code.off': 'turned off a shared code',
-  'auth.signin': 'signed in', 'backup.download': 'downloaded a backup', 'photo.tag.add': 'placed a person in a photo', 'photo.tag.update': 'changed a photo tag',
-  'photo.tag.delete': 'removed a photo tag', 'photo.date.set': 'set a photo date', 'photo.date.clear': 'cleared a photo date',
-  'place.set': 'placed on the map', 'place.reset': 'took off the map, to be looked up again', 'place.geocode.done': 'looked up places',
-  'duplicates.dismiss': 'marked two people as not the same person', 'checks.ok': 'marked a check as right',
-  'memory.add': 'wrote', 'memory.edit': 'changed', 'memory.delete': 'removed', 'memory.restore': 'put back',
-  'media.add': 'added a file', 'media.update': 'changed a file', 'media.delete': 'removed a file',
-  'user.add': 'added a user', 'user.update': 'changed a user', 'user.disable': 'turned off a user', 'user.enable': 'turned on a user', 'user.code.reset': 'made a new code for a user',
-  'user.mail': 'changed their weekly e-mail', 'user.calendar.renew': 'made a new calendar link',
-  'digest.sent': 'sent the weekly e-mail', 'digest.failed': 'could not send the weekly e-mail',
-  'user.person': 'linked a user to their person', 'user.claim': 'said who they are in the tree', 'user.claim.reject': 'turned down who a user said they are',
+  'tree.store': N_('moved the tree into the database'), 'tree.store.file': N_('kept a research file'), 'tree.export': N_('exported the tree as GEDCOM'),
+  'files.upload': N_('uploaded a file'), 'files.remove': N_('removed a file'), 'files.put': N_('stored a file'), 'import.gedcom': N_('imported a GEDCOM'), 'research.import': N_('stored research'),
+  'backup.scheduled': N_('made a scheduled backup'), 'backup.failed': N_('could not make a scheduled backup'), 'backup': N_('made a backup'),
+  'settings.set': N_('changed a setting'), 'settings.unset': N_('removed a setting'), 'auth.code.change': N_('changed a shared code'), 'auth.code.off': N_('turned off a shared code'),
+  'auth.signin': N_('signed in'), 'backup.download': N_('downloaded a backup'), 'photo.tag.add': N_('placed a person in a photo'), 'photo.tag.update': N_('changed a photo tag'),
+  'photo.tag.delete': N_('removed a photo tag'), 'photo.date.set': N_('set a photo date'), 'photo.date.clear': N_('cleared a photo date'),
+  'place.set': N_('placed on the map'), 'place.reset': N_('took off the map, to be looked up again'), 'place.geocode.done': N_('looked up places'),
+  'duplicates.dismiss': N_('marked two people as not the same person'), 'checks.ok': N_('marked a check as right'),
+  'media.add': N_('added a file'), 'media.update': N_('changed a file'), 'media.delete': N_('removed a file'),
+  'user.add': N_('added a user'), 'user.update': N_('changed a user'), 'user.disable': N_('turned off a user'), 'user.enable': N_('turned on a user'), 'user.code.reset': N_('made a new code for a user'),
+  'user.mail': N_('changed their weekly e-mail'), 'user.calendar.renew': N_('made a new calendar link'),
+  'digest.sent': N_('sent the weekly e-mail'), 'digest.failed': N_('could not send the weekly e-mail'),
+  'user.person': N_('linked a user to their person'), 'user.claim': N_('said who they are in the tree'), 'user.claim.reject': N_('turned down who a user said they are'),
 };
-const ROLE = { viewer: 'Viewer', contributor: 'Contributor', admin: 'Admin' };
+// memories and comments: what was done to {about} ("a memory of …", "a comment on the photo …")
+const MEMORY = { 'memory.add': N_('wrote {about}'), 'memory.edit': N_('changed {about}'), 'memory.delete': N_('removed {about}'), 'memory.restore': N_('put back {about}') };
+const FIELD = { name: N_('name'), role: N_('role'), note: N_('note') };
+const roleName = (r) => (ROLE_LABEL[r] ? t(ROLE_LABEL[r]) : r);
+// who made a change, when it was not a user (the server names these in English)
+const ACTOR = { viewer: N_('Shared viewer code'), admin: N_('Shared admin code'), cli: N_('Command line'), server: N_('The server') };
+const actorName = (actor, name) => (ACTOR[actor] ? t(ACTOR[actor]) : name);
 
 function describe(r) {
   const d = r.detail || {};
   if (r.action.startsWith('person.')) {
     const p = D.person(r.entity_id);
     const c = personChange(r);
-    const who = p ? html`<a href="#/person/${encodeURIComponent(p.id)}">${D.displayName(p)}</a>` : html`${d.name || r.entity_id}${r.action === 'person.delete' ? '' : html` <span class="muted small">(not in the tree now)</span>`}`;
+    const who = p ? html`<a href="#/person/${encodeURIComponent(p.id)}">${D.displayName(p)}</a>` : html`${d.name || r.entity_id}${r.action === 'person.delete' ? '' : html` <span class="muted small">${t('(not in the tree now)')}</span>`}`;
     return html`${who} ${c.what}${c.changes}${c.why}`;
   }
-  const what = ACTIONS[r.action] || r.action;
+  const what = ACTIONS[r.action] ? t(ACTIONS[r.action]) : r.action;
   if (r.action === 'auth.signin') return html`${what}`;
   if (r.entity === 'user') {
-    const ch = d.changes ? Object.entries(d.changes).map(([k, v]) => `${k}: ${k === 'role' ? ROLE[v.from] || v.from : v.from ?? '(empty)'} → ${k === 'role' ? ROLE[v.to] || v.to : v.to ?? '(empty)'}`).join(', ') : d.role ? ROLE[d.role] : '';
+    const val = (k, v) => (k === 'role' ? roleName(v) : v ?? t('(empty)'));
+    const ch = d.changes ? Object.entries(d.changes).map(([k, v]) => `${FIELD[k] ? t(FIELD[k]) : k}: ${val(k, v.from)} → ${val(k, v.to)}`).join(', ') : d.role ? roleName(d.role) : '';
     if (r.action === 'user.person' || r.action === 'user.claim') {
-      return html`${r.action === 'user.person' && !d.person ? 'unlinked a user from the tree' : what}: <strong>${d.name || r.entity_id}</strong>${d.person ? html` → <a href="#/person/${encodeURIComponent(d.person)}">${d.personName || d.person}</a>` : ''}`;
+      return html`${r.action === 'user.person' && !d.person ? t('unlinked a user from the tree') : what}: <strong>${d.name || r.entity_id}</strong>${d.person ? html` → <a href="#/person/${encodeURIComponent(d.person)}">${d.personName || d.person}</a>` : ''}`;
     }
     return html`${what}: <strong>${d.name || r.entity_id}</strong>${ch ? html` <span class="muted">(${ch})</span>` : ''}`;
   }
@@ -54,23 +61,30 @@ function describe(r) {
   }
   if (r.entity === 'media') {
     const names = d.names || [];
-    return html`${d.restored ? 'put back a file' : what}: “${d.title || r.entity_id}”${names.length ? html` <span class="muted">(${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''})</span>` : ''}`;
+    const list = names.length > 4 ? t('{names} and {n} more', { names: names.slice(0, 4).join(', '), n: names.length - 4 }) : names.join(', ');
+    return html`${d.restored ? t('put back a file') : what}: “${d.title || r.entity_id}”${names.length ? html` <span class="muted">(${list})</span>` : ''}`;
   }
   if (r.entity === 'check') return html`${what}${d.text ? html`: <span class="muted">${d.text}</span>` : html`: <code>${r.entity_id}</code>`}`;
   if (r.entity === 'memory') {
     const about = d.kind === 'person'
-      ? html`a memory of <a href="#/person/${encodeURIComponent(d.subject)}">${d.label || d.subject}</a>`
-      : html`a comment on the photo “${d.label || d.subject}”`;
+      ? th('a memory of {person}', { person: html`<a href="#/person/${encodeURIComponent(d.subject)}">${d.label || d.subject}</a>` })
+      : t('a comment on the photo “{photo}”', { photo: d.label || d.subject });
     const text = d.after ?? d.body ?? '';
-    return html`${what} ${about}${d.author && r.action !== 'memory.add' ? html` <span class="muted">by ${d.author}</span>` : ''}: <span class="muted">“${text.length > 140 ? `${text.slice(0, 140)}…` : text}”</span>`;
+    const done = MEMORY[r.action] ? th(MEMORY[r.action], { about }) : html`${r.action} ${about}`;
+    return html`${done}${d.author && r.action !== 'memory.add' ? html` <span class="muted">${t('by {author}', { author: d.author })}</span>` : ''}: <span class="muted">“${text.length > 140 ? `${text.slice(0, 140)}…` : text}”</span>`;
   }
   if (r.entity === 'place') {
     const a = d.after;
-    const where = a?.status === 'found' ? `${a.lat}, ${a.lon}${a.source && a.source !== 'manual' ? ` (${a.source === 'osm' ? 'OpenStreetMap' : a.source === 'ai' ? "Claude's estimate" : a.source})` : ''}` : a?.status === 'missing' ? 'not found' : a?.status === 'not-a-place' ? 'not a place' : '';
+    const src = a?.source === 'osm' ? 'OpenStreetMap' : a?.source === 'ai' ? t("Claude's estimate") : a?.source;
+    const where = a?.status === 'found' ? `${a.lat}, ${a.lon}${a.source && a.source !== 'manual' ? ` (${src})` : ''}` : a?.status === 'missing' ? t('not found') : a?.status === 'not-a-place' ? t('not a place') : '';
     return html`${what}: <a href="#/admin/places?show=all">${d.name || r.entity_id}</a>${where ? html` <span class="muted">→ ${where}</span>` : ''}`;
   }
-  if (r.action === 'digest.sent' || r.action === 'digest.failed') return html`${what}: ${d.sent ?? 0} sent, ${d.skipped ?? 0} with nothing new${d.failed?.length ? html` <span class="muted">(${d.failed.length} failed: ${d.failed[0].error})</span>` : ''}`;
-  if (r.action === 'place.geocode.done') return html`${what}: ${d.looked} looked for, ${d.found} found, ${d.missing} not found${d.errors ? html` <span class="muted">(${d.errors} error${d.errors === 1 ? '' : 's'})</span>` : ''}`;
+  if (r.action === 'digest.sent' || r.action === 'digest.failed') {
+    return html`${what}: ${t('{sent} sent, {skipped} with nothing new', { sent: d.sent ?? 0, skipped: d.skipped ?? 0 })}${d.failed?.length ? html` <span class="muted">(${t('{n} failed: {error}', { n: d.failed.length, error: d.failed[0].error })})</span>` : ''}`;
+  }
+  if (r.action === 'place.geocode.done') {
+    return html`${what}: ${t('{looked} looked for, {found} found, {missing} not found', { looked: d.looked, found: d.found, missing: d.missing })}${d.errors ? html` <span class="muted">(${tn(d.errors, '{n} error', '{n} errors')})</span>` : ''}`;
+  }
   return html`${what}${r.entity_id ? html`: <code>${r.entity_id}</code>` : ''}`;
 }
 
@@ -79,15 +93,15 @@ export async function renderAdminLog(app, params) {
   let rows = [], actors = [], more = false;
 
   app.innerHTML = String(html`<section class="adm adm-data adm-log" aria-labelledby="lg-h">
-    <header class="adm-head">${adminNav('log')}<h1 id="lg-h" tabindex="-1">Change log</h1>
-      <p class="muted">Every change to the people in the tree, the photos, the data, the settings and the users: who made it, when, and what it was. Nothing is ever taken out of this log.</p>
-      <form class="adm-controls lg-filters" role="search" aria-label="Filter the log">
-        <label>Who <select name="actor"><option value="">Anyone</option></select></label>
-        <label>What <select name="action">${KINDS.map(([v, l]) => html`<option value="${v}" ${v === filter.action ? 'selected' : ''}>${l}</option>`)}</select></label>
+    <header class="adm-head">${adminNav('log')}<h1 id="lg-h" tabindex="-1">${t('Change log')}</h1>
+      <p class="muted">${t('Every change to the people in the tree, the photos, the data, the settings and the users: who made it, when, and what it was. Nothing is ever taken out of this log.')}</p>
+      <form class="adm-controls lg-filters" role="search" aria-label="${t('Filter the log')}">
+        <label>${t('Who')} <select name="actor"><option value="">${t('Anyone')}</option></select></label>
+        <label>${t('What')} <select name="action">${KINDS.map(([v, l]) => html`<option value="${v}" ${v === filter.action ? 'selected' : ''}>${t(l)}</option>`)}</select></label>
         <span class="lg-person"></span>
       </form></header>
-    <section class="panel"><div class="lg-body"><p class="muted">Loading…</p></div>
-      <p class="dt-row"><button type="button" class="btn lg-more" hidden>Show older changes</button></p></section>
+    <section class="panel"><div class="lg-body"><p class="muted">${t('Loading…')}</p></div>
+      <p class="dt-row"><button type="button" class="btn lg-more" hidden>${t('Show older changes')}</button></p></section>
   </section>`);
   const $ = (s) => app.querySelector(s);
 
@@ -102,13 +116,13 @@ export async function renderAdminLog(app, params) {
     history.replaceState(null, '', `#/admin/log${q.toString() ? `?${q}` : ''}`);
   }
   function render() {
-    $('[name=actor]').innerHTML = String(html`<option value="">Anyone</option>${actors.map((a) => html`<option value="${a.actor}" ${a.actor === filter.actor ? 'selected' : ''}>${a.name}</option>`)}`);
+    $('[name=actor]').innerHTML = String(html`<option value="">${t('Anyone')}</option>${actors.map((a) => html`<option value="${a.actor}" ${a.actor === filter.actor ? 'selected' : ''}>${actorName(a.actor, a.name)}</option>`)}`);
     const p = filter.person && D.person(filter.person);
-    $('.lg-person').innerHTML = String(filter.person ? html`About <strong>${p ? D.displayName(p) : filter.person}</strong> <button type="button" class="btn btn-small btn-quiet lg-clear">Show everyone</button>` : '');
+    $('.lg-person').innerHTML = String(filter.person ? html`${th('About {name}', { name: html`<strong>${p ? D.displayName(p) : filter.person}</strong>` })} <button type="button" class="btn btn-small btn-quiet lg-clear">${t('Show everyone')}</button>` : '');
     $('.lg-clear')?.addEventListener('click', () => { filter.person = ''; load(); });
-    $('.lg-body').innerHTML = String(rows.length ? html`<table class="dt-table dt-audit lg-table"><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead><tbody>
-      ${rows.map((r) => html`<tr><td class="lg-when">${when(r.at)}</td><td>${r.actorName}</td><td>${describe(r)}${undoHtml(r)}</td></tr>`)}</tbody></table>`
-      : html`<p class="muted">No changes match.</p>`);
+    $('.lg-body').innerHTML = String(rows.length ? html`<table class="dt-table dt-audit lg-table"><thead><tr><th>${t('When')}</th><th>${t('Who')}</th><th>${t('What')}</th></tr></thead><tbody>
+      ${rows.map((r) => html`<tr><td class="lg-when">${when(r.at)}</td><td>${actorName(r.actor, r.actorName)}</td><td>${describe(r)}${undoHtml(r)}</td></tr>`)}</tbody></table>`
+      : html`<p class="muted">${t('No changes match.')}</p>`);
     $('.lg-more').hidden = !more;
     bindUndo($('.lg-body'), async () => { if (isLive()) await reloadTree(location.hash); else await load(); });
   }

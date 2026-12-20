@@ -1,7 +1,7 @@
 // Photo albums (tree.albums): every photo of an album, also the ones nobody is tagged in.
 // #/albums                 all albums
 // #/albums/<set>/<album>   one album, with a filter on caption text and on who is in the photo
-import { html, plural, fold, cap } from '../util.js';
+import { html, plural, fold, cap, t, th, tn } from '../util.js';
 import * as D from '../data.js';
 import { photoCaption, photoDate, isEstimate } from './person.js';
 import { openLightbox } from '../lightbox.js';
@@ -14,12 +14,12 @@ export function renderAlbums(app, setId, albumId, params) {
   if (setId && albumId) return renderAlbum(app, sets.find((s) => s.id === setId), albumId, params);
   const total = sets.reduce((n, s) => n + s.albums.reduce((k, a) => k + arr(a.photos).length, 0), 0);
   app.innerHTML = String(html`<section class="panel">
-    <h1 tabindex="-1">Photo albums</h1>
-    <p class="muted">${plural(total, 'photo')}. The photos also appear on the pages of the people tagged in them.</p>
-    ${!sets.length ? html`<p>No albums yet.</p>` : ''}
+    <h1 tabindex="-1">${t('Photo albums')}</h1>
+    <p class="muted">${tn(total, '{n} photo. The photos also appear on the pages of the people tagged in them.', '{n} photos. The photos also appear on the pages of the people tagged in them.')}</p>
+    ${!sets.length ? html`<p>${t('No albums yet.')}</p>` : ''}
     ${sets.map((s) => html`<h2>${cap(s.title || s.id)}</h2>
       ${s.about ? html`<p>${s.about}</p>` : ''}
-      ${s.url ? html`<p class="muted">Source: <a href="${s.url}" target="_blank" rel="noopener noreferrer">${s.url}</a>${s.attribution ? ` · © ${s.attribution}` : ''}</p>` : ''}
+      ${s.url ? html`<p class="muted">${th('Source: {link}', { link: html`<a href="${s.url}" target="_blank" rel="noopener noreferrer">${s.url}</a>` })}${s.attribution ? ` · © ${s.attribution}` : ''}</p>` : ''}
       <ul class="album-list">${s.albums.map((a) => {
         const ph = arr(a.photos);
         const cover = ph.find((m) => arr(m.tagged).length > 1) || ph[0];
@@ -28,28 +28,28 @@ export function renderAlbums(app, setId, albumId, params) {
         return html`<li><a class="album-card" href="#/albums/${encodeURIComponent(s.id)}/${encodeURIComponent(a.id)}">
           ${cover ? html`<img src="${D.thumbUrl(cover)}" alt="" loading="lazy" decoding="async">` : ''}
           <span class="album-title">${a.title || a.id}</span>
-          <span class="muted small">${plural(ph.length, 'photo')}${years.length ? ` · ${years[0]}${years.at(-1) !== years[0] ? `–${years.at(-1)}` : ''}` : ''}${untagged ? ` · ${untagged} without names` : ''}</span></a></li>`;
+          <span class="muted small">${plural(ph.length, 'photo')}${years.length ? ` · ${years[0]}${years.at(-1) !== years[0] ? `–${years.at(-1)}` : ''}` : ''}${untagged ? ` · ${t('{n} without names', { n: untagged })}` : ''}</span></a></li>`;
       })}</ul>`)}
   </section>`);
-  document.title = `Albums · ${document.body.dataset.siteTitle || 'Family tree'}`;
+  document.title = `${t('Albums')} · ${document.body.dataset.siteTitle || t('Family tree')}`;
 }
 
 function renderAlbum(app, set, albumId, params) {
   const album = set?.albums.find((a) => a.id === albumId);
-  if (!album) { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Album not found</h1><p><a href="#/albums">All albums</a></p></section>`); return; }
+  if (!album) { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${t('Album not found')}</h1><p><a href="#/albums">${t('All albums')}</a></p></section>`); return; }
   const all = arr(album.photos);
   const people = new Map();
   for (const m of all) for (const id of arr(m.tagged)) if (D.person(id)) people.set(id, (people.get(id) || 0) + 1);
   const q = params.get('q') || '', who = params.get('who') || '';
   app.innerHTML = String(html`<section class="panel">
-    <p><a href="#/albums">← All albums</a></p>
+    <p><a href="#/albums">← ${t('All albums')}</a></p>
     <h1 tabindex="-1">${set.title ? `${album.title || album.id}` : album.id} <span class="muted">(${all.length})</span></h1>
-    <p class="muted">${set.title || set.id}${album.url ? html` · <a href="${album.url}" target="_blank" rel="noopener noreferrer">original album ↗</a>` : ''}</p>
+    <p class="muted">${set.title || set.id}${album.url ? html` · <a href="${album.url}" target="_blank" rel="noopener noreferrer">${t('original album')} ↗</a>` : ''}</p>
     <form class="album-filter" role="search">
-      <label>Caption <input type="search" name="q" value="${q}" placeholder="e.g. a place, wedding, 1936" autocomplete="off"></label>
-      <label>Person <select name="who">
-        <option value="">Anyone</option>
-        <option value="-" ${who === '-' ? 'selected' : ''}>Nobody named</option>
+      <label>${t('Caption')} <input type="search" name="q" value="${q}" placeholder="${t('e.g. a place, wedding, 1936')}" autocomplete="off"></label>
+      <label>${t('Person')} <select name="who">
+        <option value="">${t('Anyone')}</option>
+        <option value="-" ${who === '-' ? 'selected' : ''}>${t('Nobody named')}</option>
         ${[...people].sort((a, b) => b[1] - a[1]).map(([id, n]) => html`<option value="${id}" ${who === id ? 'selected' : ''}>${D.displayName(D.person(id))} (${n})</option>`)}
       </select></label>
     </form>
@@ -63,11 +63,11 @@ function renderAlbum(app, set, albumId, params) {
     const fq = fold(form.q.value.trim()), fw = form.who.value;
     const shown = all.filter((m) => (!fq || fold(`${m.caption || ''} ${m.location || ''} ${m.event || ''} ${arr(m.captionNames).join(' ')}`).includes(fq))
       && (!fw || (fw === '-' ? !arr(m.tagged).length : arr(m.tagged).includes(fw))));
-    count.textContent = shown.length === all.length ? plural(all.length, 'photo') : `${shown.length} of ${plural(all.length, 'photo')}`;
+    count.textContent = shown.length === all.length ? plural(all.length, 'photo') : tn(all.length, '{shown} of {n} photo', '{shown} of {n} photos', { shown: shown.length });
     list.innerHTML = String(html`${shown.map((m, i) => {
       const d = photoDate(m, ownerOf(m));
       const n = arr(m.tagged).length;
-      return html`<li><button type="button" class="gallery-item" data-index="${i}" aria-label="Open photo: ${m.caption || 'no caption'}">
+      return html`<li><button type="button" class="gallery-item" data-index="${i}" aria-label="${t('Open photo: {caption}', { caption: m.caption || t('no caption') })}">
         <img src="${D.thumbUrl(m)}" alt="${m.caption || ''}" loading="lazy" decoding="async">
         ${d || n ? html`<span class="gallery-meta${isEstimate(d) ? ' est' : ''}" aria-hidden="true">${d ? (isEstimate(d) ? `≈ ${d.year}` : d.short) : ''}${n ? html`${d ? ' · ' : ''}👥 ${n}` : ''}</span>` : ''}</button></li>`;
     })}`);
@@ -82,5 +82,5 @@ function renderAlbum(app, set, albumId, params) {
   form.q.addEventListener('input', draw);
   form.who.addEventListener('change', draw);
   draw();
-  document.title = `${album.title || album.id} · ${document.body.dataset.siteTitle || 'Family tree'}`;
+  document.title = `${album.title || album.id} · ${document.body.dataset.siteTitle || t('Family tree')}`;
 }

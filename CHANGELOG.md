@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **The site in Danish.**
+  - Every page is translated, the admin pages and the sign-in page included, with Danish dates and
+    month names ("19. juni 1926").
+  - Search understands "født i", "døde i", "gift i", "boede i", "arbejdede som".
+  - Relationships are worded the Danish way: farfar, morbror, faster, fætter i 2. led, din fars
+    fætter, svigerinde.
+  - The language is the site's `site.locale` (`da` is Danish), or the reader's own choice from the
+    link at the foot of every page.
+  - The English text in the code is the key (`site/js/i18n.js`: `t()`, `th()`, `tn()`, `N_()`). The
+    Danish is in `site/js/i18n/da-*.js`, and `test/i18n.test.mjs` checks that every text has it,
+    with the same placeholders.
+  - A few English labels changed so that one key does not need two Danish words: the role "Admin" is
+    shown as "Administrator", and the life event is "Confirmation".
+
 - **The weekly e-mail and the calendar feed in the site's language.** With `site.locale` set to Danish
   (`da`, `da-DK`), the e-mail digest and the birthday calendar are written in Danish, with Danish
   weekdays and months. The words are in `core/mail-words.mjs`.

@@ -1,5 +1,5 @@
 // Entry point: loads data, hash router and header search (the rest of the header is header.js).
-import { html, debounce } from './util.js';
+import { html, th, t, tn, debounce } from './util.js';
 import * as D from './data.js';
 import { renderHome } from './views/home.js';
 import { renderTree } from './views/tree.js';
@@ -13,8 +13,12 @@ import { renderAlbums } from './views/albums.js';
 import { renderMap } from './views/map.js';
 import * as API from './api.js';
 import * as Header from './header.js';
+import { setLanguage, startLanguage, translatePage, language, chooseLanguage, LANGUAGES, dateLocale } from './i18n.js';
 
 const app = document.getElementById('app');
+/** A page that could not be shown. */
+const failed = (e) => { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${t('Something went wrong')}</h1><pre>${e?.message || e}</pre></section>`); };
+const titled = (what) => { document.title = `${what} · ${document.body.dataset.siteTitle}`; };
 
 // ---------- router ----------
 function parseHash() {
@@ -35,42 +39,42 @@ function route() {
   try {
     switch (view) {
       case undefined: case '': renderHome(app); break;
-      case 'tree': renderTree(app, arg || D.startId()); document.title = `Tree · ${document.body.dataset.siteTitle}`; break;
+      case 'tree': renderTree(app, arg || D.startId()); titled(t('Tree')); break;
       case 'person': renderPerson(app, arg); break;
       case 'search': renderSearch(app, params.get('q') || ''); break;
       case 'surnames': renderSurnames(app); break;
       case 'surname': renderSurname(app, arg); break;
       case 'places': renderPlaces(app); break;
-      case 'book': import('./views/book.js').then((v) => v.renderBook(app, arg, params)).catch((e) => { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); }); break;
-      case 'poster': import('./views/poster.js').then((v) => v.renderPoster(app, arg, params)).catch((e) => { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); }); break;
+      case 'book': import('./views/book.js').then((v) => v.renderBook(app, arg, params)).catch(failed); break;
+      case 'poster': import('./views/poster.js').then((v) => v.renderPoster(app, arg, params)).catch(failed); break;
       case 'place': renderPlace(app, arg); break;
       case 'research': renderResearch(app); break;
-      case 'full-tree': renderFullTree(app); document.title = `Full tree · ${document.body.dataset.siteTitle}`; break;
-      case 'timeline': renderTimeline(app, params); document.title = `Timeline · ${document.body.dataset.siteTitle}`; break;
-      case 'cloud': renderCloud(app); document.title = `Image cloud · ${document.body.dataset.siteTitle}`; break;
-      case 'map': renderMap(app, params).catch((e) => { console.error(e); app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); }); document.title = `Map · ${document.body.dataset.siteTitle}`; break;
+      case 'full-tree': renderFullTree(app); titled(t('Full tree')); break;
+      case 'timeline': renderTimeline(app, params); titled(t('Timeline')); break;
+      case 'cloud': renderCloud(app); titled(t('Image cloud')); break;
+      case 'map': renderMap(app, params).catch((e) => { console.error(e); failed(e); }); titled(t('Map')); break;
       case 'albums': renderAlbums(app, arg, parts[2], params); break;
-      case 'todo': if (!API.canEdit()) { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Contributors only</h1><p>The to-do list is for contributors and admins.</p></section>`); break; }
-        import('./views/todo.js').then((v) => v.renderTodo(app)).catch((e) => { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); });
-        document.title = `To do · ${document.body.dataset.siteTitle}`; break;
-      case 'whats-new': import('./views/whats-new.js').then((v) => v.renderWhatsNew(app, params)).catch((e) => { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); });
-        document.title = `What's new · ${document.body.dataset.siteTitle}`; break;
-      case 'account': import('./views/account.js').then((v) => v.renderAccount(app)).catch((e) => { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); });
-        document.title = `Your account · ${document.body.dataset.siteTitle}`; break;
-      case 'relationship': import('./views/relationship.js').then((v) => v.renderRelationship(app, params)).catch((e) => { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); });
-        document.title = `How are they related? · ${document.body.dataset.siteTitle}`; break;
-      case 'faces': import('./views/faces.js').then((v) => v.renderFaces(app)).catch((e) => { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); });
-        document.title = `Who is this? · ${document.body.dataset.siteTitle}`; break;
-      case 'photo': if (!API.canEdit()) { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Contributors only</h1><p>Marking people in photos is for contributors and admins.</p></section>`); break; }
-        import('./views/admin-photo.js').then((v) => v.renderAdminPhoto(app, arg, params, { admin: false })).catch((e) => { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); });
-        document.title = `Photo · ${document.body.dataset.siteTitle}`; break;
-      case 'admin': renderAdmin(parts.slice(1), params).catch((e) => { console.error(e); app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); }); break;
-      default: app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Page not found</h1><p><a href="#/">Go to the start page</a></p></section>`);
-        document.title = `Page not found · ${document.body.dataset.siteTitle}`;
+      case 'todo': if (!API.canEdit()) { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${t('Contributors only')}</h1><p>${t('The to-do list is for contributors and admins.')}</p></section>`); break; }
+        import('./views/todo.js').then((v) => v.renderTodo(app)).catch(failed);
+        titled(t('To do')); break;
+      case 'whats-new': import('./views/whats-new.js').then((v) => v.renderWhatsNew(app, params)).catch(failed);
+        titled(t("What's new")); break;
+      case 'account': import('./views/account.js').then((v) => v.renderAccount(app)).catch(failed);
+        titled(t('Your account')); break;
+      case 'relationship': import('./views/relationship.js').then((v) => v.renderRelationship(app, params)).catch(failed);
+        titled(t('How are they related?')); break;
+      case 'faces': import('./views/faces.js').then((v) => v.renderFaces(app)).catch(failed);
+        titled(t('Who is this?')); break;
+      case 'photo': if (!API.canEdit()) { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${t('Contributors only')}</h1><p>${t('Marking people in photos is for contributors and admins.')}</p></section>`); break; }
+        import('./views/admin-photo.js').then((v) => v.renderAdminPhoto(app, arg, params, { admin: false })).catch(failed);
+        titled(t('Photo')); break;
+      case 'admin': renderAdmin(parts.slice(1), params).catch((e) => { console.error(e); failed(e); }); break;
+      default: app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${t('Page not found')}</h1><p><a href="#/">${t('Go to the start page')}</a></p></section>`);
+        titled(t('Page not found'));
     }
   } catch (e) {
     console.error(e);
-    app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.stack || e}</pre></section>`);
+    app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${t('Something went wrong')}</h1><pre>${e?.stack || e}</pre></section>`);
   }
   // move focus to the new page heading for screen-reader and keyboard users (not on first load)
   if (route.ran) {
@@ -86,46 +90,46 @@ function route() {
 // ---------- admin pages (loaded only for admins) ----------
 async function renderAdmin(rest, params) {
   if (!API.isAdmin()) {
-    app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Admins only</h1><p>Sign in with an admin code to use this page.</p></section>`);
+    app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${t('Admins only')}</h1><p>${t('Sign in with an admin code to use this page.')}</p></section>`);
     return;
   }
-  app.innerHTML = '<div class="loading" role="status"><span class="spinner" aria-hidden="true"></span> Loading…</div>';
+  app.innerHTML = String(html`<div class="loading" role="status"><span class="spinner" aria-hidden="true"></span> ${t('Loading…')}</div>`);
   const [page, key] = rest;
   if (page === 'photo' && key) {
     const { renderAdminPhoto } = await import('./views/admin-photo.js');
     await renderAdminPhoto(app, key, params);
-    document.title = `Photo · Admin · ${document.body.dataset.siteTitle}`;
+    titled(`${t('Photo')} · ${t('Admin')}`);
   } else if (page === 'research') {
     const { renderAdminResearch } = await import('./views/admin-research.js');
     await renderAdminResearch(app);
   } else if (page === 'users') {
     const { renderAdminUsers } = await import('./views/admin-users.js');
     await renderAdminUsers(app);
-    document.title = `Users · Admin · ${document.body.dataset.siteTitle}`;
+    titled(`${t('Users')} · ${t('Admin')}`);
   } else if (page === 'log') {
     const { renderAdminLog } = await import('./views/admin-log.js');
     await renderAdminLog(app, params);
-    document.title = `Change log · Admin · ${document.body.dataset.siteTitle}`;
+    titled(`${t('Change log')} · ${t('Admin')}`);
   } else if (page === 'duplicates') {
     const { renderAdminDuplicates } = await import('./views/admin-duplicates.js');
     await renderAdminDuplicates(app, params);
-    document.title = `Duplicates · Admin · ${document.body.dataset.siteTitle}`;
+    titled(`${t('Duplicates')} · ${t('Admin')}`);
   } else if (page === 'places') {
     const { renderAdminPlaces } = await import('./views/admin-places.js');
     await renderAdminPlaces(app, params);
-    document.title = `Places · Admin · ${document.body.dataset.siteTitle}`;
+    titled(`${t('Places')} · ${t('Admin')}`);
   } else if (page === 'data') {
     const { renderAdminData } = await import('./views/admin-data.js');
     await renderAdminData(app, params);
-    document.title = `Data · Admin · ${document.body.dataset.siteTitle}`;
+    titled(`${t('Data')} · ${t('Admin')}`);
   } else if (!page) {
     const { renderAdminHome } = await import('./views/admin-home.js');
     renderAdminHome(app);
-    document.title = `Admin · ${document.body.dataset.siteTitle}`;
+    titled(t('Admin'));
   } else {
     const { renderAdminDating } = await import('./views/admin-dating.js');
     await renderAdminDating(app, params);
-    document.title = `Photo dating · Admin · ${document.body.dataset.siteTitle}`;
+    titled(`${t('Photo dating')} · ${t('Admin')}`);
   }
 }
 
@@ -146,8 +150,9 @@ export async function reloadTree(hash = null) {
  *  once the tree is edited on the site, that says nothing about how current it is. */
 function footerMeta() {
   const at = D.meta()?.build?.builtAt;
-  const d = at && !Number.isNaN(Date.parse(at)) ? new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null;
-  document.getElementById('footer-meta').textContent = `${D.allPeople().length} people${d ? ` · updated ${d}` : ''}`;
+  const d = at && !Number.isNaN(Date.parse(at)) ? new Date(at).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) : null;
+  const n = D.allPeople().length;
+  document.getElementById('footer-meta').textContent = d ? tn(n, '{n} person · updated {date}', '{n} people · updated {date}', { date: d }) : tn(n, '{n} person', '{n} people');
 }
 
 // ---------- header search with suggestions (combobox) ----------
@@ -177,8 +182,8 @@ const suggest = debounce(() => {
     <img src="${ph ? D.thumbUrl(ph, 'sm') : D.silhouette(p)}" alt="" width="28" height="28" loading="lazy" decoding="async">
     <span class="sg-text"><span class="sg-name">${D.displayName(p)}</span>${why ? html`<span class="sg-why">${why}</span>` : ''}</span> <span class="sg-years">${D.lifeYears(p)}</span></li>`;
   })}
-    ${more ? html`<li role="option" id="sg-all" aria-selected="false" data-all="1" class="sg-all">All results for “${q}”</li>` : ''}
-    ${res.length ? '' : html`<li class="sg-empty" aria-disabled="true">No matches</li>`}`);
+    ${more ? html`<li role="option" id="sg-all" aria-selected="false" data-all="1" class="sg-all">${t('All results for “{q}”', { q })}</li>` : ''}
+    ${res.length ? '' : html`<li class="sg-empty" aria-disabled="true">${t('No matches')}</li>`}`);
   list.hidden = false;
   input.setAttribute('aria-expanded', 'true');
   active = -1;
@@ -222,6 +227,16 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------- boot ----------
+/** In the footer: the other language, for everyone (the static site too). */
+function languageSwitch() {
+  const other = language() === 'da' ? 'en' : 'da';
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'linkish lang-switch'; b.lang = other;
+  b.textContent = LANGUAGES[other];
+  b.addEventListener('click', () => { chooseLanguage(other); location.reload(); });
+  document.querySelector('.site-footer p')?.append(' · ', b);
+}
+
 (async () => {
   const withServer = await API.connect();
   if (withServer && !API.currentRole()) { location.href = '/login.html'; return; }
@@ -229,26 +244,29 @@ document.addEventListener('keydown', (e) => {
   D.setLive(withServer && API.isLive());
   try {
     await D.loadTree();
+    await setLanguage(startLanguage(D.site().locale));
+    translatePage();
+    languageSwitch();
     if (withServer) D.applyOverlay(await API.api('/api/overlay'));
   } catch (e) {
     console.error(e);
-    app.innerHTML = String(html`<section class="panel"><h1>Could not load the family tree</h1>
-      <p>The data file <code>data/tree.json</code> could not be loaded (${e?.message || e}).</p>
-      <p>If you opened <code>index.html</code> directly from disk, start the preview server instead: <code>node scripts/serve.mjs</code>.</p></section>`);
+    app.innerHTML = String(html`<section class="panel"><h1>${t('Could not load the family tree')}</h1>
+      <p>${th('The data file {file} could not be loaded ({error}).', { file: html`<code>data/tree.json</code>`, error: e?.message || e })}</p>
+      <p>${th('If you opened {file} directly from disk, start the preview server instead: {command}.', { file: html`<code>index.html</code>`, command: html`<code>node scripts/serve.mjs</code>` })}</p></section>`);
     return;
   }
   const root = D.person(D.rootId());
-  document.body.dataset.siteTitle = D.site().title || `${D.surname(root) || 'Family'} family tree`;
+  document.body.dataset.siteTitle = D.site().title || (D.surname(root) ? t('{surname} family tree', { surname: D.surname(root) }) : t('Family tree'));
   document.title = document.body.dataset.siteTitle;
   Header.setTitle(document.body.dataset.siteTitle);
   const mode = D.buildMode();
   if (mode === 'dev') {   // the live site and the private build are the normal site: no banner
-    Header.showBuildBadge('Dev preview', 'Dev preview: unfiltered data');
+    Header.showBuildBadge(t('Dev preview'), t('Dev preview: unfiltered data'));
   } else Header.hideBuildBadge();
   footerMeta();
-  document.getElementById('footer-source').textContent = ' · Built with familykeeper';
+  document.getElementById('footer-source').textContent = ` · ${t('Built with familykeeper')}`;
   bindFindingImages(app);
-  if (withServer) { Header.initAccount(); Header.addNavLink('#/whats-new', "What's new"); Header.addNavLink('#/faces', 'Who is this?'); if (API.canEdit()) Header.addNavLink('#/todo', 'To do'); D.setMe(API.whoAmI().person); }
+  if (withServer) { Header.initAccount(); Header.addNavLink('#/whats-new', t("What's new")); Header.addNavLink('#/faces', t('Who is this?')); if (API.canEdit()) Header.addNavLink('#/todo', t('To do')); D.setMe(API.whoAmI().person); }
   addEventListener('hashchange', route);
   route();
 })();

@@ -8,6 +8,10 @@ Thanks for helping. A few things keep familykeeper easy to work on:
   The demo family (`demo/`, written by `demo/make-demo.mjs`) is there for that.
 - **Never commit real family data.** Use the demo family or invent people. No real names, places,
   photos or captures of other people's sites in issues, tests or examples.
+- **Text on the site is translated.** Write it in English through `t('…')` (or `th()` with markup,
+  `tn()` / `plural()` for counts, `N_()` in a table of labels), with `{placeholders}` rather than
+  pieces glued together, and add the Danish to `site/js/i18n/da-*.js`. `test/i18n.test.mjs` fails on a
+  text without its Danish (`I18N_ONLY=views/x.js` checks one file).
 - **Formats:** if you change a data format, update `docs/formats.md` and keep old files readable.
 - **Schema changes** go in a new migration in `core/db.mjs`; never edit an existing one.
 - **Your own sources** (a parser for one website, say) belong in an adapter in your own copy, not in

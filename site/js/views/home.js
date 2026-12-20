@@ -1,5 +1,6 @@
 // Overview / start page.
-import { html, tidy, plural, fixMojibake } from '../util.js';
+import { html, th, t, tidy, plural, fixMojibake } from '../util.js';
+import { language, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
 import { personCard } from './person.js';
 import { comingUp, onThisDay } from '../days.js';
@@ -9,8 +10,9 @@ import * as API from '../api.js';
 const DAY_FMT = { weekday: 'long', day: 'numeric', month: 'long' };
 const names = (ids) => ids.map((id) => D.person(id)).filter(Boolean);
 const link = (p) => html`<a href="#/person/${encodeURIComponent(p.id)}">${D.displayName(p)}</a>`;
-const both = (ids) => { const ps = names(ids); return html`${ps.map((p, i) => html`${i ? ' and ' : ''}${link(p)}`)}`; };
-const ordinalYears = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
+const both = (ids) => { const ps = names(ids); return html`${ps.map((p, i) => html`${i ? ` ${t('and')} ` : ''}${link(p)}`)}`; };
+/** "50th" (in Danish "50."). */
+const ordinalYears = (n) => (language() === 'da' ? `${n}.` : `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`);
 
 /** Birthdays and anniversaries in the next two weeks, and what happened on this day. */
 function daysSection() {
@@ -20,16 +22,16 @@ function daysSection() {
   if (!soon.length && !past.length) return '';
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const when = (on) => (on === today ? 'Today' : new Date(`${on}T12:00`).toLocaleDateString(undefined, DAY_FMT));
+  const when = (on) => (on === today ? t('Today') : new Date(`${on}T12:00`).toLocaleDateString(dateLocale(), DAY_FMT));
   return html`<div class="two-col days">
-    ${soon.length ? html`<section class="panel" aria-labelledby="h-soon"><h2 id="h-soon">Coming up</h2><ul class="days-list">
+    ${soon.length ? html`<section class="panel" aria-labelledby="h-soon"><h2 id="h-soon">${t('Coming up')}</h2><ul class="days-list">
       ${soon.map((x) => html`<li><span class="days-when">${when(x.on)}</span>
-        ${x.kind === 'birthday' ? html`${link(D.person(x.people[0]))} turns ${x.years}` : html`${both(x.people)}: ${ordinalYears(x.years)} wedding anniversary`}</li>`)}</ul>
-      ${API.hasServer() && API.whoAmI().userId ? html`<p class="small"><a href="#/account">Put birthdays in your calendar</a></p>` : ''}</section>` : ''}
-    ${past.length ? html`<section class="panel" aria-labelledby="h-otd"><h2 id="h-otd">On this day</h2><ul class="days-list">
+        ${x.kind === 'birthday' ? th('{name} turns {years}', { name: link(D.person(x.people[0])), years: x.years }) : th('{names}: {nth} wedding anniversary', { names: both(x.people), nth: ordinalYears(x.years) })}</li>`)}</ul>
+      ${API.hasServer() && API.whoAmI().userId ? html`<p class="small"><a href="#/account">${t('Put birthdays in your calendar')}</a></p>` : ''}</section>` : ''}
+    ${past.length ? html`<section class="panel" aria-labelledby="h-otd"><h2 id="h-otd">${t('On this day')}</h2><ul class="days-list">
       ${past.slice(0, 8).map((x) => html`<li><span class="days-when">${x.year}</span>
-        ${x.kind === 'birth' ? html`${link(D.person(x.people[0]))} was born` : x.kind === 'death' ? html`${link(D.person(x.people[0]))} died` : html`${both(x.people)} married`}${x.place ? html` <span class="muted">in ${tidy(x.place.split(',')[0])}</span>` : ''}</li>`)}</ul>
-      ${past.length > 8 ? html`<p class="muted small">And ${past.length - 8} more.</p>` : ''}</section>` : ''}
+        ${x.kind === 'birth' ? th('{name} was born', { name: link(D.person(x.people[0])) }) : x.kind === 'death' ? th('{name} died', { name: link(D.person(x.people[0])) }) : th('{names} married', { names: both(x.people) })}${x.place ? html` <span class="muted">${t('in {place}', { place: tidy(x.place.split(',')[0]) })}</span>` : ''}</li>`)}</ul>
+      ${past.length > 8 ? html`<p class="muted small">${t('And {n} more.', { n: past.length - 8 })}</p>` : ''}</section>` : ''}
   </div>`;
 }
 
@@ -94,53 +96,54 @@ export function renderHome(app) {
   const withPhotos = visible.filter((p) => D.photos(p).length)
     .sort((a, b) => String(b.changed || '').localeCompare(String(a.changed || ''))).slice(0, 12);
 
-  const lastName = D.surname(root) || 'Family';
-  document.body.dataset.siteTitle = D.site().title || `${lastName} family tree`;
+  const lastName = D.surname(root);
+  document.body.dataset.siteTitle = D.site().title || (lastName ? t('{surname} family tree', { surname: lastName }) : t('Family tree'));
 
   app.innerHTML = String(html`
   <section class="hero">
     <div>
-      <p class="eyebrow">Family history</p>
-      <h1 tabindex="-1">${D.site().title || `The ${lastName} family tree`}</h1>
-      <p class="lede">${plural(people.length, 'person', 'people')} across ${gens} generations${earliest ? `, going back to ${earliest}` : ''}.
-        Explore the tree, read life stories and browse old photos.</p>
+      <p class="eyebrow">${t('Family history')}</p>
+      <h1 tabindex="-1">${D.site().title || (lastName ? t('The {surname} family tree', { surname: lastName }) : t('Family tree'))}</h1>
+      <p class="lede">${earliest ? t('{people} across {gens} generations, going back to {year}.', { people: plural(people.length, 'person', 'people'), gens, year: earliest })
+        : t('{people} across {gens} generations.', { people: plural(people.length, 'person', 'people'), gens })}
+        ${t('Explore the tree, read life stories and browse old photos.')}</p>
       <div class="actions">
-        <a class="btn btn-primary" href="#/tree">${D.myPerson() ? 'Your tree' : 'Explore the tree'}</a>
-        ${D.myPerson() ? html`<a class="btn" href="#/person/${encodeURIComponent(D.myPerson().id)}">Your page</a>`
-          : root ? html`<a class="btn" href="#/person/${encodeURIComponent(root.id)}">Start with ${D.givenName(root).split(' ')[0]}</a>` : ''}
-        <a class="btn btn-ghost" href="#/relationship">How are they related?</a>
-        <a class="btn btn-ghost" href="#/surnames">Surname index</a>
+        <a class="btn btn-primary" href="#/tree">${D.myPerson() ? t('Your tree') : t('Explore the tree')}</a>
+        ${D.myPerson() ? html`<a class="btn" href="#/person/${encodeURIComponent(D.myPerson().id)}">${t('Your page')}</a>`
+          : root ? html`<a class="btn" href="#/person/${encodeURIComponent(root.id)}">${t('Start with {name}', { name: D.givenName(root).split(' ')[0] })}</a>` : ''}
+        <a class="btn btn-ghost" href="#/relationship">${t('How are they related?')}</a>
+        <a class="btn btn-ghost" href="#/surnames">${t('Surname index')}</a>
       </div>
     </div>
     <dl class="stats">
-      <div><dt>People</dt><dd>${people.length}</dd></div>
-      <div><dt>Families</dt><dd>${famCount}</dd></div>
-      <div><dt>Generations</dt><dd>${gens}</dd></div>
-      <div><dt>Photos</dt><dd>${photoCount}</dd></div>
-      <div><dt>Surnames</dt><dd>${D.surnames().filter((g) => g.key !== '_').length}</dd></div>
-      <div><dt>Back to</dt><dd>${earliest ?? '—'}</dd></div>
+      <div><dt>${t('People')}</dt><dd>${people.length}</dd></div>
+      <div><dt>${t('Families')}</dt><dd>${famCount}</dd></div>
+      <div><dt>${t('Generations')}</dt><dd>${gens}</dd></div>
+      <div><dt>${t('Photos')}</dt><dd>${photoCount}</dd></div>
+      <div><dt>${t('Surnames')}</dt><dd>${D.surnames().filter((g) => g.key !== '_').length}</dd></div>
+      <div><dt>${t('Back to')}</dt><dd>${earliest ?? '—'}</dd></div>
     </dl>
   </section>
 
   ${daysSection()}
 
-  ${oldest.length ? html`<section class="panel" aria-labelledby="h-oldest"><h2 id="h-oldest">Oldest ancestors</h2>
+  ${oldest.length ? html`<section class="panel" aria-labelledby="h-oldest"><h2 id="h-oldest">${t('Oldest ancestors')}</h2>
     <div class="cards cards-grid">${oldest.map((p) => personCard(p, tidy(D.birthEvent(p)?.placeLabel?.split(',')[0] || '')))}</div></section>` : ''}
 
   <div class="two-col">
-    <section class="panel" aria-labelledby="h-surnames"><h2 id="h-surnames">Surnames</h2>
+    <section class="panel" aria-labelledby="h-surnames"><h2 id="h-surnames">${t('Surnames')}</h2>
       <ul class="chips">${sn.map((g) => html`<li><a class="chip" href="#/surname/${encodeURIComponent(g.key)}">${g.name} <span class="count">${g.count}</span></a></li>`)}</ul>
-      <p><a href="#/surnames">All surnames →</a></p>
+      <p><a href="#/surnames">${t('All surnames →')}</a></p>
     </section>
-    ${topPlaces.length ? html`<section class="panel" aria-labelledby="h-places"><h2 id="h-places">Where they were born</h2>
+    ${topPlaces.length ? html`<section class="panel" aria-labelledby="h-places"><h2 id="h-places">${t('Where they were born')}</h2>
       <ul class="bars">${barsHtml(topPlaces)}</ul>
     </section>` : ''}
   </div>
 
-  ${withPhotos.length ? html`<section class="panel" aria-labelledby="h-photos"><h2 id="h-photos">Photos</h2>
+  ${withPhotos.length ? html`<section class="panel" aria-labelledby="h-photos"><h2 id="h-photos">${t('Photos')}</h2>
     <ul class="photo-strip">${withPhotos.map((p) => { const m = D.primaryPhoto(p); return html`<li><a href="#/person/${encodeURIComponent(p.id)}">
       <img src="${D.thumbUrl(m)}" alt="" loading="lazy" decoding="async"><span>${D.displayName(p)}</span></a></li>`; })}</ul>
-    <p class="more-link"><a href="#/cloud">All ${photoCount} photos in the image cloud →</a></p></section>` : ''}
+    <p class="more-link"><a href="#/cloud">${t('All {n} photos in the image cloud →', { n: photoCount })}</a></p></section>` : ''}
   `);
   document.title = document.body.dataset.siteTitle;
   const bars = app.querySelector('.bars');
