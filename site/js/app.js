@@ -1,6 +1,6 @@
 // Entry point: loads data, hash router and header search (the rest of the header is header.js).
 // Each page's view is loaded the first time it opens; the page start fetches everything at once.
-import { html, th, t, tn, debounce } from './util.js';
+import { html, th, t, tn, debounce, fold } from './util.js';
 import * as D from './data.js';
 import * as API from './api.js';
 import * as Header from './header.js';
@@ -213,12 +213,27 @@ function setActive(i) {
   input.setAttribute('aria-activedescendant', items[active].id);
   items[active].scrollIntoView({ block: 'nearest' });
 }
+/** The site's pages whose name has a word that starts with what was typed ("ma" finds Map), at most three. */
+function matchingPages(q) {
+  const words = (s) => fold(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const typed = words(q).join(' ');
+  if (!typed) return [];
+  return Header.pages().filter((pg) => {
+    const ws = words(pg.label);
+    return ws.some((w, i) => ws.slice(i).join(' ').startsWith(typed));
+  }).slice(0, 3);
+}
 const suggest = debounce(() => {
   const q = input.value.trim();
   if (!q) { closeSuggest(); return; }
   const res = D.search(q, 8);
   const more = res.length === 8;
-  list.innerHTML = String(html`${res.map((p, i) => {
+  const found = matchingPages(q);
+  list.innerHTML = String(html`${found.length ? html`<li class="sg-group" role="presentation">${t('Pages')}</li>
+    ${found.map((pg, i) => html`<li role="option" id="sg-page-${i}" aria-selected="false" data-href="${pg.href}">
+      <span class="sg-text"><span class="sg-page">${pg.label}</span><span class="sg-why">${pg.room}</span></span></li>`)}
+    ${res.length ? html`<li class="sg-group" role="presentation">${t('People')}</li>` : ''}` : ''}
+    ${res.map((p, i) => {
     const ph = D.isPrivate(p) ? null : D.primaryPhoto(p);
     const why = D.searchHint(p, q);
     return html`<li role="option" id="sg-${i}" aria-selected="false" data-id="${p.id}">
@@ -226,7 +241,7 @@ const suggest = debounce(() => {
     <span class="sg-text"><span class="sg-name">${D.displayName(p)}</span>${why ? html`<span class="sg-why">${why}</span>` : ''}</span> <span class="sg-years">${D.lifeYears(p)}</span></li>`;
   })}
     ${more ? html`<li role="option" id="sg-all" aria-selected="false" data-all="1" class="sg-all">${t('All results for “{q}”', { q })}</li>` : ''}
-    ${res.length ? '' : html`<li class="sg-empty" aria-disabled="true">${t('No matches')}</li>`}`);
+    ${res.length || found.length ? '' : html`<li class="sg-empty" aria-disabled="true">${t('No matches')}</li>`}`);
   list.hidden = false;
   input.setAttribute('aria-expanded', 'true');
   active = -1;
@@ -250,7 +265,8 @@ list.addEventListener('mousedown', (e) => {
   pick(el);
 });
 function pick(el) {
-  if (el.dataset.all) location.hash = `#/search?q=${encodeURIComponent(input.value.trim())}`;
+  if (el.dataset.href) location.hash = el.dataset.href;
+  else if (el.dataset.all) location.hash = `#/search?q=${encodeURIComponent(input.value.trim())}`;
   else location.hash = `#/person/${encodeURIComponent(el.dataset.id)}`;
   input.value = '';
   closeSuggest();
@@ -265,7 +281,7 @@ form.addEventListener('submit', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !document.activeElement?.isContentEditable) {
     e.preventDefault();
-    if (Header.isPhone()) Header.openSearch(); else input.focus();
+    if (Header.isFolded()) Header.openSearch(); else input.focus();
   }
 });
 
@@ -318,7 +334,7 @@ function languageSwitch() {
   } else Header.hideBuildBadge();
   footerMeta();
   document.getElementById('footer-source').textContent = ` · ${t('Built with familykeeper')}`;
-  if (withServer) { Header.initAccount(); Header.addNavLink('#/whats-new', t("What's new")); Header.addNavLink('#/faces', t('Who is this?')); if (API.canEdit()) Header.addNavLink('#/todo', t('To do')); D.setMe(API.whoAmI().person); }
+  if (withServer) { Header.initAccount(); Header.showLivePages({ canEdit: API.canEdit() }); D.setMe(API.whoAmI().person); }
   addEventListener('hashchange', route);
   route();
   // pictures in research findings open in the lightbox, on any page that shows them

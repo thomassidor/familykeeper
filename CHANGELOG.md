@@ -9,6 +9,14 @@
   join; and the leads only you can do), Plan (with a family-line filter; leads are one line until
   opened), Findings, Sources (blocked ones first) and Log. Approving or rejecting keeps you on the same
   tab and at the same place, so a long queue can be worked through. The address keeps the tab.
+- **A calmer main menu: four rooms instead of a row of links.** The header now holds Family, Places &
+  time, Photos and Research; each opens its pages, every one with a line on what it is for. The
+  family's name is the way home, and What's new sits at the right (in the account menu where the
+  header is narrow). The current room's pages show as tabs under the header, so the pages next to
+  the one you are on are always a click away. Book, poster and "How are they related?" are in the
+  menu for the first time. The links no longer move into a "More" menu as the window narrows: where
+  space runs short, search folds into a button instead. On a phone the four rooms are a bar at the
+  bottom of the screen. Search suggests pages too: typing "ma" offers the map.
 - **A corrected name keeps the old one as "as in the imported tree"**, without naming where the tree
   was imported from.
 - **The map no longer moves people to where they studied.** An education lights up its place, but
