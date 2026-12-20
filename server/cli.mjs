@@ -6,8 +6,6 @@
 //   node server/cli.mjs user role <id> <role>      change someone's role (takes effect at once)
 //   node server/cli.mjs user disable <id> | enable <id>   turn an account off (signs them out) or on
 //   node server/cli.mjs user reset-code <id>       a new code (the old one stops working), shown once
-//   node server/cli.mjs set-code viewer <code>     set the shared code viewers sign in with
-//   node server/cli.mjs set-code admin <code>      set the shared admin code (signs current admins out)
 //   node server/cli.mjs status                     photos, dates, tags and AI runs in numbers
 //
 // Photo dating with the AI (same prompt and answer format either way):
@@ -26,7 +24,7 @@ import { resolveConfig } from '../core/config.mjs';
 
 const ROOT = process.cwd();
 const rest = process.argv.slice(2);
-// the words that are not flags or flag values (so "--db file set-code admin x" works too)
+// the words that are not flags or flag values (so "--db file user add Ann" works too)
 const VALUE_FLAGS = ['--db', '--key', '--limit', '--role'];
 const [cmd, ...words] = rest.filter((a, i) => !a.startsWith('--') && !VALUE_FLAGS.includes(rest[i - 1]));
 const opt = (n) => { const i = rest.indexOf(`--${n}`); return i >= 0 ? rest[i + 1] : undefined; };
@@ -49,14 +47,6 @@ function pick() {
 }
 
 switch (cmd) {
-  case 'set-code': {
-    const [role, code] = words;
-    if (!['viewer', 'admin'].includes(role) || !code) throw new Error('usage: familykeeper set-code viewer|admin <code>');
-    createAuth(svc.db).setCode(role, code);
-    svc.db.audit('cli', 'auth.code.change', 'role', role);   // never the code itself
-    console.log(`The ${role} code is changed. Anyone signed in as ${role} needs the new code.`);
-    break;
-  }
   case 'user': {
     const auth = createAuth(svc.db);
     const [sub, a, b] = words;
@@ -64,8 +54,6 @@ switch (cmd) {
     if (!sub || sub === 'list') {
       const users = auth.listUsers();
       console.log(users.length ? users.map(show).join('\n') : 'No personal accounts yet. Add one with: familykeeper user add <name> --role admin');
-      const shared = auth.sharedCodes();
-      console.log(`shared codes: viewer ${shared.viewer ? 'on' : 'off'}, admin ${shared.admin ? 'on' : 'off'}`);
     } else if (sub === 'add' && a) {
       const { user, code } = auth.addUser({ name: words.slice(1).join(' '), role: opt('role') || 'viewer' }, 'cli');
       svc.db.audit('cli', 'user.add', 'user', user.id, { name: user.name, role: user.role });   // never the code

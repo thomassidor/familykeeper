@@ -1,6 +1,5 @@
-// Admin → Users: who can sign in. Each person has a personal code and a role; the shared viewer and
-// admin codes (the older way in) can be changed or turned off here. Data: /api/admin/users/…
-import { html, debounce, t, th, cap } from '../util.js';
+// Admin → Users: who can sign in. Each person has their own code and a role. Data: /api/admin/users/…
+import { html, debounce, t, th } from '../util.js';
 import { N_, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
 import { api, ROLE_LABEL } from '../api.js';
@@ -12,9 +11,6 @@ const ROLE_HELP = {
   admin: N_('also manages users, photos, research and data'),
 };
 const role = (r) => (ROLE_LABEL[r] ? t(ROLE_LABEL[r]) : r);
-// the shared codes, as named in a sentence ("The shared viewer code is set.")
-const CODE = { viewer: N_('viewer code'), admin: N_('admin code') };
-const codeName = (r) => (CODE[r] ? t(CODE[r]) : r);
 
 export async function renderAdminUsers(app) {
   let state = await api('/api/admin/users');
@@ -25,8 +21,7 @@ export async function renderAdminUsers(app) {
         ${Object.entries(ROLE_HELP).map(([r, help], i) => html`${i ? '; ' : ''}<strong>${role(r)}</strong> ${t(help)}`)}.</p></header>
     <div class="us-reveal" aria-live="polite"></div>
     <section class="panel" aria-labelledby="us-l"><h2 id="us-l">${t('People who can sign in')}</h2><div class="us-list"></div></section>
-    <div class="dt-grid">
-      <section class="panel" aria-labelledby="us-a"><h2 id="us-a">${t('Add someone')}</h2>
+    <section class="panel" aria-labelledby="us-a"><h2 id="us-a">${t('Add someone')}</h2>
         <form class="us-add pe-grid">
           <label class="pe-field" for="us-name"><span>${t('Name')}</span><input id="us-name" name="name" required maxlength="80" autocomplete="off"></label>
           <label class="pe-field" for="us-role"><span>${t('Role')}</span><select id="us-role" name="role">${state.roles.map((r) => html`<option value="${r}">${role(r)}</option>`)}</select></label>
@@ -34,9 +29,7 @@ export async function renderAdminUsers(app) {
           <div class="wide"><button class="btn btn-primary">${t('Add and make a code')}</button></div>
         </form>
         <p class="us-add-out" aria-live="polite"></p>
-      </section>
-      <section class="panel" aria-labelledby="us-s"><h2 id="us-s">${t('Shared codes')}</h2><div class="us-shared"></div></section>
-    </div>
+    </section>
   </section>`);
   const $ = (s) => app.querySelector(s);
 
@@ -131,37 +124,7 @@ export async function renderAdminUsers(app) {
     });
   }
 
-  function renderShared() {
-    const s = state.shared;
-    const row = (role) => html`<li data-role="${role}"><strong>${cap(codeName(role))}</strong> · ${s[role] ? t('on') : html`<span class="muted">${t('off')}</span>`}
-      <form class="dt-code dt-row us-set"><input name="code" type="password" minlength="4" autocomplete="new-password" required aria-label="${t('New shared {code}', { code: codeName(role) })}" placeholder="${t('New code')}">
-        <button class="btn btn-small">${s[role] ? t('Change') : t('Turn on')}</button>
-        ${s[role] ? html`<button type="button" class="btn btn-small btn-quiet us-off">${t('Turn off')}</button>` : ''}</form></li>`;
-    $('.us-shared').innerHTML = String(html`<p>${t('One code shared by everyone with that role, the older way to sign in. Changes made with the shared admin code show as "Shared admin code" in the log, not by name. Once everyone has their own code, turn the shared codes off.')}</p>
-      <ul class="us-shared-list">${row('viewer')}${row('admin')}</ul>
-      <p class="muted small">${t('Changing or turning off a code signs out everyone who used it.')}</p><p class="us-shared-out" aria-live="polite"></p>`);
-    app.querySelectorAll('.us-shared-list li').forEach((li) => {
-      const role = li.dataset.role;
-      li.querySelector('.us-set').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        try {
-          const r = await api(`/api/admin/users/shared/${role}/set`, { method: 'POST', body: { code: new FormData(e.target).get('code') } });
-          if (r.signedOut) { location.href = '/login.html'; return; }
-          state.shared = r.shared; renderShared(); $('.us-shared-out').textContent = t('The shared {code} is set.', { code: codeName(role) });
-        } catch (err) { $('.us-shared-out').textContent = err.message; }
-      });
-      li.querySelector('.us-off')?.addEventListener('click', async () => {
-        if (!confirm(t('Turn off the shared {code}? Everyone who signed in with it is signed out.', { code: codeName(role) }))) return;
-        try {
-          const r = await api(`/api/admin/users/shared/${role}/off`, { method: 'POST', body: {} });
-          if (r.signedOut) { location.href = '/login.html'; return; }
-          state.shared = r.shared; renderShared(); $('.us-shared-out').textContent = t('The shared {code} is off.', { code: codeName(role) });
-        } catch (err) { $('.us-shared-out').textContent = err.message; }
-      });
-    });
-  }
-
-  async function refresh() { state = await api('/api/admin/users'); renderList(); renderShared(); }
+  async function refresh() { state = await api('/api/admin/users'); renderList(); }
 
   $('.us-add').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -175,5 +138,4 @@ export async function renderAdminUsers(app) {
     } catch (err) { $('.us-add-out').textContent = err.message; }
   });
   renderList();
-  renderShared();
 }

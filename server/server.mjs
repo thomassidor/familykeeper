@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The familykeeper web server: sign-in (personal codes with a role, or the shared viewer/admin codes),
+// The familykeeper web server: sign-in (everyone has their own code, with a role),
 // the site, editing people (contributors and admins, once the tree is kept in the database), and the
 // admin API.
 //
@@ -57,16 +57,15 @@ const auth = createAuth(svc.db);
 const limiter = createLimiter();
 const thumbs = createThumbs({ vfs: svc.vfs, cacheDir: CONFIG.cacheDir });
 
-// First start: make two random codes and write them to a private file (never printed).
-if (!auth.hasCodes()) {
-  const make = () => crypto.randomBytes(6).toString('base64url').replace(/[-_]/g, '').slice(0, 8).toLowerCase();
-  const codes = { viewer: make(), admin: make() };
-  auth.setCode('viewer', codes.viewer);
-  auth.setCode('admin', codes.admin);
-  const file = path.join(CONFIG.cacheDir, 'sign-in-codes.txt');
+// No one can sign in as admin (a new database): make an admin account and write its code to a
+// private file (never printed). The admin then adds the family on Admin → Users.
+if (!auth.hasAdmin()) {
+  const { user, code } = auth.addUser({ name: 'Admin', role: 'admin', note: 'Made on first start. Rename it to yourself.' }, 'server');
+  svc.db.audit('server', 'user.add', 'user', user.id, { name: user.name, role: user.role });   // never the code
+  const file = path.join(CONFIG.cacheDir, 'sign-in-code.txt');
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `Sign-in codes made on first start. Read them, then delete this file.\nChange them with: node bin/familykeeper.mjs set-code viewer|admin <code>\nviewer: ${codes.viewer}\nadmin:  ${codes.admin}\n`);
-  console.log(`No sign-in codes were set: made two and wrote them to ${file} (read them, then delete the file)`);
+  fs.writeFileSync(file, `An admin account made on first start. Sign in with this code, then delete this file.\nA new one: familykeeper user reset-code ${user.id}\n\n  ${code}\n`);
+  console.log(`No admin account yet: made one and wrote its sign-in code to ${file} (read it, then delete the file)`);
 }
 
 const mounts = LIVE
@@ -372,7 +371,7 @@ async function api(req, res, rawPath, who) {
     // tree from the database, so a change shows at once (not in a built dist/)
     // person: the user's own person in the tree (followed through merges); claim: the one they said is
     // them, waiting for an admin
-    return json(res, 200, { role, name: who.name, userId: who.userId, shared: who.shared, canEdit: atLeast(role, 'contributor') && isStored(svc.db), live: LIVE,
+    return json(res, 200, { role, name: who.name, userId: who.userId, canEdit: atLeast(role, 'contributor') && isStored(svc.db), live: LIVE,
       person: livePerson(who.person), claim: livePerson(who.claim) });
   }
   // the sign-in page shows the site's name (only when the owner set one: site.title)
@@ -416,9 +415,8 @@ async function api(req, res, rawPath, who) {
     return json(res, 200, { days, items });
   }
 
-  // Your account: the calendar link and the weekly e-mail (users with their own code)
+  // Your account: the calendar link and the weekly e-mail
   if (urlPath === '/api/me/account') {
-    if (!who.userId) return json(res, 400, { error: 'Signed in with a shared code, there is no account of your own. Ask an admin for your own code.' });
     const view = (renew = false) => ({ ...auth.mailOf(who.userId), calendar: auth.calendarPath(who.userId, { renew }), mailOn: Boolean(svc.db.setting('mail.host')), siteUrl: svc.db.setting('site.url') || null });
     if (m === 'GET') return json(res, 200, view());
     if (m === 'PUT') {
@@ -435,10 +433,9 @@ async function api(req, res, rawPath, who) {
     return json(res, 405, { error: 'Not allowed' });
   }
 
-  // "This is me": a user with their own code says which person they are. An admin's own choice holds
+  // "This is me": a user says which person they are. An admin's own choice holds
   // at once; anyone else's waits for an admin to confirm it on Admin → Users.
   if (urlPath === '/api/me/person') {
-    if (!who.userId) return json(res, 400, { error: 'Signed in with a shared code, the site cannot know who you are. Ask an admin for your own code.' });
     if (m === 'POST') {
       const { person } = (await readJson(req)) || {};
       if (!person || !svc.catalog.life(String(person))) return json(res, 404, { error: 'There is no such person in the tree.' });
@@ -511,8 +508,7 @@ async function api(req, res, rawPath, who) {
       if (t.person_id && t.status === 'confirmed') return json(res, 409, { error: 'Someone has named this face already.' });
       const { person } = (await readJson(req)) || {};
       if (!person) return json(res, 400, { error: 'Say who it is: { person }.' });
-      const by = who.name || (role === 'viewer' ? 'a viewer' : role);
-      svc.updateTag(id, atLeast(role, 'contributor') ? { person_id: String(person), status: 'confirmed', note: null } : { person_id: String(person), status: 'suggested', note: `Suggested by ${by} on "Who is this?"` }, who.actor);
+      svc.updateTag(id, atLeast(role, 'contributor') ? { person_id: String(person), status: 'confirmed', note: null } : { person_id: String(person), status: 'suggested', note: `Suggested by ${who.name} on "Who is this?"` }, who.actor);
       return json(res, 200, { ok: true, confirmed: atLeast(role, 'contributor') });
     }
     return json(res, 404, { error: 'Not found' });

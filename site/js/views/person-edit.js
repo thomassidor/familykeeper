@@ -523,7 +523,7 @@ export async function openHistory(p, opener) {
 
 const ACCEPT = '.jpg,.jpeg,.png,.gif,.webp,.mp4,.m4v,.mov,.webm,.ogv,.mp3,.m4a,.wav,.ogg,.pdf,.txt';
 const sizeText = (n) => (n > 1048576 ? `${(n / 1048576).toLocaleString(dateLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(n / 1024))} kB`);
-const myActor = () => { const me = whoAmI(); return me.userId ? `user:${me.userId}` : me.role; };
+const myActor = () => `user:${whoAmI().userId}`;
 /** Whether the signed-in person may change or remove a file: an admin, or whoever added it. */
 export const mayChangeFile = (m) => isAdmin() || (m?.origin === 'upload' && m.uploadedByActor && m.uploadedByActor === myActor());
 

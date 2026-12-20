@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **The Research page reads at a glance too.** It was one long scroll; now a summary sits on top
+  (people researched, new people found in records, places, research lines, and how certain the
+  findings are) and the rest is in tabs: Overview (the five latest research lines and the people with
+  the most findings), People (with a search), New people, Background, Places, Tree problems and
+  Research lines (newest first). A place now shows its description again (it was left out when the
+  description came as `text`), with the people it is about. Problems already fixed in the tree are no
+  longer listed. The address keeps the tab (`#/research/places`). The tabs are shared with
+  Admin → Research (`site/js/tabs.js`).
+- **No more shared codes.** The shared viewer and admin codes, the older way to sign in, are gone:
+  everyone signs in with their own code, so every change in the log has a name. Admin → Users has no
+  "Shared codes" panel and `familykeeper set-code` is no more. Upgrading removes the codes from the
+  database and signs out whoever still used one. `init`, and a server started on a database with no
+  admin account, make an admin account and give its code once (the server writes it to
+  `sign-in-code.txt` in the cache folder). Memories and log entries from the shared codes keep the
+  names they were made with.
 - **Each research lead can run on its own model and effort.** `research.model` (default `ai.model`,
   else Claude Opus 5.5) and `research.effort` (default `high`) set them for all researchers;
   `familykeeper research lead <id> model <id>` or `effort <level>` sets them for one lead (`-` goes

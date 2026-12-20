@@ -5,7 +5,7 @@ import { api } from '../api.js';
 
 const PAGES = [
   ['#/admin/log', N_('Change log'), N_('Every change made on the site, newest first: who made it and what it was.')],
-  ['#/admin/users', N_('Users'), N_('Who can sign in: personal codes and their roles, and the shared codes.')],
+  ['#/admin/users', N_('Users'), N_('Who can sign in: everyone\'s own code and their role.')],
   ['#/admin/places', N_('Places'), N_('Where the places named in the tree are on the map. Put any of them right by hand.')],
   ['#/admin/data', N_('Data'), N_('The database at a glance: backups, GEDCOM import, the data folder and settings.')],
   ['#/admin/research', N_('Research'), N_('The research runs: pause it, its plan, the questions waiting for you, and its sources.')],

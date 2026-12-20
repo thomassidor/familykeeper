@@ -106,18 +106,16 @@ test('"This is me": a user claims a person, an admin confirms it', async (t) => 
   storeTree(db, { actor: 'cli' });
   const { createAuth } = await import('../server/auth.mjs');
   const auth = createAuth(db);
-  auth.setCode('viewer', 'viewer-code-1');
   const { user: vu, code: vera } = auth.addUser({ name: 'Vera', role: 'viewer' });
   const { code: ann } = auth.addUser({ name: 'Ann', role: 'admin' });
   db.close();
   const s = await startServer(file);
   t.after(() => s.stop());
-  const [shared, v, a] = [await signIn(s.base, 'viewer-code-1'), await signIn(s.base, vera), await signIn(s.base, ann)];
+  const [v, a] = [await signIn(s.base, vera), await signIn(s.base, ann)];
   const call = async (p, cookie, method = 'GET', body) => {
     const r = await fetch(`${s.base}${p}`, { method, headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
     return { status: r.status, body: await r.json() };
   };
-  assert.equal((await call('/api/me/person', shared, 'POST', { person: 'I8' })).status, 400, 'a shared code is not one person');
   assert.equal((await call('/api/me/person', v, 'POST', { person: 'NOPE' })).status, 404);
   let r = await call('/api/me/person', v, 'POST', { person: 'I8' });
   assert.deepEqual(r.body, { person: null, claim: 'I8' });

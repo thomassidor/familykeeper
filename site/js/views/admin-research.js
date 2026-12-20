@@ -7,6 +7,7 @@ import { N_, tn, dateLocale } from '../i18n.js';
 import { api } from '../api.js';
 import { loadTree } from '../data.js';
 import { refreshOverlay } from '../app.js';
+import { tabBar, tabPanel, bindTabs } from '../tabs.js';
 
 const STATE = {
   ok: [N_('Working'), 's-ok'], blocked: [N_('Blocked'), 's-bad'], login: [N_('Needs a login'), 's-off'], 'off-limits': [N_('Off limits'), 's-off'],
@@ -337,46 +338,13 @@ export async function renderAdminResearch(app, tab) {
 
       <div class="rs-run">${roundBox(o)}</div>
 
-      <div class="rs-tabs" role="tablist" aria-label="${t('Research')}">
-        ${TABS.map(([id, label]) => html`<button type="button" role="tab" id="rs-tab-${id}" aria-controls="rs-p-${id}" aria-selected="${String(id === currentTab)}" tabindex="${id === currentTab ? '0' : '-1'}" data-show="${id}">${t(label)}${tabCount[id] ? html` <span class="rs-tab-n">${tabCount[id]}</span>` : ''}</button>`)}
-      </div>
-      ${TABS.map(([id]) => html`<div class="rs-panel" role="tabpanel" id="rs-p-${id}" aria-labelledby="rs-tab-${id}" ${id === currentTab ? '' : 'hidden'}>${panels[id]}</div>`)}
+      ${tabBar(TABS.map(([id, label]) => [id, t(label), tabCount[id]]), currentTab, t('Research'))}
+      ${TABS.map(([id]) => tabPanel(id, currentTab, panels[id]))}
     </div>
   </section>`);
 
   // ---------- switching tabs (in place; the address keeps the tab for a reload) ----------
-  const show = (id, focus = false) => {
-    if (!panels[id]) return;
-    currentTab = id;
-    app.querySelectorAll('.rs-tabs [role="tab"]').forEach((b) => { const on = b.dataset.show === id; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
-    app.querySelectorAll('.rs-panel').forEach((p) => { p.hidden = p.id !== `rs-p-${id}`; });
-    history.replaceState(null, '', `#/admin/research${id === 'overview' ? '' : `/${id}`}`);
-  };
-  /** Show an element wherever it is: its tab, the details around it, then scroll to it. */
-  const reveal = (el) => {
-    if (!el) return;
-    const panel = el.closest('.rs-panel');
-    const moved = panel && panel.hidden;   // another tab: the page changes height, so jump rather than glide
-    if (panel) show(panel.id.replace(/^rs-p-/, ''));
-    for (let d = el; d && d !== app; d = d.parentElement) { if (d.tagName === 'DETAILS') d.open = true; if (d.hidden && d.classList.contains('rs-area')) d.hidden = false; }
-    el.scrollIntoView({ behavior: moved ? 'auto' : 'smooth', block: 'start' });
-    (el.querySelector(':scope > summary') || el).focus?.({ preventScroll: true });
-  };
-  const tabs = app.querySelector('.rs-tabs');
-  tabs.addEventListener('click', (e) => { const b = e.target.closest('[data-show]'); if (b) show(b.dataset.show); });
-  tabs.addEventListener('keydown', (e) => {
-    const ids = TABS.map(([id]) => id);
-    const i = ids.indexOf(currentTab);
-    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: ids.length - 1 }[e.key];
-    if (to === undefined) return;
-    e.preventDefault();
-    show(ids[(to + ids.length) % ids.length], true);
-  });
-  app.querySelectorAll('[data-tab]').forEach((a) => a.addEventListener('click', (e) => {
-    e.preventDefault();
-    show(a.dataset.tab);
-    if (a.dataset.to) reveal(document.getElementById(a.dataset.to)); else tabs.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }));
+  const { show, reveal, toTop } = bindTabs(app, { ids: TABS.map(([id]) => id), base: '#/admin/research', onShow: (id) => { currentTab = id; } });
   app.querySelectorAll('[data-to]:not([data-tab])').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); reveal(document.getElementById(a.dataset.to)); }));
   app.querySelectorAll('[data-goto]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); reveal(document.getElementById(`g-${a.dataset.goto}`)); }));
   app.querySelectorAll('[data-area]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); reveal(document.getElementById(`area-${a.dataset.area}`)); }));
@@ -400,7 +368,7 @@ export async function renderAdminResearch(app, tab) {
     const sel = app.querySelector('[data-line-filter]');
     if (sel) { sel.value = a.dataset.line; applyFilter(); }
     show('plan');
-    tabs.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    toTop();
   }));
 
   app.querySelectorAll('[data-report]').forEach((b) => b.addEventListener('click', async () => {

@@ -69,9 +69,9 @@ shown once (it is stored only as a hash); **New code** makes another. A new role
 turning an account off signs that person out. Accounts are turned off, never deleted, so the change log
 can always say who did what.
 
-`init` also makes two *shared* codes, one for all viewers and one for all admins, the older way in. They
-keep working until you turn them off on **Admin → Users** (or change them with `familykeeper set-code
-viewer|admin <code>`). Changes made with the shared admin code are logged as "Shared admin code".
+`init` makes the first account, an admin, and prints its code once; rename it to yourself on
+**Admin → Users** and add the family from there. Everyone has their own code: there is no code shared
+by several people, so every change in the log has a name.
 
 **Every change is logged**: who made it, when, and what it was, with the value before and after. See it
 on **Admin → Change log** (filter by who made it, by kind of change, or by a person in the tree), on a
@@ -118,8 +118,7 @@ says how that person is related to them: "Your second cousin once removed", with
 you. **How are they related?** finds the relationship between any two people.
 
 **Memories and comments**: everyone signed in, viewers too, writes memories on a person's page and
-comments under a photo in the photo viewer. With a shared code they give their name. The writer
-changes or removes their own; an admin can remove any, and a removal can be undone from the change log.
+comments under a photo in the photo viewer. The writer changes or removes their own; an admin can remove any, and a removal can be undone from the change log.
 
 **Who is in a photo**: contributors open a photo (**Mark who is in this photo** in the photo viewer),
 drag a box around a face and say who it is, and confirm or correct the AI's suggestions; dating a

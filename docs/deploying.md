@@ -39,7 +39,8 @@ node bin/familykeeper.mjs init --db /srv/familykeeper/family.fkdb            # o
 node bin/familykeeper.mjs import gedcom ~/our-tree.ged --db /srv/familykeeper/family.fkdb   # if you have one
 ```
 
-`init` prints the sign-in codes once. Keep them in a password manager.
+`init` prints your admin sign-in code once. Keep it in a password manager, and add the family on
+**Admin → Users**.
 
 To bring an existing database across, copy a backup of it (`familykeeper backup family-copy.fkdb` on the
 old machine) and put it in place with `familykeeper restore family-copy.fkdb --db /srv/familykeeper/family.fkdb`.
@@ -191,4 +192,4 @@ too: `familykeeper check --media --db /tmp/drill.fkdb`.
 3. Point the domain at the new machine.
 
 Everyone's codes and sign-ins still work, unless the backup was made with `--no-secrets`. In that
-case, set new codes with `familykeeper set-code viewer|admin <code>` and `familykeeper user`.
+case, make new codes with `familykeeper user reset-code <id>` (`familykeeper user list` shows the ids).

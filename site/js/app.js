@@ -65,7 +65,7 @@ function page({ parts, params }) {
     case 'place': return { view: 'search', draw: (v) => v.renderPlace(app, arg) };
     case 'book': return { view: 'book', draw: (v) => v.renderBook(app, arg, params) };
     case 'poster': return { view: 'poster', draw: (v) => v.renderPoster(app, arg, params) };
-    case 'research': return { view: 'research', draw: (v) => v.renderResearch(app) };
+    case 'research': return { view: 'research', draw: (v) => v.renderResearch(app, arg) };
     case 'full-tree': return { view: 'fulltree', draw: (v) => v.renderFullTree(app), title: t('Full tree') };
     case 'timeline': return { view: 'timeline', draw: (v) => v.renderTimeline(app, params), title: t('Timeline') };
     case 'cloud': return { view: 'cloud', draw: (v) => v.renderCloud(app), title: t('Image cloud') };

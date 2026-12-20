@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // familykeeper: the command line.
 //
-//   familykeeper init [--demo] [--force]         a new database (the demo family with --demo); prints sign-in codes once
+//   familykeeper init [--demo] [--force]         a new database (the demo family with --demo); prints an admin sign-in code once
 //   familykeeper status                          the database in numbers
 //   familykeeper serve [--static] [--port N] [--host H]   the web server (server/server.mjs): the site live from
 //                                                the database; --static serves a build (dist/) instead
@@ -82,7 +82,6 @@
 //   familykeeper migrate-legacy <project-dir>    one-time import of a pre-familykeeper project folder
 //   familykeeper user list | add <name> [--role viewer|contributor|admin] | role <id> <role>
 //                     | disable <id> | enable <id> | reset-code <id>   who can sign in (personal codes)
-//   familykeeper set-code viewer|admin <code>    the shared sign-in codes
 //
 // Changes take --dry-run (check and show what it would do to the tree, store nothing) and
 // --force (store even when a check fails).
@@ -159,19 +158,15 @@ switch (cmd) {
       // start from nothing: an empty tree in the database; the first person is added on the site
       (await import('../core/tree-store.mjs')).startEmptyTree(d, { actor: 'cli' });
     }
-    const crypto = await import('node:crypto');
     const { createAuth } = await import('../server/auth.mjs');
-    const make = () => crypto.randomBytes(6).toString('base64url').replace(/[-_]/g, '').slice(0, 8).toLowerCase();
-    const codes = { viewer: make(), admin: make() };
-    const auth = createAuth(d);
-    auth.setCode('viewer', codes.viewer);
-    auth.setCode('admin', codes.admin);
-    console.log(`database: ${config.db}\nsign-in codes (shown once; change them with familykeeper set-code viewer|admin <code>):\n  viewer: ${codes.viewer}\n  admin:  ${codes.admin}`);
-    console.log(flags.has('--demo') ? 'next: familykeeper serve' : 'next: familykeeper serve, sign in with the admin code and add the first person on the site\n      (or bring a tree you have: familykeeper import gedcom <file.ged>)');
+    const { user, code } = createAuth(d).addUser({ name: 'Admin', role: 'admin', note: 'Made by familykeeper init. Rename it to yourself.' }, 'cli');
+    d.audit('cli', 'user.add', 'user', user.id, { name: user.name, role: user.role });   // never the code
+    console.log(`database: ${config.db}\nyour admin sign-in code (shown once; a new one: familykeeper user reset-code ${user.id}):\n  ${code}`);
+    console.log(flags.has('--demo') ? 'next: familykeeper serve, then add the family on Admin → Users' : 'next: familykeeper serve, sign in with the code, add the first person and then the family on Admin → Users\n      (or bring a tree you have: familykeeper import gedcom <file.ged>)');
     break;
   }
   case 'build': await import('../scripts/build-site.mjs'); break;
-  case 'set-code': case 'user': case 'ai-date': case 'make-tasks': case 'import-answers': await import('../server/cli.mjs'); break;
+  case 'user': case 'ai-date': case 'make-tasks': case 'import-answers': await import('../server/cli.mjs'); break;
 
   case 'status': {
     if (!fs.existsSync(config.db)) { console.log(`No database at ${config.db}. Create one with: familykeeper migrate-legacy <project-dir>`); break; }
@@ -197,7 +192,8 @@ switch (cmd) {
     const bs = backupState(d);
     console.log(`backups    ${bs.configured ? `every ${bs.everyHours} h to ${bs.dir}, keeping ${bs.keep}` : 'not scheduled (familykeeper config set backup.dir <folder on another disk>)'}`);
     console.log(`           ${bs.last ? `last ${bs.last.at.slice(0, 16).replace('T', ' ')} (${bs.last.action})` : 'none yet'}${bs.warning ? `. ${bs.warning}` : ''}`);
-    console.log(`sign-in    ${d.setting('code_viewer') && d.setting('code_admin') ? 'viewer and admin codes set' : 'codes not set (the server makes them on first start)'}`);
+    const users = d.raw.prepare("SELECT COUNT(*) n, SUM(role = 'admin') admins FROM users WHERE disabled_at IS NULL").get();
+    console.log(`sign-in    ${users.n ? `${users.n} ${users.n === 1 ? 'person' : 'people'} (${users.admins || 0} admin)` : 'no one yet (the server makes an admin account on first start)'}`);
     break;
   }
 
@@ -509,7 +505,7 @@ switch (cmd) {
     const d = await db();
     const [sub, k, ...v] = rest;
     if (k === 'mail.pass') throw new Error('mail.pass is a secret: set it with  familykeeper mail password  (it reads the password from the input)');
-    if (k && isSecretKey(k)) throw new Error(`${k} is a secret; use set-code for sign-in codes`);
+    if (k && isSecretKey(k)) throw new Error(`${k} is a secret and cannot be set here`);
     if (!sub || sub === 'list') for (const [key, val] of Object.entries(d.settings())) console.log(`${key} = ${val}`);
     else if (sub === 'get' && k) console.log(d.setting(k) ?? '(not set)');
     else if (sub === 'set' && k && v.length) {

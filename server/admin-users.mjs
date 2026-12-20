@@ -1,11 +1,10 @@
 // /api/admin/users/… and /api/admin/log: Admin → Users and Admin → Change log.
 //
-//   GET    users                       everyone who can sign in, and which shared codes are on
+//   GET    users                       everyone who can sign in
 //   POST   users          {name, role, note}    add a person; the answer holds their code, shown once
 //   PATCH  users/:id      {name, role, note, person}   person: their own person in the tree (null: none)
 //   POST   users/:id/claim/reject     turn down the person a user said is them
 //   POST   users/:id/disable | enable | reset-code    (reset-code answers with the new code, once)
-//   POST   users/shared/:role/off      turn a shared code off ({code} on …/set sets a new one)
 //   GET    log?actor&action&entity&entityId&before&limit   the audit log, newest first, with names
 
 import { ROLES } from './auth.mjs';
@@ -37,27 +36,14 @@ export function createUsersApi({ svc, auth, json, readJson }) {
 
     if (page !== 'users') return null;
     const body = m === 'POST' || m === 'PATCH' ? await readJson(req).catch(() => ({})) : {};
-    const self = (id) => who.userId && Number(id) === who.userId;
+    const self = (id) => Number(id) === who.userId;
 
-    if (!a && m === 'GET') return json(res, 200, { users: auth.listUsers(), shared: auth.sharedCodes(), roles: ROLES, me: who });
+    if (!a && m === 'GET') return json(res, 200, { users: auth.listUsers(), roles: ROLES, me: who });
 
     if (!a && m === 'POST') {
       const { user, code } = auth.addUser({ name: body.name, role: body.role || 'viewer', note: body.note }, who.actor);
       db.audit(who.actor, 'user.add', 'user', user.id, { name: user.name, role: user.role });   // never the code
       return json(res, 200, { user, code });
-    }
-
-    if (a === 'shared' && SHARED.has(b)) {
-      if (seg[3] === 'off' && m === 'POST') {
-        auth.clearCode(b);
-        db.audit(who.actor, 'auth.code.off', 'role', b);
-        return json(res, 200, { shared: auth.sharedCodes(), signedOut: who.shared && who.role === b });
-      }
-      if (seg[3] === 'set' && m === 'POST') {
-        try { auth.setCode(b, body.code); } catch (e) { return json(res, 400, { error: e.message }); }
-        db.audit(who.actor, 'auth.code.change', 'role', b);   // never the code
-        return json(res, 200, { shared: auth.sharedCodes(), signedOut: who.shared && who.role === b });
-      }
     }
 
     if (a && /^\d+$/.test(a)) {
@@ -98,4 +84,3 @@ export function createUsersApi({ svc, auth, json, readJson }) {
   };
 }
 
-const SHARED = new Set(['viewer', 'admin']);

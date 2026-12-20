@@ -1,4 +1,4 @@
-// Your account (users with their own code): who you are in the tree, a private calendar link with the
+// Your account: who you are in the tree, a private calendar link with the
 // family's birthdays and anniversaries, and the weekly e-mail. Data: /api/me/account.
 import { html, t, th } from '../util.js';
 import * as D from '../data.js';
@@ -6,10 +6,6 @@ import { api, whoAmI, ROLE_LABEL } from '../api.js';
 
 export async function renderAccount(app) {
   const me = whoAmI();
-  if (!me.userId) {
-    app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${t('Your account')}</h1><p>${t('You are signed in with a shared code, so the site does not know who you are. Ask an admin for a code of your own.')}</p></section>`);
-    return;
-  }
   let st = await api('/api/me/account');
   app.innerHTML = String(html`<section class="adm acct-page" aria-labelledby="ac-h"><h1 id="ac-h" tabindex="-1">${t('Your account')}</h1>
     <p class="muted">${me.name} · ${ROLE_LABEL[me.role] ? t(ROLE_LABEL[me.role]) : me.role}</p>

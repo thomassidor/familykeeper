@@ -95,7 +95,6 @@ export default {
   'Dev preview: unfiltered data': 'Udviklingsvisning: ufiltrerede data',
 
   // header.js
-  'Signed in with the shared code': 'Logget ind med den fælles kode',
   'Account: {name}': 'Konto: {name}',
   'Signed in as {name}': 'Logget ind som {name}',
   'Sign out': 'Log ud',
@@ -181,7 +180,6 @@ export default {
   'Add a memory': 'Skriv et minde',
   'Who, where, when? Add a comment…': 'Hvem, hvor, hvornår? Skriv en kommentar…',
   'A memory, a story, something they said…': 'Et minde, en historie, noget personen sagde…',
-  'Your name': 'Dit navn',
   'Add comment': 'Tilføj kommentar',
   'Add memory': 'Tilføj minde',
   'Remove this memory?': 'Fjern dette minde?',
