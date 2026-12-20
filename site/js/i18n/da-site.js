@@ -142,6 +142,7 @@ export default {
   'Names': 'Navne',
   'Previous photo': 'Forrige billede',
   'Next photo': 'Næste billede',
+  'Full size': 'Fuld størrelse',
 
   // memories.js
   'Memories could not be loaded: {error}': 'Minderne kunne ikke hentes: {error}',

@@ -1,7 +1,7 @@
 // Photo albums (tree.albums): every photo of an album, also the ones nobody is tagged in.
 // #/albums                 all albums
 // #/albums/<set>/<album>   one album, with a filter on caption text and on who is in the photo
-import { html, plural, fold, cap, t, th, tn } from '../util.js';
+import { html, plural, fold, cap, debounce, t, th, tn } from '../util.js';
 import * as D from '../data.js';
 import { photoCaption, photoDate, isEstimate } from './person.js';
 import { openLightbox } from '../lightbox.js';
@@ -59,9 +59,12 @@ function renderAlbum(app, set, albumId, params) {
   const form = app.querySelector('.album-filter');
   const list = app.querySelector('.album-gallery');
   const count = app.querySelector('#album-count');
+  // each photo's searchable text, folded once
+  const hay = all.map((m) => fold(`${m.caption || ''} ${m.location || ''} ${m.event || ''} ${arr(m.captionNames).join(' ')}`));
+  let shown = [];
   const draw = () => {
     const fq = fold(form.q.value.trim()), fw = form.who.value;
-    const shown = all.filter((m) => (!fq || fold(`${m.caption || ''} ${m.location || ''} ${m.event || ''} ${arr(m.captionNames).join(' ')}`).includes(fq))
+    shown = all.filter((m, i) => (!fq || hay[i].includes(fq))
       && (!fw || (fw === '-' ? !arr(m.tagged).length : arr(m.tagged).includes(fw))));
     count.textContent = shown.length === all.length ? plural(all.length, 'photo') : tn(all.length, '{shown} of {n} photo', '{shown} of {n} photos', { shown: shown.length });
     list.innerHTML = String(html`${shown.map((m, i) => {
@@ -71,15 +74,20 @@ function renderAlbum(app, set, albumId, params) {
         <img src="${D.thumbUrl(m)}" alt="${m.caption || ''}" loading="lazy" decoding="async">
         ${d || n ? html`<span class="gallery-meta${isEstimate(d) ? ' est' : ''}" aria-hidden="true">${d ? (isEstimate(d) ? `≈ ${d.year}` : d.short) : ''}${n ? html`${d ? ' · ' : ''}👥 ${n}` : ''}</span>` : ''}</button></li>`;
     })}`);
-    const items = shown.map((m) => ({ src: D.mediaUrl(m), title: m.caption || album.title, caption: String(photoCaption(m, ownerOf(m))), boxes: D.boxesFor(m) }));
-    list.querySelectorAll('.gallery-item').forEach((b) => b.addEventListener('click', () => openLightbox(items, +b.dataset.index, b)));
     const qs = new URLSearchParams();
     if (form.q.value.trim()) qs.set('q', form.q.value.trim());
     if (fw) qs.set('who', fw);
     history.replaceState(null, '', `#/albums/${encodeURIComponent(set.id)}/${encodeURIComponent(album.id)}${qs.size ? `?${qs}` : ''}`);
   };
+  // one listener for the whole gallery; captions are built only for the photos opened
+  list.addEventListener('click', (e) => {
+    const b = e.target.closest('.gallery-item');
+    if (!b) return;
+    const items = shown.map((m) => ({ src: D.mediaUrl(m), m, title: m.caption || album.title, caption: () => String(photoCaption(m, ownerOf(m))), boxes: () => D.boxesFor(m) }));
+    openLightbox(items, +b.dataset.index, b);
+  });
   form.addEventListener('submit', (e) => e.preventDefault());
-  form.q.addEventListener('input', draw);
+  form.q.addEventListener('input', debounce(draw, 150));
   form.who.addEventListener('change', draw);
   draw();
   document.title = `${album.title || album.id} · ${document.body.dataset.siteTitle || t('Family tree')}`;

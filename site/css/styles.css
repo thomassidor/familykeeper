@@ -397,6 +397,7 @@ button.person-photo { cursor: zoom-in; }
 .lightbox figcaption a { color: #e6c88a; text-decoration-color: currentColor; }
 .lightbox figcaption .muted { color: #999; }
 .lightbox figcaption .lb-count { font-size: .8rem; color: #999; }
+.lightbox figcaption .lb-full { font-size: .8rem; }
 .lightbox img { max-height: calc(100vh - 11rem); }
 .lb-btn { position: fixed; border: 0; background: rgb(255 255 255 / .12); color: #fff; width: 3rem; height: 3rem; border-radius: 50%; font-size: 2rem; line-height: 1; cursor: pointer; }
 .lb-btn:hover { background: rgb(255 255 255 / .25); }
@@ -607,6 +608,8 @@ details.context:first-of-type { border-top: 0; }
 .tl-hist.span { background: color-mix(in srgb, var(--c-world) 18%, transparent); border-left: 2px solid var(--c-world); border-right: 2px solid var(--c-world); border-radius: 3px; }
 .tl-hist:not(.span) { border-left: 2px solid var(--c-world); }
 .tl-hist > span { padding: 0 .4rem; font-size: .74rem; font-weight: 600; color: color-mix(in srgb, var(--text) 70%, var(--c-world)); white-space: nowrap; }
+/* the timeline puts its elements in the page a stretch at a time (timeline.js): the wrappers make no box */
+.tl-layer, .tl-layer > .tl-chunk { display: contents; }
 .tl-stem { position: absolute; bottom: 0; width: 0; border-left: 1px solid color-mix(in srgb, var(--line) 70%, transparent); pointer-events: none; }
 .tl-stem::after { content: ""; position: absolute; left: -3.5px; bottom: -1px; width: 6px; height: 6px; border-radius: 50%; background: var(--line); }
 .tl-photo { position: absolute; padding: 0; border: 3px solid var(--surface); border-radius: var(--radius-sm); background: var(--bg-2); box-shadow: var(--shadow);
@@ -653,6 +656,8 @@ details.context:first-of-type { border-top: 0; }
 .cl-ev-year { font-size: .72em; font-variant-numeric: tabular-nums; }
 .cl-event:hover, .cl-event:focus-visible { transform: scale(1.12); z-index: 5; }
 .cloud-page.far .cl-name, .cloud-page.far .cl-ev-label { display: none; }
+/* far out the photos are too small to see: not shown, so not loaded either (a tile is left) */
+.cloud-page.far .cl-photo img { display: none; }
 .cloud-page.far .cl-guide span { font-size: 5.5rem; }
 .cl-legend { font-size: .82rem; }
 .cl-key.side-up, .cl-key.side-down { font-weight: 600; color: var(--text); }

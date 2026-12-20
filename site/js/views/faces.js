@@ -7,7 +7,10 @@ import * as D from '../data.js';
 import { api, canEdit } from '../api.js';
 import { openLightbox } from '../lightbox.js';
 
-/** The face in box [x, y, w, h] (fractions of the photo) as a cropped picture. */
+/**
+ * The face in box [x, y, w, h] (fractions of the photo) as a cropped picture. The box is in fractions,
+ * so the crop is the same on the medium-size copy (480 px), which is what is loaded.
+ */
 function crop(el, src, [x, y, w, h]) {
   el.style.backgroundImage = `url("${src}")`;
   el.style.backgroundSize = `${100 / w}% ${100 / h}%`;
@@ -15,6 +18,17 @@ function crop(el, src, [x, y, w, h]) {
   const im = new Image();
   im.onload = () => { el.style.aspectRatio = `${(w * im.naturalWidth) / (h * im.naturalHeight)}`; };
   im.src = src;
+}
+
+/** Crop each face only when its card comes near the screen, so a long list does not load every photo at once. */
+function lazyCrops(root, faceOf) {
+  const fill = (el) => { const f = faceOf(el); if (f) crop(el, D.thumbUrl(f.photo, 'md'), f.box); };
+  if (!('IntersectionObserver' in globalThis)) { root.querySelectorAll('.fc-face').forEach(fill); return null; }
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) { io.unobserve(e.target); fill(e.target); }
+  }, { rootMargin: '600px 0px' });
+  root.querySelectorAll('.fc-face').forEach((el) => io.observe(el));
+  return io;
 }
 
 const card = (f, check) => html`<li class="fc-card" data-id="${f.id}" data-key="${f.key}">
@@ -37,17 +51,18 @@ export async function renderFaces(app) {
   const $ = (s) => app.querySelector(s);
   const root = $('.fc-page');   // listeners on the page, not on #app (which outlives it)
   const state = await api('/api/faces');
-  const all = [...state.unnamed, ...state.toCheck];
+  // every face by its id (the lists change as faces are named; the faces themselves do not)
+  const byId = new Map([...state.unnamed, ...state.toCheck].map((f) => [f.id, f]));
+  const faceOf = (el) => byId.get(Number(el.closest('.fc-card')?.dataset.id));
+  let io = null;
 
   function draw() {
     $('.fc-check').innerHTML = String(state.canName && state.toCheck.length ? html`<h2>${t('Names to check ({n})', { n: state.toCheck.length })}</h2>
       <p class="muted small">${t('Suggested by the AI or by someone on this page. Is it right?')}</p><ol class="fc-grid">${state.toCheck.map((f) => card(f, true))}</ol>` : '');
     $('.fc-list').innerHTML = String(state.unnamed.length ? html`<h2>${t('Not named yet ({n})', { n: state.unnamed.length })}</h2><ol class="fc-grid">${state.unnamed.map((f) => card(f, false))}</ol>`
       : html`<p>${t('Every face marked on a photo has a name.')} ${canEdit() ? th('Mark more from a photo: open it and choose {action}.', { action: html`<em>${t('Mark who is in this photo')}</em>` }) : ''}</p>`);
-    app.querySelectorAll('.fc-card').forEach((li) => {
-      const f = all.find((x) => x.id === Number(li.dataset.id));
-      crop(li.querySelector('.fc-face'), D.mediaUrl(f.photo), f.box);
-    });
+    io?.disconnect();
+    io = lazyCrops(root, faceOf);
   }
 
   async function answer(li, person) {
@@ -56,7 +71,7 @@ export async function renderFaces(app) {
       const r = await api(`/api/faces/${li.dataset.id}/answer`, { method: 'POST', body: { person } });
       const f = state.unnamed.find((x) => x.id === Number(li.dataset.id));
       state.unnamed = state.unnamed.filter((x) => x !== f);
-      if (!r.confirmed && state.canName) state.toCheck.push({ ...f, person, name: D.displayName(D.person(person)) });
+      if (!r.confirmed && state.canName) { const g = { ...f, person, name: D.displayName(D.person(person)) }; state.toCheck.push(g); byId.set(g.id, g); }
       li.querySelector('.fc-body').innerHTML = String(html`<p class="dt-ok">${r.confirmed ? th('Named: {name}. Thank you.', { name: html`<a href="#/person/${encodeURIComponent(person)}">${D.displayName(D.person(person))}</a>` }) : t('Thank you. An editor will check it.')}</p>`);
     } catch (err) { out.innerHTML = String(html`<span class="dt-bad">${err.message}</span>`); }
   }
@@ -64,10 +79,10 @@ export async function renderFaces(app) {
   root.addEventListener('click', async (e) => {
     const li = e.target.closest('.fc-card');
     if (!li) return;
-    const f = all.find((x) => x.id === Number(li.dataset.id));
+    const f = byId.get(Number(li.dataset.id));
     if (e.target.closest('.fc-face')) {
       if (canEdit()) { location.hash = `#/photo/${encodeURIComponent(f.key)}`; return; }
-      openLightbox([{ src: D.mediaUrl(f.photo), title: f.photo.title || t('Photo'), caption: String(html`<strong class="lb-title">${f.photo.title || ''}</strong>`) }], 0, e.target.closest('.fc-face'));
+      openLightbox([{ src: D.mediaUrl(f.photo), m: f.photo, title: f.photo.title || t('Photo'), caption: String(html`<strong class="lb-title">${f.photo.title || ''}</strong>`) }], 0, e.target.closest('.fc-face'));
       return;
     }
     const pick = e.target.closest('[data-pick], .fc-found li[data-id]');
@@ -77,7 +92,7 @@ export async function renderFaces(app) {
       try {
         await api(`/api/tags/${li.dataset.id}`, { method: 'PATCH', body: yes ? { status: 'confirmed', note: null } : { person_id: null, status: 'confirmed', note: null } });
         state.toCheck = state.toCheck.filter((x) => x !== f);
-        if (!yes) state.unnamed.push({ ...f, person: undefined, name: undefined });
+        if (!yes) { const g = { ...f, person: undefined, name: undefined }; state.unnamed.push(g); byId.set(g.id, g); }
         draw();
       } catch (err) { li.querySelector('.fc-out').innerHTML = String(html`<span class="dt-bad">${err.message}</span>`); }
     }

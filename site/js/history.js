@@ -11,10 +11,20 @@ import { researchTimelineEvents, imageCaption, CONFIDENCE } from './views/resear
 const arr = (x) => (Array.isArray(x) ? x : []);
 export const NOW_YEAR = new Date().getFullYear();
 
+// Everything below is worked out once per loaded tree: D.version() goes up when the tree is loaded
+// again after an edit, and then the caches start over (and let go of the old tree).
+let cacheVersion = null;
+let directSet = null, sideMap = null, eventsCache = null, photosCache = null;
+function fresh() {
+  if (cacheVersion === D.version()) return;
+  cacheVersion = D.version();
+  directSet = null; sideMap = null; eventsCache = null; photosCache = null;
+}
+
 // ---------- the direct line ----------
-let directSet = null;
 /** The root person and all of their ancestors. */
 export function directLine() {
+  fresh();
   if (directSet) return directSet;
   directSet = new Set();
   const stack = [D.rootId()];
@@ -29,8 +39,8 @@ export function directLine() {
 export const isDirect = (id) => directLine().has(id);
 
 /** Which side of the root's family a person hangs off: -1 father's, 1 mother's, 0 neither or both. */
-let sideMap = null;
 export function sideOf(id) {
+  fresh();
   if (!sideMap) {
     sideMap = new Map();
     const { father, mother } = D.parents(D.person(D.rootId()));
@@ -80,13 +90,13 @@ const WEIGHT = {
 export const labelOf = (type) => (EVENT_LABEL[type] ? t(EVENT_LABEL[type]) : humanize(type || 'event'));
 export const iconOf = (type) => EVENT_ICON[type] || '•';
 
-let eventsCache = null;
 /**
  * Every dated event: people's own events, family events (marriages) and events
  * found in research. A research event that matches a tree event (same person, type
  * and year) is folded into it as a confirmation rather than listed twice.
  */
 export function collectEvents() {
+  fresh();
   if (eventsCache) return eventsCache;
   const out = [];
   const byKey = new Map();
@@ -143,19 +153,21 @@ export function collectEvents() {
   return out;
 }
 
-/** One-line description of an event, for tooltips and screen readers. */
+/** One-line description of an event, for tooltips and screen readers (worked out once per event). */
 export function eventText(e) {
-  return [`${e.label}${e.value ? `: ${e.value}` : ''} – ${e.who}`, e.dateText, e.place, e.title,
+  if (e.textCache != null) return e.textCache;
+  e.textCache = [`${e.label}${e.value ? `: ${e.value}` : ''} – ${e.who}`, e.dateText, e.place, e.title,
     e.research ? t('Checked in records ({confidence})', { confidence: CONFIDENCE[e.research.confidence] ? t(CONFIDENCE[e.research.confidence].label).toLowerCase() : e.research.confidence }) : ''].filter(Boolean).join(' · ');
+  return e.textCache;
 }
 
 // ---------- photos ----------
-let photosCache = null;
 /**
  * Every photo once (photos shared by several profiles are merged). Undated photos get
  * an estimated year inside their owner's lifetime, flagged with `estimated`.
  */
 export function collectPhotos() {
+  fresh();
   if (photosCache) return photosCache;
   const map = new Map();
   for (const p of D.allPeople()) {
