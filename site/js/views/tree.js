@@ -146,7 +146,7 @@ function layout(centerId) {
 function card(n) {
   const p = n.p;
   const ph = D.isPrivate(p) ? null : D.primaryPhoto(p);
-  const img = ph ? D.thumbUrl(ph) : D.silhouette(p);
+  const img = ph ? D.thumbUrl(ph, 'sm') : D.silhouette(p);
   const sex = p.sex === 'M' ? 'm' : p.sex === 'F' ? 'f' : 'u';
   const label = `${D.displayName(p)}${D.lifeYears(p) ? ', ' + D.lifeYears(p) : ''}${n.role === 'center' ? ' (selected — open profile)' : ''}`;
   return html`<a class="tcard sex-${sex} role-${n.role}${ph ? '' : ' no-photo'}" href="#/tree/${encodeURIComponent(p.id)}"
@@ -219,7 +219,11 @@ export function renderTree(app, id) {
 export function setupPanZoom(vp, canvas, centerPos, size, opts = {}) {
   let { x, y, k } = { x: 0, y: 0, k: 1 };
   const minK = opts.minK ?? 0.15, maxK = opts.maxK ?? 2.5;
-  const apply = () => { canvas.style.transform = `translate(${x}px,${y}px) scale(${k})`; opts.onZoom?.(k, x, y); };
+  // Wheel and pointer events come faster than the screen draws: change the transform (and run
+  // onZoom) at most once a frame.
+  let frame = 0;
+  const paint = () => { frame = 0; canvas.style.transform = `translate(${x}px,${y}px) scale(${k})`; opts.onZoom?.(k, x, y); };
+  const apply = () => { if (!frame) frame = requestAnimationFrame(paint); };
   const clampK = (v) => Math.min(maxK, Math.max(minK, v));
 
   const centre = () => {
@@ -248,6 +252,7 @@ export function setupPanZoom(vp, canvas, centerPos, size, opts = {}) {
   if (opts.start === 'fit') fit();
   else if (opts.start) centerOn(opts.start.x, opts.start.y, opts.start.k ?? 1);
   else centre();
+  cancelAnimationFrame(frame); paint();   // the first position at once, so the page never shows unplaced
 
   vp.addEventListener('wheel', (e) => {
     e.preventDefault();

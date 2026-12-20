@@ -172,6 +172,7 @@ document.addEventListener('keydown', (e) => {
 (async () => {
   const withServer = await API.connect();
   if (withServer && !API.currentRole()) { location.href = '/login.html'; return; }
+  D.setLiveThumbs(withServer && API.isLive());
   try {
     await D.loadTree();
     if (withServer) D.applyOverlay(await API.api('/api/overlay'));

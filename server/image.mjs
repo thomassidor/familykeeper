@@ -18,9 +18,9 @@ function decodeBmp(buf) {
   return sharp(out, { raw: { width, height, channels: 3 } });
 }
 
-/** `input` is the image's bytes (Buffer) or a path. */
-export function openImage(input) {
+/** `input` is the image's bytes (Buffer) or a path; `options` go to sharp(). */
+export function openImage(input, options) {
   const buf = Buffer.isBuffer(input) ? input : fs.readFileSync(input);
   if (!buf) throw new Error('no image data');
-  return buf.toString('latin1', 0, 2) === 'BM' ? decodeBmp(buf) : sharp(buf);
+  return buf.toString('latin1', 0, 2) === 'BM' ? decodeBmp(buf) : sharp(buf, options);
 }
