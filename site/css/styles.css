@@ -1180,6 +1180,10 @@ button.chip { font: inherit; cursor: pointer; }
 :root[data-theme="dark"] .sm-tiles { filter: invert(1) hue-rotate(180deg) brightness(1) contrast(.9) saturate(.5); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sm-tiles { filter: invert(1) hue-rotate(180deg) brightness(1) contrast(.9) saturate(.5); } }
 .sm-canvas { position: absolute; left: 0; top: 0; pointer-events: none; }
+/* the colour map (site/js/map/vector.js): MapLibre draws in .sm-gl; the cursor is the map's own */
+.sm .sm-gl { position: absolute; inset: 0; }   /* over MapLibre's own .maplibregl-map { position: relative } */
+.sm-gl .maplibregl-canvas-container.maplibregl-interactive, .sm-gl .maplibregl-canvas { cursor: inherit; }
+.sm-gl .maplibregl-canvas:focus { outline: none; }
 .sm-zoom { position: absolute; right: .6rem; top: .6rem; display: grid; gap: .3rem; z-index: 3; }
 .sm-zoom .btn-icon { background: var(--surface); box-shadow: var(--shadow); width: 2.2rem; height: 2.2rem; }
 .sm-attrib { position: absolute; right: 0; bottom: 0; z-index: 3; font-size: .68rem; padding: .05rem .4rem; background: color-mix(in srgb, var(--surface) 82%, transparent); color: var(--muted); cursor: auto; }

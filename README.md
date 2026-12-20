@@ -413,9 +413,13 @@ places light up as things happen there, every person is a dot at the place they 
 to the next place, leaving a fading line. Where someone was between two events is a guess from the
 places of their own events, their children's births and the homes found in research. Click a person to
 see their route, numbered, and play their life; click a place for everything that happened there. A
-person's page has **Show on map**. The background is OpenStreetMap: each viewer's browser loads its
-tiles from tile.openstreetmap.org, which sees their address and the area they look at (the site's own
-address is sent along, as OpenStreetMap's tile policy asks).
+person's page has **Show on map**. The map underneath is in colour but kept plain: land, woods, water,
+borders, the main roads and the names of places, without buildings, symbols, road numbers or small roads.
+It is OpenFreeMap's map of OpenStreetMap's data, drawn in the browser by MapLibre (shipped with the site,
+in `site/vendor/maplibre`, and loaded only on this page): each viewer's browser fetches the map data from
+tiles.openfreemap.org, which sees their address and the area they look at. The map of Admin → Places is
+OpenStreetMap's own, with every detail, loaded from tile.openstreetmap.org (the site's own address is
+sent along, as OpenStreetMap's tile policy asks).
 
 Where the places are is kept in the database. **Admin → Places** (or `familykeeper places geocode`)
 finds the place names not on the map yet: Claude reads them in batches, with how each one is used and

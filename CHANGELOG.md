@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A plainer map.** The map under Map is now in colour but shows only land, woods, water, borders, the
+  main roads and the names of places: no buildings, shop or church symbols, road numbers, street names,
+  small roads, paths or railways, and more roads only as you zoom in. It has a light and a dark version
+  that follow the site's theme. It is OpenFreeMap's map (free, no key), drawn by MapLibre, which is
+  shipped with the site and loaded only on Map; the site now lets the browser fetch from
+  tiles.openfreemap.org. It zooms out to a third of the world at most. Admin → Places keeps
+  OpenStreetMap's full map, for putting a place in exactly the right spot.
 - **The Research page reads at a glance too.** It was one long scroll; now a summary sits on top
   (people researched, new people found in records, places, research lines, and how certain the
   findings are) and the rest is in tabs: Overview (the five latest research lines and the people with
