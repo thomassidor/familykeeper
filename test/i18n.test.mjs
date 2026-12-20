@@ -26,8 +26,8 @@ function literal(s) {
 }
 
 export function usedTexts() {
-  const used = new Map(), bad = [];
-  const add = (text, where) => { if (!used.has(text)) used.set(text, where); };
+  const used = new Map(), bad = [], places = new Map();   // places: text -> every file it is used in
+  const add = (text, where) => { if (!used.has(text)) used.set(text, where); (places.get(text) || places.set(text, new Set()).get(text)).add(where.split(':')[0].replace(/\\/g, '/')); };
   for (const f of files(SITE)) {
     const src = fs.readFileSync(f, 'utf8');
     const rel = path.relative(SITE, f);
@@ -58,7 +58,7 @@ export function usedTexts() {
       for (const a of args) add(a, `${rel}:${line}`);
     }
   }
-  return { used, bad };
+  return { used, bad, places };
 }
 
 // I18N_ONLY=views/person.js,header.js checks only those files (and not for unused texts)
@@ -77,4 +77,16 @@ test('every text has its Danish, with the same placeholders', async () => {
   if (ONLY) return;
   const unused = Object.keys(da).filter((k) => !used.has(k));
   assert.deepEqual(unused, [], 'da.js has texts the code does not use');
+});
+
+// The admin texts (da-admin.js) are loaded only when an admin page or the photo page opens, so a text
+// any other page shows must be in one of the other parts, or it would show in English there.
+const ADMIN_FILES = /^js\/views\/admin-|^js\/admin-/;
+test('texts shown outside the admin pages are not only in the admin part', async () => {
+  const admin = (await import('../site/js/i18n/da-admin.js')).default;
+  const rest = { ...(await import('../site/js/i18n/da-site.js')).default, ...(await import('../site/js/i18n/da-pages.js')).default, ...(await import('../site/js/i18n/da-more.js')).default };
+  const { places } = usedTexts();
+  const wrong = Object.keys(admin).filter((k) => !(k in rest) && [...(places.get(k) || [])].some((f) => !ADMIN_FILES.test(f)))
+    .map((k) => `${[...places.get(k)].filter((f) => !ADMIN_FILES.test(f)).join(', ')}  ${JSON.stringify(k)}`);
+  assert.deepEqual(wrong, [], 'move these to da-more.js (or another part loaded on every page)');
 });

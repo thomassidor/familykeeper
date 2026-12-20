@@ -5,17 +5,27 @@
 //
 // test/i18n.test.mjs checks that every t(), tn() and plural() text in the code has its Danish.
 
-let dict = null, lang = 'en';
+let dict = null, lang = 'en', adminTexts = null;
 export const LANGUAGES = { en: 'English', da: 'Dansk' };
 const CHOICE = 'fk.lang';
 
 export const chosenLanguage = () => { try { return localStorage.getItem(CHOICE); } catch { return null; } };
-/** Load a language: 'da' or 'en'. */
-export async function setLanguage(code) {
+/** Load a language: 'da' or 'en'. `admin`: the admin pages' texts too (loadAdminTexts). */
+export async function setLanguage(code, { admin = false } = {}) {
   lang = code === 'da' ? 'da' : 'en';
-  dict = lang === 'da' ? (await import('./i18n/da.js')).default : null;
+  adminTexts = null;
+  // the parts of i18n/da.js, fetched side by side; the admin pages' part only when one opens
+  dict = lang === 'da' ? Object.assign({}, ...(await Promise.all([import('./i18n/da-site.js'), import('./i18n/da-pages.js'), import('./i18n/da-more.js')])).map((m) => m.default)) : null;
+  if (admin) await loadAdminTexts();
   if (typeof document !== 'undefined') document.documentElement.lang = lang;
   return lang;
+}
+/** The admin pages' texts (i18n/da-admin.js, the biggest part): loaded before an admin page is shown. */
+export function loadAdminTexts() {
+  if (!dict) return Promise.resolve();
+  const into = dict;
+  adminTexts ??= import('./i18n/da-admin.js').then((m) => { Object.assign(into, m.default); });
+  return adminTexts;
 }
 /** The reader picked a language (the account menu): keep it in this browser. */
 export function chooseLanguage(code) { try { localStorage.setItem(CHOICE, code); } catch { /* private mode */ } }

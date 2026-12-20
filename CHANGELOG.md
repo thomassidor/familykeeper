@@ -10,6 +10,9 @@
   - The photo overlay answers 304 when nothing changed. Camera data is read from each photo once and
     kept in the database, so an edit to the tree no longer makes the server read every photo again.
   - A new `lg` thumbnail size (1600 px) for a photo opened on its own.
+  - A page loads only the code it needs: each page's view is fetched the first time it opens, the
+    admin texts only on the admin pages, the editing form only when editing starts. Who is signed in,
+    the tree, the site's settings, the photo overlay and the language are fetched at the same time.
 
 - **A quicker `familykeeper build`.** A rebuild keeps the photos and thumbnails of the last build that did
   not change (`<out>/.familykeeper-build.json` names their content), so it writes only what changed;
