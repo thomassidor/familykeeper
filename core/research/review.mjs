@@ -13,6 +13,7 @@
 //       tool) and applyPlan takes its answer (propose_plan), with the same checks.
 
 import { dbVfs } from '../vfs.mjs';
+import { shortTitle } from '../text.mjs';
 import { treeJson } from '../materialize.mjs';
 import { policy } from './policy.mjs';
 import { fetchForTask, htmlToText, scriptDataText, ToolError } from './fetcher.mjs';
@@ -218,13 +219,14 @@ export function applyPlan(db, round, input, { by = 'planner', model = null, usag
     ids.push(id);
   }
   for (const x of Array.isArray(input.newLeads) ? input.newLeads : []) {
-    const title = String(x.title || '').trim().slice(0, 140);
+    const full = String(x.title || '').replace(/\s+/g, ' ').trim();
+    const title = shortTitle(full);   // a long title is cut at a word, and kept whole in why
     if (!title || !S.getArea(db, x.area)) { rejected.push(`new lead "${title}": no area ${x.area}`); continue; }
     if (titles.has(norm(title))) { rejected.push(`new lead "${title}": exists or is proposed`); continue; }
     if (isDropped(title)) { rejected.push(`new lead "${title}": a dropped topic`); continue; }
     titles.add(norm(title));
     const people = (Array.isArray(x.people) ? x.people : []).filter((p) => typeof p === 'string');
-    const id = S.addProposal(db, { kind: 'new-lead', title: `New lead: ${title} (planner)`, payload: { area: x.area, title, why: String(x.why || ''), where: x.where || null, people, from: 'planner' }, state: 'open' });
+    const id = S.addProposal(db, { kind: 'new-lead', title: `New lead: ${title} (planner)`, payload: { area: x.area, title, why: title === full ? String(x.why || '') : [full, x.why].filter(Boolean).join(' '), where: x.where || null, people, from: 'planner' }, state: 'open' });
     if (auto) O.decide(db, id, true, { by: 'autonomous' });
     ids.push(id);
   }

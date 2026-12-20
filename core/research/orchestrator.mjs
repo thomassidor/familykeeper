@@ -11,6 +11,7 @@
 //                         with a change is made in the tree at once (core/tree-edit.mjs)
 
 import { dbVfs } from '../vfs.mjs';
+import { shortTitle } from '../text.mjs';
 import { mediaStore } from '../media-store.mjs';
 import { treeJson } from '../materialize.mjs';
 import { applyChanges, ChangeRejected } from '../imports.mjs';
@@ -409,7 +410,10 @@ export function finishTask(db, taskId, { summary = '', openQuestions = [], repor
     const pid = S.addProposal(db, { kind: 'lead-state', title: `Lead "${lead.title}": ${stoppedEarly ? 'stopped early, keep it ready' : 'mark done'}`, payload: { lead: lead.id, state: next, group }, fromTask: taskId, state: auto ? 'approved' : 'open' });
     if (auto) { S.setLeadState(db, lead.id, next, { note: `round ${t.round_id}, task ${taskId}` }); S.decideProposal(db, pid, 'approved', 'autonomous'); }
     for (const q of s.filter((r) => r.kind === 'note' && r.payload.kind === 'open_question')) {
-      const p = { area: lead.area, title: q.payload.text.slice(0, 140), why: `Open question from ${group}`, from: group, people: lead.people || [] };
+      // the title is the question's first sentence (or its start); a question longer than that is kept whole in why
+      const text = String(q.payload.text || '').replace(/\s+/g, ' ').trim();
+      const title = shortTitle(text);
+      const p = { area: lead.area, title, why: title === text ? `Open question from ${group}` : `${text} (open question from ${group})`, from: group, people: lead.people || [] };
       const id = S.addProposal(db, { kind: 'new-lead', title: `New lead: ${p.title}`, payload: p, fromTask: taskId, state: auto ? 'approved' : 'open' });
       if (auto) applyProposal(db, S.getProposal(db, id), 'autonomous');
     }
