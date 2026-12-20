@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **The Research page reads at a glance too.** It was one long scroll; now a summary sits on top
+  (people researched, new people found in records, places, research lines, and how certain the
+  findings are) and the rest is in tabs: Overview (the five latest research lines and the people with
+  the most findings), People (with a search), New people, Background, Places, Tree problems and
+  Research lines (newest first). A place now shows its description again (it was left out when the
+  description came as `text`), with the people it is about. Problems already fixed in the tree are no
+  longer listed. The address keeps the tab (`#/research/places`). The tabs are shared with
+  Admin → Research (`site/js/tabs.js`).
 - **The planner after a round runs again.** It asked the model for a forced tool choice, which current
   models refuse, and a round run with the Claude API handed it no model at all; both failures went
   only to the log. It now asks for the tool in its prompt, thinks at high effort, falls back to another

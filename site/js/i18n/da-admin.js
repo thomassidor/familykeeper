@@ -590,7 +590,6 @@ export default {
   'Log': 'Log',
   'Could not load the report.': 'Kunne ikke hente rapporten.',
   'Hide the report': 'Skjul rapporten',
-  'Overview': 'Overblik',
   'Plan': 'Plan',
   'How rounds work': 'Sådan fungerer runderne',
   'Tree fixes': 'Rettelser i træet',

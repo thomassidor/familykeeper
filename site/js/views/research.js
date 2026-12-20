@@ -5,6 +5,7 @@ import { html, tidy, formatDate, cap, humanize, t, th, tn, plural } from '../uti
 import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 import { openLightbox } from '../lightbox.js';
+import { tabBar, tabPanel, bindTabs } from '../tabs.js';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
 
@@ -173,7 +174,7 @@ export function researchPanel(p) {
 }
 
 /** People named in records who are not in the tree yet, grouped by the tree person they were found through. */
-function newPeopleSection(people) {
+function newPeopleRows(people) {
   const rows = [];
   for (const p of people) {
     const seen = new Set();
@@ -186,7 +187,9 @@ function newPeopleSection(people) {
       rows.push({ p, f, r });
     }
   }
-  if (!rows.length) return '';
+  return rows;
+}
+function newPeopleSection(rows) {
   const by = new Map();
   for (const x of rows) { if (!by.has(x.p.id)) by.set(x.p.id, []); by.get(x.p.id).push(x); }
   return html`<section class="panel"><h2>${t('New people found in records')} <span class="muted">(${rows.length})</span></h2>
@@ -196,38 +199,106 @@ function newPeopleSection(people) {
   </section>`;
 }
 
-/** #/research overview page. */
-export function renderResearch(app) {
+const TABS = [['overview', N_('Overview')], ['people', N_('People')], ['new', N_('New people')], ['background', N_('Background')], ['places', N_('Places')], ['problems', N_('Tree problems')], ['lines', N_('Research lines')]];
+const lineTitle = (id) => cap(String(id).replace(/[-_]+/g, ' '));
+const peopleLinks = (ids) => arr(ids).map(D.person).filter(Boolean).map((p, i) => html`${i ? ', ' : ''}<a href="#/person/${encodeURIComponent(p.id)}">${D.displayName(p)}</a>`);
+const paragraphs = (text, link = false) => String(text || '').split(/\n{2,}/).filter((x) => x.trim()).map((x) => html`<p>${link ? linkIds(x) : x}</p>`);
+const personCard = (p) => html`<a class="pcard" href="#/person/${encodeURIComponent(p.id)}" data-name="${D.displayName(p).toLowerCase()}">
+  <span class="pcard-text"><span class="pcard-name">${D.displayName(p)}</span><span class="pcard-meta">${D.lifeYears(p)} · ${arr(p.research.findings).length ? tn(arr(p.research.findings).length, '{n} finding', '{n} findings') : t('searched, nothing found yet')}</span></span></a>`;
+
+/** #/research: what the research found, in tabs: an overview, the people, the people found in records, the
+ *  historical background, the places, the problems found in the tree, and every research line. */
+export function renderResearch(app, tab) {
   const R = D.research();
   const groups = Object.entries(R.groups || {});
   const people = D.allPeople().filter((p) => p.research);
   const findings = people.flatMap((p) => arr(p.research.findings));
   const byConf = (c) => findings.filter((f) => f.confidence === c).length;
   const showQuestions = D.buildMode() !== 'public';
+  const newRows = newPeopleRows(people);
+  const notes = arr(R.dataNotes).filter((n) => !n.resolved);
+  const fixed = arr(R.dataNotes).length - notes.length;
+  const context = arr(R.context), places = arr(R.places);
+  // newest research first (same day: the one added last)
+  const latest = groups.map(([id, g], i) => ({ id, g, i })).sort((a, b) => String(b.g.researchedAt || '').localeCompare(String(a.g.researchedAt || '')) || b.i - a.i);
+  const counts = { people: people.length, new: newRows.length, background: context.length, places: places.length, problems: notes.length, lines: groups.length };
+  const tabs = TABS.filter(([id]) => id === 'overview' || counts[id]);
+  const ids = tabs.map(([id]) => id);
+  const current = ids.includes(tab) ? tab : 'overview';
+  const conf = { confirmed: byConf('confirmed'), probable: byConf('probable'), possible: byConf('possible') };
+  const tile = (id, text) => (counts[id] ? html`<li><a href="#/research/${id}" data-tab="${id}">${text}</a></li>` : '');
+  const num = (n) => html`<span class="rs-todo-n">${n}</span>`;
+
+  const overview = html`
+    ${latest.length ? html`<section class="panel"><h2>${t('Latest research')}</h2>
+      <ol class="research-latest">${latest.slice(0, 5).map(({ id, g }) => { const d = findingDate({ iso: g.researchedAt }); return html`<li>
+        <div class="research-latest-head"><a href="#/research/lines" data-tab="lines" data-to="line-${id}"><strong>${lineTitle(id)}</strong></a>${d ? html` <span class="muted small">${formatDate(d)}</span>` : ''}</div>
+        ${arr(g.people).map(D.person).filter(Boolean).length ? html`<p class="small">${peopleLinks(g.people)}</p>` : ''}
+        ${g.summary ? html`<p class="research-latest-text">${linkIds(g.summary)}</p>` : ''}
+      </li>`; })}</ol>
+      ${groups.length > 5 ? html`<p><a href="#/research/lines" data-tab="lines">${t('All research lines')}</a></p>` : ''}
+    </section>` : ''}
+    ${people.length ? html`<section class="panel"><h2>${t('Most findings')}</h2>
+      <div class="cards">${[...people].sort((a, b) => arr(b.research.findings).length - arr(a.research.findings).length).slice(0, 9).map(personCard)}</div>
+      ${people.length > 9 ? html`<p><a href="#/research/people" data-tab="people">${t('All researched people')}</a></p>` : ''}
+    </section>` : ''}`;
+
+  const panels = {
+    overview,
+    people: html`<section class="panel"><h2>${t('People researched')} <span class="muted">(${people.length})</span></h2>
+      <label class="research-find">${t('Find a person')} <input type="search" data-find autocomplete="off"></label>
+      <div class="cards" data-cards>${D.sortByBirth(people).map(personCard)}</div>
+      <p class="muted" data-none hidden>${t('No one by that name.')}</p></section>`,
+    new: newRows.length ? newPeopleSection(newRows) : '',
+    background: html`<section class="panel"><h2>${t('Historical background')} <span class="muted">(${context.length})</span></h2>${context.map((c) => html`<details class="context"><summary>${c.title}</summary>
+      <div class="prose">${paragraphs(c.text)}</div>
+      ${peopleLinks(c.appliesTo).length ? html`<p class="muted small">${th('About: {people}', { people: peopleLinks(c.appliesTo) })}</p>` : ''}
+      ${sourcesList(c.sources)}</details>`)}</section>`,
+    places: html`<section class="panel"><h2>${t('Places')} <span class="muted">(${places.length})</span></h2>${places.map((pl) => html`<details class="context research-place"><summary><strong>${pl.name}</strong>${peopleLinks(pl.appliesTo).length ? html` <span class="muted small">· ${plural(peopleLinks(pl.appliesTo).length, 'person', 'people')}</span>` : ''}</summary>
+      <div class="prose">${paragraphs(pl.note || pl.text, true)}</div>
+      ${arr(pl.asWrittenInTree).length ? html`<p class="muted small">${t('Written in the tree as: {names}', { names: arr(pl.asWrittenInTree).join(', ') })}</p>` : ''}
+      ${peopleLinks(pl.appliesTo).length ? html`<p class="muted small">${th('About: {people}', { people: peopleLinks(pl.appliesTo) })}</p>` : ''}
+      ${pl.lat != null && pl.lon != null ? html`<p class="small"><a href="https://www.openstreetmap.org/?mlat=${pl.lat}&mlon=${pl.lon}#map=12/${pl.lat}/${pl.lon}" target="_blank" rel="noopener noreferrer">${t('map')} ↗</a></p>` : ''}
+      ${sourcesList(pl.sources)}</details>`)}</section>`,
+    problems: html`<section class="panel"><h2>${D.primaryLabel() ? t('Problems found in the {source} data', { source: D.primaryLabel() }) : t('Problems found in the imported tree')} <span class="muted">(${notes.length})</span></h2>
+      <p class="muted small">${t('Possible duplicate profiles and conflicting parents spotted while researching. They are not changed automatically.')}${fixed ? html` ${tn(fixed, 'One more is fixed already.', '{n} more are fixed already.')}` : ''}</p>
+      <ul class="data-notes">${notes.map((n) => html`<li>${arr(n.ids).map(D.person).filter(Boolean).map((o, i) => html`${i ? ' · ' : ''}<a href="#/person/${encodeURIComponent(o.id)}">${D.displayName(o)} <span class="muted">(${D.lifeYears(o)})</span></a>`)}<div class="small">${linkIds(n.note)}</div></li>`)}</ul></section>`,
+    lines: html`<section class="panel"><h2>${t('Research lines')} <span class="muted">(${groups.length})</span></h2>${latest.map(({ id, g }) => { const d = findingDate({ iso: g.researchedAt }); return html`<details class="context" id="line-${id}"><summary><strong>${lineTitle(id)}</strong>${d ? html` <span class="muted">· ${formatDate(d)}</span>` : ''}</summary>
+      ${peopleLinks(g.people).length ? html`<p class="small">${peopleLinks(g.people)}</p>` : ''}
+      ${g.summary ? html`<p>${linkIds(g.summary)}</p>` : ''}
+      ${showQuestions && arr(g.openQuestions).length ? html`<h4>${t('Open questions')}</h4><ul>${arr(g.openQuestions).map((q) => html`<li>${typeof q === 'string' ? q : JSON.stringify(q)}</li>`)}</ul>` : ''}
+      ${showQuestions && arr(g.searchedWithoutResult).length ? html`<h4>${t('Searched without result')}</h4><ul class="small">${arr(g.searchedWithoutResult).map((x) => html`<li>${x.source || ''}${x.query ? html` — <code>${x.query}</code>` : ''}${x.note ? html` <span class="muted">${x.note}</span>` : ''}</li>`)}</ul>` : ''}
+    </details>`; })}</section>`,
+  };
+
   app.innerHTML = String(html`<article class="research-page">
     <section class="panel">
       <h1 tabindex="-1">${t('Research')}</h1>
       <p>${D.primaryLabel() ? th('Details found in archives and indexes that are not in the {source} data. Every finding links to its sources and is marked {confirmed}, {probable} or {possible}.', { source: D.primaryLabel(), confirmed: confidenceBadge('confirmed'), probable: confidenceBadge('probable'), possible: confidenceBadge('possible') }) : th('Details found in archives and indexes that are not in the imported tree. Every finding links to its sources and is marked {confirmed}, {probable} or {possible}.', { confirmed: confidenceBadge('confirmed'), probable: confidenceBadge('probable'), possible: confidenceBadge('possible') })}</p>
-      ${findings.length ? html`<p class="muted">${t('{n} findings about {people} people: {confirmed} confirmed, {probable} probable, {possible} possible leads.', { n: findings.length, people: people.length, confirmed: byConf('confirmed'), probable: byConf('probable'), possible: byConf('possible') })}</p>`
+      ${findings.length ? html`
+        <ul class="rs-todo research-stats">
+          ${tile('people', html`${num(people.length)} <span>${tn(people.length, 'person researched', 'people researched')}</span>`)}
+          ${tile('new', html`${num(newRows.length)} <span>${tn(newRows.length, 'new person found in records', 'new people found in records')}</span>`)}
+          ${tile('places', html`${num(places.length)} <span>${tn(places.length, 'place described', 'places described')}</span>`)}
+          ${tile('lines', html`${num(groups.length)} <span>${tn(groups.length, 'research line', 'research lines')}</span>`)}
+        </ul>
+        <div class="research-conf">
+          <span class="rs-conf" aria-hidden="true">${['confirmed', 'probable', 'possible'].map((k) => conf[k] ? html`<span class="b-${k}" style="flex:${conf[k]}"></span>` : '')}</span>
+          <span class="muted small">${t('{n} findings about {people} people: {confirmed} confirmed, {probable} probable, {possible} possible leads.', { n: findings.length, people: people.length, ...conf })}</span>
+        </div>`
         : html`<p class="muted">${t('No research has been merged yet.')}</p>`}
     </section>
-    ${people.length ? html`<section class="panel"><h2>${t('People researched')}</h2><div class="cards">${D.sortByBirth(people).map((p) => html`<a class="pcard" href="#/person/${encodeURIComponent(p.id)}">
-      <span class="pcard-text"><span class="pcard-name">${D.displayName(p)}</span><span class="pcard-meta">${D.lifeYears(p)} · ${arr(p.research.findings).length ? tn(arr(p.research.findings).length, '{n} finding', '{n} findings') : t('searched, nothing found yet')}</span></span></a>`)}</div></section>` : ''}
-    ${newPeopleSection(people)}
-    ${arr(R.context).length ? html`<section class="panel"><h2>${t('Historical background')}</h2>${arr(R.context).map((c) => html`<details class="context"><summary>${c.title}</summary>
-      <div class="prose">${String(c.text || '').split(/\n{2,}/).map((t) => html`<p>${t}</p>`)}</div>
-      ${arr(c.appliesTo).map(D.person).filter(Boolean).length ? html`<p class="muted small">${th('About: {people}', { people: arr(c.appliesTo).map(D.person).filter(Boolean).map((p, i) => html`${i ? ', ' : ''}<a href="#/person/${encodeURIComponent(p.id)}">${D.displayName(p)}</a>`) })}</p>` : ''}
-      ${sourcesList(c.sources)}</details>`)}</section>` : ''}
-    ${arr(R.places).length ? html`<section class="panel"><h2>${t('Places')}</h2><dl class="facts places">${arr(R.places).map((pl) => html`<dt>${pl.name}${pl.lat != null && pl.lon != null ? html` <a class="small" href="https://www.openstreetmap.org/?mlat=${pl.lat}&mlon=${pl.lon}#map=12/${pl.lat}/${pl.lon}" target="_blank" rel="noopener noreferrer">${t('map')} ↗</a>` : ''}</dt>
-      <dd>${pl.note || ''}${arr(pl.asWrittenInTree).length ? html` <span class="muted">${t('Written in the tree as: {names}', { names: arr(pl.asWrittenInTree).join(', ') })}</span>` : ''}${sourcesList(pl.sources)}</dd>`)}</dl></section>` : ''}
-    ${arr(R.dataNotes).length ? html`<section class="panel"><h2>${D.primaryLabel() ? t('Problems found in the {source} data', { source: D.primaryLabel() }) : t('Problems found in the imported tree')}</h2>
-      <p class="muted small">${t('Possible duplicate profiles and conflicting parents spotted while researching. They are not changed automatically.')}</p>
-      <ul class="data-notes">${arr(R.dataNotes).map((n) => html`<li>${arr(n.ids).map(D.person).filter(Boolean).map((o, i) => html`${i ? ' · ' : ''}<a href="#/person/${encodeURIComponent(o.id)}">${D.displayName(o)} <span class="muted">(${D.lifeYears(o)})</span></a>`)}<div class="small">${linkIds(n.note)}</div></li>`)}</ul></section>` : ''}
-    ${groups.length ? html`<section class="panel"><h2>${t('Research lines')}</h2>${groups.map(([id, g]) => html`<details class="context"><summary><strong>${humanize(id)}</strong>${g.researchedAt ? html` <span class="muted">· ${g.researchedAt}</span>` : ''}</summary>
-      ${g.summary ? html`<p>${g.summary}</p>` : ''}
-      ${showQuestions && arr(g.openQuestions).length ? html`<h4>${t('Open questions')}</h4><ul>${arr(g.openQuestions).map((q) => html`<li>${typeof q === 'string' ? q : JSON.stringify(q)}</li>`)}</ul>` : ''}
-      ${showQuestions && arr(g.searchedWithoutResult).length ? html`<h4>${t('Searched without result')}</h4><ul class="small">${arr(g.searchedWithoutResult).map((s) => html`<li>${s.source || ''}${s.query ? html` — <code>${s.query}</code>` : ''}${s.note ? html` <span class="muted">${s.note}</span>` : ''}</li>`)}</ul>` : ''}
-    </details>`)}</section>` : ''}
+    ${findings.length || groups.length ? html`${tabBar(tabs.map(([id, label]) => [id, t(label), id === 'overview' ? 0 : counts[id]]), current, t('Research'))}
+    ${tabs.map(([id]) => tabPanel(id, current, panels[id]))}` : ''}
   </article>`);
+
+  if (app.querySelector('.page-tabs')) bindTabs(app, { ids, base: '#/research' });
+  const find = app.querySelector('[data-find]');
+  find?.addEventListener('input', () => {
+    const q = find.value.trim().toLowerCase();
+    let shown = 0;
+    app.querySelectorAll('[data-cards] .pcard').forEach((c) => { const on = !q || c.dataset.name.includes(q); c.hidden = !on; shown += on; });
+    app.querySelector('[data-none]').hidden = shown > 0;
+  });
   document.title = `${t('Research')} · ${document.body.dataset.siteTitle || t('Family tree')}`;
 }
