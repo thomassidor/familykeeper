@@ -24,6 +24,7 @@
 
 import { makeThumb, thumbFile, THUMB_SIZES } from '../server/thumbs.mjs';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveConfig, buildOutRefusal } from '../core/config.mjs';
@@ -223,9 +224,31 @@ if (MODE === 'public') {
 }
 
 // ---------- copy site ----------
-fs.rmSync(OUT, { recursive: true, force: true });
+// An earlier build's photos and thumbnails are kept when their content is the same (the manifest names
+// each file's content hash), so a rebuild writes only what changed instead of every photo again.
+// Everything else in <out> is removed first, as before.
+const MANIFEST = '.familykeeper-build.json';
+let previous = {};
+try {
+  const m = JSON.parse(fs.readFileSync(path.join(OUT, MANIFEST), 'utf8'));
+  // only from a build of the same kind: a public build never starts from a private one's photos
+  if (m.mode === MODE) previous = m.files || {};
+} catch { /* a fresh build */ }
+if (fs.existsSync(OUT)) {
+  const sweep = (dir, rel) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, e.name), r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) { sweep(abs, r); if (!fs.readdirSync(abs).length) fs.rmdirSync(abs); }
+      else if (!previous[r]) fs.rmSync(abs, { force: true });
+    }
+  };
+  sweep(OUT, '');
+}
 fs.cpSync(SITE, OUT, { recursive: true });
 fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
+const written = {};   // data/... -> content hash, for the next build's manifest
+/** Whether <out>/<rel> holds this content from the last build already. */
+const kept = (rel, sha) => previous[rel] === sha && fs.existsSync(path.join(OUT, rel));
 
 // ---------- photos + thumbnails ----------
 const media = [...Object.values(obj(out.people)), ...Object.values(obj(out.families))].flatMap((x) => arr(x.media));
@@ -233,7 +256,7 @@ const media = [...Object.values(obj(out.people)), ...Object.values(obj(out.famil
 for (const p of Object.values(obj(out.people))) for (const f of arr(p.research?.findings)) media.push(...arr(f.images));
 // photo albums: the same photo also sits on every tagged person, so each file is copied once
 for (const set of Object.values(obj(out.albums))) for (const al of arr(set?.albums)) media.push(...arr(al.photos));
-let copied = 0, missing = 0, bytes = 0;
+let copied = 0, reused = 0, missing = 0, bytes = 0;
 const thumbJobs = [];
 const done = new Set();
 for (const m of media) {
@@ -242,17 +265,22 @@ for (const m of media) {
   if (!meta) { delete m.local; missing++; continue; }
   if (!done.has(m.local)) {
     done.add(m.local);
-    const dest = path.join(OUT, 'data', m.local);
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    // large files (videos) a chunk at a time, never whole in memory
-    if (meta.size > 8 * 1048576) await pipeline(vfs.stream(m.local), fs.createWriteStream(dest));
-    else fs.writeFileSync(dest, vfs.read(m.local));
-    copied++; bytes += meta.size;
+    const rel = `data/${m.local}`;
+    written[rel] = meta.sha256;
+    if (kept(rel, meta.sha256)) { reused++; } else {
+      const dest = path.join(OUT, rel);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      // large files (videos) a chunk at a time, never whole in memory
+      if (meta.size > 8 * 1048576) await pipeline(vfs.stream(m.local), fs.createWriteStream(dest));
+      else fs.writeFileSync(dest, vfs.read(m.local));
+      copied++; bytes += meta.size;
+    }
   }
   if (THUMBS && /\.(jpe?g|png|gif|bmp|webp)$/i.test(m.local)) {
-    const name = path.basename(m.local).replace(/\.[^.]+$/, '') + '.jpg';
+    // named by the photo's content: two photos with the same file name in different folders get a
+    // thumbnail each, and one photo in two places shares one
     const cached = thumbFile(CONFIG.cacheDir, meta.sha256, THUMB_SIZE);
-    thumbJobs.push({ m, src: m.local, cached, rel: `media/thumbs/${name}` });
+    thumbJobs.push({ m, src: m.local, sha: meta.sha256, cached, rel: `media/thumbs/${meta.sha256.slice(0, 32)}.jpg` });
   }
 }
 
@@ -263,20 +291,31 @@ if (thumbJobs.length) {
   if (todo.length) await makeThumbs(todo.map((j) => ({ src: j.src, dest: j.cached, size: THUMB_SIZE })));
   for (const j of thumbJobs) {
     if (!fs.existsSync(j.cached)) continue;
-    const dest = path.join(OUT, 'data', j.rel);
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.copyFileSync(j.cached, dest);
+    const rel = `data/${j.rel}`, tag = `thumb-${THUMB_SIZE}:${j.sha}`;
+    if (!written[rel]) {
+      written[rel] = tag;
+      if (!kept(rel, tag)) {
+        const dest = path.join(OUT, rel);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.copyFileSync(j.cached, dest);
+      }
+      thumbsMade++;
+    }
     j.m.thumb = j.rel;
-    thumbsMade++;
   }
 }
 
+/** Make the missing thumbnails, a few at a time (sharp works on other threads). */
 async function makeThumbs(jobs) {
-  let failed = 0;
-  for (const j of jobs) {
-    try { await makeThumb(vfs.read(j.src), j.dest, j.size); }
-    catch (e) { failed++; console.warn(`thumbnail failed: ${j.src}: ${e.message}`); }
-  }
+  let failed = 0, next = 0;
+  const worker = async () => {
+    while (next < jobs.length) {
+      const j = jobs[next++];
+      try { await makeThumb(vfs.read(j.src), j.dest, j.size); }
+      catch (e) { failed++; console.warn(`thumbnail failed: ${j.src}: ${e.message}`); }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(4, os.availableParallelism() - 1)) }, worker));
   if (failed) console.warn(`${failed} thumbnails failed; those photos are shown full size.`);
 }
 
@@ -291,6 +330,9 @@ fs.writeFileSync(path.join(OUT, 'data', 'tree.json'), JSON.stringify(out));
 fs.writeFileSync(path.join(OUT, 'data', 'site.json'), JSON.stringify(siteConfig(DB)));
 // only the places still named in the filtered tree: a public build shows none of the living's places
 fs.writeFileSync(path.join(OUT, 'data', 'places.json'), JSON.stringify(placesJson(DB, out)));
+// what the next build may keep; a photo no longer in the tree is left out and so removed next time
+for (const rel of Object.keys(previous)) if (!written[rel]) fs.rmSync(path.join(OUT, rel), { force: true });
+fs.writeFileSync(path.join(OUT, MANIFEST), JSON.stringify({ mode: MODE, files: written }));
 
 // ---------- report ----------
 const size = (n) => (n > 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
@@ -304,4 +346,4 @@ if (MODE === 'public') {
 } else {
   console.log('  PRIVATE build: contains contact details and full data for living people. Do not publish openly.');
 }
-console.log(`  photos copied: ${copied} (${size(bytes)}), thumbnails: ${thumbsMade}${missing ? `, referenced but missing locally: ${missing}` : ''}`);
+console.log(`  photos copied: ${copied} (${size(bytes)})${reused ? `, ${reused} unchanged from the last build` : ''}, thumbnails: ${thumbsMade}${missing ? `, referenced but missing locally: ${missing}` : ''}`);
