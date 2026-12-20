@@ -61,10 +61,16 @@ export function clearResearch(tree) {
  * tree whose corrections are already applied). Returns { summary: [research line, life facts line], warnings }.
  */
 export function attachResearch(tree, { vfs, livingCutoff = 1926, aliases = null, resolved = null, noteRules = null, cleared = false } = {}) {
+  // people merged on the site (core/merge-people.mjs) are found under the id they kept, as are the
+  // duplicates merged by corrections.json
+  const merged = tree.merged && typeof tree.merged === 'object' ? tree.merged : {};
   const DIR = 'research';
   if (!cleared) clearResearch(tree);
   if (!aliases) ({ aliases, resolved, noteRules } = correctionRules(loadCorrections(vfs.json('corrections.json'))));
-  const alias = (id) => aliases[id] || id;
+  const alias = (id) => {
+    for (let i = 0; i < 20; i++) { const next = merged[id] || aliases[id]; if (!next || next === id) break; id = next; }
+    return id;
+  };
 
   const CONF = new Set(['confirmed', 'probable', 'possible']);
   const warnings = [];
@@ -115,11 +121,11 @@ export function attachResearch(tree, { vfs, livingCutoff = 1926, aliases = null,
     for (const pl of r.places || []) tree.research.places.push({ ...pl, group });
     // problems in the imported data itself: duplicates, conflicting parents
     for (const d of r.duplicatesInTree || r.dataNotes || []) {
-      const merged = (d.ids || []).some((id) => aliases[id]);
+      const wasMerged = (d.ids || []).some((id) => alias(id) !== id);
       const ids = [...new Set((d.ids || []).map(alias))].filter((id) => tree.people[id]);
       if (!ids.length || !d.note) { warnings.push(`${group}: data note without known ids or text — skipped`); continue; }
       const rule = noteRules.find((r) => ids.includes(r.person) && r.test.test(d.note));
-      const entry = { ids, note: d.note, group, ...(merged || rule ? { resolved: rule?.title || 'The duplicate records have been merged.' } : {}) };
+      const entry = { ids, note: d.note, group, ...(wasMerged || rule ? { resolved: rule?.title || 'The duplicate records have been merged.' } : {}) };
       tree.research.dataNotes.push(entry);
       for (const id of ids) (tree.people[id].dataNotes ||= []).push(entry);
     }

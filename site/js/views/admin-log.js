@@ -19,6 +19,7 @@ const ACTIONS = {
   'auth.signin': 'signed in', 'backup.download': 'downloaded a backup', 'photo.tag.add': 'placed a person in a photo', 'photo.tag.update': 'changed a photo tag',
   'photo.tag.delete': 'removed a photo tag', 'photo.date.set': 'set a photo date', 'photo.date.clear': 'cleared a photo date',
   'place.set': 'placed on the map', 'place.reset': 'took off the map, to be looked up again', 'place.geocode.done': 'looked up places',
+  'duplicates.dismiss': 'marked two people as not the same person',
   'user.add': 'added a user', 'user.update': 'changed a user', 'user.disable': 'turned off a user', 'user.enable': 'turned on a user', 'user.code.reset': 'made a new code for a user',
 };
 const ROLE = { viewer: 'Viewer', contributor: 'Contributor', admin: 'Admin' };

@@ -354,6 +354,9 @@ function contactSection(p) {
 export function renderPerson(app, id) {
   const p = D.person(id);
   if (!p) {
+    // a person merged into another: their page is the other's now
+    const to = D.mergedInto(id);
+    if (to) { location.replace(`#/person/${encodeURIComponent(to)}`); return; }
     app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Person not found</h1><p>No one with id <code>${id}</code> is in this tree.</p><p><a href="#/">Go to the start page</a></p></section>`);
     document.title = `Person not found · ${document.body.dataset.siteTitle || 'Family tree'}`;
     return;

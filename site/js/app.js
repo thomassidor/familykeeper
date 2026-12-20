@@ -88,6 +88,10 @@ async function renderAdmin(rest, params) {
     const { renderAdminLog } = await import('./views/admin-log.js');
     await renderAdminLog(app, params);
     document.title = `Change log · Admin · ${document.body.dataset.siteTitle}`;
+  } else if (page === 'duplicates') {
+    const { renderAdminDuplicates } = await import('./views/admin-duplicates.js');
+    await renderAdminDuplicates(app, params);
+    document.title = `Duplicates · Admin · ${document.body.dataset.siteTitle}`;
   } else if (page === 'places') {
     const { renderAdminPlaces } = await import('./views/admin-places.js');
     await renderAdminPlaces(app, params);

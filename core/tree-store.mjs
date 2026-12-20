@@ -350,6 +350,70 @@ function editorFor(db, actor) {
       if (n >= 2 || f.events.length || f.media.length) return false;
       return editor.deleteFamily(id);
     },
+    /** Move a membership from one person to another in place (same family, role and order). */
+    moveMember(familyId, role, from, to) {
+      raw.prepare('UPDATE tree_members SET person_id = ?, person_pos = ? WHERE family_id = ? AND role = ? AND person_id = ?')
+        .run(to, q.maxPersonPos.get(to).n + 1, familyId, role, from);
+    },
+    /** The people and families whose photos name `id` in their `tagged` list. */
+    taggedIn(id) {
+      const like = `%${JSON.stringify(id)}%`;
+      return raw.prepare('SELECT DISTINCT owner_kind kind, owner_id id FROM tree_media WHERE data LIKE ?').all(like)
+        .filter((r) => (r.kind === 'person' ? editor.person(r.id) : editor.family(r.id))?.media.some((m) => (m.tagged || []).includes(id)));
+    },
+    /** Point the photo tags (the faces marked on photos) of one person at another. Returns the tag ids. */
+    moveTags(from, to, ids = null) {
+      const rows = ids ? raw.prepare(`SELECT id FROM photo_tags WHERE person_id = ? AND id IN (${ids.map(() => '?').join(',') || 'NULL'})`).all(from, ...ids)
+        : raw.prepare('SELECT id FROM photo_tags WHERE person_id = ?').all(from);
+      const upd = raw.prepare('UPDATE photo_tags SET person_id = ? WHERE id = ?');
+      for (const r of rows) upd.run(to, r.id);
+      return rows.map((r) => r.id);
+    },
+    /** A part of the tree document (tree_meta doc.<key>), and setting it. */
+    doc(key) { const r = raw.prepare('SELECT value FROM tree_meta WHERE key = ?').get(`doc.${key}`); return r ? JSON.parse(r.value) : undefined; },
+    setDoc(key, value) {
+      if (value === undefined) raw.prepare('DELETE FROM tree_meta WHERE key = ?').run(`doc.${key}`);
+      else st.setMeta.run(`doc.${key}`, JSON.stringify(value));
+    },
+    /**
+     * The rows of some people and families exactly as stored (with their events, photos and family
+     * memberships), to put back later with restore(): an undo of a change that touches many rows.
+     */
+    snapshot({ people = [], families = [] }) {
+      const rows = (sql, ...a) => raw.prepare(sql).all(...a).map((r) => { const { id: _id, ...rest } = r; return rest; });
+      const one = (kind, id) => {
+        const row = raw.prepare(`SELECT * FROM tree_${kind === 'person' ? 'people' : 'families'} WHERE id = ?`).get(id);
+        return row ? { row: { ...row }, events: rows('SELECT * FROM tree_events WHERE owner_kind = ? AND owner_id = ? ORDER BY pos', kind, id),
+          media: rows('SELECT * FROM tree_media WHERE owner_kind = ? AND owner_id = ? ORDER BY pos', kind, id),
+          members: raw.prepare(`SELECT * FROM tree_members WHERE ${kind === 'person' ? 'person_id' : 'family_id'} = ? ORDER BY family_id, role, person_id`).all(id).map((r) => ({ ...r })) } : null;
+      };
+      return { people: Object.fromEntries([...new Set(people)].map((id) => [id, one('person', id)])), families: Object.fromEntries([...new Set(families)].map((id) => [id, one('family', id)])) };
+    },
+    /** Put back what snapshot() took: the rows of those people and families become exactly those again. */
+    restore(snap) {
+      const pids = Object.keys(snap.people || {}), fids = Object.keys(snap.families || {});
+      for (const id of pids) raw.prepare('DELETE FROM tree_members WHERE person_id = ?').run(id);
+      for (const id of fids) raw.prepare('DELETE FROM tree_members WHERE family_id = ?').run(id);
+      const put = (kind, id, s) => {
+        const table = kind === 'person' ? 'tree_people' : 'tree_families';
+        st.delEvents.run(kind, id); st.delMedia.run(kind, id);
+        raw.prepare(`DELETE FROM ${table} WHERE id = ?`).run(id);
+        if (!s) return;
+        const cols = Object.keys(s.row);
+        raw.prepare(`INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).run(...cols.map((c) => s.row[c]));
+        for (const e of s.events) st.addEvent.run(e.owner_kind, e.owner_id, e.pos, e.type, e.date, e.year, e.place, e.data);
+        for (const m of s.media) st.addMedia.run(m.owner_kind, m.owner_id, m.pos, m.media_id, m.data);
+      };
+      for (const id of pids) put('person', id, snap.people[id]);
+      for (const id of fids) put('family', id, snap.families[id]);
+      const seen = new Set();
+      for (const s of [...Object.values(snap.people), ...Object.values(snap.families)]) for (const m of s?.members || []) {
+        const k = `${m.family_id}|${m.role}|${m.person_id}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        st.addMember.run(m.family_id, m.person_id, m.role, m.family_pos, m.person_pos);
+      }
+    },
     audit: (action, entity, entityId, detail) => db.audit(actor, action, entity, entityId, detail),
   };
   return editor;

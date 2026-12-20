@@ -18,6 +18,7 @@ import { livingCutoff } from '../core/research/policy.mjs';
 import { RELATIONS, FAMILY_EVENTS, bad, nameOf, linksOf, updatePerson, addPerson, linkPerson, unlinkPerson, deletePerson, setFamilyEvent } from '../core/tree-edit.mjs';
 import { atLeast } from './auth.mjs';
 import { revertable, undoneBy } from '../core/revert.mjs';
+import { shownDetail } from '../core/merge-people.mjs';
 import { editableEvents, eventsBase, editableSources, sourcesBase, setEvents, setSources, PERSON_EVENT_TYPES } from '../core/person-events.mjs';
 
 const ROLES = ['husband', 'wife', 'child'];
@@ -44,7 +45,7 @@ export function createPeopleApi({ svc, json, readJson, actorName = (a) => a }) {
       // their own changes, and the relatives and marriages added to them (filed under the relative or the family)
       const rows = db.auditAboutPerson(id, { limit: 200 });
       const undone = undoneBy(db, rows.map((r) => r.id));
-      return json(res, 200, { history: rows.map((r) => ({ ...r, actorName: actorName(r.actor), canUndo: revertable(db, r, who, undone).ok, undoneBy: undone.get(r.id) || null })) });
+      return json(res, 200, { history: rows.map((r) => ({ ...shownDetail(r), actorName: actorName(r.actor), canUndo: revertable(db, r, who, undone).ok, undoneBy: undone.get(r.id) || null })) });
     }
     if (m === 'GET' && id && !sub) {
       const out = readTree(db, (ed) => {

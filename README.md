@@ -83,6 +83,15 @@ marriage, a photo tag or date, a place on the map. The undo is a new change in t
 be undone. It is refused, with the reason, when the same thing was changed again since (undo the later
 change first). Contributors undo their own changes to the tree; admins any change.
 
+**People who are in the tree twice** are listed on **Admin → Duplicates** (or `familykeeper
+duplicates`): the same name, and birth and death years, parents or a partner that fit. **Compare and
+merge** shows where the two differ and what comes over; the merge keeps one person and moves the
+other's life events, photos, sources, other names, family links and photo tags to it, and merges
+families that become the same (the same two partners). Old links to the other person, and research
+filed under the old id, find the kept one. A merge is undone like any change. **Not the same person**
+hides a pair for good. `familykeeper merge <keep> <other> [--take name,birth] [--dry-run]` does the
+same from the command line.
+
 ## Keeping the tree in the database
 
 A new familykeeper builds its tree from what you import: a GEDCOM export, your adapters, enrichment
@@ -117,6 +126,8 @@ stored rows must give back exactly the tree the files built, or nothing is kept.
   familykeeper person add given=Karl surname=Berg --as child --of I12
   familykeeper person event I12 add type=baptism date="2 March 1871" place=Bath source="Parish register|p. 12"
   familykeeper person event I12 rm 3                        # the number familykeeper person I12 lists
+  familykeeper duplicates                                   # people who may be in the tree twice
+  familykeeper merge I12 P-4b2c… --take birth               # one person: I12, with the other's birth
   ```
 - research is still attached from the research files on every build, as before.
 - the imported files stay in the data folder as the record of where the tree came from. A new GEDCOM,

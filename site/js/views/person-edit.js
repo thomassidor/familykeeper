@@ -391,12 +391,14 @@ export function personChange(r, forId = null) {
       'person.events': 'changed the life events',
       'person.sources': 'changed the sources',
       'person.delete': 'removed from the tree',
+      'person.merge': `merged with a second record of them${d.merged ? ` (${d.merged.name}, ${d.merged.id})` : ''}`,
+      'person.unmerge': `separated again from ${d.merged ? `${d.merged.name} (${d.merged.id})` : 'a merged record'}`,
       'person.unlink': `taken out of a family${d.unlinked ? ` (was ${d.unlinked})` : ''}`,
     }[r.action] || r.action;
   return { what, changes: changes.length ? html`<ul class="pe-changes">${changes}</ul>` : '', why: d.why ? html`<p class="muted small">Why: ${d.why}</p>` : '' };
 }
 
-/** "Undo" for a logged change that can be undone, or a note that it was (with the server's answer from /api/â€¦/history or /api/admin/log). */
+/** "Undo" for a logged change that can be undone, or a note that it was (with the server's answer from /api/…/history or /api/admin/log). */
 export function undoHtml(r) {
   return html`${r.detail?.reverts ? html` <span class="muted small">(undid change #${r.detail.reverts})</span>` : ''}${r.undoneBy ? html` <span class="badge">undone</span>` : ''}${r.canUndo ? html` <button type="button" class="btn btn-small btn-quiet" data-undo="${r.id}">Undo</button>` : ''}`;
 }
