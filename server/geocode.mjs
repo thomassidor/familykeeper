@@ -26,7 +26,7 @@ export const userAgent = (contact = '') => `familykeeper/${VERSION} (self-hosted
 export const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
 export const MIN_INTERVAL_MS = 1100;
 export const BATCH = 50;
-export const PROMPT_VERSION = 'places-v1';
+export const PROMPT_VERSION = 'places-v2';
 export const DEFAULT_MODEL = 'claude-opus-5-5';
 
 // how far (km) OpenStreetMap's answer may lie from Claude's estimate, by kind of place
@@ -54,7 +54,7 @@ Each place name comes with a number, how it is used in the tree (events and year
 For every number in the list, answer:
 - isPlace: false when the text is not a place at all.
 - name: what the place is, in a few words ("the hospital in Toledo, Ohio", "Kecskemét, Hungary").
-- query: what to search for in OpenStreetMap to find it: the settlement plus region and country, in the local language. For a building give the town it is in, unless the building itself is well known. Leave out words like parish or county when the settlement name alone finds it.
+- query: what to search for in OpenStreetMap to find it: the settlement plus region and country, in the local language. For a building give the town it is in, unless the building itself is well known. Leave out words like parish or county when the settlement name alone finds it, and leave out islands and historical districts: an OpenStreetMap search matches every word against the place's address, and an island is not part of one. Spell the settlement as it is written today.
 - countryCode, kind, and your own estimate of lat and lon (to two decimals is enough).
 - confidence: high when the place is clear, medium when it is probably right, low when you are guessing.
 
@@ -202,8 +202,13 @@ export async function geocodePlaces(db, tree, {
     if (!a) continue;   // Claude's batch failed: leave it for the next run
     let results = [];
     if (a.isPlace && a.query) {
-      try { results = await lookup(a); }
-      catch (e) { out.errors.push(String(e?.message || e)); if (e.stop) break; continue; }
+      try {
+        results = await lookup(a);
+        // nothing near Claude's estimate: an island or old district in the query can make the search miss, so try the
+        // settlement alone (the first part); decide() still keeps only a result near the estimate
+        const first = a.query.split(',')[0].trim();
+        if (first && first !== a.query.trim() && validLatLon(a) && decide(a, results).source !== 'osm') results = [...results, ...await lookup({ ...a, query: first })];
+      } catch (e) { out.errors.push(String(e?.message || e)); if (e.stop) break; continue; }
     }
     if (placeRows(db).get(p.key)?.source === 'manual') continue;   // set by hand while this ran
     const v = decide(a, results);

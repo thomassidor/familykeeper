@@ -144,6 +144,20 @@ test('geocoding stops when OpenStreetMap refuses, and keeps what it found; a fai
   db.close();
 });
 
+test('geocoding: when the whole query finds nothing near, the settlement alone is searched, and still has to be near', async () => {
+  const db = freshDb();
+  const searched = [];
+  const ai = async (cases) => cases.map((c) => answer(c.n, c.name === 'Millbrook'
+    ? { query: 'Millbrook, Isle of Somewhere, England', countryCode: 'gb', lat: 51.5, lon: -2.6 }
+    : { query: `${c.name}, Nowhere Island`, countryCode: 'gb', lat: 51.5, lon: -2.6 }));
+  const search = async (q) => { searched.push(q); return q === 'Millbrook' ? [{ lat: 51.46, lon: -2.59, label: 'Millbrook, Somerset, England' }] : q === 'Riverton' ? [{ lat: 40, lon: -80, label: 'Riverton, far away' }] : []; };
+  await geocodePlaces(db, TREE, { ai, search, sleep: async () => {}, minIntervalMs: 0 });
+  assert.ok(searched.includes('Millbrook, Isle of Somewhere, England') && searched.includes('Millbrook'));
+  assert.deepEqual([placeRow(db, 'Millbrook').source, placeRow(db, 'Millbrook').lat], ['osm', 51.46]);
+  assert.equal(placeRow(db, 'Riverton').source, 'ai', 'a same-named place far away is not taken');
+  db.close();
+});
+
 test('the OpenStreetMap search sends a User-Agent, the country and the query, and reads the results', async () => {
   let seen = null;
   const fetchFn = async (url, opts) => { seen = { url: String(url), ua: opts.headers['User-Agent'] }; return { ok: true, status: 200, json: async () => [{ lat: '51.4', lon: '-2.5', display_name: 'Millbrook, England', addresstype: 'village' }, { lat: 'x' }] }; };
