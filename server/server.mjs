@@ -21,6 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import net from 'node:net';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { createService } from './service.mjs';
 import { createAuth, createLimiter, atLeast } from './auth.mjs';
@@ -103,23 +104,23 @@ function resolveFile(urlPath) {
   return null;
 }
 
-// /data/<path> when live: the tree and the data folder from the database. `?thumb=sm|md` asks for a
-// small copy of a photo (server/thumbs.mjs); the photo itself when none can be made.
+// /data/<path> when live: the tree and the data folder from the database. `?thumb=sm|md|lg` asks for a
+// smaller copy of a photo (server/thumbs.mjs); the photo itself when none can be made.
 async function sendData(req, res, urlPath, thumb) {
   const rel = cleanRel(urlPath.slice('/data/'.length));
   if (!rel) return send(res, 403, 'Forbidden');
   const type = TYPES[path.extname(rel).toLowerCase()] || 'application/octet-stream';
   if (rel === 'tree.json') {
     const t = svc.tree();
-    return sendBytes(req, res, { etag: t.etag || t.hash, type, size: Buffer.byteLength(t.json), body: () => Buffer.from(t.json, 'utf8') });
+    return sendBytes(req, res, { etag: t.etag || t.hash, type, size: Buffer.byteLength(t.json), body: () => Buffer.from(t.json, 'utf8'), key: 'tree.json' });
   }
   if (rel === 'site.json') {
     const body = Buffer.from(JSON.stringify(siteConfig(svc.db)), 'utf8');
-    return sendBytes(req, res, { etag: crypto.createHash('sha256').update(body).digest('hex').slice(0, 32), type, size: body.length, body: () => body });
+    return sendBytes(req, res, { etag: hashOf(body), type, size: body.length, body: () => body, key: 'site.json' });
   }
   if (rel === 'places.json') {
-    const body = Buffer.from(JSON.stringify(placesJson(svc.db, JSON.parse(svc.tree().json))), 'utf8');
-    return sendBytes(req, res, { etag: crypto.createHash('sha256').update(body).digest('hex').slice(0, 32), type, size: body.length, body: () => body });
+    const p = svc.placesJson();
+    return sendBytes(req, res, { etag: p.etag, type, size: p.body.length, body: () => p.body, key: 'places.json' });
   }
   const meta = svc.vfs.meta(rel);
   if (!meta) return send(res, 404, 'Not found');
@@ -127,22 +128,82 @@ async function sendData(req, res, urlPath, thumb) {
   if (size) {
     const file = await thumbs.get(rel, size);
     if (file) {
-      const st = fs.statSync(file);
-      return sendBytes(req, res, { etag: `${meta.sha256}-${size}`, type: 'image/jpeg', size: st.size,
+      const st = await fs.promises.stat(file);
+      return sendBytes(req, res, { etag: `${meta.sha256}-${size}`, type: 'image/jpeg', size: st.size, cache: MEDIA_CACHE,
         stream: ({ start, end }) => fs.createReadStream(file, { start, end }) });
     }
   }
-  return sendBytes(req, res, { etag: meta.sha256, type, size: meta.size, stream: (range) => svc.vfs.stream(rel, range) });
+  return sendBytes(req, res, { etag: meta.sha256, type, size: meta.size, cache: cacheFor(urlPath, type), key: `data:${rel}`,
+    stream: (range) => svc.vfs.stream(rel, range), body: COMPRESSIBLE.test(type) && meta.size <= COMPRESS_MAX ? () => svc.vfs.read(rel) : null });
 }
 
-/** Bytes with an ETag (the content hash), 304s and Range requests (206), streamed a chunk at a time. */
-function sendBytes(req, res, { etag, type, size, body = null, stream = null }) {
-  const headers = { ...BASE_HEADERS, ETag: `"${etag}"`, 'Cache-Control': 'private, no-cache', 'Accept-Ranges': 'bytes', 'Content-Type': type };
-  if (req.headers['if-none-match'] === `"${etag}"`) { res.writeHead(304, headers); return res.end(); }
+const hashOf = (buf) => crypto.createHash('sha256').update(buf).digest('hex').slice(0, 32);
+
+// Caching. Pages, the tree and other data are checked with the server on every load (an ETag, so an
+// unchanged one costs a 304). The site's own files are served under /_v/<version>/ from index.html and
+// kept for good (a new version is a new address). Photos and other media are content-addressed on
+// the server, but their addresses are paths, so a browser keeps them for an hour and, after that,
+// shows the copy it has while it checks for a new one in the background.
+const REVALIDATE = 'private, no-cache';
+const IMMUTABLE = 'private, max-age=31536000, immutable';
+const MEDIA_CACHE = 'private, max-age=3600, stale-while-revalidate=2592000';
+const cacheFor = (urlPath, type) => (urlPath.startsWith('/data/') && !COMPRESSIBLE.test(type) ? MEDIA_CACHE : REVALIDATE);
+
+// Compression: text (the tree, scripts, styles, JSON) with brotli or gzip, as the browser accepts.
+// A compressed copy is kept per content (its ETag), so the tree is compressed once per change.
+const COMPRESSIBLE = /^(text\/|application\/json|image\/svg\+xml)/;
+const COMPRESS_MAX = 16 * 1048576;
+function encodingFor(req) {
+  const a = String(req.headers['accept-encoding'] || '');
+  if (/(^|[\s,])br(?![\w-])(?!;q=0(\.0*)?(,|$))/.test(a)) return 'br';
+  if (/(^|[\s,])gzip(?![\w-])(?!;q=0(\.0*)?(,|$))/.test(a)) return 'gzip';
+  return null;
+}
+const packed = new Map();   // `${encoding}:${key}:${etag}` -> Promise<Buffer>, the most recent 300
+function compressed(enc, key, etag, buf) {
+  const k = `${enc}:${key}:${etag}`;
+  let p = packed.get(k);
+  if (p) { packed.delete(k); packed.set(k, p); return p; }
+  p = new Promise((ok, no) => {
+    const done = (e, out) => (e ? no(e) : ok(out));
+    if (enc === 'br') zlib.brotliCompress(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: buf.length } }, done);
+    else zlib.gzip(buf, { level: 6 }, done);
+  });
+  p.catch(() => packed.delete(k));
+  packed.set(k, p);
+  // one key holds one version: drop the copies of its older contents
+  for (const old of packed.keys()) if (old !== k && old.startsWith(`${enc}:${key}:`)) packed.delete(old);
+  while (packed.size > 300) packed.delete(packed.keys().next().value);
+  return p;
+}
+/** Whether the request's If-None-Match names this ETag (a list, weak or not, or *). */
+const matches = (req, tag) => String(req.headers['if-none-match'] || '').split(',').some((x) => { x = x.trim(); return x === tag || x === `W/${tag}` || x === '*'; });
+
+/**
+ * Bytes with an ETag (the content hash), 304s and Range requests (206), streamed a chunk at a time.
+ * Text is compressed when the browser accepts it and the whole of it is asked for: then `body()`
+ * gives the bytes (or the stream is read), and `key` names the content for the compressed copy.
+ */
+async function sendBytes(req, res, { etag, type, size, body = null, stream = null, cache = REVALIDATE, key = null }) {
+  const headers = { ...BASE_HEADERS, 'Cache-Control': cache, 'Accept-Ranges': 'bytes', 'Content-Type': type };
+  const compressible = COMPRESSIBLE.test(type) && size > 1024 && size <= COMPRESS_MAX && (body || stream);
+  if (compressible) headers.Vary = 'Accept-Encoding';
+  const enc = compressible && !req.headers.range ? encodingFor(req) : null;
+  if (enc) {
+    const tag = `"${etag}-${enc}"`;
+    headers.ETag = tag;
+    if (matches(req, tag)) { res.writeHead(304, headers); return res.end(); }
+    const raw = body ? body() : await readAll(stream({ start: 0, end: size - 1 }));
+    const out = await compressed(enc, key || `${type}:${etag}`, etag, raw);
+    res.writeHead(200, { ...headers, 'Content-Encoding': enc, 'Content-Length': out.length });
+    return res.end(req.method === 'HEAD' ? undefined : out);
+  }
+  headers.ETag = `"${etag}"`;
+  if (matches(req, headers.ETag)) { res.writeHead(304, headers); return res.end(); }
   let start = 0, end = size - 1, code = 200;
   const range = req.headers.range;
   const ifRange = req.headers['if-range'];
-  if (range && (!ifRange || ifRange === `"${etag}"`)) {
+  if (range && (!ifRange || ifRange === headers.ETag)) {
     const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
     if (m && (m[1] || m[2])) {
       if (m[1]) { start = Number(m[1]); end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1; }
@@ -154,22 +215,69 @@ function sendBytes(req, res, { etag, type, size, body = null, stream = null }) {
   }
   res.writeHead(code, { ...headers, 'Content-Length': size === 0 ? 0 : end - start + 1 });
   if (req.method === 'HEAD' || size === 0) return res.end();
-  if (body) return res.end(body().subarray(start, end + 1));
+  if (body && !stream) return res.end(body().subarray(start, end + 1));
   const s = stream({ start, end });
   s.on('error', () => res.destroy());
   s.pipe(res);
 }
+const readAll = (s) => new Promise((ok, no) => { const parts = []; s.on('data', (c) => parts.push(c)); s.on('end', () => ok(Buffer.concat(parts))); s.on('error', no); });
 
-function sendFile(req, res, urlPath) {
+// The site's own files under /_v/<version>/…: index.html points there, and the relative imports of the
+// scripts stay under it, so a browser keeps every file until the site changes. The version is a hash
+// of the names, sizes and times of the site's files (data/ left out), looked at again every 2 seconds.
+let siteVer = { at: 0, v: null };
+function siteVersion() {
+  if (Date.now() - siteVer.at < 2000 && siteVer.v) return siteVer.v;
+  const h = crypto.createHash('sha256');
+  const root = mounts[0][1];
+  const walk = (dir, rel) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      if (!rel && e.name === 'data') continue;
+      const abs = path.join(dir, e.name);
+      if (e.isDirectory()) walk(abs, `${rel}${e.name}/`);
+      else { try { const st = fs.statSync(abs); h.update(`${rel}${e.name} ${st.size} ${st.mtimeMs}\n`); } catch { /* gone */ } }
+    }
+  };
+  walk(root, '');
+  siteVer = { at: Date.now(), v: h.digest('hex').slice(0, 12) };
+  return siteVer.v;
+}
+const VERSIONED = /^\/_v\/([0-9a-f]{12})(\/.*)$/;
+
+/** index.html with its scripts, styles, fonts and pictures under /_v/<version>/. */
+async function sendIndex(req, res, file) {
+  let html;
+  try { html = await fs.promises.readFile(file, 'utf8'); } catch { return send(res, 404, 'Not found'); }
+  const v = siteVersion();
+  const body = Buffer.from(html.replace(/((?:src|href)=")(?=(?:js|css|fonts|img)\/)/g, `$1/_v/${v}/`), 'utf8');
+  return sendBytes(req, res, { etag: hashOf(body), type: TYPES['.html'], size: body.length, body: () => body, key: `index:${file}` });
+}
+
+async function sendFile(req, res, urlPath) {
+  let cache = REVALIDATE;
+  const ver = VERSIONED.exec(urlPath);
+  if (ver) {
+    urlPath = ver[2];
+    // an address of an older version still answers, but is not kept: it may hold the new file
+    if (ver[1] === siteVersion()) cache = IMMUTABLE;
+  }
   let file = resolveFile(urlPath);
   if (!file) return send(res, 403, 'Forbidden');
-  try { if (fs.statSync(file).isDirectory()) file = path.join(file, 'index.html'); } catch { /* below */ }
-  fs.stat(file, (err, st) => {
-    if (err || !st.isFile()) return send(res, 404, 'Not found');
-    // Range requests too, so videos in a built site seek
-    sendBytes(req, res, { etag: `${st.size.toString(36)}-${Math.round(st.mtimeMs).toString(36)}`, type: TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream',
-      size: st.size, stream: ({ start, end }) => fs.createReadStream(file, { start, end }) });
-  });
+  let st;
+  try { st = await fs.promises.stat(file); } catch { return send(res, 404, 'Not found'); }
+  if (st.isDirectory()) {
+    file = path.join(file, 'index.html');
+    try { st = await fs.promises.stat(file); } catch { return send(res, 404, 'Not found'); }
+  }
+  if (!st.isFile()) return send(res, 404, 'Not found');
+  if (!ver && file === path.join(mounts[0][1], 'index.html')) return sendIndex(req, res, file);
+  const type = TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
+  if (!ver) cache = cacheFor(urlPath, type);
+  // Range requests too, so videos in a built site seek
+  return sendBytes(req, res, { etag: `${st.size.toString(36)}-${Math.round(st.mtimeMs).toString(36)}`, type, size: st.size, cache, key: `file:${file}`,
+    stream: ({ start, end }) => fs.createReadStream(file, { start, end }) });
 }
 function send(res, code, text, headers = {}) {
   res.writeHead(code, { ...BASE_HEADERS, 'Content-Type': 'text/plain; charset=utf-8', ...headers });
@@ -282,7 +390,7 @@ async function api(req, res, rawPath, who) {
       return json(res, 200, { ok: true });
     }
     if (m !== 'GET') return json(res, 405, { error: 'Not allowed' });
-    const tree = JSON.parse(svc.tree().json);
+    const tree = svc.treeObject();
     const items = C.treeChecks(tree, { ok: C.checksOk(svc.db) });
     const { findDuplicates, dismissedPairs } = await import('../core/merge-people.mjs');
     const { listPlaces, placeSummary } = await import('../core/places.mjs');
@@ -352,7 +460,11 @@ async function api(req, res, rawPath, who) {
     return json(res, 405, { error: 'Not allowed' });
   }
 
-  if (urlPath === '/api/overlay' && m === 'GET') return json(res, 200, svc.overlay());
+  if (urlPath === '/api/overlay' && m === 'GET') {
+    // asked for on every page load: an ETag, so an unchanged one is a 304, and compressed
+    const body = Buffer.from(JSON.stringify(svc.overlay()), 'utf8');
+    return sendBytes(req, res, { etag: hashOf(body), type: TYPES['.json'], size: body.length, body: () => body, key: 'overlay' });
+  }
 
   // undo one logged change (core/revert.mjs): contributors their own changes to the tree, admins any
   if (parts[0] === 'revert' && parts[1] && m === 'POST') {
@@ -541,7 +653,7 @@ const server = http.createServer(async (req, res) => {
       const u = auth.userForCalendar(cal[1], cal[2]);
       if (!u) return send(res, 404, 'Not found');
       const { familyCalendar } = await import('../core/ics.mjs');
-      const ics = familyCalendar(JSON.parse(svc.tree().json), { name: (id) => svc.catalog.life(id)?.name || id, title: svc.db.setting('site.title') || null, url: svc.db.setting('site.url') || null, locale: svc.db.setting('site.locale') });
+      const ics = familyCalendar(svc.treeObject(), { name: (id) => svc.catalog.life(id)?.name || id, title: svc.db.setting('site.title') || null, url: svc.db.setting('site.url') || null, locale: svc.db.setting('site.locale') });
       return send(res, 200, ics, { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'private, max-age=3600' });
     }
     if (PUBLIC.has(urlPath) || PUBLIC_FONT.test(urlPath)) return sendFile(req, res, urlPath);
