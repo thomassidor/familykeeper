@@ -1,20 +1,28 @@
-// The site header: theme toggle, the main links (those that do not fit move into a "More" menu;
-// on a phone, or when fewer than three fit, all of them into "Menu"), the account menu when signed in, and on a phone a
-// search button that opens the search field across the header.
+// The site header: the family's name (home), four rooms (Family, Places & time, Photos, Research)
+// that each open a panel of their pages, search, What's new and the account menu. Under the header
+// the current room's pages are a row of tabs; on a phone the rooms move to a bar at the bottom. Where
+// the header gets narrow, search folds to a button that opens the field across the header.
 import { html, raw, t } from './util.js';
 import * as API from './api.js';
 
 const header = document.querySelector('.site-header');
-const nav = header.querySelector('.site-nav');
-const list = nav.querySelector('.nav-links');
-const more = nav.querySelector('.nav-more');
-const morePanel = more.querySelector('.hd-panel');
-const moreLabel = more.querySelector('.more-label');
-const links = [...list.children];
+const tabs = document.querySelector('.room-tabs');
+const bar = document.querySelector('.room-bar');
 const themeBtn = document.getElementById('theme-toggle');
 const searchInput = document.getElementById('search-q');
-const phone = matchMedia('(max-width: 640px)');
+const folded = matchMedia('(max-width: 1100px)');   // search is a button: keep in step with styles.css
 let account = null;
+
+/** The rooms, read from the header: { id, menu, label, links: [<a>] }. */
+const ROOMS = [...header.querySelectorAll('.room')].map((menu) => ({
+  id: menu.dataset.room, menu, label: menu.querySelector('.room-label'), links: [...menu.querySelectorAll('.room-panel a')],
+}));
+/** The page a link goes to: "#/full-tree" -> "full-tree". */
+const pageOf = (a) => a.getAttribute('href').replace(/^#\/?/, '').split('/')[0];
+/** Pages that belong to a room without being one of its tabs (one person, one photo). */
+const ALSO = { person: 'family', photo: 'photos' };
+/** Pages shown under another page's tab. */
+const TAB_OF = { surname: 'surnames', place: 'places' };
 
 // ---------- theme ----------
 function applyTheme(t) {
@@ -55,39 +63,19 @@ header.addEventListener('focusout', (e) => {
   if (menu && e.relatedTarget && !menu.contains(e.relatedTarget)) setOpen(menu, false);
 });
 
-// ---------- main links: as many as fit, the rest under "More" ----------
-function fit() {
-  const wasOpen = more.classList.contains('open');
-  list.append(...links);
-  more.hidden = true;
-  if (phone.matches || list.scrollWidth > list.clientWidth + 1) {
-    more.hidden = false;
-    while (list.lastElementChild && (phone.matches || list.scrollWidth > list.clientWidth + 1)) morePanel.prepend(list.lastElementChild);
-    if (list.children.length < 3) morePanel.prepend(...list.children);   // one or two links beside "More" look lost
+// ---------- pages only the live site has ----------
+/** Show the pages that need the server ("Who is this?", What's new) and, for editors, To do. */
+export function showLivePages({ canEdit }) {
+  for (const el of document.querySelectorAll('[data-needs]')) {
+    if (el.dataset.needs === 'server' || (el.dataset.needs === 'edit' && canEdit)) el.hidden = false;
   }
-  const all = !list.children.length;
-  more.classList.toggle('all', all);
-  moreLabel.textContent = all ? t('Menu') : t('More');
-  if (!wasOpen || more.hidden) setOpen(more, false);
-  markMore();
 }
-/** A main link that only the live site has (e.g. "Who is this?"), after the others. */
-export function addNavLink(href, label) {
-  if (links.some((a) => a.getAttribute('href') === href)) return;
-  const a = document.createElement('a');
-  a.href = href; a.textContent = label;
-  links.push(a);
-  refit();
-}
-const markMore = () => more.classList.toggle('has-current', Boolean(morePanel.querySelector('[aria-current]')));
-let queued = 0;
-const refit = () => { cancelAnimationFrame(queued); queued = requestAnimationFrame(fit); };
-new ResizeObserver(refit).observe(header);
-new ResizeObserver(refit).observe(header.querySelector('.brand'));
-phone.addEventListener('change', refit);
-document.fonts?.ready.then(refit);
+/** Every page in the rooms that is shown, for search: { href, label, room }. */
+export const pages = () => ROOMS.flatMap((r) => r.links.filter((a) => !a.hidden).map((a) => ({
+  href: a.getAttribute('href'), label: a.querySelector('.rl-name').textContent, room: r.label.textContent,
+})));
 
-// ---------- search on a phone: a button that opens the field across the header ----------
+// ---------- folded search: a button that opens the field across the header ----------
 export function openSearch() { header.classList.add('searching'); searchInput.focus(); }
 export function closeSearch() {
   if (!header.classList.contains('searching')) return;
@@ -96,18 +84,37 @@ export function closeSearch() {
 }
 header.querySelector('.search-open').addEventListener('click', openSearch);
 header.querySelector('.search-close').addEventListener('click', () => { searchInput.value = ''; closeSearch(); });
-searchInput.addEventListener('keydown', (e) => { if (e.key === 'Escape' && phone.matches) closeSearch(); });
-export const isPhone = () => phone.matches;
+searchInput.addEventListener('keydown', (e) => { if (e.key === 'Escape' && folded.matches) closeSearch(); });
+folded.addEventListener('change', () => { if (!folded.matches) header.classList.remove('searching'); });
+export const isFolded = () => folded.matches;
 
 // ---------- the current page ----------
-/** Called on every route: marks the current link and closes what was open. */
+const mark = (a, on) => (on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+/** Called on every route: marks the current room and page, shows the room's pages as tabs (on the
+ *  rooms' own pages, not on one person or one photo) and closes what was open. */
 export function markCurrent(view) {
-  links.forEach((a) => {
-    const target = a.getAttribute('href').replace(/^#\/?/, '').split('/')[0];
-    if (target === (view || '') || (target === 'surnames' && view === 'surname') || (target === 'places' && view === 'place')) a.setAttribute('aria-current', 'page');
-    else a.removeAttribute('aria-current');
-  });
-  markMore();
+  const tab = TAB_OF[view] || view || '';
+  const inTabs = ROOMS.find((r) => r.links.some((a) => pageOf(a) === tab));
+  const room = inTabs || ROOMS.find((r) => r.id === ALSO[view]);
+  for (const r of ROOMS) {
+    r.menu.classList.toggle('current', r === room);
+    for (const a of r.links) mark(a, pageOf(a) === tab);
+  }
+  for (const a of bar.querySelectorAll('a')) mark(a, a.dataset.room === room?.id);
+  for (const a of document.querySelectorAll('a[href="#/whats-new"]')) mark(a, view === 'whats-new');
+  const shown = inTabs ? inTabs.links.filter((a) => !a.hidden) : [];
+  tabs.hidden = shown.length < 2;
+  if (!tabs.hidden) {
+    tabs.querySelector('.rt-room').textContent = inTabs.label.textContent;
+    tabs.querySelector('.rt-links').replaceChildren(...shown.map((a) => {
+      const link = document.createElement('a');
+      link.href = a.getAttribute('href');
+      link.textContent = a.querySelector('.rl-name').textContent;
+      mark(link, pageOf(a) === tab);
+      return link;
+    }));
+    tabs.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
   account?.classList.toggle('has-current', view === 'admin');
   const admin = account?.querySelector('.acct-admin');
   if (admin && view === 'admin') admin.setAttribute('aria-current', 'page'); else admin?.removeAttribute('aria-current');
@@ -115,12 +122,11 @@ export function markCurrent(view) {
   if (header.classList.contains('searching')) { header.classList.remove('searching'); searchInput.blur(); }
 }
 
-/** Show the site's title (also measured again, as it changes how many links fit). It is kept for the
- *  next visit, so the header shows it at once instead of changing from "Family tree" after the load. */
+/** Show the site's title. It is kept for the next visit, so the header shows it at once instead of
+ *  changing from "Family tree" after the load. */
 export function setTitle(title) {
   header.querySelector('.brand-name').textContent = title;
   try { localStorage.setItem('site.title', title); } catch { /* private mode */ }
-  refit();   // the links may have changed language too
 }
 { const t = localStorage.getItem('site.title'); if (t) header.querySelector('.brand-name').textContent = t; }
 
@@ -131,12 +137,10 @@ export function showBuildBadge(text, title = text) {
   b.title = title;
   b.hidden = false;
   try { localStorage.setItem('site.badge', text); } catch { /* private mode */ }
-  refit();
 }
 export function hideBuildBadge() {
   document.getElementById('build-badge').hidden = true;
   localStorage.removeItem('site.badge');
-  refit();
 }
 { const b = localStorage.getItem('site.badge'); if (b) showBuildBadge(b); }
 
@@ -146,6 +150,7 @@ const ICON = {
   admin: svg('M4 7h10M18 7h2M4 17h4M12 17h8M14 4.5v5M8 14.5v5'),   // sliders
   out: svg('M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10'),
   me: svg('M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5'),
+  news: svg('M6 4h12v16H6zM9 8h6M9 12h6M9 16h3'),   // a page
 };
 function initials(name) {
   const words = String(name || '').trim().split(/\s+/).filter(Boolean);
@@ -169,6 +174,7 @@ export function initAccount() {
         <span class="acct-text"><span class="acct-name">${name}</span><span class="acct-role">${detail}</span></span></div>
       ${me.userId ? html`<a class="acct-admin acct-me" href="#/account">${ICON.me}${t('Your account')}</a>` : ''}
       ${API.isAdmin() ? html`<a class="acct-admin" href="#/admin">${ICON.admin}${t('Admin')}</a>` : ''}
+      <a class="acct-new" href="#/whats-new">${ICON.news}${t("What's new")}</a>
       <div class="acct-theme"></div>
       <button class="acct-out" type="button">${ICON.out}${t('Sign out')}</button>
     </div>`);
@@ -177,5 +183,4 @@ export function initAccount() {
   themeBtn.classList.add('theme-row');
   account.querySelector('.acct-out').addEventListener('click', API.signOut);
   header.append(account);
-  refit();
 }

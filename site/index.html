@@ -33,47 +33,68 @@
   <header class="site-header">
     <a class="brand" href="#/"><img class="mark-light" src="img/mark.svg" alt="" width="48" height="28"><img class="mark-dark" src="img/mark-on-dark.svg" alt="" width="48" height="28"><span class="brand-name" data-i18n>Family tree</span></a>
     <span id="build-badge" class="build-badge" hidden></span>
-    <nav class="site-nav" aria-label="Main" data-i18n-attr="aria-label"><div class="nav-links">
-        <a href="#/" data-i18n>Home</a>
-        <a href="#/tree" data-i18n>Tree</a>
-        <a href="#/full-tree" data-i18n>Full tree</a>
-        <a href="#/timeline" data-i18n>Timeline</a>
-        <a href="#/map" data-i18n>Map</a>
-        <a href="#/cloud" data-i18n>Image cloud</a>
-        <a href="#/albums" data-i18n>Albums</a>
-        <a href="#/surnames" data-i18n>Surnames</a>
-        <a href="#/places" data-i18n>Places</a>
-        <a href="#/research" data-i18n>Research</a>
+    <nav class="site-nav" aria-label="Main" data-i18n-attr="aria-label"><div class="hd-menu room" data-room="family">
+        <button class="hd-trigger" type="button" aria-expanded="false" aria-controls="room-family"><span class="room-label" data-i18n>Family</span><svg class="i-chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg></button>
+        <div id="room-family" class="hd-panel room-panel" hidden>
+          <a href="#/tree"><span class="rl-name" data-i18n>Tree</span><span class="rl-desc" data-i18n>One person with their parents and children</span></a>
+          <a href="#/full-tree"><span class="rl-name" data-i18n>Full tree</span><span class="rl-desc" data-i18n>Everyone at once</span></a>
+          <a href="#/surnames"><span class="rl-name" data-i18n>Surnames</span><span class="rl-desc" data-i18n>Every family name and who carried it</span></a>
+          <a href="#/relationship"><span class="rl-name" data-i18n>How are they related?</span><span class="rl-desc" data-i18n>The line between two people</span></a>
+          <a href="#/book"><span class="rl-name" data-i18n>Family book</span><span class="rl-desc" data-i18n>Ancestors or descendants, to print</span></a>
+          <a href="#/poster"><span class="rl-name" data-i18n>Pedigree poster</span><span class="rl-desc" data-i18n>An ancestor chart to print</span></a>
+        </div>
       </div>
-      <div class="hd-menu nav-more" hidden>
-        <button class="hd-trigger" type="button" aria-expanded="false" aria-controls="nav-more-panel">
-          <svg class="i-menu" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></svg>
-          <span class="more-label">More</span>
-          <svg class="i-chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg>
-        </button>
-        <div id="nav-more-panel" class="hd-panel" hidden></div>
+      <div class="hd-menu room" data-room="places">
+        <button class="hd-trigger" type="button" aria-expanded="false" aria-controls="room-places"><span class="room-label" data-i18n>Places & time</span><svg class="i-chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg></button>
+        <div id="room-places" class="hd-panel room-panel" hidden>
+          <a href="#/map"><span class="rl-name" data-i18n>Map</span><span class="rl-desc" data-i18n>Where they were, year by year</span></a>
+          <a href="#/timeline"><span class="rl-name" data-i18n>Timeline</span><span class="rl-desc" data-i18n>Photos, events and world history, year by year</span></a>
+          <a href="#/places"><span class="rl-name" data-i18n>Places</span><span class="rl-desc" data-i18n>Every place and what happened there</span></a>
+        </div>
+      </div>
+      <div class="hd-menu room" data-room="photos">
+        <button class="hd-trigger" type="button" aria-expanded="false" aria-controls="room-photos"><span class="room-label" data-i18n>Photos</span><svg class="i-chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg></button>
+        <div id="room-photos" class="hd-panel room-panel" hidden>
+          <a href="#/albums"><span class="rl-name" data-i18n>Albums</span><span class="rl-desc" data-i18n>Every photo, album by album</span></a>
+          <a href="#/cloud"><span class="rl-name" data-i18n>Image cloud</span><span class="rl-desc" data-i18n>Each person with their photos, through time</span></a>
+          <a href="#/faces" data-needs="server" hidden><span class="rl-name" data-i18n>Who is this?</span><span class="rl-desc" data-i18n>Faces nobody has named yet</span></a>
+        </div>
+      </div>
+      <div class="hd-menu room" data-room="research">
+        <button class="hd-trigger" type="button" aria-expanded="false" aria-controls="room-research"><span class="room-label" data-i18n>Research</span><svg class="i-chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg></button>
+        <div id="room-research" class="hd-panel room-panel" hidden>
+          <a href="#/research"><span class="rl-name" data-i18n>Research</span><span class="rl-desc" data-i18n>Findings from the archives, with their sources</span></a>
+          <a href="#/todo" data-needs="edit" hidden><span class="rl-name" data-i18n>To do</span><span class="rl-desc" data-i18n>What in the tree may need putting right</span></a>
+        </div>
       </div>
     </nav>
     <form id="search-form" class="search" role="search" autocomplete="off">
-      <label for="search-q" class="sr-only" data-i18n>Search people</label>
+      <label for="search-q" class="sr-only" data-i18n>Search people and pages</label>
       <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="m16 16 4 4"/></svg>
-      <input id="search-q" type="search" placeholder="Search people" role="combobox" data-i18n-attr="placeholder"
+      <input id="search-q" type="search" placeholder="Search people and pages" role="combobox" data-i18n-attr="placeholder"
         aria-autocomplete="list" aria-expanded="false" aria-controls="search-suggest" aria-keyshortcuts="/"><kbd class="search-key" aria-hidden="true">/</kbd>
       <button class="search-close btn btn-quiet" type="button" data-i18n>Cancel</button>
-      <ul id="search-suggest" role="listbox" aria-label="Matching people" data-i18n-attr="aria-label" hidden></ul>
+      <ul id="search-suggest" role="listbox" aria-label="Matching people and pages" data-i18n-attr="aria-label" hidden></ul>
     </form>
-    <button class="search-open btn btn-icon" type="button" aria-label="Search people" data-i18n-attr="aria-label"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="m16 16 4 4"/></svg>
+    <button class="search-open btn btn-icon" type="button" aria-label="Search people and pages" data-i18n-attr="aria-label"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="m16 16 4 4"/></svg>
     </button>
+    <a class="whats-new" href="#/whats-new" data-needs="server" hidden><span data-i18n>What's new</span></a>
     <button id="theme-toggle" class="btn btn-icon" type="button" aria-pressed="false" aria-label="Dark theme" data-i18n-attr="aria-label"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.5 5.5 0 0 1-7.54-7.54A9.4 9.4 0 0 0 12 3z"/></svg>
       <span class="theme-label" data-i18n>Dark theme</span>
     </button>
   </header>
+  <nav class="room-tabs" aria-labelledby="room-tabs-label" hidden><span id="room-tabs-label" class="rt-room"></span><div class="rt-links"></div></nav>
   <main id="app" tabindex="-1">
     <div class="loading" role="status"><span class="spinner" aria-hidden="true"></span> <span data-i18n>Loading family tree…</span></div>
   </main>
   <footer class="site-footer">
     <p><span id="footer-meta"></span><span id="footer-source"></span></p>
   </footer>
+  <nav class="room-bar" aria-label="Main" data-i18n-attr="aria-label"><a href="#/tree" data-room="family"><span data-i18n>Family</span></a>
+    <a href="#/map" data-room="places"><span data-i18n>Places & time</span></a>
+    <a href="#/albums" data-room="photos"><span data-i18n>Photos</span></a>
+    <a href="#/research" data-room="research"><span data-i18n>Research</span></a>
+  </nav>
   <noscript><p class="panel">This site needs JavaScript to show the family tree.</p></noscript>
 </body>
 </html>
