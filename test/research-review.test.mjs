@@ -36,7 +36,7 @@ before(async () => {
   server = http.createServer((req, res) => {
     hits.push(req.url);
     if (req.url === '/record/12') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end('<main><h1>Baptisms 1875</h1><p>No. 12: Carl, son of Bo Example and Anna, baptised 2 May 1875 in Bækby church.</p></main>'); }
-    if (req.url === '/record/13') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end('<main><h1>Burials 1899</h1><p>No. 4: Maria Olsdatter, widow, aged 70.</p></main>'); }
+    if (req.url === '/record/13') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end('<main><h1>Burials 1899</h1><p>No. 4: Maria Testdatter, widow, aged 70.</p></main>'); }
     res.writeHead(404); res.end('not found');
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -61,7 +61,7 @@ test('a page backs up a finding when it shows its quote, name and year', () => {
   assert.deepEqual(missingIn(page, { quote: 'Carl, son of Bo Example and Anna', date: { iso: '1875-05-02' } }, carl), []);
   assert.deepEqual(missingIn(page, { quote: 'Carl son of Bo Exampel and Anna', date: { raw: '1875' } }, carl), [], 'one word spelt otherwise is fine');
   assert.deepEqual(missingIn(page, { quote: 'Carl, son of Oswin Quarrel and Edda', date: { iso: '1876' } }, carl), ['quote', 'year']);
-  assert.deepEqual(missingIn(page, {}, { name: { given: 'Maria', surname: 'Olsdatter' } }), ['name']);
+  assert.deepEqual(missingIn(page, {}, { name: { given: 'Maria', surname: 'Testdatter' } }), ['name']);
   assert.equal(norm('Bækby  Sogn'), 'baekby sogn');
 });
 
