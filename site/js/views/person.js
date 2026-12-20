@@ -401,7 +401,8 @@ export function renderPerson(app, id) {
           <a class="btn" href="#/tree/${encodeURIComponent(p.id)}">View in tree</a>
           ${priv ? '' : html`<a class="btn" href="#/map?person=${encodeURIComponent(p.id)}">Show on map</a>`}
           ${API.canEdit() ? html`<button type="button" class="btn" data-edit>Edit details</button>
-            <button type="button" class="btn" data-add-relative>Add relative</button>` : ''}
+            <button type="button" class="btn" data-add-relative>Add relative</button>
+            <button type="button" class="btn" data-add-media>Add photos or files</button>` : ''}
         </div>
         ${outLinks.length ? html`<p class="out-links muted small">Also on ${outLinks.map((l, i) => html`${i ? (i === outLinks.length - 1 ? ' and ' : ', ') : ''}<a href="${l.url}" target="_blank" rel="noopener noreferrer">${l.label}<span aria-hidden="true"> ↗</span></a>`)}</p>` : ''}
       </div>
@@ -450,6 +451,14 @@ export function renderPerson(app, id) {
     app.querySelector('[data-edit]')?.addEventListener('click', async (e) => (await load()).openEditPerson(p, e.currentTarget));
     app.querySelector('[data-add-relative]')?.addEventListener('click', async (e) => (await load()).openAddRelative(p, e.currentTarget));
     app.querySelector('[data-history]')?.addEventListener('click', async (e) => (await load()).openHistory(p, e.currentTarget));
+    app.querySelector('[data-add-media]')?.addEventListener('click', async (e) => (await load()).openAddMedia(p, e.currentTarget));
+    // "Change or remove" beside the photos, when some of them are this person's to change
+    load().then((m) => {
+      if (!(p.media || []).some(m.mayChangeFile)) return;
+      const at = app.querySelector('[data-add-media]');
+      at?.insertAdjacentHTML('afterend', '<button type="button" class="btn" data-manage-media>Change or remove files</button>');
+      app.querySelector('[data-manage-media]')?.addEventListener('click', async (e) => m.openManageMedia(p, e.currentTarget));
+    });
   }
   document.title = `${D.displayName(p)} · ${document.body.dataset.siteTitle || 'Family tree'}`;
 }

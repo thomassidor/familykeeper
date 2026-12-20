@@ -1161,3 +1161,16 @@ button.chip { font: inherit; cursor: pointer; }
 .dup-choice { margin: .3rem 0; }
 @media (max-width: 40rem) { .dup-two { grid-template-columns: 1fr; } .dup-eq { display: none; } }
 .tree-parents { font-size: .9rem; } .tree-parents select { margin-left: .3rem; }
+
+/* adding and changing photos and files */
+.pm-files, .pm-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .7rem; }
+.pm-file { border-left: 3px solid var(--border); padding-left: .6rem; }
+.pm-row { display: grid; grid-template-columns: 2fr 1fr; gap: .4rem; margin-top: .3rem; }
+.pp-chips { list-style: none; margin: .2rem 0; padding: 0; display: flex; flex-wrap: wrap; gap: .3rem; }
+.pp-chips li { display: inline-flex; align-items: center; gap: .2rem; border: 1px solid var(--border); border-radius: 999px; padding: 0 .2rem 0 .6rem; font-size: .9rem; }
+.pm-item { display: grid; grid-template-columns: 5.5rem 1fr; gap: .8rem; border-bottom: 1px solid var(--border); padding-bottom: .7rem; }
+.pm-thumb img { width: 5.5rem; height: 5.5rem; object-fit: cover; border-radius: var(--radius-sm); }
+.pm-thumb span { font-size: 2.4rem; }
+.pm-actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .2rem 0 0; }
+@media (max-width: 40rem) { .pm-row { grid-template-columns: 1fr; } .pm-item { grid-template-columns: 1fr; } }
+.pm-item > p { grid-column: 1 / -1; }
