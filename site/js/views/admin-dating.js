@@ -24,6 +24,20 @@ function mediaIndex() {
 const conf = (ph) => (ph.status === 'not-a-photo' ? 'not' : ph.estimate?.confidence || 'undated');
 const needsReview = (ph) => ph.status !== 'not-a-photo' && ph.status !== 'manual'
   && (!ph.estimate || ph.estimate.confidence === 'possible' || ph.conflicts > 0 || ph.split);
+const MAX_PX = 80;   // pixels per year, zoomed in all the way
+const MIN_YEARS = 12;
+/** The years the timeline shows: those of the photos on the list (the estimate, else the possible years), a little padded. */
+export function span(rows, now = NOW) {
+  const ys = rows.flatMap((ph) => { const r = ph.estimate || ph.hard; return r ? [r.from, r.to] : []; }).filter((y) => y > 1700);
+  if (!ys.length) return { start: now - 30, end: now + 2 };
+  let start = Math.max(1840, Math.min(...ys) - 2), end = Math.min(now + 2, Math.max(...ys) + 3);
+  if (end - start < MIN_YEARS) {
+    const extra = MIN_YEARS - (end - start);
+    end = Math.min(now + 2, end + Math.ceil(extra / 2));
+    start = end - MIN_YEARS;
+  }
+  return { start, end };
+}
 const centre = (ph) => ph.estimate?.year ?? (ph.hard ? (ph.hard.from + ph.hard.to) / 2 : 9999);
 
 export async function renderAdminDating(app, params) {
@@ -33,8 +47,11 @@ export async function renderAdminDating(app, params) {
   const state = {
     filter: params.get('f') || sessionStorage.getItem('adm.filter') || 'open',
     sort: sessionStorage.getItem('adm.sort') || 'year',
-    px: Number(sessionStorage.getItem('adm.px')) || 0,   // 0 = fit the window
+    px: 0,   // 0 = fit the years of the list to the window
   };
+  // a zoom is kept for the list it was made on (back from a photo), not for another one
+  const zoom = (() => { try { return JSON.parse(sessionStorage.getItem('adm.zoom')); } catch { return null; } })();
+  if (zoom?.f === state.filter) state.px = Number(zoom.px) || 0;
   let stop = false, busy = false;
 
   app.innerHTML = String(html`<section class="adm adm-dating" aria-labelledby="adm-h">
@@ -106,16 +123,15 @@ export async function renderAdminDating(app, params) {
 
     const rows = visible();
     sessionStorage.setItem('adm.order', JSON.stringify(rows.map((r) => r.key)));
-    const years = rows.flatMap((ph) => [ph.hard?.from, ph.estimate?.from].filter((y) => y && y > 1700));
-    const start = Math.max(1840, Math.floor((Math.min(...years, NOW - 30) - 5) / 10) * 10);
-    const end = NOW + 2;
+    const { start, end } = span(rows);
     const avail = $('.adm-tl').clientWidth - $('.adm-label')?.offsetWidth || $('.adm-tl').clientWidth - 280;
-    const px = state.px || Math.max(3, Math.floor((avail - 16) / (end - start)));
+    const px = state.px || Math.min(MAX_PX, Math.max(3, Math.floor((avail - 16) / (end - start))));
     const W = (end - start) * px;
     const x = (y) => (Math.min(end, Math.max(start, y)) - start) * px;
+    const inView = (y) => y >= start && y < end;
 
     const ticks = [];
-    const step = px >= 20 ? 5 : px >= 8 ? 10 : 20;
+    const step = px >= 45 ? 1 : px >= 24 ? 2 : px >= 10 ? 5 : px >= 5 ? 10 : 20;
     for (let y = Math.ceil(start / step) * step; y <= end; y += step) ticks.push(y);
     $('.adm-axis').innerHTML = String(html`<div class="adm-axis-track" style="width:${W}px">${ticks.map((y) => html`<span style="left:${x(y)}px">${y}</span>`)}</div>`);
 
@@ -141,8 +157,8 @@ export async function renderAdminDating(app, params) {
         <a class="adm-track" href="${href}" style="width:${W}px" title="${tip}" tabindex="-1" aria-hidden="true">
           ${ph.hard ? html`<span class="adm-hard" style="left:${x(ph.hard.from)}px;width:${Math.max(2, x(ph.hard.to + 1) - x(ph.hard.from))}px"></span>` : ''}
           ${e ? html`<span class="adm-bar" style="left:${x(e.from)}px;width:${Math.max(4, x(e.to + 1) - x(e.from))}px"></span><span class="adm-dot" style="left:${x(e.year + 0.5)}px"></span>` : ''}
-          ${ph.sourceDate?.year ? html`<span class="adm-src ${ph.sourceDatePlausible === false ? 'scan' : ''}" style="left:${x(ph.sourceDate.year + 0.5)}px" title="${t('Date given by {source}: {date}', { source: ph.sourceLabel, date: ph.sourceDate.raw })}">◆</span>` : ''}
-          ${ph.uploadedYear ? html`<span class="adm-up" style="left:${x(ph.uploadedYear + 0.5)}px"></span>` : ''}
+          ${ph.sourceDate?.year && inView(ph.sourceDate.year) ? html`<span class="adm-src ${ph.sourceDatePlausible === false ? 'scan' : ''}" style="left:${x(ph.sourceDate.year + 0.5)}px" title="${t('Date given by {source}: {date}', { source: ph.sourceLabel, date: ph.sourceDate.raw })}">◆</span>` : ''}
+          ${ph.uploadedYear && inView(ph.uploadedYear) ? html`<span class="adm-up" style="left:${x(ph.uploadedYear + 0.5)}px"></span>` : ''}
         </a>
       </li>`;
     })}`);
@@ -156,13 +172,18 @@ export async function renderAdminDating(app, params) {
     btn.textContent = busy ? t('Stop') : tn(todo.length, 'Analyse {n} photo with AI', 'Analyse {n} photos with AI');
   }
 
-  app.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => { state.filter = b.dataset.f; sessionStorage.setItem('adm.filter', state.filter); render(); }));
+  app.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => {
+    state.filter = b.dataset.f; sessionStorage.setItem('adm.filter', state.filter);
+    // another list, other years: fit the timeline to them again
+    state.px = 0; sessionStorage.removeItem('adm.zoom');
+    render(); $('.adm-tl').scrollLeft = 0;
+  }));
   $('.adm-sort select').addEventListener('change', (e) => { state.sort = e.target.value; sessionStorage.setItem('adm.sort', state.sort); render(); });
   app.querySelectorAll('[data-z]').forEach((b) => b.addEventListener('click', () => {
     const tl = $('.adm-tl'), cur = Number(tl.style.getPropertyValue('--px').replace('px', '')) || 6;
     const mid = (tl.scrollLeft + tl.clientWidth / 2) / cur;
-    state.px = Math.min(40, Math.max(3, Math.round(cur * (b.dataset.z > 0 ? 1.4 : 1 / 1.4))));
-    sessionStorage.setItem('adm.px', state.px); render();
+    state.px = Math.min(MAX_PX, Math.max(3, Math.round(cur * (b.dataset.z > 0 ? 1.4 : 1 / 1.4))));
+    sessionStorage.setItem('adm.zoom', JSON.stringify({ f: state.filter, px: state.px })); render();
     tl.scrollLeft = mid * state.px - tl.clientWidth / 2;
   }));
   $('.adm-ai').addEventListener('click', async () => {
