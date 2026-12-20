@@ -218,8 +218,11 @@ export function renderCloud(app) {
 
   const vp = app.querySelector('.tree-viewport');
   const page = app.querySelector('.cloud-page');
-  setupPanZoom(vp, app.querySelector('.tree-canvas'), { x: ox, y: oy }, { w: cw, h: ch }, {
-    start: 'fit', minK: 0.04, maxK: 3,
+  // start near the person the tree starts from, close enough to see the photos; ⤢ shows everything
+  const rootNode = nodes.find((n) => n.c.p.id === D.rootId());
+  const home = rootNode ? { x: rootNode.x + ox, y: rootNode.y + oy } : { x: ox, y: oy };
+  setupPanZoom(vp, app.querySelector('.tree-canvas'), home, { w: cw, h: ch }, {
+    start: rootNode ? { ...home, k: 0.55 } : 'fit', minK: 0.04, maxK: 3,
     onZoom: (k) => { page.classList.toggle('far', k < 0.35); page.classList.toggle('mid', k >= 0.35 && k < 0.7); },
   });
 

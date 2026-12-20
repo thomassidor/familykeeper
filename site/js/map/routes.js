@@ -21,10 +21,28 @@ export function placeIndex(placesJson, norm = (s) => String(s).toLowerCase().rep
     if (!Array.isArray(v) || !Number.isFinite(v[0]) || !Number.isFinite(v[1])) continue;
     const id = `${v[0].toFixed(4)},${v[1].toFixed(4)}`;
     let loc = byCoord.get(id);
-    if (!loc) { loc = { id, lat: v[0], lon: v[1], kind: v[2] || 'town' }; byCoord.set(id, loc); }
+    if (!loc) { loc = { id, lat: v[0], lon: v[1], kind: v[2] || 'town', label: typeof v[3] === 'string' ? v[3] : null }; byCoord.set(id, loc); }
     byName.set(norm(name), loc);
   }
   return (name) => (name ? byName.get(norm(name)) || null : null);
+}
+
+/**
+ * One name for a place written several ways ("ST MARY HOSPITAL", "Millbrook", "Millbrook, Westshire"): the
+ * shortest written name that the found label contains (the town); else, for a name the label does not
+ * contain (a hospital), the label's first part; else the shortest written name.
+ */
+export function placeTitle(loc, names, fold = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()) {
+  const first = (s) => {
+    const t = String(s || '').split(',')[0].trim();
+    return t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[\s-])\p{L}/gu, (c) => c.toUpperCase()) : t;
+  };
+  const written = [...new Set([...names].map(first).filter(Boolean))].sort((a, b) => a.length - b.length);
+  const label = loc?.label ? fold(loc.label) : '';
+  const inLabel = label ? written.find((n) => label.includes(fold(n))) : null;
+  if (inLabel) return inLabel;
+  if (loc?.label && !isVague(loc)) return first(loc.label);
+  return written[0] || '?';
 }
 
 /** A place too vague to stand for where someone was (a country, a region). */

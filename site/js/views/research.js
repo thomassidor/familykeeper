@@ -9,7 +9,8 @@ const arr = (x) => (Array.isArray(x) ? x : []);
 
 /** Free text with person ids ("I12", "R-anna", "P-1234567") turned into links to those people. */
 export function linkIds(text) {
-  const parts = String(text ?? '').split(/\b([A-Z]{0,3}-?[A-Z]?\d{2,19})\b/);
+  // research notes compare with the data file ("Not in tree.json."): readers know it as the family tree
+  const parts = String(text ?? '').replace(/\btree\.json\b/g, 'the family tree').split(/\b([A-Z]{0,3}-?[A-Z]?\d{2,19})\b/);
   return html`${parts.map((part, i) => {
     if (i % 2 === 0) return part;
     const o = D.person(part);
@@ -94,7 +95,7 @@ function findingItem(f) {
   return html`<li class="finding" id="finding-${f.id}">
     <div class="finding-head">${confidenceBadge(f.confidence)}
       <strong>${f.title || humanize(f.eventType || f.kind || 'finding')}</strong>
-      ${d ? html`<span class="muted">· ${formatDate(d)}</span>` : ''}</div>
+      ${d ? html`<span class="muted finding-date">${formatDate(d)}</span>` : ''}</div>
     ${f.place ? html`<div class="finding-place">${tidy(f.place)}</div>` : ''}
     ${f.description ? html`<p>${linkIds(f.description)}</p>` : ''}
     ${f.quote ? html`<blockquote class="finding-quote" lang="und">${f.quote}</blockquote>` : ''}

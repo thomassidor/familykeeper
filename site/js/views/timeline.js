@@ -74,7 +74,8 @@ export function renderTimeline(app, params) {
       </div>
       <div class="tl-cursor" aria-hidden="true"></div>
     </div>
-    <p class="tree-hint muted">Scroll or drag to move through time; Shift + scroll moves the events up and down. Bigger photos and bold events are the more significant ones: your direct line, marriages and big moves. ✓ = checked in the original records. Photos marked ≈ have an estimated date that is not confirmed; point at one to see the years it was probably taken in. Dashed photos are undated and shown within the person's lifetime.</p>
+    <p class="tree-hint muted">Scroll or drag to move through time (Shift + scroll: up and down). Quiet years are squeezed: the axis is dashed there.
+      Bold = your direct line, marriages and big moves · ✓ checked in the records · ≈ estimated photo date · dashed photo = undated.</p>
   </section>`);
 
   const photoBox = app.querySelector('.tl-photos');
@@ -173,11 +174,13 @@ export function renderTimeline(app, params) {
     let lastLabel = -1e9;
     for (let y = start; y <= end; y++) {
       const w = scale.yearWidth(y);
-      const step = [1, 2, 5, 10, 20, 50, 100].find((st) => st * w >= 52) || 100;
+      // round steps only (1, 5, 10, 25, 50, 100 years), so the labels read as a scale even where
+      // quiet stretches of time are squeezed
+      const step = [1, 5, 10, 25, 50, 100].find((st) => st * w >= 56) || 100;
       const x = X(y);
       const major = y % 10 === 0;
       if (w >= 3 || major) ticks.push(html`<line x1="${x}" x2="${x}" y1="0" y2="${major ? 12 : 6}" class="${major ? 'major' : ''}"/>`);
-      if (y % step === 0 && x - lastLabel >= 40) { ticks.push(html`<text x="${x}" y="30">${y}</text>`); lastLabel = x; }
+      if (y % step === 0 && x - lastLabel >= 48) { ticks.push(html`<text x="${x}" y="30">${y}</text>`); lastLabel = x; }
     }
     // squeezed stretches of time are drawn dashed
     const segs = [];

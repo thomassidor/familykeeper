@@ -1,0 +1,20 @@
+// The admin start page: what each admin page is for, one click away.
+import { html } from '../util.js';
+import { adminNav } from './admin-nav.js';
+
+const PAGES = [
+  ['#/admin/log', 'Change log', 'Every change made on the site, newest first: who made it and what it was.'],
+  ['#/admin/users', 'Users', 'Who can sign in: personal codes and their roles, and the shared codes.'],
+  ['#/admin/places', 'Places', 'Where the places named in the tree are on the map. Put any of them right by hand.'],
+  ['#/admin/data', 'Data', 'The database at a glance: backups, GEDCOM import, the data folder and settings.'],
+  ['#/admin/research', 'Research', 'The research runs: pause it, its plan, the questions waiting for you, and its sources.'],
+  ['#/admin/dating', 'Photo dating', 'Every photo on one timeline, with the years it was probably taken in.'],
+];
+
+export function renderAdminHome(app) {
+  app.innerHTML = String(html`<section class="adm-page">
+    <header class="adm-head">${adminNav('')}<h1 tabindex="-1">Admin</h1></header>
+    <ul class="adm-home">${PAGES.map(([href, title, text]) => html`<li><a class="panel adm-card" href="${href}">
+      <strong>${title}</strong><span class="muted">${text}</span></a></li>`)}</ul>
+  </section>`);
+}

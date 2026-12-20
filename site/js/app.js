@@ -30,7 +30,7 @@ function route() {
   const full = ['tree', 'full-tree', 'timeline', 'cloud', 'map'].includes(view) || (view === 'admin' && arg !== 'photo');
   app.classList.toggle('wide', full);
   // a fixed, non-scrolling page only where the view scrolls inside itself (trees, the dating timeline)
-  document.body.classList.toggle('tree-mode', full && !(view === 'admin' && arg && arg !== 'dating'));
+  document.body.classList.toggle('tree-mode', full && !(view === 'admin' && arg !== 'dating'));
   Header.markCurrent(view);
   try {
     switch (view) {
@@ -48,6 +48,7 @@ function route() {
       case 'albums': renderAlbums(app, arg, parts[2], params); break;
       case 'admin': renderAdmin(parts.slice(1), params).catch((e) => { console.error(e); app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Something went wrong</h1><pre>${e?.message || e}</pre></section>`); }); break;
       default: app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Page not found</h1><p><a href="#/">Go to the start page</a></p></section>`);
+        document.title = `Page not found · ${document.body.dataset.siteTitle}`;
     }
   } catch (e) {
     console.error(e);
@@ -61,6 +62,7 @@ function route() {
   }
   route.ran = true;
   closeSuggest();
+  if (document.activeElement !== input) input.value = '';   // a search typed earlier does not follow you around
 }
 
 // ---------- admin pages (loaded only for admins) ----------
@@ -94,6 +96,10 @@ async function renderAdmin(rest, params) {
     const { renderAdminData } = await import('./views/admin-data.js');
     await renderAdminData(app, params);
     document.title = `Data · Admin · ${document.body.dataset.siteTitle}`;
+  } else if (!page) {
+    const { renderAdminHome } = await import('./views/admin-home.js');
+    renderAdminHome(app);
+    document.title = `Admin · ${document.body.dataset.siteTitle}`;
   } else {
     const { renderAdminDating } = await import('./views/admin-dating.js');
     await renderAdminDating(app, params);
@@ -110,8 +116,16 @@ export async function refreshOverlay() {
 export async function reloadTree(hash = null) {
   await D.loadTree();
   if (API.hasServer()) D.applyOverlay(await API.api('/api/overlay'));
-  document.getElementById('footer-meta').textContent = `${D.allPeople().length} people`;
+  footerMeta();
   if (hash && location.hash !== hash) location.hash = hash; else route();
+}
+
+/** "462 people · updated 20 Dec 2026": when a built site was made. Not the GEDCOM's export date:
+ *  once the tree is edited on the site, that says nothing about how current it is. */
+function footerMeta() {
+  const at = D.meta()?.build?.builtAt;
+  const d = at && !Number.isNaN(Date.parse(at)) ? new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null;
+  document.getElementById('footer-meta').textContent = `${D.allPeople().length} people${d ? ` · updated ${d}` : ''}`;
 }
 
 // ---------- header search with suggestions (combobox) ----------
@@ -133,8 +147,15 @@ const suggest = debounce(() => {
   const q = input.value.trim();
   if (!q) { closeSuggest(); return; }
   const res = D.search(q, 8);
-  list.innerHTML = String(html`${res.map((p, i) => html`<li role="option" id="sg-${i}" aria-selected="false" data-id="${p.id}">
-    <span class="sg-name">${D.displayName(p)}</span> <span class="sg-years">${D.lifeYears(p)}</span></li>`)}
+  const more = res.length === 8;
+  list.innerHTML = String(html`${res.map((p, i) => {
+    const ph = D.isPrivate(p) ? null : D.primaryPhoto(p);
+    const why = D.searchHint(p, q);
+    return html`<li role="option" id="sg-${i}" aria-selected="false" data-id="${p.id}">
+    <img src="${ph ? D.thumbUrl(ph, 'sm') : D.silhouette(p)}" alt="" width="28" height="28" loading="lazy" decoding="async">
+    <span class="sg-text"><span class="sg-name">${D.displayName(p)}</span>${why ? html`<span class="sg-why">${why}</span>` : ''}</span> <span class="sg-years">${D.lifeYears(p)}</span></li>`;
+  })}
+    ${more ? html`<li role="option" id="sg-all" aria-selected="false" data-all="1" class="sg-all">All results for “${q}”</li>` : ''}
     ${res.length ? '' : html`<li class="sg-empty" aria-disabled="true">No matches</li>`}`);
   list.hidden = false;
   input.setAttribute('aria-expanded', 'true');
@@ -149,17 +170,21 @@ input.addEventListener('keydown', (e) => {
   else if (e.key === 'Enter' && active >= 0) {
     e.preventDefault();
     const el = list.querySelectorAll('[role=option]')[active];
-    if (el) { location.hash = `#/person/${encodeURIComponent(el.dataset.id)}`; input.value = ''; }
+    if (el) pick(el);
   }
 });
 list.addEventListener('mousedown', (e) => {
   const el = e.target.closest('[role=option]');
   if (!el) return;
   e.preventDefault();
-  location.hash = `#/person/${encodeURIComponent(el.dataset.id)}`;
+  pick(el);
+});
+function pick(el) {
+  if (el.dataset.all) location.hash = `#/search?q=${encodeURIComponent(input.value.trim())}`;
+  else location.hash = `#/person/${encodeURIComponent(el.dataset.id)}`;
   input.value = '';
   closeSuggest();
-});
+}
 input.addEventListener('blur', () => setTimeout(closeSuggest, 150));
 form.addEventListener('submit', (e) => {
   e.preventDefault();
@@ -196,11 +221,9 @@ document.addEventListener('keydown', (e) => {
   const mode = D.buildMode();
   if (mode === 'dev') {   // the private build is the normal site: no banner
     Header.showBuildBadge('Dev preview', 'Dev preview: unfiltered data');
-  }
-  const ex = D.meta()?.exportedAt;
-  document.getElementById('footer-meta').textContent = `${D.allPeople().length} people${ex ? ` · data exported ${ex}` : ''}`;
-  const from = D.meta()?.sourceSystem;
-  document.getElementById('footer-source').textContent = ` · Built with familykeeper${from ? ` from a ${D.primaryLabel()} GEDCOM export` : ''}`;
+  } else Header.hideBuildBadge();
+  footerMeta();
+  document.getElementById('footer-source').textContent = ' · Built with familykeeper';
   bindFindingImages(app);
   if (withServer) Header.initAccount();
   addEventListener('hashchange', route);

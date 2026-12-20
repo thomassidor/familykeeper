@@ -34,10 +34,11 @@ export function personCard(p, extra = '') {
   if (!p) return '';
   const ph = D.isPrivate(p) ? null : D.primaryPhoto(p);
   const sex = p.sex === 'M' ? 'm' : p.sex === 'F' ? 'f' : 'u';
+  const meta = [D.lifeYears(p), extra].filter((x) => x && String(x).trim());
   return html`<a class="pcard sex-${sex}" href="#/person/${encodeURIComponent(p.id)}">
     <img src="${ph ? D.thumbUrl(ph, 'sm') : D.silhouette(p)}" alt="" loading="lazy" decoding="async" width="56" height="56">
     <span class="pcard-text"><span class="pcard-name">${D.displayName(p)}</span>
-    <span class="pcard-meta">${D.lifeYears(p)}${extra ? html` · ${extra}` : ''}</span></span></a>`;
+    ${meta.length ? html`<span class="pcard-meta">${meta.map((x, i) => html`${i ? ' · ' : ''}${x}`)}</span>` : ''}</span></a>`;
 }
 
 function relWord(p, m, f, n) { return p?.sex === 'M' ? m : p?.sex === 'F' ? f : n; }
@@ -48,7 +49,13 @@ function eventRow(ev, birth, { who = null, family = false, label: forced = null 
   if (ev.subtype && t === 'event') label = cap(ev.subtype);
   if (forced) label = forced;
   const what = [];
-  if (ev.value && !['birth', 'death'].includes(t)) what.push(html`<span class="ev-value">${tidy(ev.value)}</span>`);
+  if (ev.value && !['birth', 'death'].includes(t)) {
+    // a value that starts with the label ("Baptised 29 March 1937 in …") does not repeat it
+    let v = tidy(String(ev.value));
+    const lead = v.slice(0, label.length);
+    if (lead.toLowerCase() === label.toLowerCase() && /^[\s,:.–-]/.test(v.slice(label.length) || ' ')) v = v.slice(label.length).replace(/^[\s,:.–-]+/, '');
+    if (v) what.push(html`<span class="ev-value">${v}</span>`);
+  }
   if (who) what.push(who);
   const place = ev.placeLabel || ev.place;
   const age = birth && ev.date && t !== 'birth' && !family ? ageBetween(birth, ev.date) : null;
@@ -67,6 +74,8 @@ function timeline(p) {
   const seen = new Set();
   for (const ev of arr(p.events)) {
     if (!ev || typeof ev !== 'object') continue;
+    // an event with nothing in it (an occupation with no title, no date, no place) says nothing
+    if (!['birth', 'death', 'burial', 'cremation'].includes(ev.type) && dateKey(ev.date) == null && !ev.date?.raw && !(ev.value && String(ev.value).trim()) && !ev.place && !ev.placeLabel && !ev.subtype) continue;
     const sig = JSON.stringify([ev.type, ev.date?.raw, ev.place, ev.value, ev.placeLabel]);
     if (seen.has(sig)) continue; // the GEDCOM sometimes repeats events
     seen.add(sig);
@@ -198,23 +207,37 @@ export function photoCaption(m, p) {
   if (tagged.length) {
     lines.push(html`<span class="lb-tagged">In this photo: ${tagged.map((x, i) => html`${i ? ', ' : ''}<a href="#/person/${encodeURIComponent(x.id)}" data-person="${x.id}">${D.displayName(x)}</a>`)}${m.taggedOutsideTree ? html` <span class="muted">+${m.taggedOutsideTree} not in this tree</span>` : ''}</span>`);
   }
-  if (m.tagNote) lines.push(html`<span class="lb-meta muted">Tags corrected: ${m.tagNote}</span>`);
+  // why the tags were changed is a note for the people who edit, not for every reader
+  if (m.tagNote && API.canEdit()) lines.push(html`<span class="lb-meta muted">Tags corrected: ${m.tagNote}</span>`);
   if (m.uploadedBy || m.attribution) lines.push(html`<span class="lb-credit muted">${m.attribution ? `© ${m.attribution}` : `Shared on ${D.systemLabel(m.origin)} by ${m.uploadedBy}`}${m.sourceUrl ? html` · <a href="${m.sourceUrl}" target="_blank" rel="noopener noreferrer">${m.album || 'source'} ↗</a>` : ''}</span>`);
   return html`${lines}`;
 }
 
-function gallery(p) {
+/** A person's photos oldest first; undated ones after the dated, in the order they came. */
+export function photosInOrder(p) {
   const ph = D.photos(p);
+  const year = (m) => { const d = photoDate(m, p); return d ? (d.year ?? d.from ?? null) : null; };
+  return ph.map((m, i) => ({ m, i, y: year(m) }))
+    .sort((a, b) => (a.y == null) - (b.y == null) || (a.y ?? 0) - (b.y ?? 0) || a.i - b.i)
+    .map((x) => x.m);
+}
+
+const GALLERY_FIRST = 24;   // more than this: the rest behind "Show all"
+
+function gallery(p) {
+  const ph = photosInOrder(p);
   if (!ph.length) return '';
-  return html`<section class="panel" aria-labelledby="h-photos"><h2 id="h-photos">Photos <span class="muted">(${ph.length})</span></h2>
-    <ul class="gallery">${ph.map((m, i) => {
+  const more = ph.length > GALLERY_FIRST + 6;
+  return html`<section class="panel person-photos" aria-labelledby="h-photos"><h2 id="h-photos">Photos <span class="muted">(${ph.length})</span></h2>
+    <ul class="gallery${more ? ' gallery-cut' : ''}">${ph.map((m, i) => {
       const n = arr(m.tagged).length;
       const d = photoDate(m, p);
       const label = [m.caption || m.title, d ? (isEstimate(d) ? `${d.text}, estimated` : `dated ${d.text}`) : null, n > 1 ? `${n} people` : null].filter(Boolean).join(', ');
       return html`<li><button type="button" class="gallery-item" data-index="${i}" aria-label="Open photo ${i + 1} of ${ph.length}${label ? ': ' + label : ''}">
       <img src="${D.thumbUrl(m)}" alt="${m.caption || m.title || ''}" loading="lazy" decoding="async">
-      ${d || n > 1 ? html`<span class="gallery-meta${isEstimate(d) ? ' est' : ''}" aria-hidden="true">${d ? (isEstimate(d) ? `≈ ${d.year}` : d.short) : ''}${n > 1 ? html`${d ? ' · ' : ''}👥 ${n}` : ''}</span>` : ''}</button></li>`;
-    })}</ul></section>`;
+      ${d || n > 1 ? html`<span class="gallery-meta${isEstimate(d) ? ' est' : ''}" aria-hidden="true">${d ? (isEstimate(d) ? `≈ ${d.year}` : d.short) : ''}${n > 1 ? html`${d ? ' · ' : ''}${n} people` : ''}</span>` : ''}</button></li>`;
+    })}</ul>
+    ${more ? html`<p class="gallery-more"><button type="button" class="btn" data-show-all-photos aria-expanded="false">Show all ${ph.length} photos</button></p>` : ''}</section>`;
 }
 
 function aboutSection(p) {
@@ -330,6 +353,7 @@ export function renderPerson(app, id) {
   const p = D.person(id);
   if (!p) {
     app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Person not found</h1><p>No one with id <code>${id}</code> is in this tree.</p><p><a href="#/">Go to the start page</a></p></section>`);
+    document.title = `Person not found · ${document.body.dataset.siteTitle || 'Family tree'}`;
     return;
   }
   const priv = D.isPrivate(p);
@@ -343,6 +367,8 @@ export function renderPerson(app, id) {
   const nameLine = [];
   if (married) nameLine.push(html`Married name: <strong>${D.givenName(p)} ${married}</strong>`);
   if (married && D.surname(p)) nameLine.push(html`born <strong>${D.surname(p)}</strong>`);
+  // links to the person elsewhere (Geni, a family website …): a line under the buttons, not more buttons
+  const outLinks = priv ? [] : arr(p.links).filter((l) => /^https?:\/\//.test(l?.url || ''));
 
   app.innerHTML = String(html`
   <article class="person">
@@ -361,8 +387,8 @@ export function renderPerson(app, id) {
           ${priv ? '' : html`<a class="btn" href="#/map?person=${encodeURIComponent(p.id)}">Show on map</a>`}
           ${API.canEdit() ? html`<button type="button" class="btn" data-edit>Edit details</button>
             <button type="button" class="btn" data-add-relative>Add relative</button>` : ''}
-          ${priv ? '' : arr(p.links).filter((l) => /^https?:\/\//.test(l?.url || '')).map((l) => html`<a class="btn btn-ghost" href="${l.url}" target="_blank" rel="noopener noreferrer">${l.system === 'web' ? l.label : `On ${l.label}`} ↗</a>`)}
         </div>
+        ${outLinks.length ? html`<p class="out-links muted small">Also on ${outLinks.map((l, i) => html`${i ? (i === outLinks.length - 1 ? ' and ' : ', ') : ''}<a href="${l.url}" target="_blank" rel="noopener noreferrer">${l.label}<span aria-hidden="true"> ↗</span></a>`)}</p>` : ''}
       </div>
     </header>
     ${dataNotesPanel(p)}
@@ -374,7 +400,6 @@ export function renderPerson(app, id) {
         ${aboutSection(p)}
         ${timeline(p)}
         ${researchPanel(p)}
-        ${gallery(p)}
       </div>
       <div class="col-side">
         ${familySection(p)}
@@ -384,14 +409,22 @@ export function renderPerson(app, id) {
         ${sourcesSection(p)}
         ${contactSection(p)}
       </div>
-    </div>`}
+    </div>
+    ${gallery(p)}`}
   </article>`);
 
-  const ph2 = priv ? [] : D.photos(p);
+  const ph2 = priv ? [] : photosInOrder(p);
   const items = ph2.map((m) => ({ src: D.mediaUrl(m), title: m.title || D.displayName(p), caption: String(photoCaption(m, p)), boxes: D.boxesFor(m) }));
-  app.querySelectorAll('.gallery-item').forEach((b) => b.addEventListener('click', () => openLightbox(items, +b.dataset.index, b)));
+  // closing the viewer goes back to the photo last shown, not the one first opened
+  const lbOpts = { openerFor: (i) => app.querySelector(`.gallery-item[data-index="${i}"]`) };
+  app.querySelectorAll('.gallery-item').forEach((b) => b.addEventListener('click', () => openLightbox(items, +b.dataset.index, b, lbOpts)));
   const hp = app.querySelector('[data-open-photo]');
   if (hp) hp.addEventListener('click', () => openLightbox(items, Math.max(0, ph2.indexOf(ph)), hp));
+  app.querySelector('[data-show-all-photos]')?.addEventListener('click', (e) => {
+    app.querySelector('.gallery-cut')?.classList.remove('gallery-cut');
+    e.currentTarget.closest('.gallery-more').remove();
+    app.querySelector(`.gallery-item[data-index="${GALLERY_FIRST}"]`)?.focus();
+  });
   app.querySelectorAll('[data-finding]').forEach((a) => a.addEventListener('click', (e) => {
     e.preventDefault();
     const el = document.getElementById(`finding-${a.dataset.finding}`);

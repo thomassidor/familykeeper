@@ -1,7 +1,32 @@
 // Overview / start page.
-import { html, tidy, plural } from '../util.js';
+import { html, tidy, plural, fixMojibake } from '../util.js';
 import * as D from '../data.js';
 import { personCard } from './person.js';
+import { placeIndex, placeTitle, isVague } from '../map/routes.js';
+
+const barsHtml = (top) => html`${top.map(([name, n]) => html`<li><span class="bar-label">${name}</span><span class="bar" style="--w:${Math.round((n / top[0][1]) * 100)}%"></span><span class="bar-n">${n}</span></li>`)}`;
+
+/**
+ * "Where they were born", counted again by where the places are (data/places.json, Admin → Places):
+ * a hospital counts for its town, and one town written several ways counts once.
+ */
+async function birthPlacesByLocation(list, people) {
+  let pj;
+  try { const r = await fetch(`${D.DATA_BASE}places.json`, { cache: 'no-cache' }); if (!r.ok) return; pj = await r.json(); } catch { return; }
+  const locate = placeIndex(pj, (s) => fixMojibake(String(s ?? '')).toLowerCase().replace(/\s+/g, ' ').trim());
+  const groups = new Map();
+  for (const p of people) {
+    const pl = D.birthEvent(p)?.placeLabel || D.birthEvent(p)?.place;
+    if (!pl) continue;
+    const loc = locate(pl);
+    const key = loc && !isVague(loc) ? loc.id : `name:${tidy(pl.split(',')[0].trim())}`;
+    const g = groups.get(key) || groups.set(key, { loc: loc && !isVague(loc) ? loc : null, names: new Set(), n: 0 }).get(key);
+    g.names.add(pl); g.n++;
+  }
+  const top = [...groups.values()].sort((a, b) => b.n - a.n).slice(0, 12)
+    .map((g) => [g.loc ? placeTitle(g.loc, g.names) : tidy([...g.names][0].split(',')[0].trim()), g.n]);
+  if (top.length && list.isConnected) list.innerHTML = String(barsHtml(top));
+}
 
 export function renderHome(app) {
   const people = D.allPeople();
@@ -62,7 +87,7 @@ export function renderHome(app) {
       <div><dt>Generations</dt><dd>${gens}</dd></div>
       <div><dt>Photos</dt><dd>${photoCount}</dd></div>
       <div><dt>Surnames</dt><dd>${D.surnames().filter((g) => g.key !== '_').length}</dd></div>
-      <div><dt>Earliest birth</dt><dd>${earliest ?? '—'}</dd></div>
+      <div><dt>Back to</dt><dd>${earliest ?? '—'}</dd></div>
     </dl>
   </section>
 
@@ -75,13 +100,16 @@ export function renderHome(app) {
       <p><a href="#/surnames">All surnames →</a></p>
     </section>
     ${topPlaces.length ? html`<section class="panel" aria-labelledby="h-places"><h2 id="h-places">Where they were born</h2>
-      <ul class="bars">${topPlaces.map(([name, n]) => html`<li><span class="bar-label">${name}</span><span class="bar" style="--w:${Math.round((n / topPlaces[0][1]) * 100)}%"></span><span class="bar-n">${n}</span></li>`)}</ul>
+      <ul class="bars">${barsHtml(topPlaces)}</ul>
     </section>` : ''}
   </div>
 
   ${withPhotos.length ? html`<section class="panel" aria-labelledby="h-photos"><h2 id="h-photos">Photos</h2>
     <ul class="photo-strip">${withPhotos.map((p) => { const m = D.primaryPhoto(p); return html`<li><a href="#/person/${encodeURIComponent(p.id)}">
-      <img src="${D.thumbUrl(m)}" alt="" loading="lazy" decoding="async"><span>${D.displayName(p)}</span></a></li>`; })}</ul></section>` : ''}
+      <img src="${D.thumbUrl(m)}" alt="" loading="lazy" decoding="async"><span>${D.displayName(p)}</span></a></li>`; })}</ul>
+    <p class="more-link"><a href="#/cloud">All ${photoCount} photos in the image cloud →</a></p></section>` : ''}
   `);
   document.title = document.body.dataset.siteTitle;
+  const bars = app.querySelector('.bars');
+  if (bars) birthPlacesByLocation(bars, visible);
 }

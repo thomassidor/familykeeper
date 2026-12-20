@@ -10,7 +10,7 @@ import * as D from '../data.js';
 import * as API from '../api.js';
 import * as Hs from '../history.js';
 import { createMap } from '../map/slippy.js';
-import { placeIndex, buildRoutes, positionAt, legsUntil, coreBounds, isVague } from '../map/routes.js';
+import { placeIndex, buildRoutes, positionAt, legsUntil, coreBounds, isVague, placeTitle } from '../map/routes.js';
 
 const CATS = ['birth', 'death', 'marriage', 'life'];
 const PULSE = 1.6;   // years an event stays lit
@@ -205,7 +205,7 @@ export async function renderMap(app, params) {
       // places drawn on top of each other become one mark (zoomed out)
       const into = marks.find((m) => Math.hypot(m.x - g.xy[0], m.y - g.xy[1]) < Math.max(6, (m.r + r) * 0.55));
       if (into) { into.n += g.n; into.ids.push(g.pl.loc.id); if (g.recent && (!into.recent || g.recent.yf > into.recent.yf)) into.recent = g.recent; into.vague &&= isVague(g.pl.loc); continue; }
-      marks.push({ x: g.xy[0], y: g.xy[1], n: g.n, r, ids: [g.pl.loc.id], recent: g.recent, vague: isVague(g.pl.loc), name: [...g.pl.names][0] });
+      marks.push({ x: g.xy[0], y: g.xy[1], n: g.n, r, ids: [g.pl.loc.id], recent: g.recent, vague: isVague(g.pl.loc), name: placeTitle(g.pl.loc, g.pl.names) });
     }
     for (const m of marks) {
       m.r = 3 + 2.1 * Math.sqrt(Math.max(1, m.n));
@@ -352,8 +352,7 @@ export async function renderMap(app, params) {
 
   const placeName = (id) => {
     const pl = routes.places.get(id);
-    const names = [...(pl?.names || [])];
-    return names.length ? shortName(names.sort((a, b) => a.length - b.length)[0]) : '?';
+    return pl ? placeTitle(pl.loc, pl.names) : '?';
   };
 
   // ---------- the panel beside the map ----------
@@ -379,7 +378,7 @@ export async function renderMap(app, params) {
     counts.sort((a, b) => b.n - a.n);
     const missing = M.withPlace - placed.length;
     side.innerHTML = String(html`
-      <h2 class="map-side-title">${T >= end - 0.01 ? 'All years' : `In ${y}`}</h2>
+      <h2 class="map-side-title">${T >= end - 0.01 ? 'Up to today' : `In ${y}`}</h2>
       <p class="muted small">${here} ${here === 1 ? 'person' : 'people'} on the map · ${counts.length} place${counts.length === 1 ? '' : 's'} so far</p>
       ${!M.nPlaces ? html`<p class="notice small">No places are on the map yet.${API.isAdmin() ? html` Find them on <a href="#/admin/places">Admin → Places</a>.` : ' An admin can find them on Admin → Places.'}</p>` : ''}
       ${now.length ? html`<h3 class="map-side-h">Around ${y}</h3><ul class="map-evs">${now.map((e) => evLine(e))}</ul>` : ''}
@@ -539,7 +538,7 @@ export async function renderMap(app, params) {
   const sel = selected.person && routes.people.get(selected.person);
   const pts = [...routes.places.values()].filter((p) => !isVague(p.loc)).map((p) => ({ lat: p.loc.lat, lon: p.loc.lon, w: p.events.length || 1 }));
   if (sel) fitRoute(sel, false);
-  else { const b = coreBounds(pts); if (b) map.fitBounds(b, { animate: false, maxZoom: 10 }); else map.setView(50, 10, 3); }
+  else { const b = coreBounds(pts); if (b) map.fitBounds(b, { animate: false, maxZoom: 10, padding: 90 }); else map.setView(50, 10, 3); }  // room for the circles and their names
   setT(T);
   panel();
   histogram();

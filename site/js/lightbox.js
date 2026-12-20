@@ -1,7 +1,7 @@
 // Accessible photo lightbox using <dialog>.
 import { html } from './util.js';
 
-let dlg, items = [], index = 0, opener = null;
+let dlg, items = [], index = 0, opener = null, openerFor = null;
 
 function ensure() {
   if (dlg) return;
@@ -44,7 +44,7 @@ function ensure() {
     if (e.key === 'ArrowLeft') show(index - 1);
     if (e.key === 'ArrowRight') show(index + 1);
   });
-  dlg.addEventListener('close', () => { opener?.focus?.(); });
+  dlg.addEventListener('close', () => { const el = opener && openerFor?.(index); (el?.offsetParent ? el : opener)?.focus?.(); });
   window.addEventListener('hashchange', () => { if (dlg.open) { opener = null; dlg.close(); } });
   // swipe on touch screens
   let sx = null;
@@ -76,9 +76,10 @@ function show(i) {
   dlg.querySelector('.lb-prev').hidden = dlg.querySelector('.lb-next').hidden = items.length < 2;
 }
 
-export function openLightbox(list, start = 0, from = null) {
+/** `from` gets the focus back on close; `opts.openerFor(i)`, when given, the element for the photo shown last. */
+export function openLightbox(list, start = 0, from = null, opts = {}) {
   ensure();
-  items = list; opener = from;
+  items = list; opener = from; openerFor = opts.openerFor || null;
   show(start);
   if (!dlg.open) dlg.showModal();
   dlg.querySelector('.lb-close').focus();

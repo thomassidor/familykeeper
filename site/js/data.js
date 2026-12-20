@@ -198,6 +198,27 @@ export function search(query, limit = 50) {
   return results.slice(0, limit).map((r) => r.p);
 }
 
+/**
+ * Why `p` matches `query` when the name shown does not say so: "married name Smith", "also known
+ * as …", "nickname …". Empty when the shown name matches.
+ */
+export function searchHint(p, query) {
+  const q = fold(query).split(' ').filter(Boolean);
+  if (!q.length) return '';
+  const hits = (name) => { const t = fold(name || '').split(' ').filter(Boolean); return q.some((qt) => t.some((x) => x.startsWith(qt) || (qt.length >= 3 && x.includes(qt)))); };
+  const shown = fold(displayName(p)).split(' ').filter(Boolean);
+  const missing = q.filter((qt) => !shown.some((x) => x.startsWith(qt) || (qt.length >= 3 && x.includes(qt))));
+  if (!missing.length) return '';
+  const only = (name) => { const t = fold(name || '').split(' '); return missing.some((qt) => t.some((x) => x.startsWith(qt) || (qt.length >= 3 && x.includes(qt)))); };
+  const married = marriedSurname(p);
+  if (married && only(married)) return `married name ${married}`;
+  if (p?.name?.nickname && only(p.name.nickname)) return `nickname ${p.name.nickname}`;
+  const other = arr(p.otherNames).find((n) => n?.full && only(n.full));
+  if (other) return `also known as ${tidy(other.full)}`;
+  if (p?.name?.full && hits(p.name.full)) return `full name ${tidy(p.name.full)}`;
+  return '';
+}
+
 // ---------- surnames ----------
 /** Groups people by surname (case/accent-insensitive). Married surnames are listed too. */
 export function surnames() {
