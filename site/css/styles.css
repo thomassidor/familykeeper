@@ -1186,3 +1186,16 @@ button.chip { font: inherit; cursor: pointer; }
 .fc-actions { display: flex; gap: .4rem; flex-wrap: wrap; }
 .fc-quick .chip { font: inherit; font-size: .82rem; cursor: pointer; border: 1px solid var(--border); padding: .15rem .55rem; border-radius: 999px; }
 .ap-grid.ap-solo { grid-template-columns: minmax(0, 1fr); max-width: 60rem; margin-inline: auto; }
+
+/* memories and comments */
+.mem-list { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .9rem; }
+.mem { border-left: 3px solid color-mix(in srgb, var(--accent-2) 55%, transparent); padding-left: .8rem; }
+.mem-text { white-space: pre-line; margin: 0 0 .2rem; }
+.mem-by { margin: 0; }
+.mem-add, .mem-edit { display: grid; gap: .4rem; }
+.mem-add textarea, .mem-edit textarea { width: 100%; font: inherit; resize: vertical; }
+.mem-name { display: grid; gap: .2rem; font-size: .9rem; max-width: 20rem; }
+.mem-actions { margin: 0; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.lb-talk { margin-top: .6rem; text-align: left; }
+.lb-talk .mem-list { gap: .5rem; margin-bottom: .5rem; max-height: 30vh; overflow: auto; }
+.lb-talk .mem-text { font-size: .92rem; }

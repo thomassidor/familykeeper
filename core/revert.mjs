@@ -21,11 +21,13 @@ import { currentEvents, restoreEvents } from './person-events.mjs';
 import { undoMerge } from './merge-people.mjs';
 import { undoMedia } from './media-edit.mjs';
 import { dbVfs } from './vfs.mjs';
+import { undoMemory, memoryRow } from './memories.mjs';
 
 const TREE = new Set(['person.update', 'person.events', 'person.sources', 'person.add', 'person.link', 'person.unlink', 'person.delete', 'person.merge', 'person.parents', 'family.update', 'media.add', 'media.update', 'media.delete']);
 const PHOTO = new Set(['photo.tag.add', 'photo.tag.update', 'photo.tag.delete', 'photo.date.set', 'photo.date.clear']);
 const PLACE = new Set(['place.set', 'place.reset']);
-export const REVERTABLE = new Set([...TREE, ...PHOTO, ...PLACE]);
+const MEMORY = new Set(['memory.add', 'memory.edit', 'memory.delete', 'memory.restore']);
+export const REVERTABLE = new Set([...TREE, ...PHOTO, ...PLACE, ...MEMORY]);
 
 const parse = (r) => (r ? { ...r, detail: typeof r.detail === 'string' ? JSON.parse(r.detail) : r.detail } : null);
 const atLeast = (role, min) => ['viewer', 'contributor', 'admin'].indexOf(role) >= ['viewer', 'contributor', 'admin'].indexOf(min);
@@ -45,6 +47,13 @@ export function undoneBy(db, ids) {
 /** Whether `who` ({ actor, role }) may undo the logged change `row`, without trying it. */
 export function revertable(db, row, who, undone = null) {
   if (!row || !REVERTABLE.has(row.action)) return { ok: false, reason: 'This kind of change cannot be undone here.' };
+  if (MEMORY.has(row.action)) {
+    // a memory's author undoes their own (a personal sign-in); admins any
+    if (!who || (who.role !== 'admin' && (row.actor !== who.actor || !String(who.actor).startsWith('user:')))) return { ok: false, reason: 'You can undo your own memories; an admin can undo any.' };
+    if (!memoryRow(db, row.entity_id)) return { ok: false, reason: 'That memory is gone.' };
+    const by = (undone || undoneBy(db, [row.id])).get(row.id);
+    return by ? { ok: false, reason: `This change was undone already (change #${by}).`, undoneBy: by } : { ok: true };
+  }
   if (!who || !atLeast(who.role, 'contributor')) return { ok: false, reason: 'Only contributors and admins can undo changes.' };
   if (who.role !== 'admin' && (row.actor !== who.actor || !(TREE.has(row.action) || row.action.startsWith('photo.tag.')))) return { ok: false, reason: 'You can undo your own changes to the tree and the people you marked in photos; an admin can undo any change.' };
   if (TREE.has(row.action) && !isStored(db)) return { ok: false, reason: 'The tree is not kept in the database.' };
@@ -80,10 +89,11 @@ export function revert(db, id, { actor = 'cli', role = 'admin', dryRun = false }
   db.raw.exec('BEGIN');
   try {
     if (PHOTO.has(row.action)) photoRevert(db, row, d, actor, opts, lines);
+    else if (MEMORY.has(row.action)) undoMemory(db, row, actor, opts, lines);
     else placeRevert(db, row, d, actor, opts, lines);
     db.raw.exec(dryRun ? 'ROLLBACK' : 'COMMIT');
   } catch (e) { db.raw.exec('ROLLBACK'); throw e; }
-  return { id: row.id, kind: PHOTO.has(row.action) ? 'photo' : 'place', lines, dryRun };
+  return { id: row.id, kind: PHOTO.has(row.action) ? 'photo' : MEMORY.has(row.action) ? 'memory' : 'place', lines, dryRun };
 }
 
 const changedSince = (what) => bad(`${what} was changed again after this change. Undo the later change first.`, 409);

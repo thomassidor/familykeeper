@@ -40,6 +40,15 @@ The site, the command line (`familykeeper person …`) and an approved tree fix 
 through `core/tree-edit.mjs`, so every change has the same checks and the same audit rows
 (`person.update`, `person.add`, `person.link`, `family.update`).
 
+### Memories and comments (`core/memories.mjs`)
+
+The table `memories` holds what the family writes on the site: a memory about a person
+(`subject_kind` `person`, `subject` the person id) or a comment on a photo (`photo`, the photo's media
+key). `author_actor` is the user (`user:<id>`) or the shared role; `author_name` the name given with a
+shared code. A removed one keeps its row with `deleted_at`, so the removal can be undone. Memories of
+a person merged into another (`doc.merged`) show on the person kept. Audit rows: `memory.add`,
+`memory.edit`, `memory.delete`, `memory.restore`.
+
 ## GEDCOM
 
 GEDCOM 5.5 and 5.5.1, in UTF-8, UTF-16, ANSEL, CP437 or Windows-1252 (read from the `CHAR` line).

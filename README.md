@@ -89,6 +89,10 @@ given), and who is in them; the file goes on each of them. Whoever added a file,
 changes or removes it (**Change or remove files**). Removed files are kept under `media/removed/`
 in the data folder, so a removal can be undone like any change.
 
+**Memories and comments**: everyone signed in, viewers too, writes memories on a person's page and
+comments under a photo in the photo viewer. With a shared code they give their name. The writer
+changes or removes their own; an admin can remove any, and a removal can be undone from the change log.
+
 **Who is in a photo**: contributors open a photo (**Mark who is in this photo** in the photo viewer),
 drag a box around a face and say who it is, and confirm or correct the AI's suggestions; dating a
 photo stays on the admin pages. **Who is this?** (in the menu) lists the faces nobody has named yet.

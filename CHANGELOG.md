@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Memories and comments.** Everyone signed in, viewers too, writes a memory on a person's page and a
+  comment under a photo in the photo viewer. With a shared code they give their name, which the
+  browser remembers. Whoever wrote one with their own code changes or removes it; admins can remove
+  any. All of it is in the change log (a new "Memories and comments" filter), and a removal can be
+  undone. Memories of a person merged into another show on the person kept. New table `memories`
+  (schema 8), `/api/memories`.
+
 - **Contributors mark people in photos; "Who is this?".** The photo page for marking faces (boxes,
   names, the AI's suggestions) opens for contributors from the photo viewer (*Mark who is in this
   photo*, `#/photo/<key>`), without the dating controls, which stay admin-only (`/api/photos/…`,

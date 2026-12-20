@@ -1,0 +1,91 @@
+// Memories about a person and comments on a photo (core/memories.mjs, /api/memories).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { openDb } from '../core/db.mjs';
+import { loadDemo } from '../core/demo.mjs';
+import { storeTree, changeTree } from '../core/tree-store.mjs';
+import { mergePeople } from '../core/merge-people.mjs';
+import { tmpdir, startServer, signIn } from './helpers.mjs';
+
+test('memories: anyone signed in writes, the author or an admin changes, removal can be undone', async (t) => {
+  const file = path.join(tmpdir('memories'), 'demo.fkdb');
+  const db = openDb(file);
+  loadDemo(db);
+  storeTree(db, { actor: 'cli' });
+  const { createAuth } = await import('../server/auth.mjs');
+  const auth = createAuth(db);
+  auth.setCode('viewer', 'viewer-code-1');
+  auth.setCode('admin', 'admin-code-1');
+  const vera = auth.addUser({ name: 'Vera', role: 'viewer' }).code;
+  const carl = auth.addUser({ name: 'Carl', role: 'contributor' }).code;
+  db.close();
+  const s = await startServer(file);
+  t.after(() => s.stop());
+  const [shared, v, c, a] = [await signIn(s.base, 'viewer-code-1'), await signIn(s.base, vera), await signIn(s.base, carl), await signIn(s.base, 'admin-code-1')];
+  const call = async (p, cookie, method = 'GET', body) => {
+    const r = await fetch(`${s.base}${p}`, { method, headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+    return { status: r.status, body: await r.json() };
+  };
+
+  assert.equal((await fetch(`${s.base}/api/memories?person=I1`)).status, 401);
+  let r = await call('/api/memories?person=I1', shared);
+  assert.deepEqual([r.body.items, r.body.needName], [[], true]);
+  assert.equal((await call('/api/memories', shared, 'POST', { person: 'I1', body: 'He sang.' })).status, 400, 'a shared code gives a name');
+  r = await call('/api/memories', shared, 'POST', { person: 'I1', body: '  He sang  \r\nevery Sunday. ', name: 'Aunt May' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.item.body, 'He sang\nevery Sunday.');
+  assert.equal(r.body.item.author, 'Aunt May');
+  assert.equal(r.body.item.canChange, false, 'a shared code cannot change it afterwards');
+  const vm = (await call('/api/memories', v, 'POST', { person: 'I1', body: 'I remember his hat.' })).body.item;
+  assert.equal(vm.author, 'Vera');
+  assert.equal(vm.canChange, true);
+  assert.equal((await call('/api/memories', v, 'POST', { person: 'NOPE', body: 'x' })).status, 404);
+  assert.equal((await call('/api/memories', v, 'POST', { person: 'I1', body: '   ' })).status, 400);
+
+  // only the author or an admin changes it
+  assert.equal((await call(`/api/memories/${vm.id}`, c, 'PATCH', { body: 'no' })).status, 403);
+  assert.equal((await call(`/api/memories/${vm.id}`, v, 'PATCH', { body: 'I remember his grey hat.' })).body.item.edited != null, true);
+  assert.equal((await call(`/api/memories/${vm.id}`, a, 'DELETE')).status, 200);
+  r = await call('/api/memories?person=I1', c);
+  assert.deepEqual(r.body.items.map((x) => x.author), ['Aunt May']);
+
+  // the admin undoes the removal from the log
+  const db2 = openDb(file);
+  const del = db2.raw.prepare("SELECT id FROM audit_log WHERE action = 'memory.delete'").get().id;
+  const edit = db2.raw.prepare("SELECT detail FROM audit_log WHERE action = 'memory.edit'").get();
+  assert.equal(JSON.parse(edit.detail).before, 'I remember his hat.');
+  db2.close();
+  assert.equal((await call(`/api/revert/${del}`, c, 'POST')).status, 403, 'not Carl\'s memory');
+  assert.equal((await call(`/api/revert/${del}`, a, 'POST')).status, 200);
+  r = await call('/api/memories?person=I1', v);
+  assert.deepEqual(r.body.items.map((x) => x.body), ['He sang\nevery Sunday.', 'I remember his grey hat.']);
+
+  // comments on a photo
+  const key = 'media/photos/hartwell-family-1880.jpg';
+  assert.equal((await call('/api/memories', c, 'POST', { photo: key, body: 'Taken in the garden.' })).status, 200);
+  assert.equal((await call('/api/memories', c, 'POST', { photo: 'media/nope.jpg', body: 'x' })).status, 404);
+  assert.equal((await call(`/api/memories?photo=${encodeURIComponent(key)}`, v)).body.items.length, 1);
+});
+
+test('memories follow a person merged into another', async () => {
+  const file = path.join(tmpdir('memories-merge'), 'demo.fkdb');
+  const db = openDb(file);
+  loadDemo(db);
+  storeTree(db, { actor: 'cli' });
+  const { addMemory, memoriesFor } = await import('../core/memories.mjs');
+  addMemory(db, { actor: 'user:1', name: 'Vera', role: 'viewer' }, { kind: 'person', subject: 'I9', body: 'Kind and funny.' });
+  changeTree(db, 'cli', (ed) => mergePeople(ed, 'I8', 'I9', {}));
+  db.close();
+  const s = await startServer(file);
+  try {
+    const { createAuth } = await import('../server/auth.mjs');
+    const db3 = openDb(file); createAuth(db3).setCode('viewer', 'viewer-code-1'); db3.close();
+    const cookie = await signIn(s.base, 'viewer-code-1');
+    const r = await (await fetch(`${s.base}/api/memories?person=I8`, { headers: { Cookie: cookie } })).json();
+    assert.deepEqual(r.items.map((x) => x.body), ['Kind and funny.']);
+    const db4 = openDb(file);
+    assert.equal(memoriesFor(db4, 'person', ['I8']).length, 0, 'stored on the old id');
+    db4.close();
+  } finally { await s.stop(); }
+});

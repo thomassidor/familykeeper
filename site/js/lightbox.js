@@ -48,7 +48,7 @@ function ensure() {
   window.addEventListener('hashchange', () => { if (dlg.open) { opener = null; dlg.close(); } });
   // swipe on touch screens
   let sx = null;
-  dlg.addEventListener('pointerdown', (e) => { sx = e.clientX; });
+  dlg.addEventListener('pointerdown', (e) => { sx = e.target.closest?.('.lb-talk') ? null : e.clientX; });
   dlg.addEventListener('pointerup', (e) => {
     if (sx == null) return;
     const dx = e.clientX - sx; sx = null;
@@ -73,6 +73,9 @@ function show(i) {
   const counter = items.length > 1 ? `<span class="lb-count">${index + 1} / ${items.length}</span>` : '';
   if (it.caption) cap.innerHTML = `${it.caption}${counter}`;
   else { cap.textContent = it.title || ''; if (counter) cap.insertAdjacentHTML('beforeend', counter); }
+  // comments on the photo (the live site): photoCaption leaves a place for them
+  const talk = cap.querySelector('.lb-talk[data-photo]');
+  if (talk) import('./memories.js').then((mm) => mm.mountMemories(talk, { photo: talk.dataset.photo }, { compact: true }));
   dlg.querySelector('.lb-prev').hidden = dlg.querySelector('.lb-next').hidden = items.length < 2;
 }
 
