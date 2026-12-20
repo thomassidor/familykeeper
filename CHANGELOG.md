@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Life events, marriages and sources on the site.** The edit form lists a person's life events
+  (baptism, confirmation, education, occupation, residence, census, emigration, immigration, military
+  service, burial and more): add, change or remove them, each with a date, a place, a description, a
+  note and its sources (title, page, web address). Marriage, engagement and divorce of each of their
+  families, and the person's own sources, are in the same form, and the whole form is one change.
+  What an imported event has that the form does not show (an address, a date range) is kept. A
+  change made by someone else meanwhile is noticed and refused. The person page shows each event's
+  note and sources; the GEDCOM export writes them. History and the change log list what was added,
+  changed and removed, and both kinds of change can be undone. `familykeeper person <id>` lists the
+  life events and sources; `familykeeper person event <id> add … | rm <n>` changes them.
+
 - **Undo.** The change log and a person's History have an **Undo** button, and `familykeeper revert
   <id>` does the same (`familykeeper log` now shows the ids). It puts back a person's details, takes
   out a person who was added or a link that was made, puts back a link that was taken out (with the
