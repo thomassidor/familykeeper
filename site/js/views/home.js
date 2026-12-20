@@ -76,8 +76,10 @@ export function renderHome(app) {
       <p class="lede">${plural(people.length, 'person', 'people')} across ${gens} generations${earliest ? `, going back to ${earliest}` : ''}.
         Explore the tree, read life stories and browse old photos.</p>
       <div class="actions">
-        <a class="btn btn-primary" href="#/tree">Explore the tree</a>
-        ${root ? html`<a class="btn" href="#/person/${encodeURIComponent(root.id)}">Start with ${D.givenName(root).split(' ')[0]}</a>` : ''}
+        <a class="btn btn-primary" href="#/tree">${D.myPerson() ? 'Your tree' : 'Explore the tree'}</a>
+        ${D.myPerson() ? html`<a class="btn" href="#/person/${encodeURIComponent(D.myPerson().id)}">Your page</a>`
+          : root ? html`<a class="btn" href="#/person/${encodeURIComponent(root.id)}">Start with ${D.givenName(root).split(' ')[0]}</a>` : ''}
+        <a class="btn btn-ghost" href="#/relationship">How are they related?</a>
         <a class="btn btn-ghost" href="#/surnames">Surname index</a>
       </div>
     </div>

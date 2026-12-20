@@ -230,6 +230,14 @@ function sameSite(req) {
 
 const running = new Set();   // photos being analysed right now
 
+/** A person id as it is now: followed through merges (Duplicates); null when not in the tree. */
+function livePerson(id) {
+  if (!id) return null;
+  const merged = svc.catalog.merged();
+  for (let i = 0; i < 50 && merged[id]; i++) id = merged[id];
+  return svc.catalog.life(id) ? id : null;
+}
+
 async function api(req, res, rawPath, who) {
   const m = req.method;
   const role = who?.role || null;
@@ -254,11 +262,39 @@ async function api(req, res, rawPath, who) {
     if (!who) return json(res, 200, { role: null });
     // canEdit: may add and change people (needs the tree kept in the database); live: the site reads the
     // tree from the database, so a change shows at once (not in a built dist/)
-    return json(res, 200, { role, name: who.name, userId: who.userId, shared: who.shared, canEdit: atLeast(role, 'contributor') && isStored(svc.db), live: LIVE });
+    // person: the user's own person in the tree (followed through merges); claim: the one they said is
+    // them, waiting for an admin
+    return json(res, 200, { role, name: who.name, userId: who.userId, shared: who.shared, canEdit: atLeast(role, 'contributor') && isStored(svc.db), live: LIVE,
+      person: livePerson(who.person), claim: livePerson(who.claim) });
   }
   // the sign-in page shows the site's name (only when the owner set one: site.title)
   if (urlPath === '/api/title') return json(res, 200, { title: svc.db.setting('site.title') || null });
   if (!role) return json(res, 401, { error: 'Sign in first.' });
+
+  // "This is me": a user with their own code says which person they are. An admin's own choice holds
+  // at once; anyone else's waits for an admin to confirm it on Admin → Users.
+  if (urlPath === '/api/me/person') {
+    if (!who.userId) return json(res, 400, { error: 'Signed in with a shared code, the site cannot know who you are. Ask an admin for your own code.' });
+    if (m === 'POST') {
+      const { person } = (await readJson(req)) || {};
+      if (!person || !svc.catalog.life(String(person))) return json(res, 404, { error: 'There is no such person in the tree.' });
+      const name = svc.catalog.life(String(person)).name;
+      if (role === 'admin') {
+        auth.setPerson(who.userId, String(person));
+        svc.db.audit(who.actor, 'user.person', 'user', String(who.userId), { name: who.name, person: String(person), personName: name });
+      } else {
+        auth.setClaim(who.userId, String(person));
+        svc.db.audit(who.actor, 'user.claim', 'user', String(who.userId), { name: who.name, person: String(person), personName: name });
+      }
+      return json(res, 200, { person: role === 'admin' ? String(person) : livePerson(who.person), claim: role === 'admin' ? null : String(person) });
+    }
+    if (m === 'DELETE') {
+      auth.setPerson(who.userId, null);
+      svc.db.audit(who.actor, 'user.person', 'user', String(who.userId), { name: who.name, person: null });
+      return json(res, 200, { person: null, claim: null });
+    }
+    return json(res, 405, { error: 'Not allowed' });
+  }
 
   if (urlPath === '/api/overlay' && m === 'GET') return json(res, 200, svc.overlay());
 

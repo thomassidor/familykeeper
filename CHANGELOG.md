@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **You in the tree, and how you are related.** A user is linked to their own person: by an admin
+  on Admin → Users (a new *In the tree* column), or by pressing **This is me** on their person page,
+  which an admin then confirms or turns down (an admin's own choice holds at once). Once linked:
+  - the tree and the home page start from you;
+  - every person page says how they are related to you ("Your great-nephew", "Wife of your
+    nephew"), with a link to the line between you;
+  - a new page, **How are they related?** (`#/relationship?a=&b=`), finds the relationship between
+    any two people.
+
+  Relationships follow birth and adoptive parents (half-siblings are called so) and reach one
+  marriage away (in-laws, step-parents and stepchildren). New columns `users.person_id` and
+  `users.person_claim` (schema 9), `/api/me/person`.
+
 - **Memories and comments.** Everyone signed in, viewers too, writes a memory on a person's page and a
   comment under a photo in the photo viewer. With a shared code they give their name, which the
   browser remembers. Whoever wrote one with their own code changes or removes it; admins can remove

@@ -63,6 +63,12 @@ export const person = (id) => (id && T.people[id]) || null;
 /** The person a merged-away id now belongs to (core/merge-people.mjs keeps tree.merged), or null. */
 export const mergedInto = (id) => { const to = T.merged?.[id]; return to && T.people[to] ? to : null; };
 export const family = (id) => (id && T.families[id]) || null;
+// the signed-in user's own person (from /api/me), when an admin linked them
+let meId = null;
+export function setMe(id) { meId = id || null; }
+export const myPerson = () => person(mergedInto(meId) || meId);
+/** Where the tree starts: you, when the site knows who you are; else the tree's root person. */
+export const startId = () => myPerson()?.id || rootId();
 export const rootId = () => (person(T.meta.root) ? T.meta.root : Object.keys(T.people)[0]);
 
 // ---------- names ----------

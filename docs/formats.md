@@ -49,6 +49,12 @@ shared code. A removed one keeps its row with `deleted_at`, so the removal can b
 a person merged into another (`doc.merged`) show on the person kept. Audit rows: `memory.add`,
 `memory.edit`, `memory.delete`, `memory.restore`.
 
+### Users in the tree
+
+`users.person_id` is a user's own person in the tree, set by an admin (Admin → Users) or by an
+admin for themselves ("This is me"). `users.person_claim` is the person another user said is them,
+waiting for an admin to confirm it. Audit rows: `user.person`, `user.claim`, `user.claim.reject`.
+
 ## GEDCOM
 
 GEDCOM 5.5 and 5.5.1, in UTF-8, UTF-16, ANSEL, CP437 or Windows-1252 (read from the `CHAR` line).

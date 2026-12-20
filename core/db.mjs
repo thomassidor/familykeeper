@@ -259,6 +259,12 @@ const MIGRATIONS = [
     'CREATE INDEX IF NOT EXISTS memories_subject ON memories (subject_kind, subject)',
     'CREATE INDEX IF NOT EXISTS memories_created ON memories (created_at)',
   ] },
+  // a user's own person in the tree (person_id), and the person they said is them, waiting for an
+  // admin to confirm (person_claim)
+  { version: 9, name: 'users in the tree', sql: [
+    'ALTER TABLE users ADD COLUMN person_id TEXT',
+    'ALTER TABLE users ADD COLUMN person_claim TEXT',
+  ] },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
 

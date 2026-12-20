@@ -171,7 +171,7 @@ function parentChoice(p) {
 let lastK = null;
 
 export function renderTree(app, id, { refit = false } = {}) {
-  const center = D.person(id) || D.person(D.rootId());
+  const center = D.person(id) || D.person(D.startId());
   // still on the tree page (a person was clicked): keep the zoom; else start from a view that shows it all
   const keepK = !refit && app.querySelector('.tree-page .tree-viewport') && !app.querySelector('.fulltree, .cloud-page') ? lastK : null;
   const { nodes, lines } = layout(center.id);
@@ -188,7 +188,7 @@ export function renderTree(app, id, { refit = false } = {}) {
         <h1 id="tree-title" tabindex="-1">${D.displayName(center)}</h1>
         <span class="muted">${D.lifeYears(center)}</span>
         <a class="btn btn-small" href="#/person/${encodeURIComponent(center.id)}">Open profile</a>
-        ${center.id !== D.rootId() ? html`<a class="btn btn-small btn-ghost" href="#/tree">Back to ${D.givenName(D.person(D.rootId())).split(' ')[0] || 'start'}</a>` : ''}
+        ${center.id !== D.startId() ? html`<a class="btn btn-small btn-ghost" href="#/tree">${D.myPerson() ? 'Back to you' : `Back to ${D.givenName(D.person(D.rootId())).split(' ')[0] || 'start'}`}</a>` : ''}
         ${parentChoice(center)}
       </div>
       <div class="tree-controls">
