@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Search by place and occupation; a Places index.**
+  - The search page finds people by where they were born, married, lived, died or were buried, and
+    by their occupation ("Bristol", "born in Bristol", "died in Akron", "lived in Uppsala",
+    "worked as carpenter"). Name matches come first, and each result says why it matched.
+  - **Places** (`#/places`, in the menu) lists every place named in the tree by country, with a
+    filter. Each place's page (`#/place/<key>`) lists who was born, baptised, married, lived, died or
+    was buried there, and links to the map, which now opens on a place with `#/map?place=<name>`.
+
 - **A to-do list.** **To do** (`#/todo`, in the menu for contributors and admins) checks the tree:
   dates that cannot be right (died before being born, married at eight, events before birth or long
   after death), children born after a parent died, very young or very old parents, lifespans over 110,

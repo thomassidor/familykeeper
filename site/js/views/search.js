@@ -4,17 +4,17 @@ import * as D from '../data.js';
 import { personCard } from './person.js';
 
 export function renderSearch(app, q) {
-  const results = q ? D.search(q, 200) : [];
+  const results = q ? D.searchAll(q, 200) : [];
   app.innerHTML = String(html`<section class="panel">
     <h1 tabindex="-1">Search</h1>
     <form class="search-page-form" role="search" action="#/search">
-      <label for="search-page-q" class="sr-only">Search names</label>
-      <input id="search-page-q" type="search" name="q" value="${q}" placeholder="Name, e.g. Müller or Muller, or a year" autocomplete="off">
+      <label for="search-page-q" class="sr-only">Search names, places and occupations</label>
+      <input id="search-page-q" type="search" name="q" value="${q}" placeholder="A name, a year, a place or a trade: Müller, 1890, born in Bristol, worked as carpenter" autocomplete="off">
       <button class="btn btn-primary" type="submit">Search</button>
     </form>
     ${q ? html`<p class="muted" role="status">${plural(results.length, 'result')} for “${q}”</p>` : ''}
-    <div class="cards cards-grid">${results.map((p) => personCard(p, D.searchHint(p, q)))}</div>
-    ${q && !results.length ? html`<p>No matches. Try fewer letters, or browse the <a href="#/surnames">surname index</a>.</p>` : ''}
+    <div class="cards cards-grid">${results.map((r) => personCard(r.p, r.hint))}</div>
+    ${q && !results.length ? html`<p>No matches. Try fewer letters, or browse the <a href="#/surnames">surname index</a> or the <a href="#/places">places</a>.</p>` : ''}
   </section>`);
   app.querySelector('form').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -42,6 +42,45 @@ export function renderSurnames(app) {
     document.getElementById(`letter-${a.dataset.letter}`)?.scrollIntoView({ behavior: 'smooth' });
   }));
   document.title = `Surnames · ${document.body.dataset.siteTitle || 'Family tree'}`;
+}
+
+const KIND_HEAD = { birth: 'Born here', baptism: 'Baptised here', christening: 'Christened here', marriage: 'Married here', residence: 'Lived here', census: 'In a census here',
+  death: 'Died here', burial: 'Buried here', emigration: 'Left from here', immigration: 'Came here' };
+
+export function renderPlaces(app) {
+  const all = D.places();
+  const byCountry = new Map();
+  for (const pl of all) { if (!byCountry.has(pl.country)) byCountry.set(pl.country, []); byCountry.get(pl.country).push(pl); }
+  // places named without a country ("Europe", a church) last
+  const countries = [...byCountry.keys()].sort((a, b) => !a - !b || byCountry.get(b).length - byCountry.get(a).length || a.localeCompare(b));
+  app.innerHTML = String(html`<section class="panel">
+    <h1 tabindex="-1">Places</h1>
+    <p class="muted">${plural(all.length, 'place')} named in the tree, by country (the last part of the name). Each lists who was born, married, lived or died there.</p>
+    <label class="places-filter">Find a place <input type="search" autocomplete="off" placeholder="Type a place name"></label>
+    ${countries.map((c) => html`<section class="places-country" data-country><h2>${c || 'Other places'} <span class="count">${byCountry.get(c).length}</span></h2>
+      <ul class="surname-list">${byCountry.get(c).map((pl) => html`<li data-name="${D.foldName(pl.name)}"><a href="#/place/${encodeURIComponent(pl.key)}">${pl.name.split(',').slice(0, -1).join(',').trim() || pl.name}</a> <span class="count">${pl.people.length}</span></li>`)}</ul></section>`)}
+  </section>`);
+  app.querySelector('.places-filter input').addEventListener('input', (e) => {
+    const q = D.foldName(e.target.value);
+    app.querySelectorAll('[data-name]').forEach((li) => { li.hidden = Boolean(q) && !li.dataset.name.includes(q); });
+    app.querySelectorAll('[data-country]').forEach((s) => { s.hidden = !s.querySelector('[data-name]:not([hidden])'); });
+  });
+  document.title = `Places · ${document.body.dataset.siteTitle || 'Family tree'}`;
+}
+
+export function renderPlace(app, key) {
+  const pl = D.placeByKey(key);
+  if (!pl) { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">Place not found</h1><p><a href="#/places">All places</a></p></section>`); return; }
+  const groups = Object.keys(KIND_HEAD).map((k) => [k, pl.people.filter((x) => x.kinds.has(k)).map((x) => x.p)]).filter(([, l]) => l.length);
+  const other = pl.people.filter((x) => ![...x.kinds].some((k) => KIND_HEAD[k])).map((x) => x.p);
+  app.innerHTML = String(html`<section class="panel">
+    <p><a href="#/places">← Places</a></p>
+    <h1 tabindex="-1">${pl.name}</h1>
+    <p class="muted">${plural(pl.people.length, 'person', 'people')} · <a href="#/map?place=${encodeURIComponent(pl.name)}">Show on the map</a> · <a href="#/search?q=${encodeURIComponent(`in ${pl.name.split(',')[0]}`)}">Search for it</a></p>
+    ${groups.map(([k, list]) => html`<h2>${KIND_HEAD[k]}</h2><div class="cards cards-grid">${D.sortByBirth(list).map((p) => personCard(p))}</div>`)}
+    ${other.length ? html`<h2>Other events here</h2><div class="cards cards-grid">${other.map((p) => personCard(p))}</div>` : ''}
+  </section>`);
+  document.title = `${pl.name} · ${document.body.dataset.siteTitle || 'Family tree'}`;
 }
 
 export function renderSurname(app, key) {

@@ -4,7 +4,7 @@ import * as D from './data.js';
 import { renderHome } from './views/home.js';
 import { renderTree } from './views/tree.js';
 import { renderPerson } from './views/person.js';
-import { renderSearch, renderSurnames, renderSurname } from './views/search.js';
+import { renderSearch, renderSurnames, renderSurname, renderPlaces, renderPlace } from './views/search.js';
 import { renderResearch, bindFindingImages } from './views/research.js';
 import { renderFullTree } from './views/fulltree.js';
 import { renderTimeline } from './views/timeline.js';
@@ -40,6 +40,8 @@ function route() {
       case 'search': renderSearch(app, params.get('q') || ''); break;
       case 'surnames': renderSurnames(app); break;
       case 'surname': renderSurname(app, arg); break;
+      case 'places': renderPlaces(app); break;
+      case 'place': renderPlace(app, arg); break;
       case 'research': renderResearch(app); break;
       case 'full-tree': renderFullTree(app); document.title = `Full tree · ${document.body.dataset.siteTitle}`; break;
       case 'timeline': renderTimeline(app, params); document.title = `Timeline · ${document.body.dataset.siteTitle}`; break;
