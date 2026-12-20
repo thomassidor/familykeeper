@@ -11,12 +11,20 @@ const yr = (ev) => ev?.date?.year ?? null;
 /** The key a photo is known by everywhere: its media id (core/tree-shape.mjs; same rule as the site). */
 export const mediaKey = (m) => mediaId(m);
 
-/** tree: () => { hash, json } (core/materialize.mjs treeJson); vfs: the data folder. */
-export function createCatalog({ tree, vfs }) {
+/**
+ * tree: () => { hash, json } (core/materialize.mjs treeJson); vfs: the data folder; exifStore: camera
+ * data by content hash ({ has, get, set }, server/service.mjs), optional.
+ */
+export function createCatalog({ tree, vfs, exifStore = null }) {
   let version = null, T = null, photos = null, exifCache = new Map();
 
+  // Whether the tree changed is asked of the database at most once per turn of the event loop: a
+  // page (the overlay dates every photo) asks for people thousands of times in one go.
+  let checked = false;
   function load() {
+    if (checked && T) return;
     const t = tree();
+    if (!checked) { checked = true; queueMicrotask(() => { checked = false; }); }
     if (T && t.hash === version) return;
     T = JSON.parse(t.json);
     version = t.hash;
@@ -100,10 +108,23 @@ export function createCatalog({ tree, vfs }) {
 
   const get = (key) => list().find((p) => p.key === key) || null;
 
+  // Camera data depends only on the photo's bytes: kept by content hash, so a change to the tree
+  // does not read every photo again.
   function exifOf(photo) {
-    if (!exifCache.has(photo.key)) exifCache.set(photo.key, exif(photo.bytes()));
-    return exifCache.get(photo.key);
+    if (exifCache.has(photo.key)) return exifCache.get(photo.key);
+    const sha = exifStore && vfs.meta?.(photo.local)?.sha256;
+    let e;
+    if (sha && exifStore.has(sha)) e = exifStore.get(sha);
+    else {
+      e = exif(photo.bytes());
+      if (sha) exifStore.set(sha, e);
+    }
+    exifCache.set(photo.key, e);
+    return e;
   }
 
-  return { list, get, life, familiesAsParent, exifOf, people, families, merged, systemLabel, version: () => { load(); return version; } };
+  /** Look at the tree again on the next read (after a change in this same turn). */
+  const refresh = () => { checked = false; };
+
+  return { list, get, life, familiesAsParent, exifOf, people, families, merged, systemLabel, refresh, version: () => { load(); return version; } };
 }
