@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-21)
+
+No database change: a 0.3.0 database opens as it is, and 0.3.0 can open it again. Back on 0.3.0, though,
+someone who has chosen a password has no code left: make one with `familykeeper user reset-code <id>`.
 
 - **Sign in with a user name and a password.** The sign-in page asks for both; *I have a code* takes a code
   instead.
