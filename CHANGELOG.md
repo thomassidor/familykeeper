@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **A website, and fresh screenshots.** `website/` is the project's own page (familykeeper.thomassidor.com):
+  one static page in the Archive look, light and dark, with no script, for any static host. The README's
+  screenshots show today's site again (the menus, Photos instead of Albums) and add the map and the
+  timeline. `node scripts/screenshots.mjs` makes both sets again from a new demo database. The README
+  links the website, and its "Known gaps" (only the first set of parents in the tree) is gone: the tree's
+  **Show** menu switches between sets of parents.
 - **Research keeps its rules without trusting the agents.**
   - Research sub-agents run as agent definitions with only the research tools (`familykeeper research
     agents` installs them; `start_round` refuses to start a round without them), so they cannot reach the

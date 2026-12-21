@@ -2,13 +2,16 @@
 
 A private family history website and research workbench. You give it a GEDCOM export from any
 genealogy program, your photos and films, and whatever else you know. It gives you a fast site for
-the family behind a sign-in, with a tree, life stories, photo albums, a timeline, a map of where the
-family lived and moved, and tools for dating photos and doing research. **Everything lives in one SQLite file**, so a backup is one file.
+the family behind a sign-in, with a tree, life stories, every photo on one page, a timeline, a map of where
+the family lived and moved, and tools for dating photos and doing research. **Everything lives in one SQLite file**, so a backup is one file.
+
+**Website:** [familykeeper.thomassidor.com](https://familykeeper.thomassidor.com/)
 
 | | |
 |---|---|
 | ![Home page of the demo family](docs/screenshots/home.jpg) | ![A person's page](docs/screenshots/person.jpg) |
-| ![The tree](docs/screenshots/tree.jpg) | ![Photo dating](docs/screenshots/photo-dating.jpg) |
+| ![The tree](docs/screenshots/tree.jpg) | ![The map, through time](docs/screenshots/map.jpg) |
+| ![The timeline](docs/screenshots/timeline.jpg) | ![Photo dating](docs/screenshots/photo-dating.jpg) |
 
 *The made-up demo family (`familykeeper init --demo`).*
 
@@ -515,12 +518,10 @@ importers/                 gedcom/ (GEDCOM + dialects, media files), enrichment.
 packs/                     history/ (timeline events), sources/ (archives and their rules)
 server/                    web server, admin APIs, photo catalog, dating/ (AI prompt, rules), geocode.mjs
 site/                      the site: vanilla JS modules + CSS, no build step; map/ (the web map, routes)
-scripts/                   build-site.mjs and helpers
+scripts/                   build-site.mjs and helpers; screenshots.mjs remakes docs/screenshots and website/img
 demo/                      the made-up demo family (make-demo.mjs writes it)
 docs/formats.md            every file format
+docs/screenshots/          the demo family, for this README
+website/                   the project's website (one static page, no script; see website/README.md)
 test/                      node:test
 ```
-
-## Known gaps
-
-- Only the first parent family of a person is used for the tree (others appear on the person page).
