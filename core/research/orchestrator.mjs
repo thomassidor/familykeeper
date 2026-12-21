@@ -39,8 +39,8 @@ export const roundTasks = (db, roundId) => db.raw.prepare('SELECT * FROM researc
 
 // ---------- choosing the work ----------
 
-/** Researchers have a browser (Claude in Chrome) when research.browser is on and Claude Code runs them. */
-const hasBrowser = (pol, runner) => pol.browser && runner !== 'api';
+/** Researchers have a browser (Claude in Chrome) when research.browser is on and Claude Code runs them (not the API runner, not claude.ai). */
+const hasBrowser = (pol, runner) => pol.browser && runner === 'claude-code';
 
 /** Why a source cannot be used now, or null. browser: the researchers have a browser (sign-in sources usable). */
 function sourceUnavailable(db, s, cooldownSkip = true, browser = false) {

@@ -97,7 +97,7 @@ function route() {
   let where = parseHash();
   if (where.parts[0] === 'albums') { history.replaceState(null, '', photosAddress(where)); where = parseHash(); }
   const [view, arg] = where.parts;
-  const full = ['tree', 'full-tree', 'timeline', 'cloud', 'map'].includes(view) || (view === 'admin' && arg !== 'photo');
+  const full = ['tree', 'full-tree', 'timeline', 'cloud', 'map'].includes(view) || (view === 'admin' && arg !== 'photo' && arg !== 'connect');
   app.classList.toggle('wide', full);
   // a fixed, non-scrolling page only where the view scrolls inside itself (trees, the dating timeline)
   document.body.classList.toggle('tree-mode', full && !(view === 'admin' && arg !== 'dating'));
@@ -154,6 +154,10 @@ async function renderAdmin(rest, params) {
   } else if (page === 'research') {
     const { renderAdminResearch } = await import('./views/admin-research.js');
     await renderAdminResearch(app, key);
+  } else if (page === 'connect' && key) {
+    const { renderAdminConnect } = await import('./views/admin-connect.js');
+    await renderAdminConnect(app, key);
+    titled(`${t('Connect an app')} · ${t('Admin')}`);
   } else if (page === 'users') {
     const { renderAdminUsers } = await import('./views/admin-users.js');
     await renderAdminUsers(app);

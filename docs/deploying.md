@@ -136,7 +136,13 @@ If the platform backs up the SQLite file itself, turn familykeeper's own schedul
 familykeeper config set site.url https://family.example.org   # links in e-mails and calendar feeds
 familykeeper config set site.title "The Example family"
 familykeeper config set site.locale da                          # the interface in Danish (the default is English)
+familykeeper config set research.remote 1                       # research from claude.ai and Claude Code anywhere, at <site.url>/mcp
 ```
+
+With `research.remote` on, the proxy must pass `/mcp`, `/oauth/…` and `/.well-known/oauth-…` through
+like the rest of the site. Claude reaches them from Anthropic's servers, so they must be reachable from
+the internet, not only from a VPN. A research tool call can take a minute or two, waiting for an archive's
+next free slot.
 
 For the weekly e-mail, set `mail.host`, `mail.port`, `mail.user` and `mail.from`, then
 `familykeeper mail password` (it reads the password without showing it) and

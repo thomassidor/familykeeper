@@ -13,7 +13,7 @@ import { ROLES } from './auth.mjs';
 import { revertable, undoneBy } from '../core/revert.mjs';
 import { shownDetail } from '../core/merge-people.mjs';
 
-export function createUsersApi({ svc, auth, json, readJson }) {
+export function createUsersApi({ svc, auth, json, readJson, connect = null }) {
   const { db } = svc;
   const actorName = (a) => auth.actorName(a);
 
@@ -58,6 +58,7 @@ export function createUsersApi({ svc, auth, json, readJson }) {
         const changes = {};
         for (const k of ['name', 'login', 'role', 'note']) if (before[k] !== updated[k]) changes[k] = { from: before[k], to: updated[k] };
         if (Object.keys(changes).length) db.audit(who.actor, 'user.update', 'user', a, { name: updated.name, changes });
+        if (before.role === 'admin' && updated.role !== 'admin') connect?.disconnectAll(a, 'no longer an admin', who.actor);
         let after = updated;
         if ('person' in body && ((body.person || null) !== before.person || before.claim)) {
           after = auth.setPerson(a, body.person ? String(body.person) : null).after;
@@ -69,6 +70,7 @@ export function createUsersApi({ svc, auth, json, readJson }) {
         if (self(a)) return json(res, 400, { error: 'You cannot turn off your own account.' });
         const after = auth.setDisabled(a, b === 'disable');
         db.audit(who.actor, `user.${b}`, 'user', a, { name: after.name });
+        if (b === 'disable') connect?.disconnectAll(a, 'turned off', who.actor);
         return json(res, 200, { user: after });
       }
       if (m === 'POST' && b === 'claim' && seg[3] === 'reject') {
@@ -79,11 +81,13 @@ export function createUsersApi({ svc, auth, json, readJson }) {
       if (m === 'POST' && b === 'reset-sign-in') {
         const r = await auth.resetSignIn(a, { login: body.login });
         db.audit(who.actor, 'user.sign-in.reset', 'user', a, { name: r.user.name, login: r.user.login });   // never the code
+        connect?.disconnectAll(a, 'sign-in reset', who.actor);
         return json(res, 200, { ...r, signedOut: self(a) });
       }
       if (m === 'POST' && b === 'reset-code') {
         const r = auth.resetCode(a);
         db.audit(who.actor, 'user.code.reset', 'user', a, { name: r.user.name });   // never the code
+        connect?.disconnectAll(a, 'code reset', who.actor);
         return json(res, 200, { ...r, signedOut: self(a) });
       }
     }
