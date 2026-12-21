@@ -1,5 +1,5 @@
 // The project's website (website/): one static page, served with a strict Content-Security-Policy, so it
-// has no script and nothing inline, and every file it names is there.
+// has nothing inline and no script but the visit counter's, and every file it names is there.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -10,8 +10,11 @@ const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'websi
 const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(WEB, 'style.css'), 'utf8');
 
-test('the website has no script and nothing inline', () => {
-  assert.doesNotMatch(html, /<script/i);
+test('the website has nothing inline, and no script but the visit counter', () => {
+  // the one script: tallykeeper's counter, from the site's own address (no cookies, nothing stored)
+  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+  assert.deepEqual(scripts.map((m) => m[0].match(/\ssrc="([^"]+)"/)?.[1]), ['/_tk/script.js']);
+  assert.ok(scripts.every((m) => m[1].trim() === ''), 'no inline script');
   assert.doesNotMatch(html, /<style/i);
   assert.doesNotMatch(html, /\sstyle=/i);
   assert.doesNotMatch(html, /\son[a-z]+=/i);
@@ -21,7 +24,7 @@ test('every file the website names is in website/', () => {
   const refs = [
     ...[...html.matchAll(/\s(?:src|href|srcset)="([^"]+)"/g)].map((m) => m[1]),
     ...[...css.matchAll(/url\(([^)]+)\)/g)].map((m) => m[1].replace(/["']/g, '')),
-  ].filter((r) => !/^(https?:|mailto:|#|data:)/.test(r));
+  ].filter((r) => !/^(https?:|mailto:|#|data:|\/_tk\/)/.test(r));   // /_tk/ is served by the host
   assert.ok(refs.length > 10);
   for (const r of refs) assert.ok(fs.existsSync(path.join(WEB, r)), `${r} is missing`);
 });
