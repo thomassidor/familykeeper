@@ -12,7 +12,7 @@ import { dbVfs } from '../core/vfs.mjs';
 import { treeJson } from '../core/materialize.mjs';
 import * as S from '../core/research/store.mjs';
 import * as O from '../core/research/orchestrator.mjs';
-import { fetchForTask, ToolError, resultMismatch } from '../core/research/fetcher.mjs';
+import { fetchForTask, ToolError, resultMismatch, fetchOnce } from '../core/research/fetcher.mjs';
 import { callTool } from '../core/research/tools.mjs';
 import { queueReadings, compareReading } from '../core/research/review.mjs';
 import { AGENTS, installAgents, agentProblems, cliActor, isAgentActor } from '../core/research/agents.mjs';
@@ -342,6 +342,23 @@ test('a single 403 refuses that page only; a second within the hour blocks the s
   await assert.rejects(fetchForTask(db, { taskId: id, url: `${base}/private/2` }), (e) => e.stop && /refused/.test(e.message));
   assert.equal(S.getSource(db, 'demo-archive').state, 'blocked');
   db.close();
+});
+
+test('a request that fails on a connection the server already closed is sent once more, nothing else is', async () => {
+  const fail = (code) => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error(code), { code }) });
+  const stub = (...outcomes) => { const calls = []; return { calls, fn: async (url, init) => { calls.push(init); const o = outcomes.shift(); if (o instanceof Error) throw o; return o; } }; };
+  let s = stub(fail('ECONNRESET'), 'answer');
+  assert.equal(await fetchOnce(s.fn, 'http://x/', () => ({ n: 1 })), 'answer');
+  assert.equal(s.calls.length, 2);
+  assert.notEqual(s.calls[0], s.calls[1], 'each try gets its own options (and so its own timeout)');
+  s = stub(fail('UND_ERR_SOCKET'), fail('ECONNRESET'));
+  await assert.rejects(fetchOnce(s.fn, 'http://x/', () => ({})), /fetch failed/);
+  assert.equal(s.calls.length, 2, 'only once more');
+  for (const e of [fail('ENOTFOUND'), fail('ECONNREFUSED'), Object.assign(new Error('timed out'), { name: 'TimeoutError', cause: { code: 'ECONNRESET' } })]) {
+    s = stub(e, 'answer');
+    await assert.rejects(fetchOnce(s.fn, 'http://x/', () => ({})));
+    assert.equal(s.calls.length, 1, `${e.cause?.code} is not repeated`);
+  }
 });
 
 test("a redirect to another source counts against that source's limits", async () => {
