@@ -164,6 +164,30 @@ test('a long plan comes to the planner in parts it can read, the areas the round
   db.close();
 });
 
+test("the planner's reason for a lead that keeps its state is kept on the lead, for the next task", async () => {
+  const db = demo();
+  const r = await O.startRound(db, { max: 1 });
+  for (const x of r.tasks) await callTool(db, 'finish_task', { task_id: x.id, summary: 'Nothing yet.' });
+  const lead = S.getLead(db, 'anna-death');
+  assert.equal(lead.state, 'ready');
+  const out = (await callTool(db, 'propose_plan', { round_id: r.round, leadStates: [
+    { lead: 'anna-death', state: 'ready', why: 'Entries 13 to 19 of the 1880 burials are still unread.' },
+    { lead: 'anna-death', state: 'ready', why: '' },
+  ] })).text;
+  assert.match(out, /0 proposal\(s\)/);
+  assert.match(out, /Noted on 1 lead\(s\) that keep their state: anna-death/);
+  assert.match(out, /lead anna-death: state ready already/, 'without a reason it is set aside as before');
+  const kept = S.getLead(db, 'anna-death');
+  assert.equal(kept.state, 'ready');
+  assert.equal(kept.plannerNote, 'Entries 13 to 19 of the 1880 burials are still unread.');
+  assert.equal(kept.plannerRound, r.round);
+  assert.equal(S.listProposals(db, 'open').filter((p) => p.kind === 'lead-state').length, 0, 'nothing waits for the owner');
+  // the next task on the lead reads it
+  const brief = O.writeBrief(db, { taskId: 99, lead: kept, group: 'anna-death-x' });
+  assert.match(brief, new RegExp(`Learnt so far \\(the planner, after round ${r.round}\\): Entries 13 to 19`));
+  db.close();
+});
+
 test('the planner proposes lead states, new leads and questions; what does not fit the plan is set aside', async () => {
   const db = demo();
   db.setSetting('research.droppedTopics', 'DNA tests');

@@ -18,6 +18,11 @@
     finding gives.
   - The reader gives where the event took place and where they lived apart (`residence`), and either one
     can match the finding's place.
+- **What the planner learns about a lead is kept.** When the planner proposed the state a lead already
+  had, with a new reason (what the round learnt: entries still unread, a family of the same names that is
+  not theirs), the reason was set aside and lost. It is now kept on the lead (`plannerNote`), replacing an
+  older one. The next task's brief shows it as "Learnt so far", and so does the lead on Admin → Research.
+  Nothing goes to the queue for it.
 
 ## 0.4.0 (2026-12-21)
 
