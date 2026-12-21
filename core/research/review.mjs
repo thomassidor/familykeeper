@@ -372,7 +372,8 @@ export async function planAfterRound(db, round, { client, model = null, by = 'pl
 /**
  * Turn a planner's answer ({ leadStates, newLeads, questions }) into proposals, with the checks: leads
  * and areas must exist, a new lead must not repeat a lead or one already proposed, a state already
- * proposed for a lead is not proposed again, nothing about a dropped topic. Returns { proposals, rejected, usage }.
+ * proposed for a lead is not proposed again, nothing about a dropped topic. A state a lead has already, with a
+ * reason, keeps the reason on the lead (plannerNote). Returns { proposals, noted, rejected, usage }.
  */
 export function applyPlan(db, round, input, { by = 'planner', model = null, usage = null } = {}) {
   if (!db.raw.prepare('SELECT 1 FROM research_rounds WHERE id = ?').get(round)) throw new O.OrchestratorError(`There is no round ${round}.`);
@@ -386,12 +387,19 @@ export function applyPlan(db, round, input, { by = 'planner', model = null, usag
   const dropped = pol.droppedTopics.map(norm).filter(Boolean);
   const isDropped = (s) => dropped.some((d) => norm(s).includes(d));
   const auto = pol.mode === 'autonomous';
-  const ids = [], rejected = [];
+  const ids = [], rejected = [], noted = [];
 
   for (const x of Array.isArray(input.leadStates) ? input.leadStates : []) {
     const l = leads.get(x.lead);
     if (!l) { rejected.push(`no lead ${x.lead}`); continue; }
-    if (!LEAD_STATES.includes(x.state) || x.state === l.state) { rejected.push(`lead ${x.lead}: state ${x.state}`); continue; }
+    // the state it has already: nothing to decide, but what the planner learnt about the lead is kept
+    // on it (the next task's brief and Admin → Research show it), replacing an older note
+    if (x.state === l.state && String(x.why || '').trim()) {
+      S.setLeadFields(db, l.id, { plannerNote: String(x.why).trim(), plannerRound: round });
+      noted.push(l.id);
+      continue;
+    }
+    if (!LEAD_STATES.includes(x.state) || x.state === l.state) { rejected.push(`lead ${x.lead}: state ${x.state}${x.state === l.state ? ' already' : ''}`); continue; }
     if (pendingState.has(`${l.id} ${x.state}`)) { rejected.push(`lead ${x.lead}: ${x.state} is proposed already`); continue; }
     pendingState.add(`${l.id} ${x.state}`);
     const waitUntil = x.state === 'waiting' && /^\d{4}-\d{2}-\d{2}$/.test(x.waitUntil || '') ? x.waitUntil : null;
@@ -418,9 +426,9 @@ export function applyPlan(db, round, input, { by = 'planner', model = null, usag
     if (!q || isDropped(q)) continue;
     ids.push(S.addProposal(db, { kind: 'question', title: q.slice(0, 200), payload: { question: q, why: x.why || null, from: 'planner', round } }));
   }
-  S.logEvent(db, 'plan', `The planner proposed ${ids.length} change(s) after round ${round}${rejected.length ? `; ${rejected.length} set aside (${rejected.slice(0, 3).join('; ')})` : ''}.`, { roundId: round });
-  db.audit(by, 'research.plan', 'research', `round-${round}`, { proposals: ids.length, rejected, model, usage });
-  return { proposals: ids, rejected, usage };
+  S.logEvent(db, 'plan', `The planner proposed ${ids.length} change(s) after round ${round}${noted.length ? `, noted what it learnt on ${noted.length} lead(s)` : ''}${rejected.length ? `; ${rejected.length} set aside (${rejected.slice(0, 3).join('; ')})` : ''}.`, { roundId: round });
+  db.audit(by, 'research.plan', 'research', `round-${round}`, { proposals: ids.length, noted, rejected, model, usage });
+  return { proposals: ids, noted, rejected, usage };
 }
 
 /** Verify a round's findings, then (with a client) plan from it. For runners and the command line. */

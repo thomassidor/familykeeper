@@ -479,7 +479,7 @@ export const driverTools = [
       if (!r || r.status === 'running') throw new ToolError(`Round ${round_id} has not finished.`);
       const { applyPlan } = await import('./review.mjs');
       const p = applyPlan(db, r.id, { leadStates, newLeads, questions }, { by: 'agent:claude-code' });
-      return { text: `${p.proposals.length} proposal(s) for the owner after round ${r.id}.${p.rejected.length ? `\nSet aside: ${p.rejected.join('; ')}.` : ''}`, stop: true };
+      return { text: `${p.proposals.length} proposal(s) for the owner after round ${r.id}.${p.noted?.length ? `\nNoted on ${p.noted.length} lead(s) that keep their state: ${p.noted.join(', ')}.` : ''}${p.rejected.length ? `\nSet aside: ${p.rejected.join('; ')}.` : ''}`, stop: true };
     },
   },
   {
