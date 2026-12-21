@@ -41,7 +41,7 @@ export function createUsersApi({ svc, auth, json, readJson }) {
     if (!a && m === 'GET') return json(res, 200, { users: auth.listUsers(), roles: ROLES, me: who });
 
     if (!a && m === 'POST') {
-      const { user, code } = auth.addUser({ name: body.name, role: body.role || 'viewer', note: body.note }, who.actor);
+      const { user, code } = await auth.addUser({ name: body.name, role: body.role || 'viewer', note: body.note }, who.actor);
       db.audit(who.actor, 'user.add', 'user', user.id, { name: user.name, role: user.role });   // never the code
       return json(res, 200, { user, code });
     }

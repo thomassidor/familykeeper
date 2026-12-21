@@ -43,10 +43,10 @@ test('over HTTP: contributors add files to people; the uploader or an admin chan
   storeTree(db, { actor: 'cli' });
   const { createAuth } = await import('../server/auth.mjs');
   const auth = createAuth(db);
-  viewerCode = auth.addUser({ name: 'Test Viewer', role: 'viewer' }).code;
-  const carl = auth.addUser({ name: 'Carl', role: 'contributor' }).code;
-  const cleo = auth.addUser({ name: 'Cleo', role: 'contributor' }).code;
-  adminCode = auth.addUser({ name: 'Test Admin', role: 'admin' }).code;
+  viewerCode = (await auth.addUser({ name: 'Test Viewer', role: 'viewer' })).code;
+  const carl = (await auth.addUser({ name: 'Carl', role: 'contributor' })).code;
+  const cleo = (await auth.addUser({ name: 'Cleo', role: 'contributor' })).code;
+  adminCode = (await auth.addUser({ name: 'Test Admin', role: 'admin' })).code;
   db.close();
   const s = await startServer(file);
   t.after(() => s.stop());

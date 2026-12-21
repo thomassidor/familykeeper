@@ -8,18 +8,18 @@ import { backup, restore, check } from '../core/backup.mjs';
 import { createAuth } from '../server/auth.mjs';
 import { tmpdir } from './helpers.mjs';
 
-function sample() {
+async function sample() {
   const dir = tmpdir('backup');
   const db = openDb(path.join(dir, 'live.fkdb'));
   dbVfs(db).write('media/photos/p.jpg', Buffer.from([0xff, 0xd8, 1, 2, 3]));
   dbVfs(db).write('corrections.json', '{"corrections":[]}');
   db.addTag('p1', { person_id: 'I1', x: 0.1, y: 0.2, w: 0.3, h: 0.4 });
-  const { code } = createAuth(db).addUser({ name: 'Ada', role: 'admin' });
+  const { code } = await createAuth(db).addUser({ name: 'Ada', role: 'admin' });
   return { dir, db, code };
 }
 
-test('backup -> restore gives back the same data, while the source stays open', () => {
-  const { dir, db, code } = sample();
+test('backup -> restore gives back the same data, while the source stays open', async () => {
+  const { dir, db, code } = await sample();
   const info = backup(db, path.join(dir, 'b.fkdb'));
   assert.equal(info.integrity, 'ok');
   assert.equal(info.counts.files, 2);
@@ -31,20 +31,20 @@ test('backup -> restore gives back the same data, while the source stays open', 
   assert.deepEqual([...v.read('media/photos/p.jpg')], [0xff, 0xd8, 1, 2, 3]);
   assert.equal(v.exists('after-backup.json'), false);
   assert.equal(back.allTags().length, 1);
-  assert.equal(createAuth(back).signIn(code)?.role, 'admin', 'sign-in codes survive');
+  assert.equal((await createAuth(back).signIn(code))?.role, 'admin', 'sign-in codes survive');
   back.close(); db.close();
 });
 
-test('--no-secrets leaves out the code hashes and the session secret', () => {
-  const { dir, db } = sample();
+test('--no-secrets leaves out the code hashes and the session secret', async () => {
+  const { dir, db } = await sample();
   const info = backup(db, path.join(dir, 'shareable.fkdb'), { noSecrets: true });
   assert.equal(info.counts.secrets, 0);
   assert.equal(info.counts.files, 2);
   db.close();
 });
 
-test('backup and restore refuse to overwrite without force', () => {
-  const { dir, db } = sample();
+test('backup and restore refuse to overwrite without force', async () => {
+  const { dir, db } = await sample();
   backup(db, path.join(dir, 'b.fkdb'));
   assert.throws(() => backup(db, path.join(dir, 'b.fkdb')), /exists/);
   assert.throws(() => restore(path.join(dir, 'b.fkdb'), path.join(dir, 'live.fkdb')), /exists/);
@@ -52,8 +52,8 @@ test('backup and restore refuse to overwrite without force', () => {
   db.close();
 });
 
-test('restore refuses a damaged file', () => {
-  const { dir, db } = sample();
+test('restore refuses a damaged file', async () => {
+  const { dir, db } = await sample();
   db.close();
   const bad = path.join(dir, 'bad.fkdb');
   fs.writeFileSync(bad, 'not a database');

@@ -54,8 +54,8 @@ test('/api/checks: contributors see the list and mark a check as right', async (
   storeTree(db, { actor: 'cli' });
   const { createAuth } = await import('../server/auth.mjs');
   const auth = createAuth(db);
-  viewerCode = auth.addUser({ name: 'Test Viewer', role: 'viewer' }).code;
-  const { code: carl } = auth.addUser({ name: 'Carl', role: 'contributor' });
+  viewerCode = (await auth.addUser({ name: 'Test Viewer', role: 'viewer' })).code;
+  const { code: carl } = await auth.addUser({ name: 'Carl', role: 'contributor' });
   db.close();
   const s = await startServer(file);
   t.after(() => s.stop());

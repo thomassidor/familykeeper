@@ -111,8 +111,8 @@ test('over HTTP: admins list, compare, merge and dismiss; others may not', async
   const { db, file, dup } = withDuplicate('merge-http');
   const { createAuth } = await import('../server/auth.mjs');
   const auth = createAuth(db);
-  adminCode = auth.addUser({ name: 'Test Admin', role: 'admin' }).code;
-  viewerCode = auth.addUser({ name: 'Test Viewer', role: 'viewer' }).code;
+  adminCode = (await auth.addUser({ name: 'Test Admin', role: 'admin' })).code;
+  viewerCode = (await auth.addUser({ name: 'Test Viewer', role: 'viewer' })).code;
   db.close();
   const { startServer, signIn } = await import('./helpers.mjs');
   const s = await startServer(file);

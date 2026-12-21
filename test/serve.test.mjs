@@ -12,21 +12,21 @@ import { tmpdir, startServer, signIn } from './helpers.mjs';
 // personal sign-in codes, made with the test database
 let viewerCode, adminCode;
 
-function demoDb(name) {
+async function demoDb(name) {
   const dir = tmpdir(name);
   const dbFile = path.join(dir, 'demo.fkdb');
   const db = openDb(dbFile);
   loadDemo(db);
   storeTree(db, { actor: 'cli' });
   const auth = createAuth(db);
-  viewerCode = auth.addUser({ name: 'Test Viewer', role: 'viewer' }).code;
-  adminCode = auth.addUser({ name: 'Test Admin', role: 'admin' }).code;
+  viewerCode = (await auth.addUser({ name: 'Test Viewer', role: 'viewer' })).code;
+  adminCode = (await auth.addUser({ name: 'Test Admin', role: 'admin' })).code;
   db.close();
   return { dir, dbFile };
 }
 
 test('serve without flags reads the tree from the database: a change shows at once', async (t) => {
-  const { dir, dbFile } = demoDb('serve-live');
+  const { dir, dbFile } = await demoDb('serve-live');
   // a built site lying around is not what the default serves
   fs.mkdirSync(path.join(dir, 'dist'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'dist', 'index.html'), '<p>old build</p>');
@@ -64,7 +64,7 @@ test('serve without flags reads the tree from the database: a change shows at on
 });
 
 test('serve --static needs a build and serves it', async (t) => {
-  const { dir, dbFile } = demoDb('serve-static');
+  const { dir, dbFile } = await demoDb('serve-static');
   fs.writeFileSync(path.join(dir, 'familykeeper.json'), JSON.stringify({ db: 'demo.fkdb', dist: 'dist' }));
   await assert.rejects(startServer(dbFile, ['--static'], { cwd: dir }), /no built site/);
   fs.mkdirSync(path.join(dir, 'dist'), { recursive: true });

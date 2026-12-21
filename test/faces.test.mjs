@@ -17,9 +17,9 @@ test('contributors mark faces; anyone answers "Who is this?"; a viewer\'s answer
   storeTree(db, { actor: 'cli' });
   const { createAuth } = await import('../server/auth.mjs');
   const auth = createAuth(db);
-  viewerCode = auth.addUser({ name: 'Test Viewer', role: 'viewer' }).code;
-  const carl = auth.addUser({ name: 'Carl', role: 'contributor' }).code;
-  const vera = auth.addUser({ name: 'Vera', role: 'viewer' }).code;
+  viewerCode = (await auth.addUser({ name: 'Test Viewer', role: 'viewer' })).code;
+  const carl = (await auth.addUser({ name: 'Carl', role: 'contributor' })).code;
+  const vera = (await auth.addUser({ name: 'Vera', role: 'viewer' })).code;
   db.close();
   const s = await startServer(file);
   t.after(() => s.stop());

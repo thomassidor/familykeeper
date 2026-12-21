@@ -2,6 +2,12 @@
 
 ## 0.2.0 (2026-12-21)
 
+- **Sign-in on [keeperkit](https://github.com/thomassidor/keeperkit).** Personal codes, session cookies,
+  the users table, the sign-in limit and which proxies' `X-Forwarded-For` is believed now come from
+  keeperkit, a small package of ours with no dependencies that our other apps use too. Nothing changes for
+  anyone: codes and sessions keep working, roles and cookie lifetimes are the same, and `--trust-proxy`
+  takes the same values. The database gets the columns keeperkit has for a login name, a password and a
+  setup code (migration 13, not used yet); `backup --no-secrets` empties them too. Run `npm install` once.
 - **Ready for a hosting platform.** Every version tag now publishes the image to
   `ghcr.io/thomassidor/familykeeper` for amd64 and arm64. `GET /healthz` answers `ok` without sign-in
   (503 when the database doesn't answer), so a proxy or platform can check the site. CI now also runs

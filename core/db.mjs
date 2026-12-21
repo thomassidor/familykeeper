@@ -283,6 +283,19 @@ const MIGRATIONS = [
        image TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', reading TEXT, result TEXT, created_at TEXT NOT NULL, read_at TEXT)`,
     'CREATE INDEX IF NOT EXISTS research_readings_finding ON research_readings (finding)',
   ] },
+  // the columns keeperkit's users (server/auth.mjs) has for a login name and password, and for a setup
+  // code; familykeeper doesn't use them yet. Secrets: left out of backup --no-secrets.
+  // (Only the missing ones: keeperkit adds them itself too.)
+  { version: 13, name: 'keeperkit users', sql: [
+    'CREATE UNIQUE INDEX IF NOT EXISTS users_code_lookup ON users(code_lookup)',
+  ], js: (db) => {
+    const have = new Set(db.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
+    for (const col of ['login', 'password_hash', 'setup_lookup', 'setup_hash', 'setup_expires_at']) {
+      if (!have.has(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} TEXT`);
+    }
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_login ON users(login)');
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_setup_lookup ON users(setup_lookup)');
+  } },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
 
