@@ -51,4 +51,7 @@ jobs:
           for i in $(seq 1 30); do curl -fs http://127.0.0.1:5176/healthz > /dev/null && break; sleep 2; done
           test "$(curl -fs http://127.0.0.1:5176/healthz)" = ok
           curl -fs http://127.0.0.1:5176/login.html | grep -q "Sign in"
+          # the image's HEALTHCHECK: Docker must call it healthy, as a platform waits for that
+          for i in $(seq 1 30); do [ "$(docker inspect -f '{{.State.Health.Status}}' fk-ro)" = healthy ] && break; sleep 2; done
+          test "$(docker inspect -f '{{.State.Health.Status}}' fk-ro)" = healthy
           docker logs fk-ro
