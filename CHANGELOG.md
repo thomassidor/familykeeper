@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- **Research keeps its rules without trusting the agents.**
+  - Research sub-agents run as agent definitions with only the research tools (`familykeeper research
+    agents` installs them; `start_round` refuses to start a round without them), so they cannot reach the
+    web or the database around the archive rules with a shell, WebFetch or page scripts.
+  - A command Claude Code runs is recorded as an agent's, whatever `--by` says. Tree fixes and finding
+    checks an agent decided wait under *Decided by an agent* (Admin → Research, `research confirm`) until
+    the owner confirms them.
+  - After a round, a reader sub-agent reads each finding's record image again without seeing the finding;
+    a reading that differs in the date, name or place goes to the owner.
+  - `finish_task` takes an outcome (answered, partial, not-found, blocked), and the lead's next state
+    follows from it.
+  - Only a few open questions per task become suggested leads (`research.newLeadsPerTask`), never one like
+    an existing lead; the planner proposes at most `research.newLeadsPerRound`. Leads about the root
+    person's direct line go first within a priority.
+  - A task whose agent stopped calling tools is ended after `research.staleTaskMinutes`, so its round
+    closes; a retried `finish_task` records its questions once.
+  - The limiter paces a rendered page's own data calls and counts a redirect against the source it leads
+    to. A single 403 refuses only that page; a second within an hour blocks the source. A pack's
+    `resultCheck` blocks a source whose search answers do not show what was searched (made-up results).
+    `research status` lists registry limits that differ from their pack.
+  - A finding resting only on other people's trees (a pack's `secondary` pages, such as member trees) is
+    at most *possible* and proposes no tree fix. A finding naming a relative who may be living is marked
+    private, and a person without a birth year is judged by their relatives' years.
+
 - **Suggested leads keep the whole question.** A researcher's open question became a suggested lead
   whose title was the question's first 140 characters, cut mid-word, and the rest was lost. Now the
   title is its first sentence, or the start cut at a whole word with "…", and a longer question is kept

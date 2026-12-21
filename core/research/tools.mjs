@@ -12,6 +12,7 @@ import * as O from './orchestrator.mjs';
 import * as S from './store.mjs';
 import { checkChange } from '../tree-edit.mjs';
 import { PLAN_INPUT } from './review.mjs';
+import { agentProblems } from './agents.mjs';
 
 const now = () => new Date().toISOString();
 const PAGE = 20000;
@@ -21,6 +22,8 @@ const VIEWS = { full: 1600, small: 800, none: 0 };   // the long side of the cop
 
 const tree = (db) => JSON.parse(treeJson(db).json);
 const lifeOf = (p) => [p.birth?.date?.raw || p.birth?.date?.year, p.death?.date?.raw || p.death?.date?.year].map((x) => x || '?').join(' – ');
+/** The registered source of an address, or null. */
+const sourceOf = (db, u) => { try { return S.sourceForHost(db, new URL(u).hostname); } catch { return null; } };
 const normUrl = (u) => { try { const x = new URL(u); x.hash = ''; return x.href.replace(/\/$/, ''); } catch { return String(u); } };
 
 function activeTask(db, id) {
@@ -29,6 +32,8 @@ function activeTask(db, id) {
   if (t.status === 'stopped') throw new ToolError(`This task was stopped: ${t.error || 'by the orchestrator'}. Call finish_task now with what you found.`, { stop: true });
   if (t.status === 'done' || t.status === 'failed') throw new ToolError(`Task ${id} has ended (${t.status}).`, { stop: true });
   if (t.status === 'ready') O.beginTask(db, t.id);
+  // every tool call shows the task's agent is still at work (a task without any is ended: O.reapStale)
+  db.raw.prepare('UPDATE research_tasks SET last_tool_at = ? WHERE id = ?').run(now(), t.id);
   return t;
 }
 
@@ -193,7 +198,7 @@ export const researcherTools = [
       const tr = tree(db);
       const p = tr.people[person_id];
       if (!p) throw new ToolError(`There is no person ${person_id}. Use search_tree to find ids.`);
-      const blocked = personBlocked(policy(db), p);
+      const blocked = personBlocked(policy(db), p, tr);
       const fam = Object.values(tr.families);
       const nm = (id) => (id && tr.people[id] ? `${tr.people[id].name?.full || id} (${id}, ${lifeOf(tr.people[id])})` : null);
       const lines = [`# ${p.name?.full || person_id} (${person_id})`, blocked ? `MAY BE LIVING: ${blocked}. Do not research this person.` : null,
@@ -270,7 +275,7 @@ export const researcherTools = [
       const tr = tree(db);
       const person = tr.people[a.person_id];
       if (!person) throw new ToolError(`There is no person ${a.person_id} in the tree. Findings are about people in the tree; a new relative goes in relative {…} of a finding about someone in the tree.`);
-      const blocked = personBlocked(policy(db), person);
+      const blocked = personBlocked(policy(db), person, tr);
       if (blocked) throw new ToolError(`${blocked}. Nothing is recorded.`);
       if (!a.title?.trim()) throw new ToolError('A finding needs a title.');
       if (!CONF.includes(a.confidence)) throw new ToolError(`confidence must be one of ${CONF.join(', ')}.`);
@@ -292,8 +297,23 @@ export const researcherTools = [
       const { task_id, person_id, ...rest } = a;
       const finding = { id, ...rest, images, sources: a.sources.map((s) => ({ accessed: now().slice(0, 10), ...s })) };
       if (unfetched.length) finding.unverifiedSources = unfetched;
+      const notes = [];
+      // other people's trees are secondary: a finding resting only on them is at most possible, and proposes no correction
+      const secondary = a.sources.every((x) => x.url && S.isSecondary(sourceOf(db, x.url), x.url));
+      if (secondary) {
+        finding.secondaryOnly = true;
+        if (finding.confidence !== 'possible') { notes.push(`its sources are other people's trees, so its confidence is "possible", not "${finding.confidence}"`); finding.confidence = 'possible'; }
+        if (finding.change) { notes.push('a correction needs a record, not a tree, so its change was left out (the conflict is kept)'); finding.proposedChange = finding.change; delete finding.change; }
+      }
+      // a relative who may be living: the finding is marked as having private details
+      const pol = policy(db);
+      const rel = a.relative || {};
+      const relPerson = rel.inTreeId ? tr.people[rel.inTreeId] : null;
+      const relBorn = Number(String(rel.birth?.raw ?? rel.birth?.iso ?? rel.birth ?? '').match(/\b(1[5-9]\d\d|20\d\d)\b/)?.[1]) || null;
+      const relLiving = (relPerson && personBlocked(pol, relPerson, tr)) || (!rel.death && relBorn && relBorn >= pol.livingCutoffYear && !(relPerson && pol.exceptions.some((e) => e.person === relPerson.id)));
+      if (relLiving && !finding.privateDetails) { finding.privateDetails = true; notes.push('it names a relative who may be living, so it is marked privateDetails; write nothing about their present-day life'); }
       stage(db, t.id, 'finding', { person: person_id, finding });
-      return { text: `Recorded ${id}.${unfetched.length ? ` WARNING: not fetched in this task, so flagged for the owner: ${unfetched.join(', ')}. Cite pages you opened with fetch_page or fetch_image.` : ''}` };
+      return { text: `Recorded ${id}.${notes.length ? ` Note: ${notes.join('; ')}.` : ''}${unfetched.length ? ` WARNING: not fetched in this task, so flagged for the owner: ${unfetched.join(', ')}. Cite pages you opened with fetch_page or fetch_image.` : ''}` };
     },
   },
   {
@@ -334,14 +354,16 @@ export const researcherTools = [
   },
   {
     name: 'finish_task',
-    description: 'End the task: what was found in 2–4 sentences, and the open questions as specific next steps. Everything recorded becomes the research group, checked and stored. Call it also when a tool says the task is stopped.',
-    input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, summary: { type: 'string' }, open_questions: { type: 'array', items: { type: 'string' } }, report: { type: 'string', description: 'Optional longer notes (Markdown).' } }, required: ['task_id', 'summary'] },
-    run(db, { task_id, summary, open_questions = [], report = '' }) {
+    description: 'End the task: whether the lead\'s question was answered (outcome), what was found in 2–4 sentences, and the open questions as specific next steps (the most useful first; only a few become new leads). Everything recorded becomes the research group, checked and stored. Call it also when a tool says the task is stopped.',
+    input: { type: 'object', properties: { task_id: { type: 'integer', description: T },
+      outcome: { type: 'string', enum: O.OUTCOMES, description: 'answered: the lead\'s question is settled by records; partial: some of it is; not-found: the sources were searched and do not have it; blocked: what is left needs the owner (a sign-in, a paid record, family knowledge).' },
+      summary: { type: 'string' }, open_questions: { type: 'array', items: { type: 'string' } }, report: { type: 'string', description: 'Optional longer notes (Markdown).' } }, required: ['task_id', 'outcome', 'summary'] },
+    run(db, { task_id, summary, outcome = null, open_questions = [], report = '' }) {
       const t = O.getTask(db, Number(task_id));
       if (!t) throw new ToolError(`There is no research task ${task_id}.`);
       if (t.status === 'done') return { text: 'This task has ended already.' };
       try {
-        const r = O.finishTask(db, t.id, { summary, openQuestions: open_questions, report });
+        const r = O.finishTask(db, t.id, { summary, outcome: O.OUTCOMES.includes(outcome) ? outcome : null, openQuestions: open_questions, report });
         return { text: `Task ${t.id} finished: ${r.findings} finding(s) and ${r.images} image(s) stored as research group ${r.group}.${r.warnings.length ? `\nWarnings: ${r.warnings.slice(0, 10).join('; ')}` : ''}\nYou are done.`, stop: true };
       } catch (e) {
         throw new ToolError(e.message);
@@ -353,16 +375,24 @@ export const researcherTools = [
 // ---------- the tools that drive a round (for the Claude Code session that runs it) ----------
 
 const PLANNER_PROMPT = (round) => `Call the familykeeper tool plan_round with round_id ${round} and follow it: answer with propose_plan.`;
+const READER_PROMPT = (id) => `Call the familykeeper tool get_reading with reading_id ${id}, read the image it shows, and answer with record_reading.`;
+const researcherAgent = (browser) => (browser ? 'familykeeper-researcher-browser' : 'familykeeper-researcher');
 const roundOf = (db, id) => (id ? db.raw.prepare('SELECT * FROM research_rounds WHERE id = ?').get(id) : db.raw.prepare("SELECT * FROM research_rounds WHERE status = 'done' ORDER BY id DESC LIMIT 1").get());
 
 const RUNNER_PROMPT = (id, browser) => `You are a research agent. Call the familykeeper tool get_task with task_id ${id} and follow that brief exactly. Use the familykeeper tools, web search to find pages (open them with fetch_page)${browser ? ', and a browser (Claude in Chrome, in a tab of your own) where the brief says so: call browser_visit before every page you open in it' : ''}. End with finish_task.`;
+
+// the sub-agents a round runs with must have only their own tools (core/research/agents.mjs)
+function agentsReady(ctx) {
+  const problems = agentProblems(ctx.agentsDir);
+  if (problems.length) throw new ToolError(`Research sub-agents must run as the familykeeper agents, which have only the research tools: ${problems.join('; ')}. Install them with the command line (familykeeper research agents, in the folder of familykeeper.json), then start a new Claude Code session (or reload agents with /agents) and try again. Do not run research with general-purpose agents.`);
+}
 
 export const driverTools = [
   {
     name: 'research_status',
     description: 'The state of research: paused or not, mode, budget, the leads the next round would take and why others wait, the running round and its tasks, open questions and proposals for the owner, sources and their state.',
     input: { type: 'object', properties: {} },
-    run(db) {
+    run(db, args, ctx = {}) {
       const o = O.overview(db);
       const pol = policy(db);
       const lines = [`Research is ${o.paused ? 'PAUSED' : 'active'} (${o.mode} mode, browser ${pol.browser ? 'on: researchers may also use Claude in Chrome' : 'off'}). Leads: ${Object.entries(o.leads).map(([k, v]) => `${v} ${k}`).join(', ')}.`,
@@ -382,6 +412,10 @@ export const driverTools = [
       lines.push('', 'Next round would take:', ...(o.next.map((l) => `- ${l.id}: ${l.title} [${l.sources.join(', ') || 'no registered source'}]`)), ...(o.next.length ? [] : ['- nothing']));
       if (o.waiting.length) lines.push('', 'Waiting:', ...o.waiting.slice(0, 12).map((w) => `- ${w.id}: ${w.reason}`));
       if (o.proposals.length) lines.push('', `${o.proposals.length} item(s) wait for the owner on Admin → Research.`);
+      if (o.unconfirmed.length) lines.push(`${o.unconfirmed.length} tree fix(es) and finding check(s) were decided by an agent and wait for the owner's confirmation (Admin → Research, or familykeeper research confirm).`);
+      if (o.drift.length) lines.push('', 'Registry limits that differ from their source pack:', ...o.drift.slice(0, 10).map((d) => `- ${d.name}: ${d.field} ${d.registry} here, ${d.pack} in the pack`));
+      const problems = agentProblems(ctx.agentsDir);
+      if (problems.length) lines.push('', `Before the next round: ${problems.join('; ')} (familykeeper research agents).`);
       return { text: lines.join('\n') };
     },
   },
@@ -390,12 +424,14 @@ export const driverTools = [
     description: 'Start a research round: the orchestrator picks the ready leads (by priority, within the archive limits and the budget) and creates one task each. Then start one sub-agent per task with the prompt it returns, all at once, and wait for them. Each sub-agent uses the familykeeper tools and web search, and a browser (Claude in Chrome) if research.browser is on.',
     input: { type: 'object', properties: { max_tasks: { type: 'integer', description: 'At most this many tasks (default: the budget).' } } },
     async run(db, { max_tasks = null }, ctx = {}) {
+      agentsReady(ctx);
       const r = await O.startRound(db, { runner: 'claude-code', trigger: 'claude-code', max: max_tasks, actor: 'agent:claude-code', fetchImpl: ctx.fetchImpl });
       if (!r.round) return { text: `${r.message}\n${r.skipped.slice(0, 12).map((s) => `- ${s.lead.id}: ${s.reason}`).join('\n')}` };
       const pol = policy(db);
-      return { text: [`Round ${r.round} started with ${r.tasks.length} task(s). Start one sub-agent per task now, in parallel, with exactly these prompts, each with the model and effort given for it${pol.browser ? ' (give them web search and Claude in Chrome as well as the familykeeper tools)' : ''}:`, '',
-        ...r.tasks.map((t) => `## Task ${t.id}: ${t.title}\n\nModel: ${agentModel(t.model)}. Effort: ${t.effort}.\n\n${RUNNER_PROMPT(t.id, pol.browser)}\n`),
-        `When all have finished: call verify_round; then start one more sub-agent (model: opus, effort: high) with the prompt "${PLANNER_PROMPT(r.round)}"; record what the agents used (the command line: familykeeper research usage); then call research_status and tell the owner what was found and what waits for them. Do not research or plan yourself.`,
+      const agent = researcherAgent(pol.browser);
+      return { text: [`Round ${r.round} started with ${r.tasks.length} task(s). Start one sub-agent per task now, in parallel, each as subagent_type "${agent}" (never general-purpose: that one could reach the web around the archive rules), with exactly these prompts and the model and effort given for it:`, '',
+        ...r.tasks.map((t) => `## Task ${t.id}: ${t.title}\n\nAgent: ${agent}. Model: ${agentModel(t.model)}. Effort: ${t.effort}.\n\n${RUNNER_PROMPT(t.id, pol.browser)}\n`),
+        `When all have finished: call verify_round and do what it says (it may ask for readers); then start one more sub-agent as subagent_type "familykeeper-planner" (model: opus, effort: high) with the prompt "${PLANNER_PROMPT(r.round)}"; record what the agents used (the command line: familykeeper research usage); then call research_status and tell the owner what was found and what waits for them. Do not research, read records, plan, or decide anything in the owner's queue yourself.`,
         ...(pol.planLimitPercent ? [`Before you start another round, look at the plan's usage limits: if any is at ${pol.planLimitPercent}% or more, start no new round, and tell the owner.`] : [])].join('\n') };
     },
   },
@@ -407,10 +443,14 @@ export const driverTools = [
       const r = round_id ? db.raw.prepare('SELECT * FROM research_rounds WHERE id = ?').get(round_id) : db.raw.prepare("SELECT * FROM research_rounds WHERE status = 'done' ORDER BY id DESC LIMIT 1").get();
       if (!r) throw new ToolError('No finished round.');
       if (r.status === 'running') throw new ToolError(`Round ${r.id} is still running.`);
-      const { verifyFindings } = await import('./review.mjs');
+      const { verifyFindings, queueReadings } = await import('./review.mjs');
       const v = await verifyFindings(db, { round: r.id, fetchImpl: ctx.fetchImpl, by: 'agent:claude-code' });
+      const readings = queueReadings(db, { round: r.id });
+      if (readings.length) agentsReady(ctx);
       return { text: [`Round ${r.id}: ${v.checked} finding(s) checked against their pages, ${v.ok} backed up, ${v.flagged.length} to check, ${v.unreachable.length} not reachable, ${v.notChecked} without a web source.`,
-        ...v.flagged.map((f) => `- ${f.finding} (${f.title}): the page does not show ${f.missing.join(', ')}`)].join('\n') };
+        ...v.flagged.map((f) => `- ${f.finding} (${f.title}): the page does not show ${f.missing.join(', ')}`),
+        ...(readings.length ? ['', `${readings.length} finding(s) keep a record image for a second reading. Start one sub-agent per reading, in parallel, as subagent_type "familykeeper-reader" (model: opus, effort: high), with these prompts. Do not read the images yourself, and do not tell the readers what the findings say:`, '',
+          ...readings.map((x) => `- reading ${x.id} (${x.finding}): "${READER_PROMPT(x.id)}"`)] : [])].join('\n') };
     },
   },
   {
@@ -451,7 +491,36 @@ export const driverTools = [
   },
 ];
 
-export const allTools = [...driverTools, ...researcherTools];
+// ---------- the second reader's tools (verify_round) ----------
+
+export const readerTools = [
+  {
+    name: 'get_reading',
+    description: 'Start here (second reading): the record image to transcribe and whose entry to find on it.',
+    input: { type: 'object', properties: { reading_id: { type: 'integer' } }, required: ['reading_id'] },
+    async run(db, { reading_id }) {
+      const { readingJob } = await import('./review.mjs');
+      return readingJob(db, reading_id);
+    },
+  },
+  {
+    name: 'record_reading',
+    description: 'Your transcription of the entry (second reading). Only what the image shows; leave out what you cannot read.',
+    input: { type: 'object', properties: {
+      reading_id: { type: 'integer' }, found: { type: 'boolean', description: 'Whether you found an entry that could be theirs.' },
+      name: { type: 'string' }, event: { type: 'string' }, date: { type: 'object', properties: { raw: { type: 'string' }, iso: { type: 'string', description: 'YYYY-MM-DD, YYYY-MM or YYYY' } } },
+      place: { type: 'string' }, relatives: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, relation: { type: 'string' } } } },
+      transcription: { type: 'string' }, notes: { type: 'string' },
+    }, required: ['reading_id', 'found'] },
+    async run(db, { reading_id, ...reading }) {
+      const { recordReading } = await import('./review.mjs');
+      recordReading(db, reading_id, reading);
+      return { text: 'Recorded. You are done.', stop: true };
+    },
+  },
+];
+
+export const allTools = [...driverTools, ...researcherTools, ...readerTools];
 export const toolByName = new Map(allTools.map((t) => [t.name, t]));
 
 /** Run a tool by name; always returns { text, image?, isError?, stop? }. */

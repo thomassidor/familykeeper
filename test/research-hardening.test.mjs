@@ -1,0 +1,380 @@
+// The research rules that do not rest on the agents keeping them: restricted sub-agents, decisions an
+// agent made waiting for the owner, the second reading, task outcomes, the cap on new leads, stuck
+// tasks, and the limiter's edges. A made-up family and a fake archive on 127.0.0.1; nothing else is contacted.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import http from 'node:http';
+import sharp from 'sharp';
+import { openDb } from '../core/db.mjs';
+import { dbVfs } from '../core/vfs.mjs';
+import { treeJson } from '../core/materialize.mjs';
+import * as S from '../core/research/store.mjs';
+import * as O from '../core/research/orchestrator.mjs';
+import { fetchForTask, ToolError, resultMismatch } from '../core/research/fetcher.mjs';
+import { callTool } from '../core/research/tools.mjs';
+import { queueReadings, compareReading } from '../core/research/review.mjs';
+import { AGENTS, installAgents, agentProblems, cliActor, isAgentActor } from '../core/research/agents.mjs';
+import { policy, personBlocked, earliestBirth } from '../core/research/policy.mjs';
+import { similarText } from '../core/text.mjs';
+import { tmpdir } from './helpers.mjs';
+
+const AGENT_DIR = tmpdir('agents');
+installAgents(AGENT_DIR);
+process.env.FAMILYKEEPER_AGENTS_DIR = AGENT_DIR;
+
+// Eva (the root) is the daughter of Carl, son of Bo and Anna; Dora is Anna's sister (a side line);
+// Finn, born 1950, has a child Gus with no dates
+const GED = `0 HEAD
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Anna /Example/
+1 SEX F
+1 BIRT
+2 DATE 1850
+1 DEAT
+2 DATE 1901
+1 FAMS @F1@
+1 FAMC @F0@
+0 @I2@ INDI
+1 NAME Bo /Example/
+1 SEX M
+1 BIRT
+2 DATE 1848
+1 DEAT
+2 DATE 1910
+1 FAMS @F1@
+0 @I3@ INDI
+1 NAME Carl /Example/
+1 SEX M
+1 BIRT
+2 DATE 1875
+1 DEAT
+2 DATE 1940
+1 FAMC @F1@
+1 FAMS @F2@
+0 @I4@ INDI
+1 NAME Eva /Example/
+1 SEX F
+1 BIRT
+2 DATE 1905
+1 DEAT
+2 DATE 1980
+1 FAMC @F2@
+0 @I5@ INDI
+1 NAME Dora /Sister/
+1 SEX F
+1 BIRT
+2 DATE 1852
+1 DEAT
+2 DATE 1920
+1 FAMC @F0@
+0 @I6@ INDI
+1 NAME Finn /Later/
+1 SEX M
+1 BIRT
+2 DATE 1950
+1 FAMS @F3@
+0 @I7@ INDI
+1 NAME Gus /Later/
+1 SEX M
+1 DEAT Y
+1 FAMC @F3@
+0 @I8@ INDI
+1 NAME Hal /Old/
+1 SEX M
+1 FAMS @F4@
+0 @I9@ INDI
+1 NAME Ida /Old/
+1 SEX F
+1 BIRT
+2 DATE 1801
+1 DEAT
+2 DATE 1870
+1 FAMC @F4@
+0 @F0@ FAM
+1 CHIL @I1@
+1 CHIL @I5@
+0 @F1@ FAM
+1 HUSB @I2@
+1 WIFE @I1@
+1 CHIL @I3@
+0 @F2@ FAM
+1 HUSB @I3@
+1 CHIL @I4@
+0 @F3@ FAM
+1 HUSB @I6@
+1 CHIL @I7@
+0 @F4@ FAM
+1 HUSB @I8@
+1 CHIL @I9@
+0 TRLR
+`;
+
+let server, base, alt, png;
+const hits = [];
+before(async () => {
+  png = await sharp({ create: { width: 400, height: 300, channels: 3, background: { r: 230, g: 220, b: 200 } } }).png().toBuffer();
+  server = http.createServer((req, res) => {
+    hits.push(req.url);
+    if (req.url === '/record/12') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end('<main><h1>Baptisms 1875</h1><p>No. 12: Carl, son of Bo Example and Anna, baptised 2 May 1875.</p></main>'); }
+    if (req.url === '/scan/12.png') { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(png); }
+    if (req.url.startsWith('/private')) { res.writeHead(403, { 'Content-Type': 'text/html' }); return res.end('<p>Forbidden</p>'); }
+    if (req.url === '/moved') { res.writeHead(302, { Location: `${alt}/record/12` }); return res.end(); }
+    res.writeHead(404); res.end('not found');
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  alt = `http://localhost:${server.address().port}`;
+});
+after(() => server.close());
+
+function demo({ root = 'I4' } = {}) {
+  const db = openDb(path.join(tmpdir('research-hard'), 'demo.fkdb'));
+  dbVfs(db).write('sources/family.ged', GED);
+  if (root) db.setSetting('tree.rootPerson', root);
+  db.setSetting('research.allowPrivateHosts', '1');
+  S.upsertSource(db, { id: 'demo-archive', name: 'Demo parish archive', url: `${base}/`, domains: ['127.0.0.1'], policy: { minIntervalSec: 0.1, maxPerTask: 20, maxParallelTasks: 3, cooldownSec: 0, dailyCap: 200 } });
+  S.upsertSource(db, { id: 'other-archive', name: 'Other archive', url: `${alt}/`, domains: ['localhost'], policy: { minIntervalSec: 0.1, maxPerTask: 20, maxParallelTasks: 3, cooldownSec: 0, dailyCap: 200 } });
+  S.upsertArea(db, { id: 'example-branch', kind: 'branch', title: 'The Example family', people: ['I1', 'I3', 'I5'] }, 0);
+  S.upsertLead(db, 'example-branch', { id: 'dora-death', title: "Dora Sister's death", state: 'ready', priority: 2, where: 'Demo parish archive (127.0.0.1)', people: ['I5'] }, 0);
+  S.upsertLead(db, 'example-branch', { id: 'carl-baptism', title: "Carl Example's baptism", state: 'ready', priority: 2, where: 'Demo parish archive (127.0.0.1)', people: ['I3'] }, 1);
+  return db;
+}
+
+// ---------- the sub-agents ----------
+
+test('research sub-agents have only their own tools; start_round refuses without them', async () => {
+  for (const [name, a] of Object.entries(AGENTS)) {
+    for (const bad of ['Bash', 'WebFetch', 'Write', 'Edit', 'mcp__claude-in-chrome__javascript_tool', 'mcp__claude-in-chrome__read_network_requests', 'mcp__familykeeper__start_round']) {
+      assert.ok(!a.tools.includes(bad), `${name} must not have ${bad}`);
+    }
+  }
+  assert.ok(AGENTS['familykeeper-researcher'].tools.includes('mcp__familykeeper__fetch_page'));
+  assert.ok(!AGENTS['familykeeper-researcher'].tools.some((t) => t.startsWith('mcp__claude-in-chrome__')));
+  assert.ok(AGENTS['familykeeper-researcher-browser'].tools.includes('mcp__familykeeper__browser_visit'));
+  assert.deepEqual(AGENTS['familykeeper-reader'].tools, ['mcp__familykeeper__get_reading', 'mcp__familykeeper__record_reading']);
+  const text = fs.readFileSync(path.join(AGENT_DIR, 'familykeeper-researcher.md'), 'utf8');
+  assert.match(text, /^---\nname: familykeeper-researcher\ndescription: .+\ntools: mcp__familykeeper__get_task, /);
+  assert.deepEqual(agentProblems(AGENT_DIR), []);
+
+  const db = demo();
+  const empty = tmpdir('no-agents');
+  const r = await callTool(db, 'start_round', {}, { agentsDir: empty });
+  assert.ok(r.isError);
+  assert.match(r.text, /familykeeper-researcher is not installed.*familykeeper research agents/s);
+  assert.equal(O.runningRound(db), null, 'no round was started');
+  fs.writeFileSync(path.join(empty, 'familykeeper-researcher.md'), 'old');
+  assert.match(agentProblems(empty).join(), /familykeeper-researcher is out of date/);
+  const ok = await callTool(db, 'start_round', {}, { agentsDir: AGENT_DIR });
+  assert.match(ok.text, /subagent_type "familykeeper-researcher"/);
+  db.close();
+});
+
+// ---------- who decided ----------
+
+test('a command Claude Code runs is recorded as an agent; its tree fixes wait for the owner to confirm', async () => {
+  assert.equal(cliActor(null, {}), 'cli');
+  assert.equal(cliActor('Thomas', {}), 'cli:Thomas');
+  assert.equal(cliActor(null, { CLAUDECODE: '1' }), 'agent:claude-code');
+  assert.equal(cliActor('Thomas', { CLAUDECODE: '1' }), 'agent:claude-code (for Thomas)');
+  for (const by of ['agent:claude-code', 'agent:claude-code (for Thomas)', 'cli:claude', 'autonomous']) assert.ok(isAgentActor(by), by);
+  for (const by of ['cli', 'cli:Thomas', 'user:1', 'admin']) assert.ok(!isAgentActor(by), by);
+
+  const db = demo();
+  const a = S.addProposal(db, { kind: 'tree-fix', title: 'Carl: differs from the tree', payload: { person: 'I3', finding: 'x-f1' } });
+  const b = S.addProposal(db, { kind: 'tree-fix', title: 'Anna: differs', payload: { person: 'I1', finding: 'x-f2' } });
+  const c = S.addProposal(db, { kind: 'lead-state', title: 'Lead: mark done', payload: { lead: 'carl-baptism', state: 'done' } });
+  O.decide(db, a, true, { by: 'agent:claude-code (for Thomas)', apply: false });
+  O.decide(db, b, false, { by: 'cli:Thomas' });
+  O.decide(db, c, true, { by: 'agent:claude-code' });
+  assert.deepEqual(O.unconfirmed(db).map((p) => p.id), [a], 'only what an agent decided about the tree');
+  assert.throws(() => O.confirmDecision(db, a, { by: 'agent:claude-code' }), /Only the owner confirms/);
+  assert.throws(() => O.confirmDecision(db, b, { by: 'cli:Thomas' }), /needs no confirmation/);
+  O.confirmDecision(db, a, { by: 'cli:Thomas' });
+  assert.deepEqual(O.unconfirmed(db), []);
+  assert.equal(S.getProposal(db, a).payload.confirmed.by, 'cli:Thomas');
+  assert.ok(db.raw.prepare("SELECT 1 FROM audit_log WHERE action = 'research.proposal.confirm'").get());
+  db.close();
+});
+
+// ---------- the second reading ----------
+
+test('a reader compares its own reading of the image with the finding; a different reading goes to the owner', async () => {
+  const carl = { name: { given: 'Carl', surname: 'Example' } };
+  const f = { date: { iso: '1875-05-02' }, place: 'Bækby' };
+  assert.deepEqual(compareReading(f, carl, { found: true, name: 'Carolus Exampel', date: { iso: '1875-05-02' }, place: 'Baekby sogn' }), { agree: true, differs: [], unreadable: false });
+  assert.match(compareReading(f, carl, { found: true, name: 'Carl Example', date: { iso: '1876' } }).differs.join(), /the year \(1876 on the image, 1875/);
+  assert.match(compareReading(f, carl, { found: true, name: 'Carl Example', date: { iso: '1875-06-02' } }).differs.join(), /the date/);
+  assert.match(compareReading(f, carl, { found: true, name: 'Maria Testdatter', date: { iso: '1875' } }).differs.join(), /the name/);
+  assert.match(compareReading(f, carl, { found: true, name: 'Carl', place: 'Vester Hold' }).differs.join(), /the place/);
+  assert.equal(compareReading(f, carl, { found: false }).unreadable, true);
+
+  const db = demo();
+  const r = await O.startRound(db, { max: 2 });
+  const id = r.tasks.find((t) => t.lead === 'carl-baptism').id;
+  await callTool(db, 'fetch_page', { task_id: id, url: `${base}/record/12` });
+  await callTool(db, 'fetch_image', { task_id: id, url: `${base}/scan/12.png`, name: '1875-baptism-carl.jpg', view: 'none' });
+  await callTool(db, 'record_finding', { task_id: id, person_id: 'I3', title: 'Baptised 1875', kind: 'event', eventType: 'baptism', date: { raw: '2 May 1875', iso: '1875-05-02' }, place: 'Bækby', confidence: 'confirmed', images: ['1875-baptism-carl.jpg'], sources: [{ title: 'Parish book', url: `${base}/record/12` }] });
+  await callTool(db, 'finish_task', { task_id: id, outcome: 'answered', summary: 'Found the baptism.' });
+  for (const t of r.tasks.filter((x) => x.id !== id)) await callTool(db, 'finish_task', { task_id: t.id, outcome: 'not-found', summary: 'Nothing.' });
+
+  const v = await callTool(db, 'verify_round', {}, { agentsDir: AGENT_DIR });
+  assert.match(v.text, /1 finding\(s\) keep a record image for a second reading/);
+  assert.match(v.text, /subagent_type "familykeeper-reader"/);
+  const [reading] = queueReadings(db, { round: r.round });
+  assert.equal(queueReadings(db, { round: r.round }).length, 1, 'each finding is read once');
+
+  const job = await callTool(db, 'get_reading', { reading_id: reading.id });
+  assert.ok(job.image?.data, 'the reader sees the image');
+  assert.match(job.text, /Carl Example/);
+  assert.doesNotMatch(job.text, /1875|Bækby|May/, 'but not what the finding says');
+
+  const done = await callTool(db, 'record_reading', { reading_id: reading.id, found: true, name: 'Carl Example', date: { raw: '2 June 1876', iso: '1876-06-02' }, place: 'Bækby' });
+  assert.ok(done.stop);
+  const check = S.listProposals(db, 'open').find((p) => p.kind === 'check-finding' && p.payload.secondReading === reading.id);
+  assert.ok(check);
+  assert.match(check.title, /a second reading of its image differs in the year/);
+  const again = await callTool(db, 'record_reading', { reading_id: reading.id, found: true, name: 'x' });
+  assert.ok(again.isError, 'a reading is answered once');
+  db.close();
+});
+
+// ---------- tasks and leads ----------
+
+test("a task's outcome sets what it proposes for its lead; its questions become at most a few new leads, none like a lead", async () => {
+  const db = demo();
+  db.setSetting('research.newLeadsPerTask', '2');
+  const r = await O.startRound(db, { max: 2 });
+  const [a, b] = r.tasks.map((t) => t.id);
+  for (const id of [a, b]) await fetchForTask(db, { taskId: id, url: `${base}/record/12` });
+  const qs = ["Find Dora Sister's death record", 'Search the 1880 census for Dora', 'Look for Dora in the emigration lists', 'Who were her godparents in the baptism?'];
+  await callTool(db, 'finish_task', { task_id: a, outcome: 'partial', summary: 'Some of it.', open_questions: qs });
+  assert.equal(S.listProposals(db, 'open').filter((p) => p.kind === 'lead-state').length, 0, 'partly answered: the lead stays ready, nothing to decide');
+  assert.ok(db.raw.prepare("SELECT 1 FROM research_events WHERE text LIKE '%partly answered%stays ready%'").get());
+  const leads = S.listProposals(db, 'open').filter((p) => p.kind === 'new-lead').map((p) => p.payload.title);
+  assert.ok(!leads.some((t) => /death record/.test(t)), 'like the lead "Dora Sister\'s death": not proposed');
+  assert.equal(leads.length, 2, 'at most research.newLeadsPerTask');
+  assert.ok(db.raw.prepare("SELECT 1 FROM research_events WHERE text LIKE '%kept in%for the planner%'").get());
+  assert.equal(dbVfs(db).json(`research/${r.tasks[0].group}.json`).outcome, 'partial');
+
+  await callTool(db, 'finish_task', { task_id: b, outcome: 'blocked', summary: 'Needs a sign-in.' });
+  assert.equal(S.listProposals(db, 'open').filter((p) => p.kind === 'lead-state').find((p) => p.from_task === b).payload.state, 'needs-human');
+  assert.ok(similarText("Find Anna's baptism in Hillside 1850", 'Anna baptism Hillside parish 1850'));
+  assert.ok(!similarText('Who were the godparents?', 'Find his confirmation in 1889'));
+  db.close();
+});
+
+test('a retried finish_task records its open questions once', async () => {
+  const db = demo();
+  const r = await O.startRound(db, { max: 1 });
+  const id = r.tasks[0].id;
+  db.raw.prepare("UPDATE research_tasks SET status = 'failed' WHERE id = ?").run(id);   // as after results that did not pass the checks
+  db.raw.prepare("UPDATE research_tasks SET status = 'running' WHERE id = ?").run(id);
+  O.staging(db, id);
+  db.raw.prepare('INSERT INTO research_staging (task_id, kind, payload, created_at) VALUES (?, ?, ?, ?)').run(id, 'note', JSON.stringify({ kind: 'open_question', text: 'Try the 1880 census.' }), new Date().toISOString());
+  O.finishTask(db, id, { summary: 'x', openQuestions: ['Try the 1880 census.', 'Try the burial book.'] });
+  assert.equal(O.staging(db, id).filter((s) => s.kind === 'note').length, 2);
+  db.close();
+});
+
+test("a task whose agent stopped calling tools is ended, and its round closes", async () => {
+  const db = demo();
+  const r = await O.startRound(db, { max: 2 });
+  const [a, b] = r.tasks.map((t) => t.id);
+  await callTool(db, 'get_task', { task_id: a });
+  assert.ok(O.getTask(db, a).last_tool_at, 'every tool call shows the agent at work');
+  assert.deepEqual(O.reapStale(db), [], 'nothing is stale yet');
+  const later = Date.now() + 91 * 60e3;
+  assert.deepEqual(O.reapStale(db, { now: later }), [a, b]);
+  assert.equal(O.runningRound(db), null, 'the round closed');
+  assert.match(O.getTask(db, a).error, /no tool call for \d+ min/);
+  db.close();
+});
+
+test('leads about the direct line go before side lines of the same priority', () => {
+  const db = demo();
+  assert.deepEqual(O.selectLeads(db).take.map((x) => x.lead.id), ['carl-baptism', 'dora-death']);
+  const tree = JSON.parse(treeJson(db).json);
+  assert.deepEqual([...O.directLine(tree)].sort(), ['I1', 'I2', 'I3', 'I4']);
+  db.close();
+  const flat = demo({ root: null });
+  assert.equal(O.selectLeads(flat).take.length, 2);
+  flat.close();
+});
+
+// ---------- living people ----------
+
+test('a person without a birth year is judged by their relatives', () => {
+  const db = demo();
+  const tree = JSON.parse(treeJson(db).json);
+  const pol = policy(db);
+  const gus = { ...tree.people.I7, isDeceased: false, death: null, probablyLiving: false };
+  assert.equal(earliestBirth(tree, 'I7'), 1963, "a child of someone born 1950: born 1963 or later");
+  assert.equal(personBlocked(pol, gus), null, 'without the tree, as before');
+  assert.match(personBlocked(pol, gus, tree), /may be living \(no birth year, but by their relatives born 1963 or later/);
+  const hal = { ...tree.people.I8, probablyLiving: false };
+  assert.equal(personBlocked(pol, hal, tree), null, 'the father of someone born 1801 is no living person');
+  db.close();
+});
+
+test('a finding that names a relative who may be living is marked private', async () => {
+  const db = demo();
+  const r = await O.startRound(db, { max: 1 });
+  const id = r.tasks[0].id;
+  await callTool(db, 'fetch_page', { task_id: id, url: `${base}/record/12` });
+  const out = await callTool(db, 'record_finding', { task_id: id, person_id: 'I3', title: 'A grandchild', kind: 'relative', relative: { name: 'Someone Example', relation: 'grandchild', birth: '1990' }, confidence: 'possible', sources: [{ title: 'Page', url: `${base}/record/12` }] });
+  assert.match(out.text, /marked privateDetails/);
+  assert.equal(O.staging(db, id).find((s) => s.kind === 'finding').payload.finding.privateDetails, true);
+  db.close();
+});
+
+// ---------- the limiter's edges ----------
+
+test('a single 403 refuses that page only; a second within the hour blocks the source', async () => {
+  const db = demo();
+  const r = await O.startRound(db, { max: 1 });
+  const id = r.tasks[0].id;
+  await assert.rejects(fetchForTask(db, { taskId: id, url: `${base}/private/1` }), (e) => e instanceof ToolError && !e.stop && /not blocked/.test(e.message));
+  assert.equal(S.getSource(db, 'demo-archive').state, 'ok');
+  assert.notEqual(O.getTask(db, id).status, 'stopped');
+  await assert.rejects(fetchForTask(db, { taskId: id, url: `${base}/private/2` }), (e) => e.stop && /refused/.test(e.message));
+  assert.equal(S.getSource(db, 'demo-archive').state, 'blocked');
+  db.close();
+});
+
+test("a redirect to another source counts against that source's limits", async () => {
+  const db = demo();
+  const r = await O.startRound(db, { max: 1 });
+  const id = r.tasks[0].id;
+  const page = await fetchForTask(db, { taskId: id, url: `${base}/moved` });
+  assert.equal(page.status, 200);
+  assert.equal(page.source.id, 'other-archive');
+  const rows = db.raw.prepare('SELECT source_id, kind FROM source_requests WHERE task_id = ? ORDER BY id').all(id);
+  assert.deepEqual(rows.map((x) => `${x.source_id} ${x.kind}`), ['demo-archive page', 'other-archive page-redirect']);
+  db.close();
+});
+
+test('a search answer that does not show what was searched counts as made-up data', () => {
+  const rc = { params: ['search_lastname'], unless: '"recordsTotal"\\s*:\\s*0\\b' };
+  const url = 'https://archive.example/api?search_lastname=Łuczak&rid=1';
+  assert.deepEqual(resultMismatch(rc, url, '{"recordsTotal":2,"data":[["Luczak","Jan"]]}'), []);
+  assert.deepEqual(resultMismatch(rc, url, '{"recordsTotal":2,"data":[["Nowak","Jan"]]}'), ['Łuczak']);
+  assert.deepEqual(resultMismatch(rc, url, '{"recordsTotal":0,"data":[]}'), [], 'a real "nothing found"');
+  assert.deepEqual(resultMismatch(rc, url, '<form><input name="search_lastname" value="Łuczak"></form><a href="?search_lastname=Łuczak&p=2">2</a><td>Nowak</td>'), ['Łuczak'], 'the echoed search does not count');
+  assert.deepEqual(resultMismatch(null, url, 'anything'), []);
+});
+
+test('other people\'s trees are secondary sources; pack limits that differ from the registry are listed', () => {
+  const db = demo();
+  const mh = S.KNOWN_SOURCES.find((k) => k.id === 'myheritage');
+  assert.ok(S.isSecondary(mh, 'https://www.myheritage.com/research/collection-1/myheritage-family-trees?itemId=1'));
+  assert.ok(!S.isSecondary(mh, 'https://www.myheritage.com/research/collection-10152/1880-united-states-federal-census'));
+  assert.ok(!S.isSecondary(S.getSource(db, 'demo-archive'), `${base}/record/12`));
+  const pack = S.KNOWN_SOURCES.find((k) => k.policy?.maxParallelTasks);
+  S.upsertSource(db, { ...pack, policy: { ...pack.policy, maxParallelTasks: pack.policy.maxParallelTasks + 1 } });
+  const d = S.packDrift(db).find((x) => x.source === pack.id);
+  assert.deepEqual([d.field, d.registry, d.pack], ['tasks at once', pack.policy.maxParallelTasks + 1, pack.policy.maxParallelTasks]);
+  db.close();
+});

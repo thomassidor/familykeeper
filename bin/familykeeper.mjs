@@ -16,7 +16,8 @@
 //   familykeeper person add field=value … [--as partner|parent|child|sibling --of <id>] [--kind adopted|step|foster]   add someone
 //   familykeeper person event <id> add type=baptism date=… place=… value=… note=… source="title|page|url" | rm <n>
 //                                                (person and research commands: --by <name> names who made the
-//                                                change in the change log, instead of "Command line")
+//                                                change in the change log, instead of "Command line"; a command
+//                                                Claude Code runs is recorded as an agent's, for that name)
 //   familykeeper export gedcom <file.ged>        the tree as GEDCOM 5.5.1, to take it elsewhere
 //   familykeeper backup <file> [--no-secrets] [--force] [--with-media <dir>]   a consistent copy, safe while it runs
 //   familykeeper backup --to-dir <dir> [--keep N] | --scheduled   a dated copy in a folder (backup.dir), oldest removed
@@ -59,6 +60,10 @@
 //                                     [--interval S] [--per-task N] [--parallel N] [--daily N] [--cooldown S]
 //                                     [--canary-url U --canary-match regex]
 //   familykeeper research queue                  proposals and questions;  approve <id> | reject <id> [--note]
+//   familykeeper research confirm [<id>]         decisions an agent made on tree fixes and findings: list them,
+//                                                or confirm one as the owner (not from Claude Code)
+//   familykeeper research agents                 install the Claude Code sub-agents research runs with
+//                                                (.claude/agents next to familykeeper.json)
 //   familykeeper research approve <id> [field=value …] [--no-apply]   an approved tree fix corrects the tree:
 //                                                with the change the researcher proposed, or the one given here;
 //                                                --family new|<id>: where its spouse goes (a family of their own,
@@ -93,6 +98,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveConfig } from '../core/config.mjs';
+import { cliActor as actorFor } from '../core/research/agents.mjs';
 
 const argv = process.argv.slice(2);
 const flags = new Set(argv.filter((a) => a.startsWith('--')));
@@ -100,8 +106,9 @@ const VALUE_FLAGS = ['--user', '--take', '--db', '--port', '--host', '--out', '-
   '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--as', '--of', '--by', '--family', '--scope', '--kind', '--to-dir', '--keep'];
 const words = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && VALUE_FLAGS.includes(argv[i - 1])));
 const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : null; };
-// who the change log names for a change made here: "Command line", or with --by <name> that name
-const cliActor = () => (opt('by') ? `cli:${opt('by').replace(/\s+/g, ' ').trim().slice(0, 80)}` : 'cli');
+// who the change log names for a change made here: "Command line", or with --by <name> that name; a
+// command Claude Code runs is an agent's (core/research/agents.mjs)
+const cliActor = () => actorFor(opt('by'));
 const dryRun = flags.has('--dry-run'), force = flags.has('--force');
 const [cmd, ...rest] = words;
 const config = resolveConfig();
@@ -623,7 +630,9 @@ async function researchCommand(d, [sub, a, b, ...more]) {
       console.log(`Round ${r.round} started:`);
       const { agentModel } = await import('../core/research/policy.mjs');
       for (const t of r.tasks) console.log(`  task ${t.id}  ${t.lead}  → ${t.group}  (${agentModel(t.model)}, ${t.effort} effort)`);
-      console.log('\nRun each task with an agent that has the familykeeper MCP tools, on the model and effort shown: "Call get_task with task_id <id> and follow the brief."');
+      const { agentProblems } = await import('../core/research/agents.mjs');
+      const missing = agentProblems();
+      console.log(`\nRun each task in Claude Code with the sub-agent ${policy(d).browser ? 'familykeeper-researcher-browser' : 'familykeeper-researcher'}, on the model and effort shown: "Call get_task with task_id <id> and follow the brief."${missing.length ? `\nFirst: familykeeper research agents (${missing.join('; ')}).` : ''}`);
       return;
     }
     case 'usage': {
@@ -734,6 +743,23 @@ async function researchCommand(d, [sub, a, b, ...more]) {
       const q = S.listProposals(d, 'open');
       if (!q.length) console.log('Nothing waits for you.');
       for (const p of q) console.log(`#${p.id}  ${p.kind.padEnd(13)} ${p.title}${p.from_task ? `  (task ${p.from_task})` : ''}`);
+      return;
+    }
+    case 'agents': {
+      const { installAgents, agentsDir } = await import('../core/research/agents.mjs');
+      const files = installAgents(agentsDir());
+      console.log(`${files.length} agent definition(s) written:\n${files.map((x) => `  ${x}`).join('\n')}\nClaude Code picks them up in a new session (or with /agents).`);
+      return;
+    }
+    case 'confirm': {
+      const list = O.unconfirmed(d);
+      if (!a) {
+        if (!list.length) console.log('No decision by an agent waits for your confirmation.');
+        for (const p of list) console.log(`#${p.id}  ${p.kind.padEnd(13)} ${p.state} by ${p.decided_by}  ${p.title}${p.payload?.applied?.lines?.length ? `\n    ${p.payload.applied.lines.join('\n    ')}` : ''}`);
+        return;
+      }
+      const p = O.confirmDecision(d, Number(a), { by: actor, note: opt('note') });
+      console.log(`#${p.id} confirmed: ${p.title}`);
       return;
     }
     case 'approve': case 'reject': {

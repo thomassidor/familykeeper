@@ -39,3 +39,20 @@ export function shortTitle(s, max = 140) {
   const space = cut.lastIndexOf(' ');
   return `${(space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:–—-]+$/u, '')}…`;
 }
+
+// words that say nothing about which question a lead asks
+const STOP = new Set(['the', 'and', 'for', 'from', 'with', 'his', 'her', 'their', 'who', 'what', 'where', 'when', 'which', 'was', 'were', 'are', 'did', 'does', 'that', 'this', 'into', 'about', 'find', 'search', 'look', 'check', 'any', 'other', 'more']);
+const keyWords = (s) => new Set(fold(s).split(' ').filter((w) => w.length >= 3 && !STOP.has(w)));
+
+/**
+ * Do two lead titles or questions ask the same thing? Their telling words overlap: 60% of all of them,
+ * or 80% of the shorter one's (when it has three or more). "Find Anna's baptism in Hillside 1850" ≈ "Anna baptism Hillside parish 1850".
+ */
+export function similarText(a, b) {
+  const x = keyWords(a), y = keyWords(b);
+  if (!x.size || !y.size) return false;
+  let both = 0;
+  for (const w of x) if (y.has(w)) both++;
+  const small = Math.min(x.size, y.size);
+  return both / (x.size + y.size - both) >= 0.6 || (small >= 3 && both / small >= 0.8);
+}

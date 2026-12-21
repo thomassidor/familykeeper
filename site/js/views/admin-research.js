@@ -36,7 +36,7 @@ const modeName = (m) => (MODE[m] ? t(MODE[m]) : m);
 const QUEUE = [
   ['tree-fix', N_('Tree fixes'), N_('A record disagrees with the tree. Correct the tree, or keep it as it is.')],
   ['question', N_('Questions'), N_('Something the research cannot find or do by itself. Mark it done once you have, or not possible.')],
-  ['check-finding', N_('Findings to check'), N_('Opened again, the page a finding cites did not show its quote, the name or the year. Look at the page, then approve the finding or reject it.')],
+  ['check-finding', N_('Findings to check'), N_('Opened again, the page a finding cites did not show its quote, the name or the year, or a second reading of its image read something else. Look at it, then approve the finding or reject it.')],
   ['lead-state', N_('Lead changes'), N_('A task suggests a lead in the plan changes state. Approving changes it.')],
   ['source-review', N_('Sources to review'), N_('A website the research used for the first time, or one that refused requests. Check its access and limits under Sources, then approve or reject it.')],
   ['new-lead', N_('Suggested leads'), N_('New leads the tasks suggest, by research area. Approving adds one to the plan as ready, at the lowest priority.')],
@@ -194,6 +194,7 @@ export async function renderAdminResearch(app, tab) {
       ${x.conflict ? html`<p>${x.conflict}${x.person ? html` — ${person(x.person)}` : ''} <span class="muted small">(${x.finding}, ${x.confidence})</span></p>` : ''}
       ${p.changeText ? html`<p class="small"><strong>${t('Proposed correction:')}</strong> ${p.changeText}</p>` : ''}
       ${p.kind === 'check-finding' && (x.person || x.urls?.length) ? html`<p class="small">${x.person ? html`${person(x.person)} · ` : ''}${th('The page it cites: {links}', { links: (x.urls || []).map((u, i) => html`${i ? ', ' : ''}<a href="${u}" target="_blank" rel="noopener noreferrer">${i + 1}</a>`) })}</p>` : ''}
+      ${x.secondReading ? html`<p class="small">${t('A second reading of its image: {text}', { text: [x.reading?.name, x.reading?.date?.raw || x.reading?.date?.iso, x.reading?.place].filter(Boolean).join(', ') || t('the entry was not found') })}${x.differs?.length ? html` <span class="muted">(${x.differs.join('; ')})</span>` : ''}</p>` : ''}
       ${p.kind === 'source-review' && x.source ? html`<p class="small"><a href="#src-${x.source}" data-src="${x.source}">${srcName[x.source] || x.source}</a>${x.reason ? html` — ${x.reason}` : ''}</p>` : ''}
       ${p.kind === 'new-lead' ? html`<p class="rs-people small">${(x.people || []).map(person)}${x.why ? html`<span class="muted">${x.why}</span>` : ''}</p>` : x.why ? html`<p class="small">${x.why}</p>` : ''}${x.where ? html`<p class="small"><strong>${t('Where:')}</strong> ${x.where}</p>` : ''}
       ${x.reason && p.kind !== 'source-review' ? html`<p class="small">${x.reason}</p>` : ''}
@@ -209,8 +210,16 @@ export async function renderAdminResearch(app, tab) {
       <ul class="rs-proposals">${ps.map(propItem)}</ul>
     </details>`);
   };
-  const queueCount = o.proposals.length + needsYou.length;
-  const todo = [...QUEUE.map(([k, label]) => [k, label, (byKind[k] || []).length]), ['other', N_('Other'), (byKind.other || []).length], ['human', N_('Leads that need you'), needsYou.length]].filter((x) => x[2]);
+  // tree fixes and findings an agent decided: they stand, but the owner confirms them
+  const agentDecided = o.unconfirmed || [];
+  const confirmItem = (p) => html`<li class="rs-prop k-${p.kind}">
+      <div class="rs-q-head"><strong>${p.title}</strong> <span class="muted small">${t('{state} by {who}, {when}', { state: p.state === 'approved' ? t('Approved') : t('Rejected'), who: p.decided_by, when: when(p.decided_at) })}</span></div>
+      ${p.payload?.person ? html`<p class="small">${person(p.payload.person)}</p>` : ''}
+      ${p.payload?.applied?.lines?.length ? html`<p class="small">${t('Changed: {lines}', { lines: p.payload.applied.lines.join('; ') })}</p>` : ''}
+      <p class="rs-acts"><button type="button" class="btn btn-quiet" data-act="confirm" data-id="${p.id}">${t('Confirm')}</button></p>
+    </li>`;
+  const queueCount = o.proposals.length + needsYou.length + agentDecided.length;
+  const todo = [...QUEUE.map(([k, label]) => [k, label, (byKind[k] || []).length]), ['other', N_('Other'), (byKind.other || []).length], ['human', N_('Leads that need you'), needsYou.length], ['agent', N_('Decided by an agent'), agentDecided.length]].filter((x) => x[2]);
 
   const queuePanel = html`
     ${queueCount ? '' : html`<p class="muted">${t('Nothing waits for you.')}</p>`}
@@ -221,6 +230,7 @@ export async function renderAdminResearch(app, tab) {
       ${k === 'new-lead' ? newLeadsByArea() : html`<ul class="rs-proposals">${byKind[k].map(propItem)}</ul>`}
     </section>` : '')}
     ${(byKind.other || []).length ? html`<section class="rs-qgroup" id="q-other"><h2>${t('Other')} <span class="muted small">${byKind.other.length}</span></h2><ul class="rs-proposals">${byKind.other.map(propItem)}</ul></section>` : ''}
+    ${agentDecided.length ? html`<section class="rs-qgroup" id="q-agent"><h2>${t('Decided by an agent')} <span class="muted small">${agentDecided.length}</span></h2><p class="muted small">${t('Claude decided these tree fixes and findings, not you. Look at each, then confirm it; to undo a change, correct the person.')}</p><ul class="rs-proposals">${agentDecided.map(confirmItem)}</ul></section>` : ''}
     ${needsYou.length ? html`<section class="rs-qgroup" id="q-human"><h2>${t('Leads that need you')} <span class="muted small">${needsYou.length}</span></h2><p class="muted small">${t('A letter, a visit, a call, a login or a payment: things the agents cannot do.')}</p><ol class="rs-leads">${needsYou.map((l) => leadItem(l, true))}</ol></section>` : ''}`;
 
   // ---------- the tabs ----------
@@ -409,6 +419,7 @@ export async function renderAdminResearch(app, tab) {
     // a tree fix that corrected the tree: load the tree again, so the person pages show it
     else if (a === 'approve' || a === 'reject') act(async () => { const r = await api(`/api/admin/research/proposals/${id}/${a}`, { method: 'POST', body: {} }); if (r?.applied?.lines?.length) { await loadTree(); await refreshOverlay(); } return r; }, (r) => (r?.applied?.lines?.length ? t('Corrected: {lines}.', { lines: r.applied.lines.join('; ') }) : r?.hint || null));
     else if (a === 'approve-new-family') act(async () => { const r = await api(`/api/admin/research/proposals/${id}/approve`, { method: 'POST', body: { family: 'new' } }); if (r?.applied?.lines?.length) { await loadTree(); await refreshOverlay(); } return r; }, (r) => (r?.applied?.lines?.length ? t('Corrected: {lines}.', { lines: r.applied.lines.join('; ') }) : r?.hint || null));
+    else if (a === 'confirm') act(() => api(`/api/admin/research/proposals/${id}/confirm`, { method: 'POST', body: {} }), t('Confirmed.'));
     else if (a === 'accept-only') act(() => api(`/api/admin/research/proposals/${id}/approve`, { method: 'POST', body: { apply: false } }), t('Accepted; the tree is unchanged.'));
   });
   app.querySelector('select[data-act="mode"]')?.addEventListener('change', (e) => act(() => api('/api/admin/research/mode', { method: 'PUT', body: { mode: e.target.value } }), t('Mode: {mode}.', { mode: modeName(e.target.value) })));

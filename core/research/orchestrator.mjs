@@ -9,9 +9,12 @@
 //   closeRound(db, id)    once every task has ended: the round report
 //   decide(db, id, …)     approve or reject a proposal (the needs-you queue); an approved tree fix
 //                         with a change is made in the tree at once (core/tree-edit.mjs)
+//   unconfirmed(db)       tree fixes and findings an agent decided, until the owner confirms them
+//                         (confirmDecision): an agent's yes is recorded as one, never as the owner's
+//   reapStale(db)         end tasks whose agent stopped calling tools, so their round can close
 
 import { dbVfs } from '../vfs.mjs';
-import { shortTitle } from '../text.mjs';
+import { shortTitle, similarText } from '../text.mjs';
 import { mediaStore } from '../media-store.mjs';
 import { treeJson } from '../materialize.mjs';
 import { applyChanges, ChangeRejected } from '../imports.mjs';
@@ -21,6 +24,7 @@ import { applyChange, checkChange, describeChange } from '../tree-edit.mjs';
 import { runCanary, requestUse, utc } from './fetcher.mjs';
 import * as S from './store.mjs';
 import { daySpend } from './usage.mjs';
+import { isAgentActor } from './agents.mjs';
 
 const now = () => new Date().toISOString();
 const today = () => now().slice(0, 10);
@@ -65,8 +69,21 @@ export function requestBudget(db, pol = policy(db)) {
 
 const budgetReason = (b) => `the daily request budget is ${b.left ? `nearly used up (${b.left} of ${b.limit} left; a round needs ${b.need})` : `used up (${b.limit} in 24 hours)`}${b.enoughAt ? `; a round can start at ${utc(b.enoughAt)}` : ''}`;
 
+/** The root person and their direct ancestors (the line the tree is about). */
+export function directLine(tree) {
+  const root = tree.meta?.root;
+  const out = new Set();
+  if (!root || !tree.people[root]) return out;
+  const parents = new Map();
+  for (const fam of Object.values(tree.families)) for (const c of fam.children || []) parents.set(c, [...(parents.get(c) || []), fam.husband, fam.wife].filter(Boolean));
+  const todo = [root];
+  while (todo.length) { const id = todo.pop(); if (out.has(id)) continue; out.add(id); todo.push(...(parents.get(id) || [])); }
+  return out;
+}
+
 /**
- * The leads a round would take, in order, and why the others wait. Deterministic: priority, then plan order.
+ * The leads a round would take, in order, and why the others wait. Deterministic: priority, then leads
+ * about the root person's direct line before side lines, then plan order.
  * Returns { take: [{lead, sources}], skipped: [{lead, reason}] }.
  */
 export function selectLeads(db, { max = null, runner = 'claude-code' } = {}) {
@@ -76,7 +93,9 @@ export function selectLeads(db, { max = null, runner = 'claude-code' } = {}) {
   const tree = JSON.parse(treeJson(db).json);
   const t = today();
   const candidates = S.listLeads(db).filter((l) => l.state === 'ready' || (l.state === 'waiting' && l.waitUntil && l.waitUntil <= t));
-  candidates.sort((a, b) => (a.priority - b.priority));
+  const line = directLine(tree);
+  const side = (l) => ((l.people || []).some((id) => line.has(id)) ? 0 : 1);
+  candidates.sort((a, b) => (a.priority - b.priority) || (side(a) - side(b)));
   // a lead whose last task waits for the owner's decision is not taken again
   const pending = new Set(db.raw.prepare("SELECT json_extract(payload, '$.lead') l FROM proposals WHERE kind = 'lead-state' AND state = 'open'").all().map((r) => r.l));
   const inRound = new Set(db.raw.prepare("SELECT lead_id FROM research_tasks WHERE status IN ('ready', 'running')").all().map((r) => r.lead_id));
@@ -91,7 +110,7 @@ export function selectLeads(db, { max = null, runner = 'claude-code' } = {}) {
       || (pending.has(lead.id) ? 'its last task waits for your decision (Needs you)' : null)
       || (sources.length && !usable.length ? reasons.find(Boolean) : null)
       || usable.filter((s) => (busy.get(s.id) || 0) >= s.policy.maxParallelTasks).map((s) => `${s.name}: ${s.policy.maxParallelTasks} task(s) at once`)[0]
-      || ((lead.people || []).length && (lead.people || []).every((id) => personBlocked(pol, tree.people[id])) ? 'every person in it may be living' : null);
+      || ((lead.people || []).length && (lead.people || []).every((id) => personBlocked(pol, tree.people[id], tree)) ? 'every person in it may be living' : null);
     if (why) { skipped.push({ lead, reason: why }); continue; }
     if (take.length >= limit) { skipped.push({ lead, reason: 'round is full' }); continue; }
     take.push({ lead, sources: usable });
@@ -210,12 +229,15 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
 ## Rules
 
 1. Research only these people and their direct context. People born ${x.pol.livingCutoffYear} or later without a death record may be living:
-   never research or write about them (you may name them as a child or spouse, as the tree does).${x.exceptions}
+   never research or write about them (you may name them as a child or spouse, as the tree does; mark such a
+   finding \`privateDetails\`).${x.exceptions}
 2. **Cite only what you opened.** Every finding needs at least one source; a source's URL must be a page or
    image you fetched with fetch_page or fetch_image${x.browser ? ' or opened after browser_visit' : ''} in this task. Findings citing anything else are flagged.
    Search engine results are leads, not sources.
 3. Confidence: \`confirmed\` (a record clearly matches: name, date, place and a relative), \`probable\`
-   (one identifying detail missing), \`possible\` (a lead worth following).
+   (one identifying detail missing), \`possible\` (a lead worth following). Other people's trees and
+   compilations (member trees, aggregated profiles) are leads, not records: a finding resting only on them
+   is at most \`possible\` and proposes no correction; find the record they rest on.
 4. Same-name traps: say which details tie a record to our person. Report conflicts with the tree in
    \`conflictsWith\`; never "correct" by preference. Corrections are decided by the owner. With a conflict,
    put the correction the record supports in \`change\`, so the owner can approve it in one step:
@@ -231,7 +253,8 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
 7. Write in ${x.pol.language}; keep original wording in \`quote\`, with your translation in \`description\`.
 8. Record each finding as soon as it is established (record_finding), and each search that found nothing
    (record_no_result). If you are stopped, what you recorded is kept.
-9. End with finish_task: a 2–4 sentence summary and the open questions (specific next steps).
+9. End with finish_task: the outcome (answered, partial, not-found or blocked), a 2–4 sentence summary,
+   and the open questions as specific next steps, the most useful first (only a few become new leads).
 ${x.dropped}
 ## Finding fields (record_finding)
 
@@ -251,7 +274,7 @@ export function writeBrief(db, { taskId, lead, group, runner = 'claude-code' }) 
   const area = lead.area ? S.getArea(db, lead.area) : null;
   const people = (lead.people || []).filter((id) => tree.people[id]).map((id) => {
     const p = tree.people[id];
-    const blocked = personBlocked(pol, p);
+    const blocked = personBlocked(pol, p, tree);
     return `- \`${id}\` **${p.name?.full || id}** (${lifeOf(p)})${blocked ? ' — MAY BE LIVING: do not research' : ''}\n${relatives(tree, id).map((r) => `  - ${r}`).join('\n')}`;
   });
   const sources = S.leadSources(db, lead.id).map((id) => S.getSource(db, id)).filter(Boolean)
@@ -268,9 +291,32 @@ export function writeBrief(db, { taskId, lead, group, runner = 'claude-code' }) 
 
 // ---------- rounds ----------
 
+/**
+ * Tasks of the running round whose agent has stopped: no tool call (or, not begun, no start) for
+ * research.staleTaskMinutes. They are stopped and ended with what they recorded, and the round closes
+ * once none is left. Returns the task ids.
+ */
+export function reapStale(db, { now: at = Date.now() } = {}) {
+  const round = runningRound(db);
+  if (!round) return [];
+  const minutes = policy(db).staleTaskMinutes;
+  const out = [];
+  for (const t of roundTasks(db, round.id).filter((x) => x.status === 'ready' || x.status === 'running')) {
+    const last = Math.max(...[t.last_tool_at, t.started_at, round.started_at].filter(Boolean).map(Date.parse));
+    if (at - last < minutes * 60e3) continue;
+    stopTask(db, t.id, `no tool call for ${Math.round((at - last) / 60e3)} min: its agent seems to have ended`);
+    try { finishTask(db, t.id, { summary: 'Ended by the orchestrator: its agent stopped without finishing.' }); } catch { /* reported in the task */ }
+    out.push(t.id);
+  }
+  if (out.length) S.logEvent(db, 'task', `Task(s) ${out.join(', ')} ended: no tool call for ${minutes} min.`, { roundId: round.id });
+  maybeCloseRound(db, round.id);
+  return out;
+}
+
 export async function startRound(db, { runner = 'claude-code', trigger = 'manual', max = null, actor = 'cli', fetchImpl } = {}) {
   const pol = policy(db);
   if (pol.paused) throw new OrchestratorError('Research is paused. Resume it on Admin → Research or with: familykeeper research resume');
+  reapStale(db);
   const open = runningRound(db);
   if (open) throw new OrchestratorError(`Round ${open.id} is still running. Finish or stop its tasks first (familykeeper research close-round).`);
 
@@ -343,14 +389,35 @@ function reportMd(group, summary, s, extra) {
  * End a task: build research/<group>.json (+ .md, + images) from what it recorded, check and store it,
  * and turn conflicts, open questions and the lead's progress into proposals.
  */
-export function finishTask(db, taskId, { summary = '', openQuestions = [], report = '', actor = null } = {}) {
+export const OUTCOMES = ['answered', 'partial', 'not-found', 'blocked'];
+
+/**
+ * The state a task proposes for its lead: answered or not found → done (what was searched is recorded);
+ * partly answered, or stopped by a limit → ready again; blocked (the records need the owner: a sign-in,
+ * a paid record, family knowledge) → needs-human. Without an outcome: done, or ready if stopped.
+ */
+function nextLeadState(outcome, stopped) {
+  if (stopped) return { state: 'ready', why: 'stopped early, keep it ready' };
+  return ({ answered: { state: 'done', why: 'answered, mark done' }, partial: { state: 'ready', why: 'partly answered, keep it ready' },
+    'not-found': { state: 'done', why: 'searched, nothing found, mark done' }, blocked: { state: 'needs-human', why: 'the records need you' } })[outcome]
+    || { state: 'done', why: 'mark done' };
+}
+
+export function finishTask(db, taskId, { summary = '', openQuestions = [], report = '', outcome = null, actor = null } = {}) {
   const t = getTask(db, taskId);
   if (!t) throw new OrchestratorError(`There is no task ${taskId}.`);
   if (t.status === 'done') return { already: true, ...t.result };
+  if (outcome != null && !OUTCOMES.includes(outcome)) throw new OrchestratorError(`outcome is one of ${OUTCOMES.join(', ')}.`);
   const pol = policy(db);
   const lead = t.lead_id ? S.getLead(db, t.lead_id) : null;
   const group = t.group_id;
-  for (const q of openQuestions) db.raw.prepare('INSERT INTO research_staging (task_id, kind, payload, created_at) VALUES (?, ?, ?, ?)').run(taskId, 'note', JSON.stringify({ kind: 'open_question', text: String(q) }), now());
+  // a retry (after the checks refused the results) does not record the same questions twice
+  const asked = new Set(staging(db, taskId).filter((r) => r.kind === 'note' && r.payload.kind === 'open_question').map((r) => String(r.payload.text)));
+  for (const q of openQuestions) {
+    if (asked.has(String(q))) continue;
+    asked.add(String(q));
+    db.raw.prepare('INSERT INTO research_staging (task_id, kind, payload, created_at) VALUES (?, ?, ?, ?)').run(taskId, 'note', JSON.stringify({ kind: 'open_question', text: String(q) }), now());
+  }
   const s = staging(db, taskId);
   const findings = s.filter((r) => r.kind === 'finding');
   const images = s.filter((r) => r.kind === 'image');
@@ -364,7 +431,7 @@ export function finishTask(db, taskId, { summary = '', openQuestions = [], repor
     }
     const notes = (k) => s.filter((r) => r.kind === 'note' && r.payload.kind === k).map((r) => r.payload);
     const json = {
-      group, researchedAt: today(), summary: summary || null, task: taskId, lead: t.lead_id, people,
+      group, researchedAt: today(), summary: summary || null, outcome: outcome || null, task: taskId, lead: t.lead_id, people,
       context: notes('context').map(({ kind, ...c }) => c),
       places: notes('place').map(({ kind, ...p }) => p),
       openQuestions: notes('open_question').map((q) => q.text),
@@ -405,21 +472,33 @@ export function finishTask(db, taskId, { summary = '', openQuestions = [], repor
   const researched = findings.length > 0 || Boolean(db.raw.prepare('SELECT 1 FROM source_requests WHERE task_id = ? LIMIT 1').get(taskId));
   if (lead && !researched) S.logEvent(db, 'task', `Task ${taskId} (${lead.id}) researched nothing; the lead stays ${lead.state}.`, { taskId, roundId: t.round_id });
   if (lead && researched) {
-    const stoppedEarly = t.status === 'stopped';
-    const next = stoppedEarly ? 'ready' : 'done';
-    const pid = S.addProposal(db, { kind: 'lead-state', title: `Lead "${lead.title}": ${stoppedEarly ? 'stopped early, keep it ready' : 'mark done'}`, payload: { lead: lead.id, state: next, group }, fromTask: taskId, state: auto ? 'approved' : 'open' });
-    if (auto) { S.setLeadState(db, lead.id, next, { note: `round ${t.round_id}, task ${taskId}` }); S.decideProposal(db, pid, 'approved', 'autonomous'); }
+    const { state: next, why } = nextLeadState(outcome, t.status === 'stopped');
+    if (next === lead.state) S.logEvent(db, 'task', `Task ${taskId} (${lead.id}): ${why.replace(/, (keep it|mark) \w+$/, '')}; the lead stays ${next}.`, { taskId, roundId: t.round_id });
+    else {
+      const pid = S.addProposal(db, { kind: 'lead-state', title: `Lead "${lead.title}": ${why}`, payload: { lead: lead.id, state: next, group, outcome: outcome || null }, fromTask: taskId, state: auto ? 'approved' : 'open' });
+      if (auto) { S.setLeadState(db, lead.id, next, { note: `round ${t.round_id}, task ${taskId}` }); S.decideProposal(db, pid, 'approved', 'autonomous'); }
+    }
+    // open questions become new leads, at most research.newLeadsPerTask, and never one like a lead that
+    // exists or is proposed already; the others stay in the research group, where the planner reads them
+    const known = [...S.listLeads(db).map((l) => l.title), ...S.listProposals(db, 'open').filter((p) => p.kind === 'new-lead').map((p) => p.payload?.title || p.title)];
+    let proposed = 0;
+    const kept = [];
     for (const q of s.filter((r) => r.kind === 'note' && r.payload.kind === 'open_question')) {
       // the title is the question's first sentence (or its start); a question longer than that is kept whole in why
       const text = String(q.payload.text || '').replace(/\s+/g, ' ').trim();
       const title = shortTitle(text);
+      if (!title || known.some((k) => similarText(k, title))) continue;
+      if (proposed >= pol.newLeadsPerTask) { kept.push(title); continue; }
+      proposed++;
+      known.push(title);
       const p = { area: lead.area, title, why: title === text ? `Open question from ${group}` : `${text} (open question from ${group})`, from: group, people: lead.people || [] };
       const id = S.addProposal(db, { kind: 'new-lead', title: `New lead: ${p.title}`, payload: p, fromTask: taskId, state: auto ? 'approved' : 'open' });
       if (auto) applyProposal(db, S.getProposal(db, id), 'autonomous');
     }
+    if (kept.length) S.logEvent(db, 'task', `Task ${taskId} (${lead.id}): ${kept.length} more open question(s) kept in ${group} for the planner, not proposed as leads.`, { taskId, roundId: t.round_id });
   }
 
-  const result = { group, findings: findings.length, images: images.length, stored: Boolean(stored), report: stored?.report || null, warnings: stored?.warnings || [] };
+  const result = { group, outcome: outcome || null, findings: findings.length, images: images.length, stored: Boolean(stored), report: stored?.report || null, warnings: stored?.warnings || [] };
   db.raw.prepare("UPDATE research_tasks SET status = 'done', ended_at = COALESCE(ended_at, ?), result = ? WHERE id = ?").run(now(), JSON.stringify(result), taskId);
   S.logEvent(db, 'task-done', `Task ${taskId} (${t.lead_id}) finished: ${findings.length} finding(s), ${images.length} image(s)${summary ? `. ${summary}` : ''}`, { roundId: t.round_id, taskId });
   if (t.round_id) maybeCloseRound(db, t.round_id);
@@ -508,6 +587,27 @@ export function decide(db, proposalId, approve, { by = 'admin', note = null, cha
   return { ...S.getProposal(db, proposalId), ...(hint ? { hint } : {}) };
 }
 
+/** Kinds whose decision says what is true about the family: an agent's decision waits for the owner's confirmation. */
+const CONFIRM_KINDS = ['tree-fix', 'check-finding'];
+
+/** Tree fixes and findings decided by an agent (not a person), not yet confirmed by the owner. */
+export function unconfirmed(db) {
+  return db.raw.prepare(`SELECT * FROM proposals WHERE kind IN (${CONFIRM_KINDS.map(() => '?').join(', ')}) AND state IN ('approved', 'rejected')
+    AND json_extract(payload, '$.confirmed') IS NULL ORDER BY id`).all(...CONFIRM_KINDS)
+    .map((p) => ({ ...p, payload: P(p.payload) })).filter((p) => isAgentActor(p.decided_by));
+}
+
+/** The owner confirms an agent's decision (it stays as it was decided; to undo a change, correct the person). */
+export function confirmDecision(db, proposalId, { by, note = null }) {
+  if (isAgentActor(by)) throw new OrchestratorError('Only the owner confirms a decision an agent made: on the admin page, or with the command line run by a person.');
+  const p = S.getProposal(db, proposalId);
+  if (!p) throw new OrchestratorError(`There is no proposal ${proposalId}.`);
+  if (!unconfirmed(db).some((x) => x.id === p.id)) throw new OrchestratorError(`Proposal ${proposalId} needs no confirmation.`);
+  S.setProposalPayload(db, p.id, { ...p.payload, confirmed: { at: now(), by, ...(note ? { note } : {}) } });
+  db.audit(by, 'research.proposal.confirm', 'proposal', p.id, { kind: p.kind, title: p.title, decidedBy: p.decided_by, state: p.state });
+  return S.getProposal(db, p.id);
+}
+
 function hintFor(p, approve, apply) {
   if (!approve || p.kind !== 'tree-fix') return null;
   if (!apply) return 'Recorded only; nothing in the tree changed.';
@@ -519,6 +619,7 @@ export { describeChange };
 // ---------- overview ----------
 
 export function overview(db) {
+  reapStale(db);
   const pol = policy(db);
   const leads = S.listLeads(db);
   const counts = leads.reduce((m, l) => ((m[l.state] = (m[l.state] || 0) + 1), m), {});
@@ -526,6 +627,8 @@ export function overview(db) {
   const { take, skipped, budget } = selectLeads(db);
   return {
     paused: pol.paused, mode: pol.mode, budget: pol.budget, requests: budget, spend: daySpend(db),
+    unconfirmed: unconfirmed(db).map((p) => ({ id: p.id, kind: p.kind, title: p.title, state: p.state, decided_by: p.decided_by, decided_at: p.decided_at, payload: p.payload })),
+    drift: S.packDrift(db),
     leads: counts,
     next: take.map(({ lead, sources }) => ({ id: lead.id, title: lead.title, priority: lead.priority, sources: sources.map((s) => s.id) })),
     waiting: skipped.filter((x) => x.reason !== 'round is full').slice(0, 30).map(({ lead, reason }) => ({ id: lead.id, title: lead.title, reason })),
