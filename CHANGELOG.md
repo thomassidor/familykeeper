@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Password checks take turns** (keeperkit 0.6.0): 2 at a time, 16 waiting, 2 from one address, so many guesses
+  sent at once can't use up the server's memory. Beyond that a sign-in gets "Too many sign-ins at once. Try again in
+  a moment." (503) at once.
+
 - **Calls to Claude go through keeperkit** (`keeperkit/llm`, now 0.5.2), like sign-in already did. Places,
   photo dating, the planner and the API research runner use its requests, prices and tool loop instead of
   Familykeeper's own copies. What they ask and how they are budgeted is unchanged.

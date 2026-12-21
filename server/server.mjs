@@ -24,7 +24,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { createService } from './service.mjs';
 import { createAuth, createLimiter, atLeast } from './auth.mjs';
-import { clientAddress, proxyTrust } from 'keeperkit/http';
+import { clientAddress, limitKey, proxyTrust } from 'keeperkit/http';
 import { createPeopleApi } from './people.mjs';
 import { isStored } from '../core/tree-store.mjs';
 import { createUsersApi } from './admin-users.mjs';
@@ -343,7 +343,11 @@ async function api(req, res, rawPath, who) {
     // { login, password }, or { code }: a setup code or a personal code
     const b = (await readJson(req)) || {};
     const byPassword = b.code == null;
-    const p = byPassword ? await auth.signIn({ login: String(b.login || '').trim(), password: String(b.password || '') }) : await auth.signIn({ code: String(b.code || '').trim() });
+    // password checks take turns (keeperkit's cap), by the caller's address
+    const key = limitKey(req, { trustProxy });
+    let p;
+    try { p = byPassword ? await auth.signIn({ login: String(b.login || '').trim(), password: String(b.password || '') }, { key }) : await auth.signIn({ code: String(b.code || '').trim() }); }
+    catch (e) { if (e.code === 'busy') return json(res, 503, { error: e.message }); throw e; }
     if (!p) { await new Promise((ok) => setTimeout(ok, 400)); return json(res, 401, { error: byPassword ? 'That user name and password do not match.' : 'That code is not right.' }); }
     limiter.ok(ip);
     svc.db.audit(p.actor, p.setup ? 'auth.setup' : 'auth.signin', 'user', p.userId);
@@ -370,7 +374,7 @@ async function api(req, res, rawPath, who) {
     if (limiter.blocked(ip)) return json(res, 429, { error: 'Too many wrong tries. Wait 15 minutes and try again.' });
     const b = (await readJson(req)) || {};
     let p;
-    try { p = await auth.setOwnSignIn(who.userId, { login: b.login, password: b.password, current: b.current, setup: who.setup }); }
+    try { p = await auth.setOwnSignIn(who.userId, { login: b.login, password: b.password, current: b.current, setup: who.setup, key: limitKey(req, { trustProxy }) }); }
     catch (e) {
       if (e.wrongPassword) { limiter.fail(ip); await new Promise((ok) => setTimeout(ok, 400)); }
       return json(res, e.status || 400, { error: e.message, min: e.min });
