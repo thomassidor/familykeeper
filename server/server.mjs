@@ -624,6 +624,13 @@ const server = http.createServer(async (req, res) => {
   try {
     // refuse cross-site requests that change things
     if (req.method !== 'GET' && req.method !== 'HEAD' && !sameSite(req)) return send(res, 403, 'Cross-site request refused');
+    // for a proxy or a hosting platform's health check: no sign-in, says nothing about the family; 200
+    // when the database answers, 503 when it doesn't
+    if (rawPath === '/healthz' && (req.method === 'GET' || req.method === 'HEAD')) {
+      let ok = false;
+      try { ok = svc.db.schemaVersion() > 0; } catch {}
+      return send(res, ok ? 200 : 503, ok ? 'ok\n' : 'database unavailable\n', { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+    }
     const who = auth.principalFromRequest(req);
     const role = who?.role || null;
     if (rawPath.startsWith('/api/')) return await api(req, res, rawPath, who);

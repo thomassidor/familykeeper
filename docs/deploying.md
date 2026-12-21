@@ -109,6 +109,26 @@ DOMAIN=family.example.org BACKUP_DIR=/mnt/backup-disk/familykeeper docker compos
 - Run any command inside the container the same way, e.g. `docker compose exec familykeeper node
   bin/familykeeper.mjs status`.
 
+### On a hosting platform
+
+A platform that runs containers from a registry can pull `ghcr.io/thomassidor/familykeeper:<version>`,
+built for amd64 and arm64 from every version tag.
+
+- It listens on port 5175 and keeps everything in `/data`: the database (`/data/family.fkdb`) and
+  `/data/.familykeeper-cache/`, the thumbnails, which are made again when missing.
+- It runs with a read-only file system, `/tmp` as tmpfs, any uid that owns `/data`, and no
+  capabilities.
+- `GET /healthz` answers `ok` without sign-in, or 503 when the database doesn't answer. It is the only
+  page open without signing in, apart from the sign-in page itself.
+- Set `TRUST_PROXY=private` when the proxy reaches the container through Docker's port publishing,
+  and publish the port on 127.0.0.1 only.
+- It needs no secrets in its environment: sign-in codes, the session key and the mail password are in
+  the database.
+- About 250 MB of memory is enough for a family's tree with a few thousand photos.
+
+If the platform backs up the SQLite file itself, turn familykeeper's own scheduled backups off
+(`familykeeper config unset backup.dir`), so the photos aren't on the disk more times than needed.
+
 ## Settings for a site online
 
 ```sh

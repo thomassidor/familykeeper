@@ -60,6 +60,16 @@ test('signed out: the site sends you to the sign-in page and the data is closed'
   assert.deepEqual(await (await req('/api/me')).json(), { role: null });
 });
 
+test('signed out: /healthz answers for a health check and says nothing else', async () => {
+  const r = await req('/healthz');
+  assert.equal(r.status, 200);
+  assert.equal(await r.text(), 'ok\n');
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+  assert.equal(r.headers.get('set-cookie'), null);
+  assert.equal((await req('/healthz', { method: 'HEAD' })).status, 200);
+  for (const p of ['/healthz/', '/healthz.json', '/api/healthz']) assert.ok([401, 404].includes((await req(p)).status), `${p} is closed`);
+});
+
 test('signed out: the sign-in page gets its fonts, and only the font files are open', async () => {
   const font = await req('/fonts/cormorant-garamond-latin-wght-normal.woff2');
   assert.equal(font.status, 200);

@@ -8,6 +8,11 @@
   anyone: codes and sessions keep working, roles and cookie lifetimes are the same, and `--trust-proxy`
   takes the same values. The database gets the columns keeperkit has for a login name, a password and a
   setup code (migration 13, not used yet); `backup --no-secrets` empties them too. Run `npm install` once.
+- **Ready for a hosting platform.** Every version tag now publishes the image to
+  `ghcr.io/thomassidor/familykeeper` for amd64 and arm64. `GET /healthz` answers `ok` without sign-in
+  (503 when the database doesn't answer), so a proxy or platform can check the site. CI now also runs
+  the image the way a locked-down host does: read-only, as a uid of its own, with no capabilities.
+  `docs/deploying.md` lists what a platform needs to know.
 - **A research request no longer fails on a closed connection.** When the server had been busy for a
   while between two requests to the same archive, fetch could reuse a kept-alive connection the archive
   had already closed, and the request failed with "fetch failed" (ECONNRESET) without ever reaching it.
