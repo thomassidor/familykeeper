@@ -32,11 +32,11 @@ if (!browserPath) { console.error('no Chrome or Edge found: set FK_BROWSER'); pr
 
 // Each picture: the page, the theme, and where it goes.
 const SHOTS = [
-  { name: 'home', hash: '#/', docs: 'home', web: 'home' },
+  { name: 'home', hash: '#/', docs: 'home' },
   { name: 'person', hash: '#/person/I1', docs: 'person', web: 'person' },
   { name: 'tree', hash: '#/tree/I7', docs: 'tree', web: 'tree' },
   { name: 'map', hash: '#/map', wait: 4000, docs: 'map', web: 'map' },
-  { name: 'timeline', hash: '#/timeline', docs: 'timeline', web: 'timeline' },
+  { name: 'timeline', hash: '#/timeline', docs: 'timeline' },
   { name: 'dating', hash: '#/admin/dating', wait: 2500, docs: 'photo-dating', web: 'dating' },
   { name: 'person-dark', hash: '#/person/I1', theme: 'dark', web: 'person-dark' },
   { name: 'tree-dark', hash: '#/tree/I7', theme: 'dark', web: 'tree-dark' },
