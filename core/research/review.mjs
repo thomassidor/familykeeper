@@ -166,6 +166,22 @@ export function queueReadings(db, { round, max = READINGS_PER_ROUND }) {
   return db.raw.prepare("SELECT id, finding FROM research_readings WHERE round_id = ? AND status = 'open' ORDER BY id").all(round);
 }
 
+/**
+ * Whose entry a reading looks for: the person the finding is filed on, or, for a finding about a relative
+ * (kind "relative"), that relative: the one in the tree when the finding names their id, else a person
+ * made from the name the finding gives. Shaped like a tree person ({ name: { full, given, surname }, otherNames }).
+ */
+export function subjectOf(finding, person, tree = null) {
+  const rel = finding?.kind === 'relative' ? finding.relative : null;
+  if (!rel) return person;
+  const inTree = rel.inTreeId && tree?.people?.[rel.inTreeId];
+  if (inTree) return inTree;
+  const full = String(rel.name || '').trim();
+  if (!full) return person;
+  const words = full.split(/\s+/);
+  return { name: { full, given: words.slice(0, -1).join(' ') || words[0], surname: words.length > 1 ? words.at(-1) : '' } };
+}
+
 const getReading = (db, id) => { const r = db.raw.prepare('SELECT * FROM research_readings WHERE id = ?').get(Number(id)); return r && { ...r, reading: P(r.reading), result: P(r.result) }; };
 
 /** The reader's job: the image and what to read, without the finding. Returns { text, image }. */
@@ -174,8 +190,9 @@ export async function readingJob(db, id) {
   if (!r) throw new ToolError(`There is no reading ${id}.`);
   if (r.status !== 'open') throw new ToolError(`Reading ${id} is done already.`, { stop: true });
   const tree = JSON.parse(treeJson(db).json);
-  const p = tree.people[r.person];
-  const name = p?.name?.full || 'the person named in the task';
+  const f = dbVfs(db).json(`research/${r.group_id}.json`)?.people?.[r.person]?.findings?.find((x) => x.id === r.finding);
+  const p = subjectOf(f, tree.people[r.person], tree);
+  const name = p?.name?.full || [p?.name?.given, p?.name?.surname].filter(Boolean).join(' ') || 'the person named in the task';
   const bytes = dbVfs(db).read(`research/${r.image}`);
   if (!bytes) throw new ToolError(`The image of reading ${id} is gone.`, { stop: true });
   const copy = await sharp(bytes, { failOn: 'none' }).resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
@@ -189,7 +206,10 @@ entries could be theirs, take the one that fits best and say why in notes.
 Answer with record_reading (reading_id ${r.id}):
 - found: whether you found an entry that could be theirs
 - name: the name as written; event: what the entry records (baptism, birth, marriage, death, burial, census, …)
-- date: as written (raw) and as YYYY-MM-DD, YYYY-MM or YYYY (iso); place: as written
+- date: the date of that event, as written (raw) and as YYYY-MM-DD, YYYY-MM or YYYY (iso)
+- otherDates: every other date the entry gives, each with what it is (a birth with a baptism, a burial
+  with a death, a birth date in a marriage entry, …)
+- place: where the event took place (church or parish), as written; residence: where they lived, as written
 - relatives: everyone named with them, with how they relate (father, mother, spouse, godparent, …)
 - transcription: the entry word for word; notes: what you could not read, in ${pol.language}
 
@@ -205,19 +225,26 @@ Write only what the image shows. Leave out what you cannot read rather than gues
 export function compareReading(finding, person, reading) {
   if (!reading?.found) return { agree: false, differs: ['not found on the image'], unreadable: true };
   const differs = [];
-  const fy = yearOf(finding.date), ry = yearOf(reading.date);
-  if (fy && ry && fy !== ry) differs.push(`the year (${ry} on the image, ${fy} in the finding)`);
-  else {
-    const fi = isoOf(finding.date), ri = isoOf(reading.date);
-    if (fi && ri && fi.length === 10 && ri.length === 10 && fi !== ri) differs.push(`the date (${ri} on the image, ${fi} in the finding)`);
+  // an entry gives several dates (birth and baptism, death and burial), and a finding about a relative
+  // has their birth and death too: they agree when one of the entry's dates is one of the finding's
+  const rel = finding.kind === 'relative' ? finding.relative || {} : {};
+  const dates = (list) => list.filter(Boolean).map((d) => ({ y: yearOf(d), iso: isoOf(d) })).filter((d) => d.y);
+  const fd = dates([finding.date, rel.birth, rel.death]), rd = dates([reading.date, ...(reading.otherDates || [])]);
+  if (fd.length && rd.length) {
+    if (!fd.some((a) => rd.some((b) => a.y === b.y))) differs.push(`the year (${rd[0].y} on the image, ${fd[0].y} in the finding)`);
+    else {
+      const ff = fd.filter((d) => d.iso?.length === 10), rf = rd.filter((d) => d.iso?.length === 10);
+      if (ff.length && rf.length && !ff.some((a) => rf.some((b) => a.iso === b.iso))) differs.push(`the date (${rf[0].iso} on the image, ${ff[0].iso} in the finding)`);
+    }
   }
   const read = ` ${fold(reading.name)} `;
   const names = [person?.name?.given?.split(/\s+/)[0], person?.name?.surname, ...(person?.name?.marriedSurnames || []), ...(person?.otherNames || []).map((o) => o.full || o)]
     .filter(Boolean).flatMap((n) => fold(n).split(' ')).filter((w) => w.length >= 3);
   if (reading.name && names.length && !names.some((w) => read.includes(` ${w} `) || (w.length >= 5 && read.includes(w.slice(0, 5))))) differs.push(`the name ("${reading.name}" on the image)`);
-  if (finding.place && reading.place) {
-    const a = new Set(fold(finding.place).split(' ').filter((w) => w.length >= 4)), b = fold(reading.place).split(' ').filter((w) => w.length >= 4);
-    if (a.size && b.length && !b.some((w) => a.has(w) || [...a].some((x) => x.startsWith(w.slice(0, 5)) || w.startsWith(x.slice(0, 5))))) differs.push(`the place ("${reading.place}" on the image, "${finding.place}" in the finding)`);
+  const readPlace = [reading.place, reading.residence].filter(Boolean).join(' ');
+  if (finding.place && readPlace) {
+    const a = new Set(fold(finding.place).split(' ').filter((w) => w.length >= 4)), b = fold(readPlace).split(' ').filter((w) => w.length >= 4);
+    if (a.size && b.length && !b.some((w) => a.has(w) || [...a].some((x) => x.startsWith(w.slice(0, 5)) || w.startsWith(x.slice(0, 5))))) differs.push(`the place ("${reading.place || reading.residence}" on the image, "${finding.place}" in the finding)`);
   }
   return { agree: !differs.length, differs, unreadable: false };
 }
@@ -230,7 +257,7 @@ export function recordReading(db, id, reading, { by = 'agent:reader' } = {}) {
   const doc = dbVfs(db).json(`research/${r.group_id}.json`);
   const f = doc?.people?.[r.person]?.findings?.find((x) => x.id === r.finding);
   const tree = JSON.parse(treeJson(db).json);
-  const result = f ? compareReading(f, tree.people[r.person], reading) : { agree: false, differs: ['the finding is gone'], unreadable: true };
+  const result = f ? compareReading(f, subjectOf(f, tree.people[r.person], tree), reading) : { agree: false, differs: ['the finding is gone'], unreadable: true };
   db.raw.prepare("UPDATE research_readings SET status = 'done', reading = ?, result = ?, read_at = ? WHERE id = ?").run(JSON.stringify(reading), JSON.stringify(result), new Date().toISOString(), r.id);
   if (f && !result.agree) {
     const open = S.listProposals(db, 'open').some((p) => p.kind === 'check-finding' && p.payload?.finding === f.id);
@@ -274,17 +301,49 @@ function roundMaterial(db, round, vfs, pol) {
       findings: g ? Object.entries(g.people || {}).flatMap(([p, x]) => (x.findings || []).map((f) => ({ person: p, title: f.title, confidence: f.confidence }))) : [],
       openQuestions: g?.openQuestions || [], searchedWithoutResult: g?.searchedWithoutResult || [] };
   });
-  const plan = S.listAreas(db).map((a) => ({ area: a.id, title: a.title, question: a.question || null,
-    leads: S.listLeads(db, a.id).map((l) => ({ id: l.id, title: l.title, state: l.state, where: l.where || null, people: l.people || [] })) }));
+  // the areas the round worked in in full; elsewhere a lead's id, title and state are enough to see
+  // what exists (a long plan would not fit what an agent can read)
+  const worked = new Set(tasks.map((t) => t.lead).filter(Boolean));
+  const plan = S.listAreas(db).map((a) => {
+    const leads = S.listLeads(db, a.id);
+    const full = leads.some((l) => worked.has(l.id));
+    return { area: a.id, title: a.title, question: a.question || null, ...(full ? { workedIn: true } : {}),
+      leads: leads.map((l) => (full ? { id: l.id, title: l.title, state: l.state, where: l.where || null, people: l.people || [] } : { id: l.id, title: l.title, state: l.state })) };
+  });
   const proposedLeads = S.listProposals(db, 'open').filter((p) => p.kind === 'new-lead').map((p) => ({ area: p.payload?.area || null, title: p.payload?.title || p.title }));
   return { report: r.report_md, tasks, plan, proposedLeads, droppedTopics: pol.droppedTopics, language: pol.language };
 }
 
-/** What the planner reads about a round: { system, text } (the material as JSON, after a line on the language). */
+/**
+ * What the planner reads about a round: { system, text }. The text is a line on the language, then the
+ * material in sections, one JSON item per line (a task, an area, a lead, a proposed lead), so it
+ * can be split at lines into parts an agent can read (planParts).
+ */
 export function planBrief(db, round, { tool = 'propose' } = {}) {
   const pol = policy(db);
-  const material = roundMaterial(db, round, dbVfs(db), pol);
-  return { system: planInstructions(tool), text: `Write titles and reasons in ${pol.language}. Answer with the ${tool} tool.\n\n${JSON.stringify(material, null, 1)}` };
+  const m = roundMaterial(db, round, dbVfs(db), pol);
+  const J = (x) => JSON.stringify(x);
+  const text = [`Write titles and reasons in ${pol.language}. Answer with the ${tool} tool.`, '',
+    '### The round\'s report', m.report || '(none)', '',
+    '### Its tasks (one per line: summary, findings, open questions, searches without result)', ...m.tasks.map(J), '',
+    '### The plan (each area on a line, then its leads one per line; in the areas the round worked in, marked workedIn, the leads in full)',
+    ...m.plan.flatMap(({ leads, ...area }) => [J(area), ...leads.map((l) => `  ${J(l)}`)]), '',
+    '### Leads already proposed to the owner (proposedLeads)', ...(m.proposedLeads.length ? m.proposedLeads.map(J) : ['(none)']), '',
+    `### Dropped topics: ${m.droppedTopics.length ? m.droppedTopics.join(', ') : '(none)'}`].join('\n');
+  return { system: planInstructions(tool), text };
+}
+
+/** At most this many characters in one part of plan_round (an MCP answer an agent reads whole). */
+export const PLAN_PART_CHARS = 40000;
+/** The planner's text in parts of at most `max` characters, split at lines (a longer line stays whole). */
+export function planParts(text, max = PLAN_PART_CHARS) {
+  const parts = [];
+  let cur = '';
+  for (const line of text.split('\n')) {
+    if (cur && cur.length + 1 + line.length > max) { parts.push(cur); cur = line; } else cur = cur ? `${cur}\n${line}` : line;
+  }
+  if (cur || !parts.length) parts.push(cur);
+  return parts;
 }
 
 /**
