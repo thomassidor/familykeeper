@@ -31,6 +31,21 @@ export class ToolError extends Error {
   constructor(message, { stop = false } = {}) { super(message); this.stop = stop; }
 }
 
+// A kept-alive connection the server has already closed: the request fails before any answer (ECONNRESET,
+// "other side closed"). Servers close idle connections after a few seconds, and fetch can pick such a
+// connection when the process was busy meanwhile. The request never got an answer, so it is sent once
+// more, on a new connection; any other failure, a timeout included, is not repeated.
+const STALE_SOCKET = new Set(['ECONNRESET', 'EPIPE', 'UND_ERR_SOCKET', 'UND_ERR_CLOSED']);
+export const staleSocket = (e) => e?.name !== 'TimeoutError' && e?.name !== 'AbortError' && STALE_SOCKET.has(e?.cause?.code);
+
+/** fetchImpl(url, init()), sent once more if it failed on a connection the server had already closed. */
+export async function fetchOnce(fetchImpl, url, init) {
+  try { return await fetchImpl(url, init()); } catch (e) {
+    if (!staleSocket(e)) throw e;
+    return fetchImpl(url, init());
+  }
+}
+
 const REFUSAL_TEXT = /too many requests|rate[- ]limit(ed)?|unusual traffic|are you a robot|captcha|request (was )?blocked|access denied|zu viele anfragen|zbyt wiele|za dużo zapytań|for mange forespørgsler/i;
 const PASSWORD = /<input[^>]+type\s*=\s*["']?password/i;
 
@@ -213,7 +228,7 @@ export async function fetchForTask(db, { taskId = null, url, kind = 'page', fetc
   let res, hops = 0, current = u;
   try {
     for (;;) {
-      res = await fetchImpl(current.href, { redirect: 'manual', headers: { 'User-Agent': USER_AGENT, Accept: kind === 'image' ? 'image/*,*/*;q=0.5' : 'text/html,application/xhtml+xml,*/*;q=0.8' }, signal: AbortSignal.timeout(30000) });
+      res = await fetchOnce(fetchImpl, current.href, () => ({ redirect: 'manual', headers: { 'User-Agent': USER_AGENT, Accept: kind === 'image' ? 'image/*,*/*;q=0.5' : 'text/html,application/xhtml+xml,*/*;q=0.8' }, signal: AbortSignal.timeout(30000) }));
       if (res.status >= 300 && res.status < 400 && res.headers.get('location') && hops++ < 5) {
         current = new URL(res.headers.get('location'), current);
         await checkHost(pol, current);
@@ -571,7 +586,7 @@ export async function runCanary(db, source, { fetchImpl = globalThis.fetch } = {
   const id = await claimSlot(db, source, null, u.href, 'canary', pol);
   let ok = false, detail = '';
   try {
-    const res = await fetchImpl(u.href, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(30000) });
+    const res = await fetchOnce(fetchImpl, u.href, () => ({ headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(30000) }));
     const text = await res.text();
     db.raw.prepare('UPDATE source_requests SET status = ?, bytes = ? WHERE id = ?').run(res.status, text.length, id);
     const must = (c.mustMatch || []).map((r) => new RegExp(r, 'i'));

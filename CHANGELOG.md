@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A research request no longer fails on a closed connection.** When the server had been busy for a
+  while between two requests to the same archive, fetch could reuse a kept-alive connection the archive
+  had already closed, and the request failed with "fetch failed" (ECONNRESET) without ever reaching it.
+  Such a request is now sent once more on a new connection; other failures and timeouts are not
+  repeated. This was also why a research test failed now and then on Windows.
 - **A website, and fresh screenshots.** `website/` is the project's own page (familykeeper.thomassidor.com):
   one static page in the Archive look, light and dark, with no script, for any static host. The README's
   screenshots show today's site again (the menus, Photos instead of Albums) and add the map and the
