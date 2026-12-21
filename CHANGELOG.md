@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Calls to Claude go through keeperkit** (`keeperkit/llm`, now 0.5.1), like sign-in already did. Places,
+- **Calls to Claude go through keeperkit** (`keeperkit/llm`, now 0.5.2), like sign-in already did. Places,
   photo dating, the planner and the API research runner use its requests, prices and tool loop instead of
   Familykeeper's own copies. What they ask and how they are budgeted is unchanged.
   - Places, photo dating and the planner get their answers as structured output (a JSON schema) rather
