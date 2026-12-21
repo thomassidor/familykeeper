@@ -87,7 +87,7 @@ test('codes and sessions made before keeperkit still work, and no secret column 
 
   const auth = createAuth(db);
   assert.equal((await auth.signIn(code.toUpperCase()))?.name, 'Old Ada');
-  assert.deepEqual(auth.principalFromRequest({ headers: { cookie } }), { role: 'admin', userId: id, name: 'Old Ada', actor: `user:${id}`, person: null, claim: null });
+  assert.deepEqual(auth.principalFromRequest({ headers: { cookie } }), { role: 'admin', setup: false, userId: id, name: 'Old Ada', actor: `user:${id}`, login: null, hasPassword: false, hasCode: true, person: null, claim: null });
   const shown = JSON.stringify([auth.listUsers(), auth.getUser(id)]);
   for (const secretValue of ['cal-key-secret-123', 'ada@example.com', h.slice(0, 20), lookup]) assert.equal(shown.includes(secretValue), false, secretValue);
   // the new columns are left out of a shareable backup too

@@ -1,6 +1,9 @@
-// Sign-in. Everyone has their own code (the users table), with a role: viewer, contributor or admin.
-// Every change they make is logged under their name. Codes are made and reset by an admin; a code is
-// shown once and stored as an HMAC (to find the row) plus a scrypt hash.
+// Sign-in. Everyone has their own account (the users table), with a role: viewer, contributor or admin,
+// and signs in with a user name and a password. Every change they make is logged under their name.
+// An admin adds someone with a user name and gets a setup code (shown once, good for a day): whoever
+// signs in with it can only choose the password, then signs in normally. Personal codes, the older way,
+// still work until their owner chooses a password. Codes are stored as an HMAC (to find the row) plus a
+// scrypt hash, passwords as a scrypt hash.
 //
 // A session is a signed cookie: "u<user id>.<expiry>.<version>.<signature>". The role of a user is
 // read from the database on every request, so a new role takes effect at once. Resetting a code or
@@ -23,6 +26,19 @@ const COOKIE = 'ft_session';
 const DAYS = { viewer: 90, contributor: 60, admin: 30 };
 // how the change log names entries made with the shared codes older versions had
 const OLD_SHARED_ACTOR = { viewer: 'Shared viewer code', admin: 'Shared admin code' };
+
+// keeperkit's errors in the site's words ("user name", not "login name"), by their code; the site
+// translates these
+const WORDS = {
+  bad_login: () => 'A user name is 2 to 100 letters, digits or . _ @ + -, with no spaces.',
+  login_taken: () => 'Someone else has that user name.',
+  login_missing: () => 'Give them a user name first.',
+  password_too_short: (e) => `A password needs at least ${e.min} characters.`,
+  setup_expired: () => 'That setup code has expired.',
+};
+async function inWords(fn) {
+  try { return await fn(); } catch (e) { if (e && WORDS[e.code]) e.message = WORDS[e.code](e); throw e; }
+}
 
 export function createAuth(db) {
   let secret = db.setting('session_secret');
@@ -47,30 +63,75 @@ export function createAuth(db) {
 
   // ---------- people ----------
   // from keeperkit's user (the app's own columns are in .row) or a row of the table
-  const principalOf = (u) => ({ role: u.role, userId: u.id, name: u.name, actor: `user:${u.id}`, person: (u.row ?? u).person_id || null, claim: (u.row ?? u).person_claim || null });
+  // A setup code's session (mustSetPassword) has no role: it may only choose the password (setup: true).
+  const principalOf = (u) => ({ role: u.mustSetPassword ? null : u.role, setup: Boolean(u.mustSetPassword), userId: u.id, name: u.name, actor: `user:${u.id}`,
+    login: u.login ?? null, hasPassword: Boolean(u.hasPassword), hasCode: Boolean(u.hasCode),
+    person: (u.row ?? u).person_id || null, claim: (u.row ?? u).person_claim || null });
   /** What an admin may see of a user (keeperkit's user, or a row of the table as it was): never the code columns. */
   const publicUser = (u) => {
     if (!u) return null;
     const r = u.row ?? u;
     return { id: u.id, name: u.name, role: u.role, note: u.note ?? null, createdAt: r.created_at, createdBy: r.created_by ?? null,
       disabledAt: r.disabled_at ?? null, lastSeenAt: r.last_seen_at ?? null, hasCode: u.row ? u.hasCode : Boolean(u.code_hash),
+      login: u.login ?? null, hasPassword: u.row ? u.hasPassword : Boolean(u.password_hash),
+      setupUntil: u.row ? u.setupExpiresAt : (u.setup_expires_at && Date.parse(u.setup_expires_at) > Date.now() ? u.setup_expires_at : null),
       person: r.person_id || null, claim: r.person_claim || null };
   };
 
-  /** Add a person who can sign in. Resolves { user, code }: show the code once, it is not kept. */
-  async function addUser({ name, role = 'viewer', note = null }, by = null) {
-    const { user, code } = await users.add({ name, role, note, code: true }, by);
-    return { user: publicUser(user), code };
+  /**
+   * Add a person who can sign in. With a user name (login) they get a setup code, to choose their password
+   * with; without one, a personal code (the older way). Resolves { user, code, setupCode, expiresAt }: show
+   * the code once, it is not kept.
+   */
+  const addUser = (fields, by = null) => inWords(() => addUserNow(fields, by));
+  async function addUserNow({ name, role = 'viewer', note = null, login = null }, by = null) {
+    const setup = Boolean(login && String(login).trim());
+    const r = await users.add({ name, role, note, login: setup ? login : null, setup, code: !setup }, by);
+    return { user: publicUser(setup ? users.get(r.user.id) : r.user), code: r.code, setupCode: r.setupCode ?? null, expiresAt: r.expiresAt ?? null };
+  }
+  /**
+   * Start someone's sign-in over: their password and personal code stop working, they are signed out, and a
+   * new setup code lets them choose a password (for `login`, given or the one they have). Returns
+   * { user, setupCode, expiresAt }.
+   */
+  const resetSignIn = (id, opts = {}) => inWords(() => resetSignInNow(id, opts));
+  async function resetSignInNow(id, { login } = {}) {
+    if (login != null && String(login).trim()) users.update(id, { login });
+    if (!users.get(id)?.login) throw Object.assign(new Error('Give them a user name first.'), { status: 400 });
+    await users.setPassword(id, null);
+    if (users.get(id).hasCode) users.removeCode(id);
+    const { user, setupCode, expiresAt } = users.issueSetupCode(id);
+    return { user: publicUser(user), setupCode, expiresAt };
+  }
+  /**
+   * A user's own user name and password: from a setup code's session (no current password asked), or signed
+   * in, with the current password when they have one. Their personal code stops working and their other
+   * sessions end. Resolves the principal to sign this browser in as again.
+   */
+  const setOwnSignIn = (id, fields) => inWords(() => setOwnSignInNow(id, fields));
+  async function setOwnSignInNow(id, { login, password, current, setup = false }) {
+    const u = users.get(id);
+    if (!u) throw Object.assign(new Error('No such user.'), { status: 404 });
+    if (!setup && u.hasPassword && !(u.login && (await users.signInWithPassword(u.login, String(current ?? ''))))) {
+      throw Object.assign(new Error('That is not your current password.'), { status: 403, wrongPassword: true });
+    }
+    if (login != null && String(login).trim() && String(login).trim() !== u.login) users.update(id, { login });
+    if (password != null && password !== '') await users.setPassword(id, String(password));
+    else if (!users.get(id).hasPassword) throw Object.assign(new Error('Choose a password.'), { status: 400 });
+    if (users.get(id).hasCode) users.removeCode(id);
+    return principalOf(users.get(id));
   }
   /** A new code for a user; the old one stops working and their sessions end. */
   function resetCode(id) {
     const { user, code } = users.resetCode(id);
     return { user: publicUser(user), code };
   }
-  /** Change name, role or note. Returns { before, after } (public views). */
+  /** Change name, role, note or user name (login). Returns { before, after } (public views). */
   function updateUser(id, patch) {
-    const p = Object.fromEntries(['name', 'role', 'note'].filter((k) => k in patch).map((k) => [k, patch[k]]));
-    const { before, after } = users.update(id, p);
+    const p = Object.fromEntries(['name', 'role', 'note', 'login'].filter((k) => k in patch).map((k) => [k, patch[k]]));
+    let r;
+    try { r = users.update(id, p); } catch (e) { if (e && WORDS[e.code]) e.message = WORDS[e.code](e); throw e; }
+    const { before, after } = r;
     return { before: publicUser(before), after: publicUser(after) };
   }
   const setDisabled = (id, disabled) => publicUser(users.setDisabled(id, disabled));
@@ -129,13 +190,19 @@ export function createAuth(db) {
   }
 
   // ---------- signing in ----------
-  /** The principal a code signs in as, or null. */
-  async function signIn(code) {
-    const u = await users.signInWithCode(code);
+  /**
+   * The principal a sign-in is for, or null: { login, password }, or { code }: a setup code (the principal
+   * then has setup: true and no role) or a personal code. A bare string is a code.
+   */
+  async function signIn(what) {
+    const c = typeof what === 'string' ? { code: what } : what || {};
+    let u = null;
+    if (c.code != null) u = (await users.signInWithSetupCode(String(c.code))) || (await users.signInWithCode(String(c.code)));
+    else if (c.login != null && c.password != null) u = await users.signInWithPassword(String(c.login), String(c.password));
     return u ? principalOf(u) : null;
   }
-  /** The Set-Cookie value that signs `who` in on this browser (Secure over HTTPS). */
-  const cookieFor = (req, who) => users.cookieFor(req, { id: who.userId });
+  /** The Set-Cookie value that signs `who` in on this browser (Secure over HTTPS); a setup session for setup: true. */
+  const cookieFor = (req, who) => users.cookieFor(req, { id: who.userId, mustSetPassword: Boolean(who.setup) });
   const clearCookie = (req) => users.clearCookie(req);
 
   /** Who sent the request: { role, userId, name, actor, person, claim }, or null when not signed in. */
@@ -147,7 +214,7 @@ export function createAuth(db) {
 
   return {
     hasAdmin, signIn, cookieFor, clearCookie, principalFromRequest, roleFromRequest,
-    addUser, resetCode, updateUser, setDisabled, setPerson, setClaim, mailOf, setMail, digestUsers, calendarPath, userForCalendar, listUsers, getUser, actorName,
+    addUser, resetCode, resetSignIn, setOwnSignIn, updateUser, setDisabled, setPerson, setClaim, mailOf, setMail, digestUsers, calendarPath, userForCalendar, listUsers, getUser, actorName,
   };
 }
 

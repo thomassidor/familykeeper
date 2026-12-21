@@ -37,8 +37,8 @@ node bin/familykeeper.mjs init --demo        # a database with a made-up demo fa
 node bin/familykeeper.mjs serve              # http://127.0.0.1:5175/
 ```
 
-With your own family instead, start from nothing: `init`, `serve`, sign in with the admin code and
-choose **Add the first person** on the start page. Or bring a tree you have:
+With your own family instead, start from nothing: `init`, `serve`, sign in with the admin code (under
+*I have a code*), choose your user name and password, and choose **Add the first person** on the start page. Or bring a tree you have:
 
 ```sh
 node bin/familykeeper.mjs init               # an empty tree; note the sign-in codes it prints
@@ -53,13 +53,13 @@ Run `node bin/familykeeper.mjs` alone for every command. `npm test` runs the tes
 
 `--host 0.0.0.0` makes the server reachable from other devices; put it behind HTTPS before exposing it
 to the internet. Behind a reverse proxy, `--trust-proxy` (or `TRUST_PROXY`) says whose `X-Forwarded-For`
-to believe, so the limit on wrong sign-in codes counts each visitor on their own: `loopback` (the
+to believe, so the limit on wrong sign-in attempts counts each visitor on their own: `loopback` (the
 default, a proxy on the same machine), `private` (also the private networks, e.g. a proxy reaching a
 container), `none`, or a comma-separated list of addresses.
 
 ## Who signs in, and what they may do
 
-Everyone signs in with their own code, and has one of three roles:
+Everyone signs in with their own user name and password, and has one of three roles:
 
 | role | may |
 |---|---|
@@ -67,14 +67,18 @@ Everyone signs in with their own code, and has one of three roles:
 | **Contributor** | also add people, link relatives, take wrong family links out and change details (names, dates, places, occupation, about), once the tree is kept in the database (below) |
 | **Admin** | also manage users, photos, research, data and settings |
 
-Add people on **Admin → Users**, or with `familykeeper user add "Anna" --role contributor`. The code is
-shown once (it is stored only as a hash); **New code** makes another. A new role takes effect at once;
-turning an account off signs that person out. Accounts are turned off, never deleted, so the change log
-can always say who did what.
+Add people on **Admin → Users** with a name and a user name, or with `familykeeper user add "Anna"
+--login anna --role contributor`. You get a **setup code**, shown once and good for a day: give it to
+Anna, who signs in with it (under *I have a code*) and chooses her password. A forgotten password:
+**Reset sign-in** (or `familykeeper user reset-sign-in <id>`) stops the old one and makes a new setup
+code. A new role takes effect at once; turning an account off signs that person out. Accounts are
+turned off, never deleted, so the change log can always say who did what.
 
-`init` makes the first account, an admin, and prints its code once; rename it to yourself on
-**Admin → Users** and add the family from there. Everyone has their own code: there is no code shared
-by several people, so every change in the log has a name.
+`init` makes the first account, an admin, and prints a sign-in code once. Sign in with it, and **Your
+account** asks you to choose a user name and password; the code then stops working. Rename the account
+to yourself on **Admin → Users** and add the family from there. Personal codes from older versions keep
+working the same way until their owner chooses a password. No account is shared by several people, so
+every change in the log has a name.
 
 **Every change is logged**: who made it, when, and what it was, with the value before and after. See it
 on **Admin → Change log** (filter by who made it, by kind of change, or by a person in the tree), on a
@@ -110,7 +114,7 @@ one), plus faces to name, likely duplicates and places not on the map, each link
 
 **What's new, on this day, calendar and e-mail**: the home page shows the birthdays and anniversaries
 coming up and what happened on this day in the family's history. **What's new** lists what the family
-added lately. Under **Your account**, everyone with their own code gets a private calendar link with
+added lately. Under **Your account**, everyone gets a private calendar link with
 the family's birthdays and anniversaries, and can ask for a weekly e-mail. For the e-mail, set
 `mail.host`, `mail.from`, `mail.user` and `site.url` (`familykeeper config set …`), then the password
 with `familykeeper mail password`, and check it with `familykeeper mail test <your address>`.

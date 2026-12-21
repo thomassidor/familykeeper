@@ -336,26 +336,47 @@ async function api(req, res, rawPath, who) {
   const urlPath = `/api/${parts.join('/')}`;   // for the routes whose names have no slashes in them
   if (urlPath === '/api/login' && m === 'POST') {
     const ip = clientIp(req);
-    if (limiter.blocked(ip)) return json(res, 429, { error: 'Too many wrong codes. Wait 15 minutes and try again.' });
-    // counted before the code is read and checked, so guesses sent all at once are counted too; a
-    // right code clears the count
+    if (limiter.blocked(ip)) return json(res, 429, { error: 'Too many wrong tries. Wait 15 minutes and try again.' });
+    // counted before anything is read and checked, so guesses sent all at once are counted too; a
+    // right one clears the count
     limiter.fail(ip);
-    const { code } = (await readJson(req)) || {};
-    const p = await auth.signIn(String(code || '').trim());
-    if (!p) { await new Promise((ok) => setTimeout(ok, 400)); return json(res, 401, { error: 'That code is not right.' }); }
+    // { login, password }, or { code }: a setup code or a personal code
+    const b = (await readJson(req)) || {};
+    const byPassword = b.code == null;
+    const p = byPassword ? await auth.signIn({ login: String(b.login || '').trim(), password: String(b.password || '') }) : await auth.signIn({ code: String(b.code || '').trim() });
+    if (!p) { await new Promise((ok) => setTimeout(ok, 400)); return json(res, 401, { error: byPassword ? 'That user name and password do not match.' : 'That code is not right.' }); }
     limiter.ok(ip);
-    svc.db.audit(p.actor, 'auth.signin', p.userId ? 'user' : 'role', p.userId ?? p.role);
-    return json(res, 200, { role: p.role, name: p.name }, { 'Set-Cookie': auth.cookieFor(req, p) });
+    svc.db.audit(p.actor, p.setup ? 'auth.setup' : 'auth.signin', 'user', p.userId);
+    return json(res, 200, { role: p.role, name: p.name, setup: p.setup, hasPassword: p.hasPassword }, { 'Set-Cookie': auth.cookieFor(req, p) });
   }
   if (urlPath === '/api/logout' && m === 'POST') return json(res, 200, { ok: true }, { 'Set-Cookie': auth.clearCookie(req) });
   if (urlPath === '/api/me') {
     if (!who) return json(res, 200, { role: null });
+    // signed in with a setup code: nothing but choosing the password
+    if (who.setup) return json(res, 200, { role: null, setup: { name: who.name, login: who.login } });
     // canEdit: may add and change people (needs the tree kept in the database); live: the site reads the
     // tree from the database, so a change shows at once (not in a built dist/)
     // person: the user's own person in the tree (followed through merges); claim: the one they said is
     // them, waiting for an admin
     return json(res, 200, { role, name: who.name, userId: who.userId, canEdit: atLeast(role, 'contributor') && isStored(svc.db), live: LIVE,
       person: livePerson(who.person), claim: livePerson(who.claim) });
+  }
+  // Your user name and password: from a setup code's session, or signed in (with the current password
+  // when you have one). Your personal code stops working and your other sessions end; this browser is
+  // signed in again.
+  if (urlPath === '/api/me/sign-in' && m === 'PUT') {
+    if (!who || (!who.setup && !role)) return json(res, 401, { error: 'Sign in first.' });
+    const ip = clientIp(req);
+    if (limiter.blocked(ip)) return json(res, 429, { error: 'Too many wrong tries. Wait 15 minutes and try again.' });
+    const b = (await readJson(req)) || {};
+    let p;
+    try { p = await auth.setOwnSignIn(who.userId, { login: b.login, password: b.password, current: b.current, setup: who.setup }); }
+    catch (e) {
+      if (e.wrongPassword) { limiter.fail(ip); await new Promise((ok) => setTimeout(ok, 400)); }
+      return json(res, e.status || 400, { error: e.message, min: e.min });
+    }
+    svc.db.audit(who.actor, 'user.sign-in', 'user', String(who.userId), { name: who.name, login: p.login, password: Boolean(b.password), setup: who.setup || undefined });   // never the password
+    return json(res, 200, { login: p.login, hasPassword: p.hasPassword, role: p.role }, { 'Set-Cookie': auth.cookieFor(req, p) });
   }
   // the sign-in page shows the site's name (only when the owner set one: site.title)
   if (urlPath === '/api/title') return json(res, 200, { title: svc.db.setting('site.title') || null, locale: svc.db.setting('site.locale') || null });
@@ -400,7 +421,9 @@ async function api(req, res, rawPath, who) {
 
   // Your account: the calendar link and the weekly e-mail
   if (urlPath === '/api/me/account') {
-    const view = (renew = false) => ({ ...auth.mailOf(who.userId), calendar: auth.calendarPath(who.userId, { renew }), mailOn: Boolean(svc.db.setting('mail.host')), siteUrl: svc.db.setting('site.url') || null });
+    const me = () => auth.getUser(who.userId);
+    const view = (renew = false) => ({ ...auth.mailOf(who.userId), calendar: auth.calendarPath(who.userId, { renew }), mailOn: Boolean(svc.db.setting('mail.host')), siteUrl: svc.db.setting('site.url') || null,
+      login: me()?.login || null, hasPassword: Boolean(me()?.hasPassword), hasCode: Boolean(me()?.hasCode) });
     if (m === 'GET') return json(res, 200, view());
     if (m === 'PUT') {
       const b = (await readJson(req)) || {};

@@ -1,10 +1,12 @@
 // /api/admin/users/… and /api/admin/log: Admin → Users and Admin → Change log.
 //
 //   GET    users                       everyone who can sign in
-//   POST   users          {name, role, note}    add a person; the answer holds their code, shown once
-//   PATCH  users/:id      {name, role, note, person}   person: their own person in the tree (null: none)
+//   POST   users          {name, login, role, note}   add a person; the answer holds their setup code (with
+//                         a user name, login) or personal code (without), shown once
+//   PATCH  users/:id      {name, login, role, note, person}   person: their own person in the tree (null: none)
 //   POST   users/:id/claim/reject     turn down the person a user said is them
-//   POST   users/:id/disable | enable | reset-code    (reset-code answers with the new code, once)
+//   POST   users/:id/reset-sign-in {login}   password and code stop working; answers with a setup code, once
+//   POST   users/:id/disable | enable | reset-code    (reset-code: a new personal code, the older way)
 //   GET    log?actor&action&entity&entityId&before&limit   the audit log, newest first, with names
 
 import { ROLES } from './auth.mjs';
@@ -41,9 +43,9 @@ export function createUsersApi({ svc, auth, json, readJson }) {
     if (!a && m === 'GET') return json(res, 200, { users: auth.listUsers(), roles: ROLES, me: who });
 
     if (!a && m === 'POST') {
-      const { user, code } = await auth.addUser({ name: body.name, role: body.role || 'viewer', note: body.note }, who.actor);
-      db.audit(who.actor, 'user.add', 'user', user.id, { name: user.name, role: user.role });   // never the code
-      return json(res, 200, { user, code });
+      const { user, code, setupCode, expiresAt } = await auth.addUser({ name: body.name, login: body.login, role: body.role || 'viewer', note: body.note }, who.actor);
+      db.audit(who.actor, 'user.add', 'user', user.id, { name: user.name, role: user.role, login: user.login || undefined });   // never the code
+      return json(res, 200, { user, code, setupCode, expiresAt });
     }
 
     if (a && /^\d+$/.test(a)) {
@@ -54,7 +56,7 @@ export function createUsersApi({ svc, auth, json, readJson }) {
         if ('person' in body && body.person && !svc.catalog.life(String(body.person))) return json(res, 404, { error: 'There is no such person in the tree.' });
         const { before, after: updated } = auth.updateUser(a, body);
         const changes = {};
-        for (const k of ['name', 'role', 'note']) if (before[k] !== updated[k]) changes[k] = { from: before[k], to: updated[k] };
+        for (const k of ['name', 'login', 'role', 'note']) if (before[k] !== updated[k]) changes[k] = { from: before[k], to: updated[k] };
         if (Object.keys(changes).length) db.audit(who.actor, 'user.update', 'user', a, { name: updated.name, changes });
         let after = updated;
         if ('person' in body && ((body.person || null) !== before.person || before.claim)) {
@@ -73,6 +75,11 @@ export function createUsersApi({ svc, auth, json, readJson }) {
         const after = auth.setClaim(a, null);
         db.audit(who.actor, 'user.claim.reject', 'user', a, { name: after.name, person: user.claim });
         return json(res, 200, { user: after });
+      }
+      if (m === 'POST' && b === 'reset-sign-in') {
+        const r = await auth.resetSignIn(a, { login: body.login });
+        db.audit(who.actor, 'user.sign-in.reset', 'user', a, { name: r.user.name, login: r.user.login });   // never the code
+        return json(res, 200, { ...r, signedOut: self(a) });
       }
       if (m === 'POST' && b === 'reset-code') {
         const r = auth.resetCode(a);

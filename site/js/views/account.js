@@ -1,6 +1,8 @@
-// Your account: who you are in the tree, a private calendar link with the
-// family's birthdays and anniversaries, and the weekly e-mail. Data: /api/me/account.
+// Your account: how you sign in (user name and password), who you are in the tree, a private calendar
+// link with the family's birthdays and anniversaries, and the weekly e-mail. Data: /api/me/account;
+// the user name and password: /api/me/sign-in.
 import { html, t, th } from '../util.js';
+import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 import { api, whoAmI, ROLE_LABEL } from '../api.js';
 
@@ -9,6 +11,7 @@ export async function renderAccount(app) {
   let st = await api('/api/me/account');
   app.innerHTML = String(html`<section class="adm acct-page" aria-labelledby="ac-h"><h1 id="ac-h" tabindex="-1">${t('Your account')}</h1>
     <p class="muted">${me.name} · ${ROLE_LABEL[me.role] ? t(ROLE_LABEL[me.role]) : me.role}</p>
+    <section class="panel" aria-labelledby="ac-s"><h2 id="ac-s" tabindex="-1">${t('Signing in')}</h2><div class="ac-sign"></div></section>
     <section class="panel" aria-labelledby="ac-p"><h2 id="ac-p">${t('You in the tree')}</h2><div class="ac-person"></div></section>
     <section class="panel" aria-labelledby="ac-c"><h2 id="ac-c">${t('Birthdays in your calendar')}</h2><div class="ac-cal"></div></section>
     <section class="panel" aria-labelledby="ac-m"><h2 id="ac-m">${t('The weekly e-mail')}</h2><div class="ac-mail"></div></section>
@@ -37,7 +40,27 @@ export async function renderAccount(app) {
       </form>`
       : html`<p class="muted">${t('The site cannot send e-mail yet: an admin sets that up (the mail settings).')}</p>`);
   }
-  drawCal(); drawMail();
+  // what the server may answer here, so they are translated too
+  N_('That is not your current password.'); N_('Someone else has that user name.'); N_('A user name is 2 to 100 letters, digits or . _ @ + -, with no spaces.'); N_('Choose a password.');
+  function drawSign(msg = '') {
+    const pw = st.hasPassword;
+    // a suggestion for someone choosing their first user name: their first name
+    const suggest = st.login || String(me.name || '').trim().split(/\s+/)[0].toLowerCase();
+    $('.ac-sign').innerHTML = String(html`${pw
+        ? html`<p>${th('You sign in with the user name {login} and your password.', { login: html`<strong>${st.login}</strong>` })}</p>`
+        : html`<p class="ac-nudge">${t('You still sign in with a personal code. Choose a user name and a password instead: the code then stops working.')}</p>`}
+      <form class="ac-signform pe-grid">
+        <label class="pe-field" for="ac-login"><span>${t('User name')}</span><input id="ac-login" name="login" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="100" required value="${suggest}"></label>
+        ${pw ? html`<label class="pe-field" for="ac-cur"><span>${t('Current password')}</span><input id="ac-cur" name="current" type="password" autocomplete="current-password" required></label>` : ''}
+        <label class="pe-field" for="ac-new1"><span>${pw ? t('New password') : t('Password')} ${pw ? html`<span class="muted">${t('(leave empty to keep it)')}</span>` : ''}</span><input id="ac-new1" name="password" type="password" autocomplete="new-password" minlength="10" ${pw ? '' : 'required'}></label>
+        <label class="pe-field" for="ac-new2"><span>${t('The same password again')}</span><input id="ac-new2" name="password2" type="password" autocomplete="new-password" minlength="10" ${pw ? '' : 'required'}></label>
+        <p class="wide muted small">${t('At least 10 characters. A few words in a row are easy to remember.')}</p>
+        <div class="wide"><button class="btn btn-primary">${t('Save')}</button> <span class="ac-sign-out" aria-live="polite">${msg}</span></div>
+      </form>`);
+  }
+  drawSign(); drawCal(); drawMail();
+  // just signed in with a personal code: here to choose a user name and password
+  if (!st.hasPassword) $('#ac-s').focus({ preventScroll: true });
 
   app.addEventListener('click', async (e) => {
     if (e.target.closest('[data-copy]')) {
@@ -51,6 +74,17 @@ export async function renderAccount(app) {
     }
   });
   app.addEventListener('submit', async (e) => {
+    if (e.target.matches('.ac-signform')) {
+      e.preventDefault();
+      const f = e.target, out = $('.ac-sign-out');
+      if (f.password.value !== f.password2.value) { out.textContent = t('The two passwords are not the same.'); f.password2.select(); return; }
+      try {
+        const r = await api('/api/me/sign-in', { method: 'PUT', body: { login: f.login.value.trim(), password: f.password.value || undefined, current: f.current?.value } });
+        st = { ...st, login: r.login, hasPassword: r.hasPassword, hasCode: false };
+        drawSign(`✓ ${t('Saved. You sign in as {login} from now on.', { login: r.login })}`);
+      } catch (err) { out.textContent = err.message; }
+      return;
+    }
     if (!e.target.matches('.ac-mailform')) return;
     e.preventDefault();
     const f = e.target;

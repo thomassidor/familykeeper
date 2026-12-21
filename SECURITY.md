@@ -5,12 +5,15 @@ details, research notes. Treat a running instance like any other private web app
 
 ## What it does to protect that
 
-- **Personal sign-in codes** with a role (viewer, contributor, admin), made by an admin and shown once.
-  Codes are random (about 59 bits), stored as an HMAC (to find the account) and a scrypt hash; the role
-  is read on every request, so a change of role or a turned-off account takes effect at once. Resetting
-  a code or turning an account off signs its sessions out. There are no shared codes: every sign-in is one
-  person. `backup --no-secrets` leaves every code hash out.
-  Sign-in attempts are rate limited.
+- **Personal accounts** with a role (viewer, contributor, admin): a user name and a password (at least
+  10 characters, stored as a scrypt hash). An admin adds someone and gets a setup code, shown once and
+  good for 24 hours; its session can do nothing but choose the password. Codes (setup codes, and the
+  personal codes of older versions, which work until their owner chooses a password) are random (about
+  59 bits), stored as an HMAC (to find the account) and a scrypt hash. The role is read on every request,
+  so a change of role or a turned-off account takes effect at once. A new password, a reset or a
+  turned-off account signs its sessions out; changing your own password needs the current one. There are
+  no shared accounts: every sign-in is one person. `backup --no-secrets` leaves every hash out.
+  Sign-in attempts (and wrong current passwords) are rate limited.
 - **Roles are checked on the server**: viewers only read; contributors may add and change people and
   their family links (and remove only people they added themselves); only admins reach the admin API.
   A removed person is kept in the change log, so a mistake can be put right by hand.
@@ -28,7 +31,7 @@ details, research notes. Treat a running instance like any other private web app
 
 - Serve it behind HTTPS (for example Caddy as a reverse proxy). By default it listens on 127.0.0.1.
 - Behind a proxy that is not on the same machine, set `--trust-proxy` (or `TRUST_PROXY`) to its address,
-  so wrong sign-in codes are counted per visitor rather than for everyone together. Only trust addresses
+  so wrong sign-in attempts are counted per visitor rather than for everyone together. Only trust addresses
   that nothing but your proxy can connect from: a trusted address can claim to be anyone.
 - A downloaded backup (Admin → Data) is the database file only. With media in a sidecar or a folder
   (`storage.media`), back the media up on the server with `familykeeper backup`.

@@ -1,10 +1,14 @@
-// Admin → Users: who can sign in. Each person has their own code and a role. Data: /api/admin/users/…
+// Admin → Users: who can sign in. Each person has their own user name and password, and a role. Someone
+// new gets a setup code to choose their password with; Reset sign-in makes a new one. Data: /api/admin/users/…
 import { html, debounce, t, th } from '../util.js';
 import { N_, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
 import { api, ROLE_LABEL } from '../api.js';
 
 const when = (iso) => (iso ? new Date(iso).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const until = (iso) => new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+// what the server may answer here, so they are translated too
+N_('Someone else has that user name.'); N_('A user name is 2 to 100 letters, digits or . _ @ + -, with no spaces.'); N_('Give them a user name first.');
 const ROLE_HELP = {
   viewer: N_('sees the whole site'),
   contributor: N_('also adds people, changes their details and their family links'),
@@ -17,26 +21,28 @@ export async function renderAdminUsers(app) {
 
   app.innerHTML = String(html`<section class="adm adm-data adm-users" aria-labelledby="us-h">
     <header class="adm-head"><h1 id="us-h" tabindex="-1">${t('Users')}</h1>
-      <p class="muted">${t('Everyone signs in with their own code, so every change shows who made it. Roles:')}
+      <p class="muted">${t('Everyone signs in with their own user name and password, so every change shows who made it. Roles:')}
         ${Object.entries(ROLE_HELP).map(([r, help], i) => html`${i ? '; ' : ''}<strong>${role(r)}</strong> ${t(help)}`)}.</p></header>
     <div class="us-reveal" aria-live="polite"></div>
     <section class="panel" aria-labelledby="us-l"><h2 id="us-l">${t('People who can sign in')}</h2><div class="us-list"></div></section>
     <section class="panel" aria-labelledby="us-a"><h2 id="us-a">${t('Add someone')}</h2>
         <form class="us-add pe-grid">
           <label class="pe-field" for="us-name"><span>${t('Name')}</span><input id="us-name" name="name" required maxlength="80" autocomplete="off"></label>
+          <label class="pe-field" for="us-login"><span>${t('User name')}</span><input id="us-login" name="login" required maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
           <label class="pe-field" for="us-role"><span>${t('Role')}</span><select id="us-role" name="role">${state.roles.map((r) => html`<option value="${r}">${role(r)}</option>`)}</select></label>
           <label class="pe-field wide" for="us-note"><span>${t('Note')} <span class="muted">${t('(optional, only admins see it)')}</span></span><input id="us-note" name="note" maxlength="300" autocomplete="off"></label>
-          <div class="wide"><button class="btn btn-primary">${t('Add and make a code')}</button></div>
+          <div class="wide"><button class="btn btn-primary">${t('Add and make a setup code')}</button></div>
         </form>
         <p class="us-add-out" aria-live="polite"></p>
     </section>
   </section>`);
   const $ = (s) => app.querySelector(s);
 
-  function reveal(name, code) {
-    $('.us-reveal').innerHTML = String(html`<section class="panel us-code" aria-labelledby="us-c"><h2 id="us-c">${t('The sign-in code for {name}', { name })}</h2>
+  function reveal({ name, login }, code, expiresAt) {
+    $('.us-reveal').innerHTML = String(html`<section class="panel us-code" aria-labelledby="us-c"><h2 id="us-c">${t('The setup code for {name}', { name })}</h2>
       <p class="us-code-value"><code>${code}</code> <button type="button" class="btn btn-small us-copy">${t('Copy')}</button></p>
-      <p>${th('Give it to {name} yourself (in person, by phone or in a private message). {shownOnce}: it is stored scrambled and cannot be looked up later. If it is lost, make a new one.', { name, shownOnce: html`<strong>${t('It is shown only now')}</strong>` })}</p>
+      <p>${th('Give it to {name} yourself (in person, by phone or in a private message). With it they sign in once, on the sign-in page under {haveCode}, and choose a password for the user name {login}. It works until {until}.', { name, haveCode: html`<em>${t('I have a code')}</em>`, login: html`<strong>${login}</strong>`, until: until(expiresAt) })}</p>
+      <p>${th('{shownOnce}: it is stored scrambled and cannot be looked up later. If it is lost or runs out, make a new one with {reset}.', { shownOnce: html`<strong>${t('It is shown only now')}</strong>`, reset: html`<em>${t('Reset sign-in')}</em>` })}</p>
       <p><button type="button" class="btn us-hide">${t('I have passed it on')}</button></p></section>`);
     $('.us-copy').addEventListener('click', async (e) => {
       try { await navigator.clipboard.writeText(code); e.target.textContent = t('Copied'); } catch { e.target.textContent = t('Select and copy it'); }
@@ -59,17 +65,19 @@ export async function renderAdminUsers(app) {
 
   function renderList() {
     const me = state.me;
-    $('.us-list').innerHTML = String(state.users.length ? html`<table class="dt-table us-table"><thead><tr><th>${t('Name')}</th><th>${t('Role')}</th><th>${t('In the tree')}</th><th>${t('Last seen')}</th><th>${t('Added')}</th><th><span class="sr-only">${t('Actions')}</span></th></tr></thead><tbody>
+    $('.us-list').innerHTML = String(state.users.length ? html`<table class="dt-table us-table"><thead><tr><th>${t('Name')}</th><th>${t('User name')}</th><th>${t('Role')}</th><th>${t('In the tree')}</th><th>${t('Last seen')}</th><th>${t('Added')}</th><th><span class="sr-only">${t('Actions')}</span></th></tr></thead><tbody>
       ${state.users.map((u) => {
         const self = me.userId === u.id;
         return html`<tr data-id="${u.id}" class="${u.disabledAt ? 'us-off' : ''}">
           <td><strong>${u.name}</strong>${self ? html` <span class="badge">${t('you')}</span>` : ''}${u.disabledAt ? html` <span class="badge">${t('turned off')}</span>` : ''}${u.note ? html`<div class="muted small">${u.note}</div>` : ''}</td>
+          <td class="us-sign"><input class="us-login" value="${u.login || ''}" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="${t('User name of {name}', { name: u.name })}" ${u.disabledAt ? 'disabled' : ''}>
+            <div class="muted small">${u.hasPassword ? t('with a password') : u.setupUntil ? t('setup code until {until}', { until: until(u.setupUntil) }) : u.hasCode ? t('with a personal code') : t('cannot sign in yet')}</div></td>
           <td><select class="us-role" aria-label="${t('Role of {name}', { name: u.name })}" ${self || u.disabledAt ? 'disabled' : ''}>${state.roles.map((r) => html`<option value="${r}" ${r === u.role ? 'selected' : ''}>${role(r)}</option>`)}</select></td>
           <td class="us-person">${personCell(u)}</td>
           <td>${u.lastSeenAt ? when(u.lastSeenAt) : html`<span class="muted">${t('never')}</span>`}</td>
           <td class="small">${when(u.createdAt)}</td>
           <td class="dt-actions">
-            <button type="button" class="btn btn-small btn-quiet us-reset">${t('New code')}</button>
+            <button type="button" class="btn btn-small btn-quiet us-reset" ${u.disabledAt ? 'disabled' : ''}>${t('Reset sign-in')}</button>
             ${self ? '' : html`<button type="button" class="btn btn-small btn-quiet us-toggle">${u.disabledAt ? t('Turn on') : t('Turn off')}</button>`}
             <a class="btn btn-small btn-quiet" href="#/admin/log?actor=${encodeURIComponent(`user:${u.id}`)}">${t('Changes')}</a></td></tr>`;
       })}</tbody></table>`
@@ -77,6 +85,10 @@ export async function renderAdminUsers(app) {
     app.querySelectorAll('.us-table tr[data-id]').forEach((tr) => {
       const id = tr.dataset.id;
       const u = state.users.find((x) => String(x.id) === id);
+      tr.querySelector('.us-login').addEventListener('change', async (e) => {
+        try { await api(`/api/admin/users/${id}`, { method: 'PATCH', body: { login: e.target.value.trim() || null } }); await refresh(); }
+        catch (err) { alert(err.message); await refresh(); }
+      });
       tr.querySelector('.us-role').addEventListener('change', async (e) => {
         try { await api(`/api/admin/users/${id}`, { method: 'PATCH', body: { role: e.target.value } }); await refresh(); }
         catch (err) { alert(err.message); await refresh(); }
@@ -111,13 +123,18 @@ export async function renderAdminUsers(app) {
         }
       });
       tr.querySelector('.us-reset').addEventListener('click', async () => {
-        if (!confirm(t('Make a new code for {name}? Their old code stops working and they are signed out.', { name: u.name }))) return;
-        try { const r = await api(`/api/admin/users/${id}/reset-code`, { method: 'POST', body: {} }); if (r.signedOut) { location.href = '/login.html'; return; } reveal(u.name, r.code); await refresh(); }
-        catch (err) { alert(err.message); }
+        if (!confirm(t('Start the sign-in of {name} over? Their password and code stop working, they are signed out, and you get a setup code to give them.', { name: u.name }))) return;
+        let login = u.login;
+        if (!login) { login = prompt(t('Which user name should {name} have?', { name: u.name }))?.trim(); if (!login) return; }
+        try {
+          const r = await api(`/api/admin/users/${id}/reset-sign-in`, { method: 'POST', body: { login } });
+          if (r.signedOut) { location.href = '/login.html'; return; }
+          reveal(r.user, r.setupCode, r.expiresAt); await refresh();
+        } catch (err) { alert(err.message); }
       });
       tr.querySelector('.us-toggle')?.addEventListener('click', async () => {
         const off = !u.disabledAt;
-        if (off && !confirm(t('Turn off the account of {name}? They are signed out and their code stops working. Their changes stay in the log.', { name: u.name }))) return;
+        if (off && !confirm(t('Turn off the account of {name}? They are signed out and can no longer sign in. Their changes stay in the log.', { name: u.name }))) return;
         try { await api(`/api/admin/users/${id}/${off ? 'disable' : 'enable'}`, { method: 'POST', body: {} }); await refresh(); }
         catch (err) { alert(err.message); }
       });
@@ -130,10 +147,10 @@ export async function renderAdminUsers(app) {
     e.preventDefault();
     const fd = new FormData(e.target);
     try {
-      const r = await api('/api/admin/users', { method: 'POST', body: { name: fd.get('name'), role: fd.get('role'), note: fd.get('note') } });
+      const r = await api('/api/admin/users', { method: 'POST', body: { name: fd.get('name'), login: fd.get('login'), role: fd.get('role'), note: fd.get('note') } });
       e.target.reset();
       $('.us-add-out').textContent = '';
-      reveal(r.user.name, r.code);
+      reveal(r.user, r.setupCode, r.expiresAt);
       await refresh();
     } catch (err) { $('.us-add-out').textContent = err.message; }
   });

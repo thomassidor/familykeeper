@@ -21,14 +21,14 @@ const ACTIONS = {
   'place.set': N_('placed on the map'), 'place.reset': N_('took off the map, to be looked up again'), 'place.geocode.done': N_('looked up places'),
   'duplicates.dismiss': N_('marked two people as not the same person'), 'checks.ok': N_('marked a check as right'),
   'media.add': N_('added a file'), 'media.update': N_('changed a file'), 'media.delete': N_('removed a file'),
-  'user.add': N_('added a user'), 'user.update': N_('changed a user'), 'user.disable': N_('turned off a user'), 'user.enable': N_('turned on a user'), 'user.code.reset': N_('made a new code for a user'),
+  'user.add': N_('added a user'), 'user.update': N_('changed a user'), 'user.disable': N_('turned off a user'), 'user.enable': N_('turned on a user'), 'user.code.reset': N_('made a new code for a user'), 'user.sign-in': N_('chose a user name and password'), 'user.sign-in.reset': N_('started the sign-in of a user over'), 'auth.setup': N_('signed in with a setup code'),
   'user.mail': N_('changed their weekly e-mail'), 'user.calendar.renew': N_('made a new calendar link'),
   'digest.sent': N_('sent the weekly e-mail'), 'digest.failed': N_('could not send the weekly e-mail'),
   'user.person': N_('linked a user to their person'), 'user.claim': N_('said who they are in the tree'), 'user.claim.reject': N_('turned down who a user said they are'),
 };
 // memories and comments: what was done to {about} ("a memory of …", "a comment on the photo …")
 const MEMORY = { 'memory.add': N_('wrote {about}'), 'memory.edit': N_('changed {about}'), 'memory.delete': N_('removed {about}'), 'memory.restore': N_('put back {about}') };
-const FIELD = { name: N_('name'), role: N_('role'), note: N_('note') };
+const FIELD = { name: N_('name'), login: N_('user name'), role: N_('role'), note: N_('note') };
 const roleName = (r) => (ROLE_LABEL[r] ? t(ROLE_LABEL[r]) : r);
 // who made a change, when it was not a user (the server names these in English); the shared codes
 // are gone, but older log entries were made with them
@@ -44,7 +44,7 @@ function describe(r) {
     return html`${who} ${c.what}${c.changes}${c.why}`;
   }
   const what = ACTIONS[r.action] ? t(ACTIONS[r.action]) : r.action;
-  if (r.action === 'auth.signin') return html`${what}`;
+  if (r.action === 'auth.signin' || r.action === 'auth.setup') return html`${what}`;
   if (r.entity === 'user') {
     const val = (k, v) => (k === 'role' ? roleName(v) : v ?? t('(empty)'));
     const ch = d.changes ? Object.entries(d.changes).map(([k, v]) => `${FIELD[k] ? t(FIELD[k]) : k}: ${val(k, v.from)} → ${val(k, v.to)}`).join(', ') : d.role ? roleName(d.role) : '';
