@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-21)
+
+No database change: a 0.4.0 database opens as it is, and 0.4.0 can open it again. Research from Claude
+keeps its connected apps in tables of its own (`oauth_clients`, `oauth_grants`, `oauth_tokens`, made when
+it is first used), which 0.4.0 leaves alone.
 
 - **Research from anywhere.** With `research.remote` on (and `site.url` with https), the research tools are
   at `<site.url>/mcp`, for claude.ai, the Claude apps and Claude Code on any machine. They sign in with
