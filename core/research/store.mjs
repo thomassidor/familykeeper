@@ -154,8 +154,8 @@ export const listProposals = (db, state = null) => (state
   ? R(db).prepare('SELECT * FROM proposals WHERE state = ? ORDER BY id DESC').all(state)
   : R(db).prepare('SELECT * FROM proposals ORDER BY id DESC LIMIT 300').all()).map((p) => ({ ...p, payload: P(p.payload) }));
 export const getProposal = (db, id) => { const p = R(db).prepare('SELECT * FROM proposals WHERE id = ?').get(id); return p && { ...p, payload: P(p.payload) }; };
-export function setProposalPayload(db, id, payload) {
-  R(db).prepare('UPDATE proposals SET payload = ? WHERE id = ?').run(J(payload), id);
+export function setProposalPayload(db, id, payload, title = null) {
+  R(db).prepare('UPDATE proposals SET payload = ?, title = COALESCE(?, title) WHERE id = ?').run(J(payload), title, id);
 }
 export function decideProposal(db, id, state, by, note = null) {
   R(db).prepare('UPDATE proposals SET state = ?, decided_at = ?, decided_by = ?, note = COALESCE(?, note) WHERE id = ?').run(state, now(), by, note, id);

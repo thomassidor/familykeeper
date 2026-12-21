@@ -60,6 +60,8 @@
 //                                     [--interval S] [--per-task N] [--parallel N] [--daily N] [--cooldown S]
 //                                     [--canary-url U --canary-match regex]
 //   familykeeper research queue                  proposals and questions;  approve <id> | reject <id> [--note]
+//   familykeeper research readings <round> [--compare]   a round's second readings; --compare: compare them
+//                                                with their findings again and put the results on their checks
 //   familykeeper research confirm [<id>]         decisions an agent made on tree fixes and findings: list them,
 //                                                or confirm one as the owner (not from Claude Code)
 //   familykeeper research agents                 install the Claude Code sub-agents research runs with
@@ -419,7 +421,7 @@ switch (cmd) {
       await change(() => W.researchImport(d, a, { group: opt('group'), dryRun, force }), 'the research group');
     } else if (sub) {
       await researchCommand(d, rest);
-    } else throw new Error('usage: familykeeper research list | brief | import | status | round | tasks | task | stop | close-round | verify | review | plan | lead | sources | source | queue | approve | reject | pause | resume | mode | requests');
+    } else throw new Error('usage: familykeeper research list | brief | import | status | round | tasks | task | stop | close-round | verify | review | plan | lead | sources | source | queue | approve | reject | readings | confirm | pause | resume | mode | requests');
     break;
   }
 
@@ -751,6 +753,20 @@ async function researchCommand(d, [sub, a, b, ...more]) {
       const { installAgents, agentsDir } = await import('../core/research/agents.mjs');
       const files = installAgents(agentsDir());
       console.log(`${files.length} agent definition(s) written:\n${files.map((x) => `  ${x}`).join('\n')}\nClaude Code picks them up in a new session (or with /agents).`);
+      return;
+    }
+    case 'readings': {
+      if (!a) throw new Error('usage: familykeeper research readings <round> [--compare]');
+      const { readingsOf, recompareReadings } = await import('../core/research/review.mjs');
+      if (flags.has('--compare')) {
+        const out = recompareReadings(d, Number(a), { by: actor });
+        for (const x of out) console.log(`reading ${x.id}  ${x.finding}: ${x.agree ? 'agrees' : x.differs.join('; ')}${x.before !== x.agree ? ` (before: ${x.before ? 'agreed' : 'differed'})` : ''}`);
+        console.log(`${out.length} reading(s) compared again; ${out.filter((x) => x.agree).length} agree. The results are on their findings' checks.`);
+        return;
+      }
+      const list = readingsOf(d, Number(a));
+      if (!list.length) console.log(`Round ${a} has no second readings.`);
+      for (const x of list) console.log(`reading ${x.id}  ${x.finding}  ${x.status}${x.result ? `: ${x.result.agree ? 'agrees' : x.result.differs.join('; ')}` : ''}`);
       return;
     }
     case 'confirm': {

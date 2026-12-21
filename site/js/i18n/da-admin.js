@@ -580,6 +580,7 @@ export default {
   'Findings to check': 'Fund at tjekke',
   'Opened again, the page a finding cites did not show its quote, the name or the year, or a second reading of its image read something else. Look at it, then approve the finding or reject it.': 'Da siden, et fund henviser til, blev åbnet igen, viste den ikke citatet, navnet eller året, eller en ny læsning af billedet læste noget andet. Se på det, og godkend eller afvis så fundet.',
   'A second reading of its image: {text}': 'En ny læsning af billedet: {text}',
+  'A second reading of its image agrees: {text}': 'En ny læsning af billedet er enig: {text}',
   'the entry was not found': 'indførslen blev ikke fundet',
   'Decided by an agent': 'Afgjort af en agent',
   'Claude decided these tree fixes and findings, not you. Look at each, then confirm it; to undo a change, correct the person.': 'Claude har afgjort disse rettelser og fund, ikke dig. Se på hvert enkelt, og bekræft det; vil du fortryde en ændring, så ret personen.',
