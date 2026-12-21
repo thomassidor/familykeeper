@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>familykeeper: a private website for your family's history</title>
+<meta name="description" content="A private family history website and research workbench. A tree, life stories, photos, a map of where the family lived and moved, photo dating and careful research, behind a sign-in for the family. Everything lives in one SQLite file.">
+<meta name="color-scheme" content="light dark">
+<link rel="canonical" href="https://familykeeper.thomassidor.com/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/cormorant-garamond-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://familykeeper.thomassidor.com/">
+<meta property="og:title" content="familykeeper">
+<meta property="og:description" content="A private website for your family's history: the tree, the stories, the photos and the places, kept by the family in one file.">
+<meta property="og:image" content="https://familykeeper.thomassidor.com/img/map.webp">
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <p class="brand"><picture><source srcset="mark-on-dark.svg" media="(prefers-color-scheme: dark)"><img src="mark.svg" alt="" width="52" height="30"></picture> familykeeper</p>
+    <h1>Your family's history, kept by your family.</h1>
+    <p class="lede">A private website for the family: the tree, life stories, photos and films, a map of where everyone lived and moved, and a timeline through it all, behind a sign-in. Behind that, a workbench for dating old photos and doing research that names its sources. <strong>Everything lives in one SQLite file</strong>, on a machine you choose.</p>
+    <p class="cta">
+      <a class="button" href="https://github.com/thomassidor/familykeeper">Source on GitHub</a>
+      <a class="button ghost" href="#start">Try the demo family</a>
+    </p>
+    <figure class="shot hero-shot">
+      <picture>
+        <source srcset="img/map-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="img/map.webp" alt="The map of the made-up demo family: lines from Bristol, Uppsala and Kecskemét across the Atlantic to Ohio, with a slider through the years 1841 to today" width="1440" height="911">
+      </picture>
+    </figure>
+    <p class="note">Every picture here is the made-up demo family that comes with it (<code>familykeeper init --demo</code>).</p>
+  </div>
+</header>
+
+<main>
+
+<section class="wrap" id="what">
+  <p class="eyebrow">For the family</p>
+  <h2>A place to look the family up</h2>
+  <p class="intro">Everyone signs in with a code of their own, on a phone or a computer, in English or Danish. Nothing is public and nothing needs an app.</p>
+  <div class="grid">
+    <article>
+      <h3>The tree</h3>
+      <p>Ancestors above, descendants below, siblings and partners beside. Drag and zoom, or open the whole tree at once. Adopted, step and foster families each have their own set of parents.</p>
+    </article>
+    <article>
+      <h3>A page for every person</h3>
+      <p>Their life events with places and ages, family, photos, films, the story of their life, sources, and how they are related to you: <em>your second cousin once removed</em>.</p>
+    </article>
+    <article>
+      <h3>The map, through time</h3>
+      <p>Press play and watch the family move: every person a dot at the place they were then, every move a line. Click someone to follow their route.</p>
+    </article>
+    <article>
+      <h3>Photos, with names</h3>
+      <p>Every photo on one page, by person, decade and source. Mark who is in a photo; anyone can answer <em>Who is this?</em> for faces nobody has named.</p>
+    </article>
+    <article>
+      <h3>Memories and comments</h3>
+      <p>Everyone writes down what they remember on a person's page, and comments under a photo. Birthdays come up on the start page, in a calendar link and a weekly e-mail.</p>
+    </article>
+    <article>
+      <h3>On paper too</h3>
+      <p>Every page prints cleanly. Make a family book of someone's ancestors or descendants, or a pedigree poster to print large.</p>
+    </article>
+  </div>
+</section>
+
+<section class="wrap feature">
+  <div class="txt">
+    <p class="eyebrow">Tree and people</p>
+    <h2>Find anyone in a few clicks</h2>
+    <p>Start from yourself: link your account to your own person and the tree, the start page and every relationship start from you. Search forgives spelling and accents (<em>Muller</em> finds <em>Müller</em>), and finds people by place and occupation: <em>born in Bristol</em>, <em>worked as carpenter</em>.</p>
+  </div>
+  <figure class="shot">
+    <picture>
+      <source srcset="img/tree-dark.webp" media="(prefers-color-scheme: dark)">
+      <img src="img/tree.webp" alt="The tree around William Hartwell: his parents above, his brothers and sisters beside him, his wife next to him, and children and grandchildren below" width="1440" height="911" loading="lazy">
+    </picture>
+  </figure>
+</section>
+
+<section class="wrap feature flip">
+  <div class="txt">
+    <p class="eyebrow">Life stories</p>
+    <h2>Each life, in order</h2>
+    <p>Baptism, confirmation, schooling, work, homes, emigration, military service, burial: each event with its date, place, note and sources. Photos and films sit beside them, and the timeline lays the whole family out against the history of the time.</p>
+  </div>
+  <figure class="shot">
+    <picture>
+      <source srcset="img/person-dark.webp" media="(prefers-color-scheme: dark)">
+      <img src="img/person.webp" alt="Thomas Hartwell's page: born 1842 in Bristol, a carpenter, with his story, his wife Mary Ellen Price and their children" width="1440" height="911" loading="lazy">
+    </picture>
+  </figure>
+</section>
+
+<section class="band" id="kept">
+  <div class="wrap">
+    <p class="eyebrow">Kept, not only shown</p>
+    <h2>The family keeps the tree</h2>
+    <p class="intro">Bring a GEDCOM export from any genealogy program, or start from one person. Once the tree is kept on the site, the family looks after it there.</p>
+    <ul class="ticks">
+      <li><strong>Three roles.</strong> Viewers see everything; contributors also add people, link relatives and change details; admins also manage users, photos, research and settings.</li>
+      <li><strong>Every change is logged</strong>: who, when, and the value before and after. Any change can be undone, and the undo is a change in the log too.</li>
+      <li><strong>A to-do list</strong> of what may need putting right: impossible dates, children born after a parent died, people linked to no one, likely duplicates. Two records of one person merge into one.</li>
+      <li><strong>Nothing is locked in.</strong> Download the tree as GEDCOM at any time and take it to another program.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="wrap feature">
+  <div class="txt">
+    <p class="eyebrow">Photo dating</p>
+    <h2>When was this taken?</h2>
+    <p>Every photo on one timeline: the years that are possible at all, the span it was probably taken in, and the best year. An AI looks at the photo and says what it sees: apparent ages, clothes, the print, the occasion. It does not decide the date. Rules do, from facts that must hold (everyone in it was born, nobody had died), dates written on it, the camera's date, and who is missing from it. Disagreeing evidence is shown, not hidden, and a date set by hand always wins.</p>
+  </div>
+  <figure class="shot">
+    <picture>
+      <source srcset="img/dating-dark.webp" media="(prefers-color-scheme: dark)">
+      <img src="img/dating.webp" alt="Photo dating: eight photos on a timeline from 1870 to 1960, each with a band of possible years and a probable year" width="1440" height="911" loading="lazy">
+    </picture>
+  </figure>
+</section>
+
+<section class="wrap" id="research">
+  <p class="eyebrow">Research</p>
+  <h2>Research that cites its sources, and keeps the archives' rules</h2>
+  <p class="intro">Rounds of research agents, run from Claude Code or with the Claude API, work through a plan of questions about the family: parish registers, censuses, emigration records. The rules are kept by the code around them, not left to the agents.</p>
+  <div class="grid">
+    <article>
+      <h3>Polite to archives</h3>
+      <p>Each archive's limits are enforced for every agent together: seconds between requests, requests per task and per day, no signing in, off-limits sites stay off limits. An archive that refuses is left alone.</p>
+    </article>
+    <article>
+      <h3>Every finding has a source</h3>
+      <p>A finding needs the page it came from. Afterwards the pages are opened again to check they say what the finding says, and a second reader transcribes the record image without seeing the finding.</p>
+    </article>
+    <article>
+      <h3>You decide</h3>
+      <p>A proposed correction to the tree waits for you, with what it would change. A finding that rests only on other people's trees is never more than <em>possible</em>.</p>
+    </article>
+  </div>
+</section>
+
+<section class="band" id="file">
+  <div class="wrap two">
+    <div>
+      <p class="eyebrow">One file</p>
+      <h2>A backup is one file</h2>
+      <p>The tree, the photos and films, the sign-in codes (as hashes), the research and the change log all live in one SQLite database. Give it a folder on another disk and the server writes a checked, dated backup there every day and keeps the last fourteen. A big photo collection can live next to it instead.</p>
+    </div>
+    <div>
+      <p class="eyebrow">Private</p>
+      <h2>Only for the family</h2>
+      <p>The site is behind a sign-in and shows everything, living people included. If you want a public version for distant relatives, a separate build leaves out contact details and shows anyone who may be living only as <em>Living</em>.</p>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="start">
+  <p class="eyebrow">Get started</p>
+  <h2>Try it with the demo family</h2>
+  <p class="intro">Node 22.13 or newer, no build step. The demo is a made-up family of 59 people over six generations, with photos, a film, places and research.</p>
+  <pre class="term" aria-label="Starting the demo"><span class="p">$</span> git clone https://github.com/thomassidor/familykeeper
+<span class="p">$</span> cd familykeeper &amp;&amp; npm install
+<span class="p">$</span> node bin/familykeeper.mjs init --demo
+<span class="c">demo family: 55 people from a GEDCOM, plus photos, a film, an enrichment file, an external tree and research</span>
+<span class="p">$</span> node bin/familykeeper.mjs serve
+<span class="c">http://127.0.0.1:5175/</span></pre>
+  <ol class="steps">
+    <li>
+      <h3>Your own family</h3>
+      <p><code>init</code> without <code>--demo</code>, then <code>import gedcom</code> your export and <code>import folder</code> its photos. Or add the first person on the start page.</p>
+    </li>
+    <li>
+      <h3>Invite them</h3>
+      <p>Add the family on Admin → Users, each with their own code and role.</p>
+    </li>
+    <li>
+      <h3>Put it online</h3>
+      <p>On a small server or a computer at home, behind HTTPS, with Node or containers. <a href="https://github.com/thomassidor/familykeeper/blob/main/docs/deploying.md">The deploying guide</a> walks through it, a restore drill included.</p>
+    </li>
+  </ol>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p><picture><source srcset="mark-on-dark.svg" media="(prefers-color-scheme: dark)"><img src="mark.svg" alt="" width="38" height="22"></picture> familykeeper is open source (MIT): <a href="https://github.com/thomassidor/familykeeper">github.com/thomassidor/familykeeper</a></p>
+    <p>Made by <a href="https://thomassidor.com/">Thomas</a>. Fonts: Cormorant Garamond and Hanken Grotesk (SIL OFL).</p>
+  </div>
+</footer>
+
+</body>
+</html>
