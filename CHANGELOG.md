@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1 (2026-12-21)
+
+- **The image has a Docker health check.** It asks `/healthz` every 10 seconds, so a platform that
+  waits for Docker to call a new version healthy (and rolls back when it isn't) can switch to it.
+  CI checks that the image becomes healthy. Built from 0.2.0 with only this change, so the database
+  schema stays the same.
+
 ## 0.2.0 (2026-12-21)
 
 - **Ready for a hosting platform.** Every version tag now publishes the image to
