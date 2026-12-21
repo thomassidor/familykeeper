@@ -14,7 +14,7 @@ import * as S from '../core/research/store.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import { fetchForTask, ToolError, resultMismatch, fetchOnce } from '../core/research/fetcher.mjs';
 import { callTool } from '../core/research/tools.mjs';
-import { queueReadings, compareReading, subjectOf } from '../core/research/review.mjs';
+import { queueReadings, compareReading, subjectOf, recompareReadings } from '../core/research/review.mjs';
 import { AGENTS, installAgents, agentProblems, cliActor, isAgentActor } from '../core/research/agents.mjs';
 import { policy, personBlocked, earliestBirth } from '../core/research/policy.mjs';
 import { similarText } from '../core/text.mjs';
@@ -276,6 +276,38 @@ test("a finding about a relative is read as that relative's entry, against any d
   const done = await callTool(db, 'record_reading', { reading_id: reading.id, found: true, name: 'Peter Sonny', date: { raw: '20 April 1875', iso: '1875-04-20' }, otherDates: [{ what: 'baptism', iso: '1875-05-02' }], place: 'Bækby' });
   assert.ok(done.stop);
   assert.ok(!S.listProposals(db, 'open').some((p) => p.kind === 'check-finding' && p.payload.secondReading === reading.id), 'it agrees, so nothing goes to the owner');
+  db.close();
+});
+
+test("a page check gets the second reading of the finding's image, and a round's readings can be compared again", async () => {
+  const db = demo();
+  const r = await O.startRound(db, { max: 2 });
+  const id = r.tasks.find((t) => t.lead === 'carl-baptism').id;
+  await callTool(db, 'fetch_page', { task_id: id, url: `${base}/record/12` });
+  await callTool(db, 'fetch_image', { task_id: id, url: `${base}/scan/12.png`, name: '1875-baptism-carl.jpg', view: 'none' });
+  // a quote the page does not show (as with a scan or a page behind a sign-in): the page check flags it
+  await callTool(db, 'record_finding', { task_id: id, person_id: 'I3', title: 'Baptised 1875', kind: 'event', eventType: 'baptism', date: { raw: '2 May 1875', iso: '1875-05-02' }, place: 'Bækby', quote: 'Words that are only on the scan and nowhere on the page', confidence: 'confirmed', images: ['1875-baptism-carl.jpg'], sources: [{ title: 'Parish book', url: `${base}/record/12` }] });
+  await callTool(db, 'finish_task', { task_id: id, outcome: 'answered', summary: 'Found the baptism.' });
+  for (const t of r.tasks.filter((x) => x.id !== id)) await callTool(db, 'finish_task', { task_id: t.id, outcome: 'not-found', summary: 'Nothing.' });
+  await callTool(db, 'verify_round', {}, { agentsDir: AGENT_DIR });
+  const checks = () => S.listProposals(db, 'open').filter((p) => p.kind === 'check-finding');
+  assert.equal(checks().length, 1);
+  assert.match(checks()[0].title, /the page it cites does not show/);
+
+  const [reading] = queueReadings(db, { round: r.round });
+  await callTool(db, 'record_reading', { reading_id: reading.id, found: true, name: 'Carl Example', date: { raw: '2 May 1875', iso: '1875-05-02' }, place: 'Bækby' });
+  assert.equal(checks().length, 1, 'the reading goes on the check that is open, not a new one');
+  const c = checks()[0];
+  assert.match(c.title, /the page it cites does not show .*; a second reading of its image agrees$/);
+  assert.equal(c.payload.readingAgrees, true);
+  assert.equal(c.payload.secondReading, reading.id);
+  assert.equal(c.state, 'open', 'the owner still decides');
+
+  // compared again (say after the comparison changed): the check says the new result, once
+  db.raw.prepare('UPDATE research_readings SET result = ? WHERE id = ?').run(JSON.stringify({ agree: false, differs: ['the year'], unreadable: false }), reading.id);
+  const again = recompareReadings(db, r.round);
+  assert.deepEqual(again.map((x) => [x.id, x.before, x.agree]), [[reading.id, false, true]]);
+  assert.match(checks()[0].title, /does not show [^;]*; a second reading of its image agrees$/, 'the reading is not added to the title twice');
   db.close();
 });
 

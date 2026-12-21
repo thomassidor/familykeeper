@@ -23,6 +23,15 @@
   not theirs), the reason was set aside and lost. It is now kept on the lead (`plannerNote`), replacing an
   older one. The next task's brief shows it as "Learnt so far", and so does the lead on Admin → Research.
   Nothing goes to the queue for it.
+- **A finding's check shows its second reading.** When the page a finding cites did not show it (often the
+  case with a scan, or a page behind a sign-in), the check said only that, even when readers of the
+  finding's image had read the same entry. The reading's result now goes on that check, and its title says
+  "a second reading of its image agrees" (or differs, or did not find the entry). The owner still decides.
+  - `familykeeper research readings <round>` lists a round's readings.
+  - `--compare` compares them with their findings again, after a change to the comparison, and puts the
+    new results on their checks.
+- **The planner** writes dates the records have not given yet as estimates ("about 1861", "1860–1866"),
+  in titles too, and doesn't ask a question it has asked before, whether answered or not.
 
 ## 0.4.0 (2026-12-21)
 

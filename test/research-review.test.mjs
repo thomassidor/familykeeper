@@ -188,6 +188,20 @@ test("the planner's reason for a lead that keeps its state is kept on the lead, 
   db.close();
 });
 
+test('the planner does not ask a question again, answered or not', async () => {
+  const db = demo();
+  const r = await O.startRound(db, { max: 1 });
+  for (const x of r.tasks) await callTool(db, 'finish_task', { task_id: x.id, summary: 'Nothing yet.' });
+  const ask = (q) => callTool(db, 'propose_plan', { round_id: r.round, questions: [{ question: q }] });
+  assert.match((await ask('Will you keep the archive subscription after the trial ends in January?')).text, /1 proposal\(s\)/);
+  const q = S.listProposals(db, 'open').find((p) => p.kind === 'question');
+  O.decide(db, q.id, true, { by: 'admin', note: 'Yes.' });
+  const out = (await ask('Will you keep the archive subscription after the trial ends in January?')).text;
+  assert.match(out, /0 proposal\(s\)/);
+  assert.match(out, /asked before/);
+  db.close();
+});
+
 test('the planner proposes lead states, new leads and questions; what does not fit the plan is set aside', async () => {
   const db = demo();
   db.setSetting('research.droppedTopics', 'DNA tests');
