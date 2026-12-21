@@ -467,6 +467,39 @@ test('a whole round from Claude Code over MCP: brief, fetch, image, findings, pr
   db.close();
 });
 
+test('without sub-agents (claude.ai over the remote endpoint): a round is one task, done in the conversation; readings and the plan go to new conversations', async () => {
+  const { db } = demo();
+  db.setSetting('research.browser', '1');
+  const ctx = { remote: true, subAgents: false, actor: 'agent:claude-ai', runner: 'claude-ai', agentsDir: tmpdir('no-agents') };
+  const status = await callTool(db, 'research_status', {}, ctx);
+  assert.doesNotMatch(status.text, /familykeeper research agents/, 'the server cannot see the agents of a remote session');
+  const start = await callTool(db, 'start_round', { max_tasks: 3 }, ctx);
+  assert.equal(start.isError, undefined, start.text);
+  assert.match(start.text, /Do this task yourself, now, in this conversation: call get_task with task_id (\d+)/);
+  assert.doesNotMatch(start.text, /sub-agent|subagent_type/);
+  const id = Number(start.text.match(/task_id (\d+)/)[1]);
+  const task = O.getTask(db, id);
+  assert.equal(db.raw.prepare('SELECT COUNT(*) n FROM research_tasks WHERE round_id = ?').get(task.round_id).n, 1);
+  assert.equal(task.runner, 'claude-ai');
+  assert.doesNotMatch(task.brief_md, /Claude in Chrome/, 'claude.ai has no browser of the owner\'s');
+  await callTool(db, 'get_task', { task_id: id }, ctx);
+  await callTool(db, 'fetch_page', { task_id: id, url: `${base}/record/12` }, ctx);
+  await callTool(db, 'record_finding', { task_id: id, person_id: 'I3', title: 'Baptised 1875', kind: 'event', eventType: 'baptism', date: { raw: '1875', iso: '1875' }, confidence: 'confirmed',
+    sources: [{ title: 'Demo parish book 1875', url: `${base}/record/12`, citation: 'No. 12' }] }, ctx);
+  await callTool(db, 'finish_task', { task_id: id, outcome: 'answered', summary: 'Carl was baptised in 1875.' }, ctx);
+  const v = await callTool(db, 'verify_round', {}, ctx);
+  assert.equal(v.isError, undefined, v.text);
+  assert.match(v.text, /new conversation: "Call the familykeeper tool plan_round with round_id \d+/);
+  assert.doesNotMatch(v.text, /subagent_type/);
+  // with sub-agents (Claude Code anywhere), the round runs in parallel and the prompt names the agents to use
+  const code = { remote: true, subAgents: true, actor: 'agent:claude-code', runner: 'claude-code' };
+  const next = await callTool(db, 'start_round', {}, code);
+  assert.match(next.text, /Round \d+ started/, next.text);
+  assert.match(next.text, /subagent_type "familykeeper-researcher-browser"/);
+  assert.match(next.text, /familykeeper research agents/);
+  db.close();
+});
+
 test('shortTitle: the first sentence, or a cut at a whole word, never after an abbreviation', () => {
   assert.equal(shortTitle('  Short   one. '), 'Short one.');
   const t = shortTitle(`Add Peter Smith (b. 3 May 1801, d. 1870) to the tree as Mary's first husband and the boy's stepfather in St. John's. ${'More words here. '.repeat(10)}`);

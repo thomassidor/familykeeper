@@ -35,6 +35,7 @@ import { siteConfig } from '../core/site-config.mjs';
 import { placesJson } from '../core/places.mjs';
 import { createThumbs, THUMBABLE } from './thumbs.mjs';
 import { backupState } from '../core/backup-schedule.mjs';
+import { createConnect } from './connect.mjs';
 import { spawn } from 'node:child_process';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -306,6 +307,10 @@ const trustProxy = (() => {
 /** The address a request came from: the socket's, or behind a trusted proxy the nearest address it forwarded for. */
 const clientIp = (req) => clientAddress(req, { trustProxy }) || 'unknown';
 
+// research from Claude anywhere: /mcp, with OAuth (server/connect.mjs); off until research.remote = 1
+const connect = createConnect({ svc, auth, trustProxy, json, readJson,
+  version: JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version });
+
 /** The decoded segments of a raw path, decoded one at a time so a key with an encoded "/" stays whole. */
 function segments(rawPath) {
   try { return rawPath.split('/').map(decodeURIComponent); }
@@ -380,6 +385,8 @@ async function api(req, res, rawPath, who) {
       return json(res, e.status || 400, { error: e.message, min: e.min });
     }
     svc.db.audit(who.actor, 'user.sign-in', 'user', String(who.userId), { name: who.name, login: p.login, password: Boolean(b.password), setup: who.setup || undefined });   // never the password
+    // a new password ends the other sessions, and the apps connected with the old one
+    if (b.password) connect.disconnectAll(who.userId, 'new password', who.actor);
     return json(res, 200, { login: p.login, hasPassword: p.hasPassword, role: p.role }, { 'Set-Cookie': auth.cookieFor(req, p) });
   }
   // the sign-in page shows the site's name (only when the owner set one: site.title)
@@ -561,8 +568,13 @@ async function api(req, res, rawPath, who) {
     if (handled !== null) return handled;
     return json(res, 404, { error: 'Not found' });
   }
+  if (seg[0] === 'connect' || seg[0] === 'connections') {
+    const handled = await connect.api(req, res, seg, who);
+    if (handled !== null) return handled;
+    return json(res, 404, { error: 'Not found' });
+  }
   if (seg[0] === 'users' || seg[0] === 'log') {
-    usersApi ||= createUsersApi({ svc, auth, json, readJson });
+    usersApi ||= createUsersApi({ svc, auth, json, readJson, connect });
     const handled = await usersApi(req, res, seg, query, who);
     if (handled !== null) return handled;
     return json(res, 404, { error: 'Not found' });
@@ -647,6 +659,8 @@ const server = http.createServer(async (req, res) => {
   // everything below is inside the try: a throw out of this async handler would go unhandled and
   // stop the server
   try {
+    // /mcp and OAuth answer other sites and programs (a token or a code, never the cookie, says who it is)
+    if (await connect.handle(req, res, rawPath)) return;
     // refuse cross-site requests that change things
     if (req.method !== 'GET' && req.method !== 'HEAD' && !sameSite(req)) return send(res, 403, 'Cross-site request refused');
     // for a proxy or a hosting platform's health check: no sign-in, says nothing about the family; 200

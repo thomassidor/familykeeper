@@ -25,6 +25,7 @@ const ACTIONS = {
   'user.mail': N_('changed their weekly e-mail'), 'user.calendar.renew': N_('made a new calendar link'),
   'digest.sent': N_('sent the weekly e-mail'), 'digest.failed': N_('could not send the weekly e-mail'),
   'user.person': N_('linked a user to their person'), 'user.claim': N_('said who they are in the tree'), 'user.claim.reject': N_('turned down who a user said they are'),
+  'connect.allow': N_('connected an app to run research'), 'connect.decline': N_('declined an app'), 'connect.end': N_('disconnected an app'), 'connect.end-all': N_('disconnected the apps of a user'),
 };
 // memories and comments: what was done to {about} ("a memory of …", "a comment on the photo …")
 const MEMORY = { 'memory.add': N_('wrote {about}'), 'memory.edit': N_('changed {about}'), 'memory.delete': N_('removed {about}'), 'memory.restore': N_('put back {about}') };

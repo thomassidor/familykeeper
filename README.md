@@ -369,6 +369,37 @@ familykeeper research agents                 # familykeeper-researcher (-browser
 familykeeper research confirm                # tree fixes and findings an agent decided;  research confirm 12
 ```
 
+#### Research from anywhere: claude.ai, the Claude apps, Claude Code on another machine
+
+A site online can offer the same tools at `<site.url>/mcp`. Claude signs in to it with OAuth. Turn it on
+(it needs `site.url` with https):
+
+```sh
+familykeeper config set research.remote 1
+```
+
+- **In claude.ai or a Claude app:** add a custom connector with the address `https://family.example.org/mcp`.
+- **In Claude Code:** `claude mcp add --transport http familykeeper https://family.example.org/mcp`, then
+  `/mcp` to sign in. Keep the name `familykeeper`: the research agents' tools are named after it.
+
+Claude sends you to the site, where you sign in and allow the app on **Admin → Connect**. Only admins
+can, and the page says which app it is and where it goes back to. An app works in the name of the admin
+who allowed it. It stops working when that admin is no longer an admin, is turned off, or gets a new
+password or a reset sign-in. **Admin → Users** lists the connected apps; Disconnect ends one at once.
+Every change an app makes is logged as an agent's (`agent:claude-ai`, `agent:claude-code`).
+
+How a round runs depends on the app:
+
+- **Claude Code** works as it does locally: one sub-agent per task, in parallel. Install the agents in
+  the folder Claude Code starts in, with `familykeeper research agents`.
+- **claude.ai** has no sub-agents, so a round there is one task, done in the conversation.
+  `verify_round` then gives the prompts for the second readings and the plan, one per new conversation,
+  so they are done by Claude without seeing the finding they check. There is no browser there, and the
+  brief says so.
+
+The pages are fetched by the server, within each archive's limits, so they come from the server's
+address.
+
 For a one-off task without the orchestrator, an agent can work in a scratch folder:
 
 ```sh

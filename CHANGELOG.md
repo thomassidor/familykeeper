@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Research from anywhere.** With `research.remote` on (and `site.url` with https), the research tools are
+  at `<site.url>/mcp`, for claude.ai, the Claude apps and Claude Code on any machine. They sign in with
+  OAuth (keeperkit 0.8.0, `keeperkit/oauth` and `keeperkit/mcp`).
+  - An admin allows each app on **Admin → Connect**, which says which app it is and where it goes back to.
+    **Admin → Users** lists the connected apps, and Disconnect ends one.
+  - An app works in the name of the admin who allowed it. It stops working when they are no longer an
+    admin, are turned off, or get a new password or a reset sign-in.
+  - Changes are logged as `agent:claude-code`, or `agent:claude-ai` for claude.ai.
+  - Claude Code runs a round as before, one sub-agent per task. claude.ai has no sub-agents, so a round
+    there is one task, done in the conversation, without a browser. Its second readings and its plan are
+    prompts for new conversations.
+  - `familykeeper mcp` (stdio) now runs on `keeperkit/mcp` too.
+
 - **Password checks take turns** (keeperkit 0.6.0): 2 at a time, 16 waiting, 2 from one address, so many guesses
   sent at once can't use up the server's memory. Beyond that a sign-in gets "Too many sign-ins at once. Try again in
   a moment." (503) at once.

@@ -25,6 +25,7 @@ export async function renderAdminUsers(app) {
         ${Object.entries(ROLE_HELP).map(([r, help], i) => html`${i ? '; ' : ''}<strong>${role(r)}</strong> ${t(help)}`)}.</p></header>
     <div class="us-reveal" aria-live="polite"></div>
     <section class="panel" aria-labelledby="us-l"><h2 id="us-l">${t('People who can sign in')}</h2><div class="us-list"></div></section>
+    <section class="panel" aria-labelledby="us-x"><h2 id="us-x">${t('Connected apps')}</h2><div class="us-apps"></div></section>
     <section class="panel" aria-labelledby="us-a"><h2 id="us-a">${t('Add someone')}</h2>
         <form class="us-add pe-grid">
           <label class="pe-field" for="us-name"><span>${t('Name')}</span><input id="us-name" name="name" required maxlength="80" autocomplete="off"></label>
@@ -141,7 +142,36 @@ export async function renderAdminUsers(app) {
     });
   }
 
-  async function refresh() { state = await api('/api/admin/users'); renderList(); }
+  async function refresh() { state = await api('/api/admin/users'); renderList(); renderApps(); }
+
+  // Claude (or another app) an admin connected to run research here: /mcp, server/connect.mjs
+  N_('That app is not connected.');
+  const WHY_OFF = {
+    off: N_('Research from Claude is off. Turn it on with the setting research.remote = 1 on Admin → Data.'),
+    'no-url': N_('Research from Claude is on, but site.url is not set: set it on Admin → Data to the address the site is opened at.'),
+    'bad-url': N_('Research from Claude is on, but site.url is not an address.'),
+    'not-https': N_('Research from Claude is on, but site.url does not start with https://.'),
+  };
+  async function renderApps() {
+    let c;
+    try { c = await api('/api/admin/connections'); } catch (e) { $('.us-apps').textContent = e.message; return; }
+    $('.us-apps').innerHTML = String(html`${c.on
+      ? html`<p>${th('Claude can run research here: in claude.ai or a Claude app, add a custom connector with the address {url}; in Claude Code, {command}. You allow each one once, as an admin.', { url: html`<code>${c.url}</code>`, command: html`<code>claude mcp add --transport http familykeeper ${c.url}</code>` })}</p>`
+      : html`<p class="muted">${t(WHY_OFF[c.problem] || WHY_OFF.off)}</p>`}
+      ${c.apps.length ? html`<table class="dt-table us-apps-table"><thead><tr><th>${t('App')}</th><th>${t('Goes back to')}</th><th>${t('Allowed by')}</th><th>${t('Since')}</th><th>${t('Last used')}</th><th><span class="sr-only">${t('Actions')}</span></th></tr></thead><tbody>
+        ${c.apps.map((a) => html`<tr data-app="${a.id}"><td><strong>${a.name}</strong></td><td class="small">${a.redirectHost || ''}</td><td>${a.by}</td><td class="small">${when(a.since)}</td>
+          <td>${a.lastUsed ? when(a.lastUsed) : html`<span class="muted">${t('never')}</span>`}</td>
+          <td class="dt-actions"><button type="button" class="btn btn-small btn-quiet us-disconnect">${t('Disconnect')}</button></td></tr>`)}</tbody></table>`
+        : c.on ? html`<p class="muted">${t('No app is connected.')}</p>` : ''}`);
+    app.querySelectorAll('.us-apps-table tr[data-app]').forEach((tr) => {
+      const a = c.apps.find((x) => String(x.id) === tr.dataset.app);
+      tr.querySelector('.us-disconnect').addEventListener('click', async () => {
+        if (!confirm(t('Disconnect {app}? It can no longer use the site; connecting it again needs an admin to allow it.', { app: a.name }))) return;
+        try { await api(`/api/admin/connections/${a.id}/disconnect`, { method: 'POST', body: {} }); await renderApps(); }
+        catch (err) { alert(err.message); }
+      });
+    });
+  }
 
   $('.us-add').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -155,4 +185,5 @@ export async function renderAdminUsers(app) {
     } catch (err) { $('.us-add-out').textContent = err.message; }
   });
   renderList();
+  renderApps();
 }

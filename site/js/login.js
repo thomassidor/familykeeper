@@ -20,7 +20,8 @@ function showSetup({ login }) {
   document.getElementById('setup-user').value = login;
   show('setup');
 }
-const home = (account) => { location.href = account ? '/#/account' : '/' + (location.hash || ''); };
+// an app waiting to be allowed (Admin → Connect) goes first: it waits only a few minutes
+const home = (account) => { location.href = account && !location.hash.startsWith('#/admin/connect/') ? '/#/account' : '/' + (location.hash || ''); };
 
 fetch('/api/title').then((r) => r.json()).then(async (r) => {
   title = r.title;

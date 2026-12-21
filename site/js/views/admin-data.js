@@ -18,6 +18,7 @@ const ACTIONS = {
   'person.add': N_('person added'), 'person.update': N_('person changed'), 'person.link': N_('relative linked'), 'person.delete': N_('person removed'), 'person.revert': N_('site changes undone'),
   'user.add': N_('user added'), 'user.update': N_('user changed'), 'user.disable': N_('user turned off'), 'user.enable': N_('user turned on'), 'user.code.reset': N_('new code for a user'), 'user.sign-in': N_('user name and password chosen'), 'user.sign-in.reset': N_('sign-in of a user started over'), 'auth.setup': N_('signed in with a setup code'),
   'auth.signin': N_('signed in'), 'auth.code.off': N_('shared code turned off'),
+  'connect.allow': N_('app connected'), 'connect.decline': N_('app declined'), 'connect.end': N_('app disconnected'), 'connect.end-all': N_('apps of a user disconnected'),
 };
 // who made a change, when it was not a user (the server names these in English); the shared codes
 // are gone, but older log entries were made with them

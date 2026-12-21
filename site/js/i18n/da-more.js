@@ -320,4 +320,5 @@ export default {
   'Looking…': 'Leder…',
   'photo': 'billede',
   'photos': 'billeder',
+  'Connect an app': 'Forbind en app',
 };
