@@ -35,6 +35,7 @@ const WORDS = {
   login_missing: () => 'Give them a user name first.',
   password_too_short: (e) => `A password needs at least ${e.min} characters.`,
   setup_expired: () => 'That setup code has expired.',
+  busy: () => 'Too many sign-ins at once. Try again in a moment.',
 };
 async function inWords(fn) {
   try { return await fn(); } catch (e) { if (e && WORDS[e.code]) e.message = WORDS[e.code](e); throw e; }
@@ -109,10 +110,10 @@ export function createAuth(db) {
    * sessions end. Resolves the principal to sign this browser in as again.
    */
   const setOwnSignIn = (id, fields) => inWords(() => setOwnSignInNow(id, fields));
-  async function setOwnSignInNow(id, { login, password, current, setup = false }) {
+  async function setOwnSignInNow(id, { login, password, current, setup = false, key = null }) {
     const u = users.get(id);
     if (!u) throw Object.assign(new Error('No such user.'), { status: 404 });
-    if (!setup && u.hasPassword && !(u.login && (await users.signInWithPassword(u.login, String(current ?? ''))))) {
+    if (!setup && u.hasPassword && !(u.login && (await users.signInWithPassword(u.login, String(current ?? ''), { key })))) {
       throw Object.assign(new Error('That is not your current password.'), { status: 403, wrongPassword: true });
     }
     if (login != null && String(login).trim() && String(login).trim() !== u.login) users.update(id, { login });
@@ -192,13 +193,15 @@ export function createAuth(db) {
   // ---------- signing in ----------
   /**
    * The principal a sign-in is for, or null: { login, password }, or { code }: a setup code (the principal
-   * then has setup: true and no role) or a personal code. A bare string is a code.
+   * then has setup: true and no role) or a personal code. A bare string is a code. `key` (the caller's
+   * limitKey) is where the password check waits its turn; too many at once throw busy (503).
    */
-  async function signIn(what) {
+  const signIn = (what, { key = null } = {}) => inWords(() => signInNow(what, key));
+  async function signInNow(what, key) {
     const c = typeof what === 'string' ? { code: what } : what || {};
     let u = null;
     if (c.code != null) u = (await users.signInWithSetupCode(String(c.code))) || (await users.signInWithCode(String(c.code)));
-    else if (c.login != null && c.password != null) u = await users.signInWithPassword(String(c.login), String(c.password));
+    else if (c.login != null && c.password != null) u = await users.signInWithPassword(String(c.login), String(c.password), { key });
     return u ? principalOf(u) : null;
   }
   /** The Set-Cookie value that signs `who` in on this browser (Secure over HTTPS); a setup session for setup: true. */

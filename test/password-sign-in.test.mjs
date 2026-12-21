@@ -152,3 +152,21 @@ test('the command line adds someone with a user name and prints a setup code', (
   assert.match(out, /Rolf Quillby signs in once with this setup code and chooses a password for the user name rolf/);
   assert.match(run('user', 'list'), /contributor\s+Rolf Quillby {2}\(setup code until/);
 });
+
+test('password checks take turns: one address sending many at once is told to try again in a moment', async () => {
+  const db = openDb(path.join(tmpdir('password-turns'), 'demo.fkdb'));
+  const auth = createAuth(db);
+  // an unknown user name is checked against a stand-in hash, so it takes its turn as well
+  const tries = Array.from({ length: 4 }, () => auth.signIn({ login: 'bo', password: 'not the password' }, { key: '10.0.0.9' }));
+  const done = await Promise.allSettled(tries);
+  const busy = done.filter((r) => r.status === 'rejected');
+  assert.ok(busy.length >= 2, 'at most 2 from one address');
+  for (const r of busy) {
+    assert.equal(r.reason.code, 'busy');
+    assert.equal(r.reason.status, 503);
+    assert.match(r.reason.message, /Try again in a moment/);
+  }
+  // another address still gets its turn
+  assert.equal(await auth.signIn({ login: 'bo', password: 'not the password' }, { key: '10.0.0.10' }), null);
+  db.close();
+});
