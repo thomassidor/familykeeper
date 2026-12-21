@@ -298,11 +298,9 @@ function readJson(req) {
 
 // The reverse proxies whose X-Forwarded-For is believed. Behind a proxy every request comes from the
 // proxy's address, so without this the sign-in limit would count everyone's wrong codes together.
-// "private" is spelled out: keeperkit's also counts link-local and 100.64.0.0/10 (Tailscale) addresses.
-const PRIVATE = '127.0.0.0/8,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7';
 const trustProxy = (() => {
-  const items = TRUST_PROXY.split(',').map((s) => s.trim().toLowerCase()).filter((s) => s && s !== 'none');
-  const list = items.map((s) => (s === 'private' ? PRIVATE : s)).join(',');
+  // "none" in a list counts for nothing, as it always did
+  const list = TRUST_PROXY.split(',').map((s) => s.trim()).filter((s) => s && s.toLowerCase() !== 'none').join(',');
   try { return proxyTrust(list || false); } catch { throw new Error(`--trust-proxy: ${TRUST_PROXY} is not loopback, private, none or addresses`); }
 })();
 /** The address a request came from: the socket's, or behind a trusted proxy the nearest address it forwarded for. */
