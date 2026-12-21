@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-21)
 
 - **Ready for a hosting platform.** Every version tag now publishes the image to
   `ghcr.io/thomassidor/familykeeper` for amd64 and arm64. `GET /healthz` answers `ok` without sign-in
