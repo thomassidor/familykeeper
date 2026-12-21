@@ -456,14 +456,18 @@ export const driverTools = [
   {
     name: 'plan_round',
     description: "After a round, for planning in Claude Code (no Claude API needed): the planner's instructions and the round's material (its tasks' summaries, findings, open questions and searches without result; the plan's areas and leads; the leads already proposed). Decide from it, then answer with propose_plan. Best run in a sub-agent of its own.",
-    input: { type: 'object', properties: { round_id: { type: 'integer', description: 'The round (the latest finished if left out).' } } },
-    async run(db, { round_id = null }) {
+    input: { type: 'object', properties: { round_id: { type: 'integer', description: 'The round (the latest finished if left out).' }, part: { type: 'integer', description: 'A long material comes in parts: the part to read (1 if left out).' } } },
+    async run(db, { round_id = null, part = 1 }) {
       const r = roundOf(db, round_id);
       if (!r) throw new ToolError('No finished round.');
       if (r.status === 'running') throw new ToolError(`Round ${r.id} is still running.`);
-      const { planBrief } = await import('./review.mjs');
+      const { planBrief, planParts } = await import('./review.mjs');
       const b = planBrief(db, r.id, { tool: 'propose_plan' });
-      return { text: `# Planning after round ${r.id}\n\n${b.system}\n\nCall propose_plan once, with round_id ${r.id}. Do not fetch or research anything.\n\n## The material\n\n${b.text}` };
+      const parts = planParts(b.text), n = parts.length, i = Math.trunc(Number(part)) || 1;
+      if (i < 1 || i > n) throw new ToolError(`The material of round ${r.id} has ${n} part(s).`);
+      const more = i < n ? `\n\n(Part ${i} of ${n}. Read part ${i + 1} with plan_round, round_id ${r.id}, part ${i + 1}, before you answer.)` : '';
+      const head = i === 1 ? `# Planning after round ${r.id}\n\n${b.system}\n\nCall propose_plan once, with round_id ${r.id}, after reading all of the material${n > 1 ? ` (${n} parts)` : ''}. Do not fetch or research anything.\n\n## The material${n > 1 ? ` (part 1 of ${n})` : ''}\n\n` : `## The material of round ${r.id} (part ${i} of ${n})\n\n`;
+      return { text: `${head}${parts[i - 1]}${more}` };
     },
   },
   {
@@ -508,8 +512,9 @@ export const readerTools = [
     description: 'Your transcription of the entry (second reading). Only what the image shows; leave out what you cannot read.',
     input: { type: 'object', properties: {
       reading_id: { type: 'integer' }, found: { type: 'boolean', description: 'Whether you found an entry that could be theirs.' },
-      name: { type: 'string' }, event: { type: 'string' }, date: { type: 'object', properties: { raw: { type: 'string' }, iso: { type: 'string', description: 'YYYY-MM-DD, YYYY-MM or YYYY' } } },
-      place: { type: 'string' }, relatives: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, relation: { type: 'string' } } } },
+      name: { type: 'string' }, event: { type: 'string' }, date: { type: 'object', description: 'The date of the event the entry records.', properties: { raw: { type: 'string' }, iso: { type: 'string', description: 'YYYY-MM-DD, YYYY-MM or YYYY' } } },
+      otherDates: { type: 'array', description: 'Every other date in the entry (a birth with a baptism, a burial with a death, …).', items: { type: 'object', properties: { what: { type: 'string' }, raw: { type: 'string' }, iso: { type: 'string' } } } },
+      place: { type: 'string', description: 'Where the event took place (church or parish), as written.' }, residence: { type: 'string', description: 'Where they lived, as written.' }, relatives: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, relation: { type: 'string' } } } },
       transcription: { type: 'string' }, notes: { type: 'string' },
     }, required: ['reading_id', 'found'] },
     async run(db, { reading_id, ...reading }) {

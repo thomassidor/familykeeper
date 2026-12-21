@@ -14,7 +14,7 @@ import * as S from '../core/research/store.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import { fetchForTask, ToolError, resultMismatch, fetchOnce } from '../core/research/fetcher.mjs';
 import { callTool } from '../core/research/tools.mjs';
-import { queueReadings, compareReading } from '../core/research/review.mjs';
+import { queueReadings, compareReading, subjectOf } from '../core/research/review.mjs';
 import { AGENTS, installAgents, agentProblems, cliActor, isAgentActor } from '../core/research/agents.mjs';
 import { policy, personBlocked, earliestBirth } from '../core/research/policy.mjs';
 import { similarText } from '../core/text.mjs';
@@ -238,6 +238,44 @@ test('a reader compares its own reading of the image with the finding; a differe
   assert.match(check.title, /a second reading of its image differs in the year/);
   const again = await callTool(db, 'record_reading', { reading_id: reading.id, found: true, name: 'x' });
   assert.ok(again.isError, 'a reading is answered once');
+  db.close();
+});
+
+test("a finding about a relative is read as that relative's entry, against any date the entry gives", async () => {
+  const father = { name: { full: 'Wilbur Example', given: 'Wilbur', surname: 'Example' } };
+  const son = { kind: 'relative', date: { iso: '1875-05-02' }, place: 'Bækby church', relative: { name: 'Carlo Junior Example', relation: 'son', birth: '1875-04-20, Bækby parish' } };
+  assert.equal(subjectOf(son, father).name.full, 'Carlo Junior Example');
+  assert.equal(subjectOf({ kind: 'event' }, father), father);
+  const tree = { people: { I9: { name: { full: 'Hanna Testdatter', given: 'Hanna', surname: 'Testdatter' } } } };
+  assert.equal(subjectOf({ kind: 'relative', relative: { name: 'H. Testdatter', inTreeId: 'I9' } }, father, tree).name.full, 'Hanna Testdatter');
+  // the entry's birth date is the relative's birth in the finding: they agree
+  const junior = subjectOf(son, father);
+  assert.deepEqual(compareReading(son, junior, { found: true, name: 'Carlo Junior', date: { iso: '1875-04-20' }, place: 'Bækby' }).differs, []);
+  // a baptism finding and an entry read as the birth, with the baptism among its other dates
+  const bapt = { kind: 'event', date: { iso: '1850-09-08' }, place: 'Bækby' };
+  const hanna = tree.people.I9;
+  assert.deepEqual(compareReading(bapt, hanna, { found: true, name: 'Hanna', date: { iso: '1850-07-13' }, otherDates: [{ what: 'baptism', iso: '1850-09-08' }], place: 'Bækby Kirke' }).differs, []);
+  assert.match(compareReading(bapt, hanna, { found: true, name: 'Hanna', date: { iso: '1850-07-13' } }).differs.join(), /the date/, 'one date that is not the finding\'s still differs');
+  // where they lived counts for the place too
+  assert.deepEqual(compareReading({ date: { iso: '1880' }, place: 'Vester Mark' }, father, { found: true, name: 'Vilbur Exampel', date: { iso: '1880-12-14' }, place: 'Bækby', residence: 'Vester Mrk.' }).differs, []);
+
+  // the reader is asked for the son's entry, not the father's
+  const db = demo();
+  const r = await O.startRound(db, { max: 2 });
+  const id = r.tasks.find((t) => t.lead === 'carl-baptism').id;
+  await callTool(db, 'fetch_page', { task_id: id, url: `${base}/record/12` });
+  await callTool(db, 'fetch_image', { task_id: id, url: `${base}/scan/12.png`, name: '1875-baptism-son.jpg', view: 'none' });
+  await callTool(db, 'record_finding', { task_id: id, person_id: 'I1', title: 'A son baptised 1875', kind: 'relative', relative: { name: 'Peter Sonny Example', relation: 'son', birth: '1875-04-20' }, date: { raw: '2 May 1875', iso: '1875-05-02' }, place: 'Bækby', confidence: 'confirmed', images: ['1875-baptism-son.jpg'], sources: [{ title: 'Parish book', url: `${base}/record/12` }] });
+  await callTool(db, 'finish_task', { task_id: id, outcome: 'answered', summary: 'Found the son.' });
+  for (const t of r.tasks.filter((x) => x.id !== id)) await callTool(db, 'finish_task', { task_id: t.id, outcome: 'not-found', summary: 'Nothing.' });
+  await callTool(db, 'verify_round', {}, { agentsDir: AGENT_DIR });
+  const [reading] = queueReadings(db, { round: r.round });
+  const job = await callTool(db, 'get_reading', { reading_id: reading.id });
+  assert.match(job.text, /entry about \*\*Peter Sonny Example\*\*/);
+  assert.match(job.text, /otherDates/);
+  const done = await callTool(db, 'record_reading', { reading_id: reading.id, found: true, name: 'Peter Sonny', date: { raw: '20 April 1875', iso: '1875-04-20' }, otherDates: [{ what: 'baptism', iso: '1875-05-02' }], place: 'Bækby' });
+  assert.ok(done.stop);
+  assert.ok(!S.listProposals(db, 'open').some((p) => p.kind === 'check-finding' && p.payload.secondReading === reading.id), 'it agrees, so nothing goes to the owner');
   db.close();
 });
 

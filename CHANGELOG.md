@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- **The planner reads a long plan.** `plan_round` gave the planner the whole plan, every lead with its
+  place and people. With about 200 leads that was more than Claude Code passes to an agent, so the
+  planner saw nothing and proposed nothing.
+  - The areas the round worked in still come in full. Elsewhere a lead gives only its id, title and
+    state, enough to see what exists.
+  - A material that is still long comes in parts of at most 40,000 characters (`plan_round` takes
+    `part`). The first part says how many there are, and the planner reads them all before it answers.
+  - Run `familykeeper research agents` after updating: the planner's instructions changed.
+- **Second readings look for the right entry, and fewer readings go to the owner by mistake.**
+  - A finding about a relative (a son's baptism filed on his father, say) is now read as that relative's
+    entry. Before, the reader looked for the father on the son's record and found nothing.
+  - The reader gives every date in the entry, not just one: a birth with a baptism, a burial with a
+    death. A reading agrees when one of them is the finding's date, or a relative's birth or death the
+    finding gives.
+  - The reader gives where the event took place and where they lived apart (`residence`), and either one
+    can match the finding's place.
+
 ## 0.4.0 (2026-12-21)
 
 No database change: a 0.3.0 database opens as it is, and 0.3.0 can open it again. Back on 0.3.0, though,

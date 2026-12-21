@@ -10,7 +10,7 @@ import * as S from '../core/research/store.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import { fetchForTask } from '../core/research/fetcher.mjs';
 import { callTool } from '../core/research/tools.mjs';
-import { verifyFindings, planAfterRound, missingIn, norm } from '../core/research/review.mjs';
+import { verifyFindings, planAfterRound, missingIn, norm, planParts, PLAN_PART_CHARS } from '../core/research/review.mjs';
 import { installAgents } from '../core/research/agents.mjs';
 import { tmpdir } from './helpers.mjs';
 
@@ -116,7 +116,8 @@ test('without the Claude API, Claude Code plans: plan_round gives it the materia
   assert.match(brief, new RegExp(`Planning after round ${r.round}`));
   assert.match(brief, /Answer only with the propose_plan tool/);
   assert.match(brief, /Found the baptism/);
-  assert.match(brief, /"proposedLeads"[\s\S]*Who were the godparents/, 'the leads proposed already are in the material');
+  assert.match(brief, /proposedLeads[\s\S]*Who were the godparents/, 'the leads proposed already are in the material');
+  assert.doesNotMatch(brief, /Part \d of/, 'a short material comes whole');
 
   const answer = { round_id: r.round, leadStates: [{ lead: 'anna-death', state: 'waiting', waitUntil: '2027-01-01', why: 'New scans in January.' }],
     newLeads: [{ area: 'example-branch', title: "Carl Example's confirmation about 1889", why: 'Likely confirmed here.' }, { area: 'example-branch', title: 'Who were the godparents?', why: 'x' }] };
@@ -129,6 +130,37 @@ test('without the Claude API, Claude Code plans: plan_round gives it the materia
 
   // with no task run on the Claude API, the status speaks of no bill
   assert.match((await callTool(db, 'research_status', {})).text, /a measure, not a bill/);
+  db.close();
+});
+
+test('a long plan comes to the planner in parts it can read, the areas the round worked in in full', async () => {
+  assert.deepEqual(planParts('aaa\nbbb\nccc', 7), ['aaa\nbbb', 'ccc']);
+  assert.deepEqual(planParts('x'.repeat(10), 4), ['x'.repeat(10)], 'a line longer than a part stays whole');
+  const db = demo();
+  // a big plan elsewhere: 400 leads in another area
+  S.upsertArea(db, { id: 'other-branch', title: 'Another branch' });
+  for (let i = 0; i < 400; i++) S.upsertLead(db, 'other-branch', { id: `other-${i}`, title: `Another person's record number ${i}, a long title to fill the plan`, where: 'Somewhere far away with a long description', people: ['I1'] });
+  const r = await O.startRound(db, { max: 1 });
+  for (const x of r.tasks) await callTool(db, 'finish_task', { task_id: x.id, summary: 'Found the baptism.' });
+
+  const first = (await callTool(db, 'plan_round', { round_id: r.round })).text;
+  const n = Number(first.match(/Part 1 of (\d+)\./)?.[1]);
+  assert.ok(n >= 2, 'the material is split');
+  assert.ok(first.length <= PLAN_PART_CHARS + 2000, 'each part fits');
+  assert.match(first, new RegExp(`after reading all of the material \\(${n} parts\\)`));
+  let all = first;
+  for (let i = 2; i <= n; i++) {
+    const p = (await callTool(db, 'plan_round', { round_id: r.round, part: i })).text;
+    assert.ok(p.length <= PLAN_PART_CHARS + 2000);
+    assert.match(p, new RegExp(`part ${i} of ${n}`));
+    all += p;
+  }
+  assert.equal((await callTool(db, 'plan_round', { round_id: r.round, part: n + 1 })).isError, true);
+  const worked = r.tasks[0].lead;
+  for (const id of [worked, 'other-0', 'other-399']) assert.ok(all.includes(`"id":"${id}"`), id);
+  assert.match(all, /"area":"example-branch"[^\n]*"workedIn":true/, 'the area worked in is marked');
+  assert.match(all, new RegExp(`"id":"${worked}"[^\\n]*"where":"Demo parish archive`), 'and its leads are in full');
+  assert.doesNotMatch(all, /"id":"other-\d+"[^\n]*"where"/, 'other areas give id, title and state');
   db.close();
 });
 
