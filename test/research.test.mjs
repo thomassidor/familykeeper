@@ -16,7 +16,7 @@ import { callTool } from '../core/research/tools.mjs';
 import { serveMcp } from '../core/research/mcp.mjs';
 import { runTask } from '../core/research/runner-api.mjs';
 import { installAgents } from '../core/research/agents.mjs';
-import { tmpdir } from './helpers.mjs';
+import { tmpdir, apiClient } from './helpers.mjs';
 
 // the sub-agents start_round requires, in a folder of their own
 process.env.FAMILYKEEPER_AGENTS_DIR = tmpdir('agents');
@@ -514,11 +514,11 @@ test('the built-in runner drives an agent through the tools, logs cost and trans
     [{ type: 'tool_use', id: 'u2', name: 'record_finding', input: { person_id: 'I3', title: 'Baptised 1875', kind: 'event', confidence: 'confirmed', sources: [{ title: 'Parish book', url: `${base}/record/12` }] } }],
     [{ type: 'tool_use', id: 'u3', name: 'finish_task', input: { summary: 'Found the baptism.' } }],
   ];
-  const client = (steps, usage = { input_tokens: 1000, output_tokens: 200 }) => ({ beta: { messages: { create: async (p) => {
+  const client = (steps, usage = { input_tokens: 1000, output_tokens: 200 }) => apiClient(async (p) => {
     seen.push(JSON.parse(JSON.stringify(p)));
     const content = steps.shift() || [{ type: 'text', text: 'done' }];
     return { content, usage, stop_reason: content.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn' };
-  } } } });
+  });
   const r = await O.startRound(db, { max: 2, runner: 'api' });
   const [a, b] = r.tasks.map((t) => t.id);
   const t = await runTask(db, a, { client: client(script(a)) });

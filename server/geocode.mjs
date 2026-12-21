@@ -15,6 +15,7 @@
 
 import { collectPlaces, placeRows, setPlace } from '../core/places.mjs';
 import * as z from 'zod/v4';
+import { createLlm, defaultClient } from 'keeperkit/llm';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -85,28 +86,28 @@ export function buildCases(list) {
 export const caseText = (cases) => cases.map((c) => `${c.n}. ${c.name}${c.spellings.length ? ` (also written: ${c.spellings.join('; ')})` : ''}`
   + ` — used for: ${c.used.join('; ') || 'unknown'}${c.others.length ? ` — the same people also: ${c.others.join('; ')}` : ''}`).join('\n');
 
+const ANSWER_SCHEMA = z.toJSONSchema(Answer);
 let client = null;
-/** Ask Claude about one batch of cases; returns the answers by number. */
+/** Ask Claude about one batch of cases (keeperkit's llm on the Claude API); returns the answers by number. */
 export async function askClaude(cases, { model = DEFAULT_MODEL, familyContext = '' } = {}) {
-  if (!client) {
-    const { default: Anthropic } = await import('@anthropic-ai/sdk');
-    client = new Anthropic();
+  client ||= await defaultClient();
+  const llm = createLlm({ backend: 'api', client, model, effort: 'medium', maxTokens: 32000 });
+  let r;
+  try {
+    r = await llm.ask({
+      system: SYSTEM.replace('{{familyContext}}', familyContext ? `About this family: ${familyContext.trim()}` : '').trim(),
+      prompt: `Place names (${cases.length}):\n${caseText(cases)}`,
+      schema: ANSWER_SCHEMA,
+    });
+  } catch (e) {
+    if (e.code === 'refused') throw new Error('The model declined to look at these place names.');
+    if (e.code === 'cut_off') throw new Error('The answer was cut off (max_tokens).');
+    if (e.code === 'bad_answer') throw new Error('The answer did not match the expected format.');
+    throw e;
   }
-  const { betaZodOutputFormat } = await import('@anthropic-ai/sdk/helpers/beta/zod');
-  const response = await client.beta.messages.parse({
-    model,
-    max_tokens: 32000,
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
-    thinking: { type: 'adaptive' },
-    output_config: { effort: 'medium', format: betaZodOutputFormat(Answer) },
-    system: SYSTEM.replace('{{familyContext}}', familyContext ? `About this family: ${familyContext.trim()}` : '').trim(),
-    messages: [{ role: 'user', content: `Place names (${cases.length}):\n${caseText(cases)}` }],
-  });
-  if (response.stop_reason === 'refusal') throw new Error('The model declined to look at these place names.');
-  if (response.stop_reason === 'max_tokens') throw new Error('The answer was cut off (max_tokens).');
-  if (!response.parsed_output) throw new Error('The answer did not match the expected format.');
-  return response.parsed_output.places;
+  const parsed = Answer.safeParse(r.data);
+  if (!parsed.success) throw new Error('The answer did not match the expected format.');
+  return parsed.data.places;
 }
 
 /** Look a search up in Nominatim. Returns [{ lat, lon, label, type }]; throws { stop: true } when refused. */

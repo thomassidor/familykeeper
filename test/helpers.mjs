@@ -6,6 +6,9 @@ const made = [];
 process.on('exit', () => { for (const d of made) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* still open on Windows */ } } });
 
 /** A fresh temporary folder, removed when the process exits. */
+/** A stand-in Claude API client: create(params) answers each request (keeperkit streams them). */
+export const apiClient = (create) => ({ beta: { messages: { create, stream: (p, o) => ({ finalMessage: async () => create(p, o) }) } } });
+
 export function tmpdir(name = 'fk') {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`));
   made.push(d);

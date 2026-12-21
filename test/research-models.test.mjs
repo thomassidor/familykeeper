@@ -13,7 +13,7 @@ import { runTask, requestOptions } from '../core/research/runner-api.mjs';
 import { planAfterRound } from '../core/research/review.mjs';
 import { costOf, spentInRound } from '../core/research/usage.mjs';
 import { installAgents } from '../core/research/agents.mjs';
-import { tmpdir } from './helpers.mjs';
+import { tmpdir, apiClient } from './helpers.mjs';
 
 // the sub-agents start_round requires, in a folder of their own
 process.env.FAMILYKEEPER_AGENTS_DIR = tmpdir('agents');
@@ -87,11 +87,11 @@ test("the API runner runs a lead on its own model and effort; a fallback model's
     { model: 'claude-sonnet-5-5', content: [{ type: 'tool_use', id: 'u1', name: 'search_tree', input: { query: 'Example' } }], context_management: { applied_edits: [{ type: 'clear_tool_uses_20250919', cleared_input_tokens: 40000 }] } },
     { model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: 'u2', name: 'finish_task', input: { summary: 'Nothing new.' } }] },   // the fallback answered
   ];
-  const client = { beta: { messages: { create: async (p) => {
+  const client = apiClient(async (p) => {
     seen.push(JSON.parse(JSON.stringify(p)));
     const s = steps.shift();
     return { ...s, usage, stop_reason: 'tool_use' };
-  } } } };
+  });
   const t = await runTask(db, id, { client });
   assert.equal(t.status, 'done');
   assert.equal(seen[0].model, 'claude-sonnet-5-5');
@@ -104,8 +104,8 @@ test("the API runner runs a lead on its own model and effort; a fallback model's
 
   // the planner's cost goes with its round
   const before = spentInRound(db, r.round);
-  const planner = { beta: { messages: { create: async () => ({ model: 'claude-opus-5-5', stop_reason: 'tool_use', usage: { input_tokens: 10000, output_tokens: 1000 },
-    content: [{ type: 'tool_use', id: 'p1', name: 'propose', input: {} }] }) } } };
+  const planner = apiClient(async () => ({ model: 'claude-opus-5-5', stop_reason: 'end_turn', usage: { input_tokens: 10000, output_tokens: 1000 },
+    content: [{ type: 'text', text: '{"leadStates":[],"newLeads":[],"questions":[]}' }] }));
   await planAfterRound(db, r.round, { client: planner });
   assert.ok(Math.abs(spentInRound(db, r.round) - before - costOf({ input_tokens: 10000, output_tokens: 1000 }, 'claude-opus-5-5')) < 1e-9);
   db.close();
