@@ -4,7 +4,7 @@
 FROM node:24-slim
 WORKDIR /app
 ENV NODE_ENV=production FAMILYKEEPER_DB=/data/family.fkdb
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json .npmrc ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY . .
 RUN mkdir -p /data && chown node:node /data /app

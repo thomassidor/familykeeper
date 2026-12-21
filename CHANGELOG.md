@@ -1,7 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-21)
 
+**Back up before you update: migration 13 can't be undone.** Once 0.3.0 has opened a database, 0.2.x
+can't open it any more. To go back, restore the backup and run the old version.
+
+- **npm 12 installs it.** npm 12 refuses dependencies from a URL by default, and keeperkit comes as
+  a tarball from its GitHub release. The project's `.npmrc` allows that for the packages named in
+  `package.json` only (`allow-remote=root`), and the image copies it before `npm ci`.
 - **Sign-in on [keeperkit](https://github.com/thomassidor/keeperkit).** Personal codes, session cookies,
   the users table, the sign-in limit and which proxies' `X-Forwarded-For` is believed now come from
   keeperkit, a small package of ours with no dependencies that our other apps use too. Nothing changes for
