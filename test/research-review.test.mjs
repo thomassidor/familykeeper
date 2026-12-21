@@ -12,7 +12,7 @@ import { fetchForTask } from '../core/research/fetcher.mjs';
 import { callTool } from '../core/research/tools.mjs';
 import { verifyFindings, planAfterRound, missingIn, norm, planParts, PLAN_PART_CHARS } from '../core/research/review.mjs';
 import { installAgents } from '../core/research/agents.mjs';
-import { tmpdir } from './helpers.mjs';
+import { tmpdir, apiClient } from './helpers.mjs';
 
 // the sub-agents start_round requires, in a folder of their own
 process.env.FAMILYKEEPER_AGENTS_DIR = tmpdir('agents');
@@ -210,22 +210,22 @@ test('the planner proposes lead states, new leads and questions; what does not f
   await fetchForTask(db, { taskId: id, url: `${base}/record/12` });
   await callTool(db, 'finish_task', { task_id: id, summary: 'Found the baptism.', open_questions: ['Who were the godparents?'] });
   const seen = [];
-  const client = { beta: { messages: { create: async (p) => {
+  const client = apiClient(async (p) => {
     seen.push(p);
-    return { usage: { input_tokens: 900, output_tokens: 120 }, stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'propose', input: {
+    return { usage: { input_tokens: 900, output_tokens: 120 }, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({
       leadStates: [{ lead: 'carl-baptism', state: 'done', why: 'The baptism is found.' }, { lead: 'nope', state: 'done', why: 'x' }, { lead: 'anna-death', state: 'waiting', waitUntil: '2027-01-01', why: 'The archive opens new scans in January.' }],
       newLeads: [{ area: 'example-branch', title: "Carl Example's confirmation about 1889", why: 'He was baptised here, so likely confirmed here.', where: 'Demo parish archive' },
         { area: 'example-branch', title: "Anna Example's death", why: 'duplicate' }, { area: 'example-branch', title: 'Order DNA tests for the family', why: 'x' }, { area: 'nowhere', title: 'X', why: 'x' }],
       questions: [{ question: 'Does the family have Carl\'s confirmation certificate?', why: 'Records may not survive.' }],
-    } }] };
-  } } } };
+    }) }] };
+  });
   const p = await planAfterRound(db, r.round, { client, model: null });
   assert.equal(seen.length, 1);
-  // current models refuse a forced tool choice; a runner passes model null when none was chosen
-  assert.deepEqual(seen[0].tool_choice, { type: 'auto' });
+  // the plan comes back as structured output; a runner passes model null when none was chosen
+  assert.equal(seen[0].output_config.format.type, 'json_schema');
   assert.equal(seen[0].model, 'claude-opus-5-5');
   assert.equal(seen[0].output_config.effort, 'high');
-  const sent = seen[0].messages[0].content;
+  const sent = seen[0].messages[0].content.map((b) => b.text || '').join('\n');
   assert.match(sent, /Found the baptism/);
   assert.match(sent, /Who were the godparents/);
   assert.match(sent, /anna-death/);
@@ -247,10 +247,10 @@ test('the planner proposes lead states, new leads and questions; what does not f
   assert.equal(added.where, 'Demo parish archive');
   assert.ok(db.auditLog(20).some((a) => a.action === 'research.plan'));
   await assert.rejects(planAfterRound(db, r.round, {}), /needs the Claude API/);
-  // an answer without the tool, or a refusal, is an error (logged by the runner), not an empty plan
-  const text = { beta: { messages: { create: async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Nothing to add.' }] }) } } };
+  // an answer that is not the plan, or a refusal, is an error (logged by the runner), not an empty plan
+  const text = apiClient(async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Nothing to add.' }] }));
   await assert.rejects(planAfterRound(db, r.round, { client: text }), /without proposals/);
-  const refused = { beta: { messages: { create: async () => ({ stop_reason: 'refusal', stop_details: { explanation: 'no' }, content: [] }) } } };
+  const refused = apiClient(async () => ({ stop_reason: 'refusal', stop_details: { explanation: 'no' }, content: [] }));
   await assert.rejects(planAfterRound(db, r.round, { client: refused }), /declined: no/);
   db.close();
 });

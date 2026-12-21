@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Calls to Claude go through keeperkit** (`keeperkit/llm`, now 0.5.2), like sign-in already did. Places,
+  photo dating, the planner and the API research runner use its requests, prices and tool loop instead of
+  Familykeeper's own copies. What they ask and how they are budgeted is unchanged.
+  - Places, photo dating and the planner get their answers as structured output (a JSON schema) rather
+    than a forced tool. An answer that does not fit is asked again once.
+  - A researcher reply cut off by max_tokens now ends the task with that error, and `last_tool_at` is
+    stamped on every tool call.
+
 - **The planner reads a long plan.** `plan_round` gave the planner the whole plan, every lead with its
   place and people. With about 200 leads that was more than Claude Code passes to an agent, so the
   planner saw nothing and proposed nothing.

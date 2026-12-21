@@ -4,7 +4,7 @@
 // afterwards from Claude Code's own transcripts (one JSON object per line, one file per sub-agent), so
 // every task can carry its model, tokens and cost, and the daily spend covers both runners.
 //
-//   costOf(usage, model)                     USD at the API's list prices
+//   costOf(usage, model)                     USD at the API's list prices (keeperkit's)
 //   spentSince(db, since) / spentInRound     USD recorded for tasks
 //   recordTaskUsage(db, taskId, {model, usage, cost})
 //   transcriptUsage(dir)                     [{ file, task, model, usage, cost, first, last }] per transcript
@@ -14,24 +14,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const MODEL = 'claude-opus-5-5';
-// USD per million tokens (input, output, cache write, cache read) by model; unknown models cost as Opus
-const PRICES = { 'claude-opus-5-5': [4, 20, 5, 0.2], 'claude-sonnet-5-5': [2, 10, 2.5, 0.1], 'claude-haiku-5-5': [0.1, 0.5, 0.125, 0.01] };
-const SEARCH = 10 / 1000;   // USD per web search, on top of the tokens
-const KEYS = ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
+import { DEFAULT_MODEL, addUsage, costOf } from 'keeperkit/llm';
 
-/** USD at list prices; a usage as the API gives it (server_tool_use) or as addUsage sums it. */
-export function costOf(usage, model = MODEL) {
-  const [i, o, w, r] = PRICES[model] || PRICES[MODEL];
-  const searches = usage.web_search_requests ?? usage.server_tool_use?.web_search_requests ?? 0;
-  return ((usage.input_tokens || 0) * i + (usage.output_tokens || 0) * o + (usage.cache_creation_input_tokens || 0) * w + (usage.cache_read_input_tokens || 0) * r) / 1e6 + searches * SEARCH;
-}
-export const addUsage = (a, u) => {
-  for (const k of KEYS) a[k] = (a[k] || 0) + (u?.[k] || 0);
-  const s = u?.web_search_requests ?? u?.server_tool_use?.web_search_requests ?? 0;
-  if (s || a.web_search_requests) a.web_search_requests = (a.web_search_requests || 0) + s;
-  return a;
-};
+// models and their list prices (web searches too) are keeperkit's, kept up to date there for every app
+export const MODEL = DEFAULT_MODEL;
+/** USD at list prices; a usage as the API gives it (server_tool_use) or as addUsage sums it. Unknown models cost as Opus. */
+export { costOf, addUsage };
 
 // tasks, and the planner after a round (research_rounds.usage.planner.cost)
 const PLANNER = "COALESCE(SUM(json_extract(usage, '$.planner.cost')), 0)";

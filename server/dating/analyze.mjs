@@ -12,6 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import * as z from 'zod/v4';
+import { createLlm, defaultClient } from 'keeperkit/llm';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATE = fs.readFileSync(path.join(HERE, 'prompt.md'), 'utf8');
@@ -152,40 +153,33 @@ export function normalizeObservations(obs, refs, size) {
 }
 
 // ---------- through the Claude API ----------
+// keeperkit's llm: one streamed request, adaptive thinking, the answer held to the schema, and the API's
+// fallback model if this one declines
 let client = null;
+let observationsSchema = null;
 export async function analyzePhoto(photo, ctx) {
-  if (!client) {
-    const { default: Anthropic } = await import('@anthropic-ai/sdk');
-    client = new Anthropic();
-  }
-  const { betaZodOutputFormat } = await import('@anthropic-ai/sdk/helpers/beta/zod');
+  client ||= await defaultClient();
+  observationsSchema ||= z.toJSONSchema(Observations);
   const img = await prepareImage(photo.bytes());
   const { refs, text } = buildCase(photo, ctx, img);
-  const response = await client.beta.messages.parse({
-    model: ctx.model || MODEL,
-    max_tokens: 16000,
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',            // if the model declines, the API retries on a fallback model
-    thinking: { type: 'adaptive' },
-    output_config: { effort: 'high', format: betaZodOutputFormat(Observations) },
-    system: systemPrompt(ctx),
-    messages: [{
-      role: 'user',
-      content: [
-        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: img.buffer.toString('base64') } },
-        { type: 'text', text },
-      ],
-    }],
-  });
-  if (response.stop_reason === 'refusal') throw new Error(`The model declined to analyse this photo${response.stop_details?.explanation ? `: ${response.stop_details.explanation}` : ''}.`);
-  if (response.stop_reason === 'max_tokens') throw new Error('The answer was cut off (max_tokens); try again.');
-  if (!response.parsed_output) throw new Error('The answer did not match the expected format.');
+  const llm = createLlm({ backend: 'api', client, model: ctx.model || MODEL, effort: 'high', maxTokens: 16000 });
+  let r;
+  try {
+    r = await llm.ask({ system: systemPrompt(ctx), prompt: text, images: [{ mediaType: 'image/jpeg', buffer: img.buffer }], schema: observationsSchema });
+  } catch (e) {
+    if (e.code === 'refused') throw new Error(`${e.message.replace(/^The model declined/, 'The model declined to analyse this photo').replace(/\.$/, '')}.`);
+    if (e.code === 'cut_off') throw new Error('The answer was cut off (max_tokens); try again.');
+    if (e.code === 'bad_answer') throw new Error('The answer did not match the expected format.');
+    throw e;
+  }
+  const parsed = Observations.safeParse(r.data);
+  if (!parsed.success) throw new Error('The answer did not match the expected format.');
   return {
-    model: response.model,
+    model: r.model,
     promptVersion: PROMPT_VERSION,
     imageSize: { width: img.width, height: img.height },
-    observations: normalizeObservations(structuredClone(response.parsed_output), refs, img),
-    usage: response.usage,
+    observations: normalizeObservations(parsed.data, refs, img),
+    usage: r.usage,
   };
 }
 
