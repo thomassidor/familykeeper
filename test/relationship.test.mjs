@@ -106,8 +106,8 @@ test('"This is me": a user claims a person, an admin confirms it', async (t) => 
   storeTree(db, { actor: 'cli' });
   const { createAuth } = await import('../server/auth.mjs');
   const auth = createAuth(db);
-  const { user: vu, code: vera } = auth.addUser({ name: 'Vera', role: 'viewer' });
-  const { code: ann } = auth.addUser({ name: 'Ann', role: 'admin' });
+  const { user: vu, code: vera } = await auth.addUser({ name: 'Vera', role: 'viewer' });
+  const { code: ann } = await auth.addUser({ name: 'Ann', role: 'admin' });
   db.close();
   const s = await startServer(file);
   t.after(() => s.stop());

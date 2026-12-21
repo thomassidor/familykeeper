@@ -112,7 +112,7 @@ test('the command line lists, adds and removes life events', () => {
 test('over HTTP: the form gets events, sources and marriages and stores them in one change', async (t) => {
   const { db, file } = stored('ev-http');
   const { createAuth } = await import('../server/auth.mjs');
-  adminCode = createAuth(db).addUser({ name: 'Test Admin', role: 'admin' }).code;
+  adminCode = (await createAuth(db).addUser({ name: 'Test Admin', role: 'admin' })).code;
   db.close();
   const { startServer, signIn } = await import('./helpers.mjs');
   const s = await startServer(file);

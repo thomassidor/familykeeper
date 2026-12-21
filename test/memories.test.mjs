@@ -15,9 +15,9 @@ test('memories: anyone signed in writes, the author or an admin changes, removal
   storeTree(db, { actor: 'cli' });
   const { createAuth } = await import('../server/auth.mjs');
   const auth = createAuth(db);
-  const admin = auth.addUser({ name: 'Ada', role: 'admin' }).code;
-  const vera = auth.addUser({ name: 'Vera', role: 'viewer' }).code;
-  const carl = auth.addUser({ name: 'Carl', role: 'contributor' }).code;
+  const admin = (await auth.addUser({ name: 'Ada', role: 'admin' })).code;
+  const vera = (await auth.addUser({ name: 'Vera', role: 'viewer' })).code;
+  const carl = (await auth.addUser({ name: 'Carl', role: 'contributor' })).code;
   // written with the shared viewer code older versions had: the name the writer gave is kept
   db.raw.prepare("INSERT INTO memories (subject_kind, subject, body, author_actor, author_name, created_at) VALUES ('person', 'I1', 'He sang\nevery Sunday.', 'viewer', 'Aunt May', '2020-01-01T00:00:00.000Z')").run();
   db.close();
@@ -79,7 +79,7 @@ test('memories follow a person merged into another', async () => {
   const s = await startServer(file);
   try {
     const { createAuth } = await import('../server/auth.mjs');
-    const db3 = openDb(file); const { code } = createAuth(db3).addUser({ name: 'Vera', role: 'viewer' }); db3.close();
+    const db3 = openDb(file); const { code } = await createAuth(db3).addUser({ name: 'Vera', role: 'viewer' }); db3.close();
     const cookie = await signIn(s.base, code);
     const r = await (await fetch(`${s.base}/api/memories?person=I8`, { headers: { Cookie: cookie } })).json();
     assert.deepEqual(r.items.map((x) => x.body), ['Kind and funny.']);

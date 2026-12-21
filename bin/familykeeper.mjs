@@ -166,7 +166,7 @@ switch (cmd) {
       (await import('../core/tree-store.mjs')).startEmptyTree(d, { actor: 'cli' });
     }
     const { createAuth } = await import('../server/auth.mjs');
-    const { user, code } = createAuth(d).addUser({ name: 'Admin', role: 'admin', note: 'Made by familykeeper init. Rename it to yourself.' }, 'cli');
+    const { user, code } = await createAuth(d).addUser({ name: 'Admin', role: 'admin', note: 'Made by familykeeper init. Rename it to yourself.' }, 'cli');
     d.audit('cli', 'user.add', 'user', user.id, { name: user.name, role: user.role });   // never the code
     console.log(`database: ${config.db}\nyour admin sign-in code (shown once; a new one: familykeeper user reset-code ${user.id}):\n  ${code}`);
     console.log(flags.has('--demo') ? 'next: familykeeper serve, then add the family on Admin → Users' : 'next: familykeeper serve, sign in with the code, add the first person and then the family on Admin → Users\n      (or bring a tree you have: familykeeper import gedcom <file.ged>)');

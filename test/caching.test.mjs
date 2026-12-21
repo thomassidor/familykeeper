@@ -15,13 +15,13 @@ import { tmpdir, startServer, signIn } from './helpers.mjs';
 // personal sign-in codes, made with the test database
 let adminCode;
 
-function demoDb(name) {
+async function demoDb(name) {
   const dir = tmpdir(name);
   const dbFile = path.join(dir, 'demo.fkdb');
   const db = openDb(dbFile);
   loadDemo(db);
   storeTree(db, { actor: 'cli' });
-  adminCode = createAuth(db).addUser({ name: 'Test Admin', role: 'admin' }).code;
+  adminCode = (await createAuth(db).addUser({ name: 'Test Admin', role: 'admin' })).code;
   db.close();
   return { dir, dbFile };
 }
@@ -38,7 +38,7 @@ function get(url, headers = {}) {
 }
 
 test('text is compressed as the browser accepts, and an unchanged one is a 304', async (t) => {
-  const { dbFile } = demoDb('caching-compress');
+  const { dbFile } = await demoDb('caching-compress');
   const s = await startServer(dbFile);
   t.after(() => s.stop());
   const Cookie = await signIn(s.base, adminCode);
@@ -75,7 +75,7 @@ test('text is compressed as the browser accepts, and an unchanged one is a 304',
 });
 
 test('index.html points at versioned addresses, which browsers keep; the tree is checked every time', async (t) => {
-  const { dbFile } = demoDb('caching-versioned');
+  const { dbFile } = await demoDb('caching-versioned');
   const s = await startServer(dbFile);
   t.after(() => s.stop());
   const Cookie = await signIn(s.base, adminCode);
@@ -109,7 +109,7 @@ test('index.html points at versioned addresses, which browsers keep; the tree is
 });
 
 test('camera data is read from a photo once and kept by content hash, so a restart reads none again', async () => {
-  const { dbFile } = demoDb('caching-exif');
+  const { dbFile } = await demoDb('caching-exif');
   const svc = createService(dbFile);
   const photos = svc.catalog.list();
   assert.ok(photos.length, 'the demo has photos');

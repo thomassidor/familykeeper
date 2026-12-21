@@ -55,7 +55,7 @@ switch (cmd) {
       const users = auth.listUsers();
       console.log(users.length ? users.map(show).join('\n') : 'No personal accounts yet. Add one with: familykeeper user add <name> --role admin');
     } else if (sub === 'add' && a) {
-      const { user, code } = auth.addUser({ name: words.slice(1).join(' '), role: opt('role') || 'viewer' }, 'cli');
+      const { user, code } = await auth.addUser({ name: words.slice(1).join(' '), role: opt('role') || 'viewer' }, 'cli');
       svc.db.audit('cli', 'user.add', 'user', user.id, { name: user.name, role: user.role });   // never the code
       console.log(`${user.name} can sign in as ${user.role} with this code (shown once; it is not kept):\n  ${code}`);
     } else if (sub === 'role' && a && b) {

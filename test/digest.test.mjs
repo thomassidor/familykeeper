@@ -106,7 +106,7 @@ test('the weekly e-mail, What\'s new, Your account and the calendar link', async
   storeTree(db, { actor: 'cli' });
   const { createAuth } = await import('../server/auth.mjs');
   const auth = createAuth(db);
-  const { user: vu, code: vera } = auth.addUser({ name: 'Vera', role: 'contributor' });
+  const { user: vu, code: vera } = await auth.addUser({ name: 'Vera', role: 'contributor' });
   db.close();
   const s = await startServer(file);
   t.after(() => s.stop());

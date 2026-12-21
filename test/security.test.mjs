@@ -24,9 +24,9 @@ before(async () => {
   const db = openDb(dbFile);
   loadDemo(db);
   const auth = createAuth(db);
-  const v = auth.addUser({ name: 'Vic', role: 'viewer' });
+  const v = await auth.addUser({ name: 'Vic', role: 'viewer' });
   [VIEWER, viewerId] = [v.code, v.user.id];
-  ADMIN = auth.addUser({ name: 'Ada', role: 'admin' }).code;
+  ADMIN = (await auth.addUser({ name: 'Ada', role: 'admin' })).code;
   db.setSetting('storage.maxUploadMB', '1');
   db.close();
   const port = await freePort();

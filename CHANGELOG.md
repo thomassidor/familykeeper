@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Sign-in on [keeperkit](https://github.com/thomassidor/keeperkit).** Personal codes, session cookies,
+  the users table, the sign-in limit and which proxies' `X-Forwarded-For` is believed now come from
+  keeperkit, a small package of ours with no dependencies that our other apps use too. Nothing changes for
+  anyone: codes and sessions keep working, roles and cookie lifetimes are the same, and `--trust-proxy`
+  takes the same values. The database gets the columns keeperkit has for a login name, a password and a
+  setup code (migration 13, not used yet); `backup --no-secrets` empties them too. Run `npm install` once.
 - **A research request no longer fails on a closed connection.** When the server had been busy for a
   while between two requests to the same archive, fetch could reuse a kept-alive connection the archive
   had already closed, and the request failed with "fetch failed" (ECONNRESET) without ever reaching it.

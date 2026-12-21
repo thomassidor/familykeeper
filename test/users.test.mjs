@@ -29,7 +29,7 @@ before(async () => {
   loadDemo(db);
   storeTree(db);
   const auth = createAuth(db);
-  for (const [name, role] of [['Vera', 'viewer'], ['Carl', 'contributor'], ['Cleo', 'contributor'], ['Ada', 'admin']]) codes[name] = auth.addUser({ name, role }, 'test').code;
+  for (const [name, role] of [['Vera', 'viewer'], ['Carl', 'contributor'], ['Cleo', 'contributor'], ['Ada', 'admin']]) codes[name] = (await auth.addUser({ name, role }, 'test')).code;
   db.close();
   const port = await freePort();
   base = `http://127.0.0.1:${port}`;
@@ -53,7 +53,7 @@ async function signIn(code) {
 }
 const jsonOf = async (r) => ({ status: r.status, body: await r.json() });
 
-test('an upgraded database drops the shared codes older versions had, and their sessions are refused', () => {
+test('an upgraded database drops the shared codes older versions had, and their sessions are refused', async () => {
   const file = path.join(tmpdir('users-unit'), 'u.fkdb');
   let db = openDb(file);
   const auth = createAuth(db);
@@ -69,8 +69,35 @@ test('an upgraded database drops the shared codes older versions had, and their 
   const sig = crypto.createHmac('sha256', secret).update(body).digest('base64url');
   assert.equal(createAuth(db).principalFromRequest({ headers: { cookie: `ft_session=${body}.${sig}` } }), null);
   assert.equal(createAuth(db).hasAdmin(), false);
-  createAuth(db).addUser({ name: 'Admin', role: 'admin' });
+  await createAuth(db).addUser({ name: 'Admin', role: 'admin' });
   assert.equal(createAuth(db).hasAdmin(), true);
+  db.close();
+});
+
+test('codes and sessions made before keeperkit still work, and no secret column reaches the browser', async () => {
+  const db = openDb(path.join(tmpdir('users-carry-over'), 'u.fkdb'));
+  const secret = (createAuth(db), db.setting('session_secret'));
+  // a user and a session the way server/auth.mjs made them before it used keeperkit
+  const code = 'k7mq-2xpa-ftc9', norm = 'k7mq2xpaftc9', salt = crypto.randomBytes(16).toString('hex');
+  const lookup = crypto.createHmac('sha256', secret).update(`user-code:${norm}`).digest('hex');
+  const h = `${salt}:${crypto.scryptSync(norm, salt, 32).toString('hex')}`;
+  const id = Number(db.raw.prepare("INSERT INTO users (name, role, code_lookup, code_hash, session_version, created_at, calendar_key, email) VALUES ('Old Ada', 'admin', ?, ?, 4, 'x', 'cal-key-secret-123', 'ada@example.com')").run(lookup, h).lastInsertRowid);
+  const body = `u${id}.${Date.now() + 864e5}.4`;
+  const cookie = `ft_session=${body}.${crypto.createHmac('sha256', secret).update(body).digest('base64url')}`;
+
+  const auth = createAuth(db);
+  assert.equal((await auth.signIn(code.toUpperCase()))?.name, 'Old Ada');
+  assert.deepEqual(auth.principalFromRequest({ headers: { cookie } }), { role: 'admin', userId: id, name: 'Old Ada', actor: `user:${id}`, person: null, claim: null });
+  const shown = JSON.stringify([auth.listUsers(), auth.getUser(id)]);
+  for (const secretValue of ['cal-key-secret-123', 'ada@example.com', h.slice(0, 20), lookup]) assert.equal(shown.includes(secretValue), false, secretValue);
+  // the new columns are left out of a shareable backup too
+  db.raw.prepare("UPDATE users SET password_hash = 'scrypt:x', setup_lookup = 'l', setup_hash = 'h' WHERE id = ?").run(id);
+  const out = path.join(tmpdir('users-carry-over-backup'), 'b.fkdb');
+  backup(db, out, { noSecrets: true });
+  const b = openDb(out);
+  assert.deepEqual({ ...b.raw.prepare('SELECT code_hash, calendar_key, password_hash, setup_lookup, setup_hash FROM users WHERE id = ?').get(id) },
+    { code_hash: null, calendar_key: null, password_hash: null, setup_lookup: null, setup_hash: null });
+  b.close();
   db.close();
 });
 

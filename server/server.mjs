@@ -20,11 +20,11 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import net from 'node:net';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { createService } from './service.mjs';
 import { createAuth, createLimiter, atLeast } from './auth.mjs';
+import { clientAddress, proxyTrust } from 'keeperkit/http';
 import { createPeopleApi } from './people.mjs';
 import { isStored } from '../core/tree-store.mjs';
 import { createUsersApi } from './admin-users.mjs';
@@ -60,7 +60,7 @@ const thumbs = createThumbs({ vfs: svc.vfs, cacheDir: CONFIG.cacheDir });
 // No one can sign in as admin (a new database): make an admin account and write its code to a
 // private file (never printed). The admin then adds the family on Admin → Users.
 if (!auth.hasAdmin()) {
-  const { user, code } = auth.addUser({ name: 'Admin', role: 'admin', note: 'Made on first start. Rename it to yourself.' }, 'server');
+  const { user, code } = await auth.addUser({ name: 'Admin', role: 'admin', note: 'Made on first start. Rename it to yourself.' }, 'server');
   svc.db.audit('server', 'user.add', 'user', user.id, { name: user.name, role: user.role });   // never the code
   const file = path.join(CONFIG.cacheDir, 'sign-in-code.txt');
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -295,34 +295,18 @@ function readJson(req) {
     req.on('error', reject);
   });
 }
-const isSecure = (req) => req.socket.encrypted || String(req.headers['x-forwarded-proto'] || '').startsWith('https');
 
 // The reverse proxies whose X-Forwarded-For is believed. Behind a proxy every request comes from the
 // proxy's address, so without this the sign-in limit would count everyone's wrong codes together.
-const trustedProxies = (() => {
-  const b = new net.BlockList();
-  const add = (a, n, family) => b.addSubnet(a, n, family);
-  for (const item of TRUST_PROXY.split(',').map((s) => s.trim()).filter(Boolean)) {
-    if (item === 'none') continue;
-    if (item === 'loopback' || item === 'private') { add('127.0.0.0', 8, 'ipv4'); add('::1', 128, 'ipv6'); }
-    if (item === 'private') { add('10.0.0.0', 8, 'ipv4'); add('172.16.0.0', 12, 'ipv4'); add('192.168.0.0', 16, 'ipv4'); add('fc00::', 7, 'ipv6'); }
-    if (item === 'loopback' || item === 'private') continue;
-    const [a, n] = item.split('/');
-    const family = net.isIP(a);
-    if (!family) throw new Error(`--trust-proxy: ${item} is not loopback, private, none or an address`);
-    add(a, n ? Number(n) : family === 4 ? 32 : 128, family === 4 ? 'ipv4' : 'ipv6');
-  }
-  return b;
+// "private" is spelled out: keeperkit's also counts link-local and 100.64.0.0/10 (Tailscale) addresses.
+const PRIVATE = '127.0.0.0/8,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7';
+const trustProxy = (() => {
+  const items = TRUST_PROXY.split(',').map((s) => s.trim().toLowerCase()).filter((s) => s && s !== 'none');
+  const list = items.map((s) => (s === 'private' ? PRIVATE : s)).join(',');
+  try { return proxyTrust(list || false); } catch { throw new Error(`--trust-proxy: ${TRUST_PROXY} is not loopback, private, none or addresses`); }
 })();
-const isTrustedProxy = (a) => { const f = net.isIP(a); return Boolean(f) && trustedProxies.check(a, f === 4 ? 'ipv4' : 'ipv6'); };
 /** The address a request came from: the socket's, or behind a trusted proxy the nearest address it forwarded for. */
-function clientIp(req) {
-  const peer = req.socket.remoteAddress || 'unknown';
-  if (!isTrustedProxy(peer)) return peer;
-  const hops = String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean);
-  for (let i = hops.length - 1; i >= 0; i--) if (!isTrustedProxy(hops[i])) return hops[i];
-  return hops[0] || peer;
-}
+const clientIp = (req) => clientAddress(req, { trustProxy }) || 'unknown';
 
 /** The decoded segments of a raw path, decoded one at a time so a key with an encoded "/" stays whole. */
 function segments(rawPath) {
@@ -359,13 +343,13 @@ async function api(req, res, rawPath, who) {
     // right code clears the count
     limiter.fail(ip);
     const { code } = (await readJson(req)) || {};
-    const p = auth.signIn(String(code || '').trim());
+    const p = await auth.signIn(String(code || '').trim());
     if (!p) { await new Promise((ok) => setTimeout(ok, 400)); return json(res, 401, { error: 'That code is not right.' }); }
     limiter.ok(ip);
     svc.db.audit(p.actor, 'auth.signin', p.userId ? 'user' : 'role', p.userId ?? p.role);
-    return json(res, 200, { role: p.role, name: p.name }, { 'Set-Cookie': auth.cookieFor(p, isSecure(req)) });
+    return json(res, 200, { role: p.role, name: p.name }, { 'Set-Cookie': auth.cookieFor(req, p) });
   }
-  if (urlPath === '/api/logout' && m === 'POST') return json(res, 200, { ok: true }, { 'Set-Cookie': auth.clearCookie(isSecure(req)) });
+  if (urlPath === '/api/logout' && m === 'POST') return json(res, 200, { ok: true }, { 'Set-Cookie': auth.clearCookie(req) });
   if (urlPath === '/api/me') {
     if (!who) return json(res, 200, { role: null });
     // canEdit: may add and change people (needs the tree kept in the database); live: the site reads the
