@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (2026-12-21)
+## Unreleased
 
 - **Sign-in on [keeperkit](https://github.com/thomassidor/keeperkit).** Personal codes, session cookies,
   the users table, the sign-in limit and which proxies' `X-Forwarded-For` is believed now come from
@@ -8,6 +8,16 @@
   anyone: codes and sessions keep working, roles and cookie lifetimes are the same, and `--trust-proxy`
   takes the same values. The database gets the columns keeperkit has for a login name, a password and a
   setup code (migration 13, not used yet); `backup --no-secrets` empties them too. Run `npm install` once.
+
+## 0.2.1 (2026-12-21)
+
+- **The image has a Docker health check.** It asks `/healthz` every 10 seconds, so a platform that
+  waits for Docker to call a new version healthy (and rolls back when it isn't) can switch to it.
+  CI checks that the image becomes healthy. Built from 0.2.0 with only this change, so the database
+  schema stays the same.
+
+## 0.2.0 (2026-12-21)
+
 - **Ready for a hosting platform.** Every version tag now publishes the image to
   `ghcr.io/thomassidor/familykeeper` for amd64 and arm64. `GET /healthz` answers `ok` without sign-in
   (503 when the database doesn't answer), so a proxy or platform can check the site. CI now also runs
