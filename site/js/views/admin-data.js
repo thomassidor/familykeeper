@@ -16,7 +16,7 @@ const ACTIONS = {
   'photo.tag.add': N_('person placed in photo'), 'photo.tag.update': N_('photo tag changed'), 'photo.tag.delete': N_('photo tag removed'),
   'photo.date.set': N_('photo date set'), 'photo.date.clear': N_('photo date cleared'),
   'person.add': N_('person added'), 'person.update': N_('person changed'), 'person.link': N_('relative linked'), 'person.delete': N_('person removed'), 'person.revert': N_('site changes undone'),
-  'user.add': N_('user added'), 'user.update': N_('user changed'), 'user.disable': N_('user turned off'), 'user.enable': N_('user turned on'), 'user.code.reset': N_('new code for a user'),
+  'user.add': N_('user added'), 'user.update': N_('user changed'), 'user.disable': N_('user turned off'), 'user.enable': N_('user turned on'), 'user.code.reset': N_('new code for a user'), 'user.sign-in': N_('user name and password chosen'), 'user.sign-in.reset': N_('sign-in of a user started over'), 'auth.setup': N_('signed in with a setup code'),
   'auth.signin': N_('signed in'), 'auth.code.off': N_('shared code turned off'),
 };
 // who made a change, when it was not a user (the server names these in English); the shared codes

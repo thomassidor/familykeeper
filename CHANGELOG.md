@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- **Sign in with a user name and a password.** The sign-in page asks for both; *I have a code* takes a code
+  instead.
+  - **Someone new:** an admin adds them on Admin → Users with a name and a user name, and gets a setup
+    code (shown once, good for 24 hours). They sign in with it and choose their password; until they
+    have, that session can do nothing else.
+  - **A forgotten password:** **Reset sign-in** stops the old password and code, signs them out and makes
+    a new setup code.
+  - **People with a personal code:** the code works as before. After signing in with it they land on
+    **Your account**, which asks them to choose a user name and password; the code then stops working.
+  - **Your account** has *Signing in*: change your user name or password, with the current password.
+  - **Admin → Users** shows each person's user name, which can be changed there, and how they sign in.
+  - **Command line:** `familykeeper user add <name> --login <user name>` and `user reset-sign-in <id>`
+    print a setup code. `user list` shows user names.
+  - Passwords need at least 10 characters and are stored as a scrypt hash (keeperkit). Wrong passwords
+    count toward the same sign-in limit as wrong codes. The change log records who chose or reset a
+    password, never the password itself. No database change: migration 13 already added the columns.
+
 ## 0.3.0 (2026-12-21)
 
 **Back up before you update: migration 13 can't be undone.** Once 0.3.0 has opened a database, 0.2.x

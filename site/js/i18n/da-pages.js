@@ -299,4 +299,14 @@ export default {
   // person-edit.js: the first person of an empty tree
   'Start with yourself, or with the person the family history is about. Relatives are added from their page.': 'Begynd med dig selv eller med den, slægtshistorien handler om. Slægtninge tilføjes fra personens side.',
   'Added. Add their relatives from here.': 'Tilføjet. Tilføj slægtninge herfra.',
+  'Signing in': 'Sådan logger du ind',
+  'You sign in with the user name {login} and your password.': 'Du logger ind med brugernavnet {login} og din adgangskode.',
+  'You still sign in with a personal code. Choose a user name and a password instead: the code then stops working.': 'Du logger stadig ind med en personlig kode. Vælg et brugernavn og en adgangskode i stedet: så holder koden op med at virke.',
+  'Current password': 'Nuværende adgangskode',
+  '(leave empty to keep it)': '(lad feltet stå tomt for at beholde den)',
+  'Saved. You sign in as {login} from now on.': 'Gemt. Fremover logger du ind som {login}.',
+  'That is not your current password.': 'Det er ikke din nuværende adgangskode.',
+  'Someone else has that user name.': 'En anden har allerede det brugernavn.',
+  'A user name is 2 to 100 letters, digits or . _ @ + -, with no spaces.': 'Et brugernavn er 2 til 100 bogstaver, tal eller . _ @ + - uden mellemrum.',
+  'Choose a password.': 'Vælg en adgangskode.',
 };

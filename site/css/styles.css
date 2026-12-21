@@ -1181,6 +1181,8 @@ button.chip { font: inherit; cursor: pointer; }
   background-color: var(--bg); width: 100%; }
 .pe-dialog select, .us-add select { width: 100%; background-color: var(--bg); }
 .us-role { padding-top: .25rem; padding-bottom: .25rem; }
+.us-login { width: 8.5rem; padding-top: .25rem; padding-bottom: .25rem; background-color: var(--bg); }
+.us-sign .small { margin-top: .2rem; }
 .pe-dialog textarea { resize: vertical; min-height: 5rem; }
 .pe-sex, .pe-mode { border: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; align-items: center; }
 .pe-sex legend, .pe-mode legend { padding: 0; margin-bottom: .2rem; width: 100%; }

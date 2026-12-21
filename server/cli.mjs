@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 // Command line for the family-tree server.
 //
-//   node server/cli.mjs user list                  who can sign in, with their roles
-//   node server/cli.mjs user add <name> [--role viewer|contributor|admin]   a personal code, shown once
+//   node server/cli.mjs user list                  who can sign in, with their roles and user names
+//   node server/cli.mjs user add <name> --login <user name> [--role viewer|contributor|admin]
+//                                                  a setup code, shown once: they sign in with it and
+//                                                  choose a password (without --login: a personal code)
 //   node server/cli.mjs user role <id> <role>      change someone's role (takes effect at once)
 //   node server/cli.mjs user disable <id> | enable <id>   turn an account off (signs them out) or on
-//   node server/cli.mjs user reset-code <id>       a new code (the old one stops working), shown once
+//   node server/cli.mjs user reset-sign-in <id> [--login <user name>]   password and code stop working; a
+//                                                  new setup code, shown once
+//   node server/cli.mjs user reset-code <id>       a new personal code (the older way), shown once
 //   node server/cli.mjs status                     photos, dates, tags and AI runs in numbers
 //
 // Photo dating with the AI (same prompt and answer format either way):
@@ -25,7 +29,7 @@ import { resolveConfig } from '../core/config.mjs';
 const ROOT = process.cwd();
 const rest = process.argv.slice(2);
 // the words that are not flags or flag values (so "--db file user add Ann" works too)
-const VALUE_FLAGS = ['--db', '--key', '--limit', '--role'];
+const VALUE_FLAGS = ['--db', '--key', '--limit', '--role', '--login'];
 const [cmd, ...words] = rest.filter((a, i) => !a.startsWith('--') && !VALUE_FLAGS.includes(rest[i - 1]));
 const opt = (n) => { const i = rest.indexOf(`--${n}`); return i >= 0 ? rest[i + 1] : undefined; };
 const CONFIG = resolveConfig();
@@ -50,14 +54,16 @@ switch (cmd) {
   case 'user': {
     const auth = createAuth(svc.db);
     const [sub, a, b] = words;
-    const show = (u) => `${String(u.id).padStart(3)}  ${u.role.padEnd(11)} ${u.name}${u.disabledAt ? '  (turned off)' : ''}${u.lastSeenAt ? `  last seen ${u.lastSeenAt.slice(0, 10)}` : ''}`;
+    const how = (u) => (u.hasPassword ? `user name ${u.login}` : u.setupUntil ? `setup code until ${u.setupUntil.slice(0, 16).replace('T', ' ')} UTC` : u.hasCode ? 'personal code' : 'cannot sign in');
+    const show = (u) => `${String(u.id).padStart(3)}  ${u.role.padEnd(11)} ${u.name}  (${how(u)})${u.disabledAt ? '  (turned off)' : ''}${u.lastSeenAt ? `  last seen ${u.lastSeenAt.slice(0, 10)}` : ''}`;
+    const setupLine = (user, setupCode, expiresAt) => `${user.name} signs in once with this setup code and chooses a password for the user name ${user.login}\n(shown once; it is not kept; it works until ${expiresAt.slice(0, 16).replace('T', ' ')} UTC):\n  ${setupCode}`;
     if (!sub || sub === 'list') {
       const users = auth.listUsers();
       console.log(users.length ? users.map(show).join('\n') : 'No personal accounts yet. Add one with: familykeeper user add <name> --role admin');
     } else if (sub === 'add' && a) {
-      const { user, code } = await auth.addUser({ name: words.slice(1).join(' '), role: opt('role') || 'viewer' }, 'cli');
-      svc.db.audit('cli', 'user.add', 'user', user.id, { name: user.name, role: user.role });   // never the code
-      console.log(`${user.name} can sign in as ${user.role} with this code (shown once; it is not kept):\n  ${code}`);
+      const { user, code, setupCode, expiresAt } = await auth.addUser({ name: words.slice(1).join(' '), login: opt('login') || null, role: opt('role') || 'viewer' }, 'cli');
+      svc.db.audit('cli', 'user.add', 'user', user.id, { name: user.name, role: user.role, login: user.login || undefined });   // never the code
+      console.log(setupCode ? setupLine(user, setupCode, expiresAt) : `${user.name} can sign in as ${user.role} with this code (shown once; it is not kept):\n  ${code}`);
     } else if (sub === 'role' && a && b) {
       const { before, after } = auth.updateUser(a, { role: b });
       svc.db.audit('cli', 'user.update', 'user', a, { name: after.name, changes: { role: { from: before.role, to: after.role } } });
@@ -66,11 +72,15 @@ switch (cmd) {
       const u = auth.setDisabled(a, sub === 'disable');
       svc.db.audit('cli', `user.${sub}`, 'user', a, { name: u.name });
       console.log(show(u));
+    } else if (sub === 'reset-sign-in' && a) {
+      const { user, setupCode, expiresAt } = await auth.resetSignIn(a, { login: opt('login') });
+      svc.db.audit('cli', 'user.sign-in.reset', 'user', a, { name: user.name, login: user.login });   // never the code
+      console.log(`${user.name}'s password and code no longer work. ${setupLine(user, setupCode, expiresAt)}`);
     } else if (sub === 'reset-code' && a) {
       const { user, code } = auth.resetCode(a);
       svc.db.audit('cli', 'user.code.reset', 'user', a, { name: user.name });   // never the code
       console.log(`A new code for ${user.name} (shown once; the old one no longer works):\n  ${code}`);
-    } else throw new Error('usage: familykeeper user list | add <name> [--role viewer|contributor|admin] | role <id> <role> | disable <id> | enable <id> | reset-code <id>');
+    } else throw new Error('usage: familykeeper user list | add <name> --login <user name> [--role viewer|contributor|admin] | role <id> <role> | disable <id> | enable <id> | reset-sign-in <id> [--login <user name>] | reset-code <id>');
     break;
   }
   case 'status': {

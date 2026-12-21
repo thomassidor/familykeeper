@@ -85,8 +85,10 @@
 //   familykeeper history [--limit N]             the import history
 //   familykeeper log [--limit N]                 the audit log: who changed what
 //   familykeeper migrate-legacy <project-dir>    one-time import of a pre-familykeeper project folder
-//   familykeeper user list | add <name> [--role viewer|contributor|admin] | role <id> <role>
-//                     | disable <id> | enable <id> | reset-code <id>   who can sign in (personal codes)
+//   familykeeper user list | add <name> --login <user name> [--role viewer|contributor|admin] | role <id> <role>
+//                     | disable <id> | enable <id> | reset-sign-in <id> [--login <user name>] | reset-code <id>
+//                                                who can sign in: add and reset-sign-in print a setup code,
+//                                                to choose a password with (reset-code: a personal code)
 //
 // Changes take --dry-run (check and show what it would do to the tree, store nothing) and
 // --force (store even when a check fails).
@@ -103,7 +105,7 @@ import { cliActor as actorFor } from '../core/research/agents.mjs';
 const argv = process.argv.slice(2);
 const flags = new Set(argv.filter((a) => a.startsWith('--')));
 const VALUE_FLAGS = ['--user', '--take', '--db', '--port', '--host', '--out', '--born-before', '--limit', '--key', '--people', '--note', '--group', '--into',
-  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--as', '--of', '--by', '--family', '--scope', '--kind', '--to-dir', '--keep'];
+  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--login', '--as', '--of', '--by', '--family', '--scope', '--kind', '--to-dir', '--keep'];
 const words = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && VALUE_FLAGS.includes(argv[i - 1])));
 const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : null; };
 // who the change log names for a change made here: "Command line", or with --by <name> that name; a
