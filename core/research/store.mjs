@@ -289,3 +289,35 @@ export function importLegacyResearch(raw) {
   raw.prepare('INSERT INTO audit_log (at, actor, action, entity, entity_id, detail) VALUES (?, ?, ?, ?, ?, ?)')
     .run(at, 'migration', 'research.legacy.import', 'file', 'research/plan.json, research/log.json', J({ plan: Boolean(plan), log: Boolean(log) }));
 }
+
+const POLICY_WORDS = { minIntervalSec: 'interval', maxPerTask: 'per task', maxParallelTasks: 'tasks at once', cooldownSec: 'pause after a round', dailyCap: 'a day' };
+
+/**
+ * Where a registered source's access or limits differ from its source pack's (a pack only seeds the
+ * registry; an owner may have changed a limit on purpose). [{ source, name, field, registry, pack }].
+ */
+export function packDrift(db) {
+  const out = [];
+  for (const s of listSources(db)) {
+    const k = KNOWN_SOURCES.find((x) => x.id === s.id);
+    if (!k) continue;
+    if ((k.access || 'open') !== s.access) out.push({ source: s.id, name: s.name, field: 'access', registry: s.access, pack: k.access || 'open' });
+    for (const [key, word] of Object.entries(POLICY_WORDS)) {
+      const want = { ...DEFAULT_POLICY, ...(k.policy || {}) }[key];
+      if (want !== s.policy[key]) out.push({ source: s.id, name: s.name, field: word, registry: s.policy[key], pack: want });
+    }
+  }
+  return out;
+}
+
+/**
+ * Is this page other people's trees or compilations (a secondary source)? From the source's pack:
+ * "secondary": true (the whole site), or a list of patterns for its pages that are (a site with both
+ * records and members' trees).
+ */
+export function isSecondary(s, url = '') {
+  const v = s && KNOWN_SOURCES.find((k) => k.id === s.id)?.secondary;
+  if (v === true) return true;
+  if (!Array.isArray(v)) return false;
+  return v.some((re) => { try { return new RegExp(re, 'i').test(String(url)); } catch { return false; } });
+}

@@ -268,18 +268,38 @@ people who may be living. A source's pause after a round holds for every request
 daily request budget (`research.budget.requestsPerDay`, all sources together) and each source's daily cap
 count the last 24 hours; `research status` shows how much is used and when enough is free for a round,
 and no round starts that would stop at its first request. Every request is logged; a finding citing a
-page the task never opened is flagged; an archive that refuses requests is blocked and its tasks stop. Results come back as research
-groups, checked like any other change, and as proposals for you (tree fixes, plan changes, questions).
+page the task never opened is flagged; an archive that refuses requests is blocked and its tasks stop
+(a single 403 refuses only that page; a second within an hour blocks the archive). A redirect to another
+source counts against that source. A source pack can say how to tell a real search result from made-up
+data (`resultCheck`), which some archives serve after too many searches; such an answer blocks the source
+too. A finding resting only on other people's trees (a pack's `secondary` pages) is at most *possible*
+and proposes no tree fix. Results come back as research groups, checked like any other change, and as
+proposals for you (tree fixes, plan changes, questions).
+
+Each task ends with an outcome (answered, partly, not found, or blocked on you), and its lead's next
+state follows from it. Only a few of a task's open questions become suggested leads
+(`research.newLeadsPerTask`, 3), never one like a lead that exists; the planner proposes at most
+`research.newLeadsPerRound` (6). Leads about the root person's direct ancestors go before side lines of
+the same priority. A task whose agent stops calling tools for `research.staleTaskMinutes` (90) is ended
+with what it recorded, so its round closes.
 A tree fix shows the correction the researcher proposes; approving it (on **Admin → Research**, or
 `research approve <id>`, optionally with your own `field=value` correction) makes it in the tree kept in
 the database, with the same checks and change log as an edit on the site.
+
+A decision an agent makes (a command Claude Code runs is recorded as an agent's, whatever `--by` says) is
+recorded as the agent's. Tree fixes and finding checks an agent decided stand, but are listed under
+**Decided by an agent** on **Admin → Research** (and `research confirm`) until you confirm them.
 
 After a round, two checks run (setting `research.review`, on by default):
 
 - **The verifier** re-opens every page a finding cites, through the same rate-limited fetcher, and
   checks that it shows the finding's quote, the person's name and the year. A finding its pages do not
   back up waits for you as a *check-finding* item. It is plain code, so it cannot be talked into
-  agreeing. A scan (an image) is not held against a finding.
+  agreeing. That shows the words are on the page, not that the record was read right, so:
+- **A second reading**: after a Claude Code round, `verify_round` also asks for a reader sub-agent per
+  finding that keeps a record image (up to 12 a round, tree fixes first). The reader sees the image and
+  the person's name, not the finding, and transcribes the entry; code compares its date, name and place
+  with the finding's, and a difference waits for you as a *check-finding* item with both readings.
 - **The planner** (Claude API) reads the round and the plan, and proposes:
   - which leads are done or should wait;
   - new leads;
@@ -331,6 +351,16 @@ claude mcp add familykeeper -- node /path/to/familykeeper/bin/familykeeper.mjs m
 It calls `start_round` and starts one sub-agent per task; each sub-agent uses the familykeeper tools, web
 search to find pages, and Claude in Chrome when the browser is on. The same controls are on
 **Admin → Research**.
+
+The sub-agents run as agent definitions with only those tools (no shell, no WebFetch, no page scripts in
+the browser), so the archive rules hold even for an agent that would rather not keep them.
+`start_round` refuses to start a round until they are installed, in `.claude/agents` next to
+`familykeeper.json`:
+
+```sh
+familykeeper research agents                 # familykeeper-researcher (-browser), -reader, -planner
+familykeeper research confirm                # tree fixes and findings an agent decided;  research confirm 12
+```
 
 For a one-off task without the orchestrator, an agent can work in a scratch folder:
 

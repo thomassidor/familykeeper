@@ -12,7 +12,12 @@ import { agentModel, policy, runFor } from '../core/research/policy.mjs';
 import { runTask, requestOptions } from '../core/research/runner-api.mjs';
 import { planAfterRound } from '../core/research/review.mjs';
 import { costOf, spentInRound } from '../core/research/usage.mjs';
+import { installAgents } from '../core/research/agents.mjs';
 import { tmpdir } from './helpers.mjs';
+
+// the sub-agents start_round requires, in a folder of their own
+process.env.FAMILYKEEPER_AGENTS_DIR = tmpdir('agents');
+installAgents(process.env.FAMILYKEEPER_AGENTS_DIR);
 
 const GED = '0 HEAD\n1 CHAR UTF-8\n0 @I1@ INDI\n1 NAME Anna /Example/\n1 SEX F\n1 BIRT\n2 DATE 1850\n1 DEAT\n2 DATE 1901\n0 TRLR\n';
 
@@ -36,10 +41,11 @@ test('a lead can name its model and effort; start_round passes them on to each s
   assert.match(status, /plan usage limit reaches 80%/);
 
   const text = (await callTool(db, 'start_round', {})).text;
-  assert.match(text, /Anna Example's death\n\nModel: opus\. Effort: high\./);
-  assert.match(text, /1880 census\n\nModel: sonnet\. Effort: medium\./);
+  assert.match(text, /Anna Example's death\n\nAgent: familykeeper-researcher\. Model: opus\. Effort: high\./);
+  assert.match(text, /1880 census\n\nAgent: familykeeper-researcher\. Model: sonnet\. Effort: medium\./);
+  assert.match(text, /never general-purpose/);
   assert.match(text, /familykeeper research usage/);
-  assert.match(text, /one more sub-agent \(model: opus, effort: high\) with the prompt "Call the familykeeper tool plan_round with round_id \d+/);
+  assert.match(text, /one more sub-agent as subagent_type "familykeeper-planner" \(model: opus, effort: high\) with the prompt "Call the familykeeper tool plan_round with round_id \d+/);
   assert.match(text, /at 80% or more, start no new round/);
   const tasks = O.roundTasks(db, O.runningRound(db).id);
   assert.deepEqual(tasks.map((t) => t.model), ['claude-opus-5-5', 'claude-sonnet-5-5']);

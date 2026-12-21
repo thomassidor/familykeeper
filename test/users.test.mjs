@@ -57,8 +57,8 @@ test('an upgraded database drops the shared codes older versions had, and their 
   const file = path.join(tmpdir('users-unit'), 'u.fkdb');
   let db = openDb(file);
   const auth = createAuth(db);
-  // as an older version left it: a shared admin code, and no migration 11 yet
-  db.raw.exec("INSERT INTO secrets (key, value, updated_at) VALUES ('code_admin', 'salt:hash', 'x'), ('code_admin_version', '3', 'x'); DELETE FROM schema_migrations WHERE version = 11;");
+  // as an older version left it: a shared admin code, and no migration 11 (or later) yet
+  db.raw.exec("INSERT INTO secrets (key, value, updated_at) VALUES ('code_admin', 'salt:hash', 'x'), ('code_admin_version', '3', 'x'); DELETE FROM schema_migrations WHERE version >= 11;");
   const secret = db.setting('session_secret');
   db.close();
   db = openDb(file);

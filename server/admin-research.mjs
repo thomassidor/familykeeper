@@ -74,6 +74,10 @@ export function createResearchApi({ svc, json, readJson }) {
       db.audit(actor, 'research.task.stop', 'research_task', b);
       return json(res, 200, { ok: true });
     }
+    if (a === 'proposals' && b && c === 'confirm' && m === 'POST') {
+      try { return json(res, 200, O.confirmDecision(db, Number(b), { by: actor, note: body.note || null })); }
+      catch (e) { return json(res, 409, { error: e.message }); }
+    }
     if (a === 'proposals' && b && (c === 'approve' || c === 'reject') && m === 'POST') {
       try { return json(res, 200, O.decide(db, Number(b), c === 'approve', { by: actor, note: body.note || null, family: body.family || null, apply: body.apply !== false })); }
       catch (e) { return json(res, 409, { error: e.message }); }

@@ -31,6 +31,9 @@ const DEFAULTS = {
   'research.effort': 'high',
   'research.budget.tokensPerTask': '300000',
   'research.planLimitPercent': '',
+  'research.newLeadsPerTask': '3',
+  'research.newLeadsPerRound': '6',
+  'research.staleTaskMinutes': '90',
 };
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
@@ -50,6 +53,9 @@ export const POLICY_HELP = {
   'research.model': 'The model researchers run on (a Claude model id). Default: ai.model, else claude-opus-5-5. A lead can name its own (familykeeper research lead <id> model <id>). Claude Code rounds pass it to each sub-agent as opus, sonnet, haiku or fable.',
   'research.effort': 'How hard researchers think: low, medium, high (default), xhigh or max. A lead can set its own (familykeeper research lead <id> effort <level>).',
   'research.budget.tokensPerTask': 'A task budget for researchers run with the Claude API, in tokens they read or write (at least 20000; 0: none). The model sees the countdown and finishes in time; it does not cut a task off.',
+  'research.newLeadsPerTask': 'At most this many of a task\'s open questions become new-lead proposals (the rest stay in its research group, where the planner reads them). Questions like a lead that exists or is proposed are never proposed again.',
+  'research.newLeadsPerRound': 'At most this many new leads from the planner after a round.',
+  'research.staleTaskMinutes': 'A running task with no tool call for this many minutes is taken to have lost its agent: it is stopped and ended with what it recorded, so the round can close.',
   'research.planLimitPercent': 'For Claude Code rounds: no new round once any of the plan\'s usage limits is at this percentage or more (the session that runs the rounds checks before each one). Empty: no such check.',
 };
 
@@ -61,6 +67,7 @@ export function policy(db) {
   const g = (k) => db.setting(k) ?? DEFAULTS[k];
   const json = (k, d) => { try { return JSON.parse(g(k)); } catch { return d; } };
   const num = (k) => Number(g(k)) || Number(DEFAULTS[k]);
+  const count = (k) => { const n = Number(g(k)); return Number.isInteger(n) && n >= 0 ? n : Number(DEFAULTS[k]); };   // 0 allowed
   return {
     mode: MODES.includes(g('research.mode')) ? g('research.mode') : 'manual',
     paused: g('research.paused') === '1',
@@ -88,6 +95,9 @@ export function policy(db) {
     effort: EFFORTS.includes(g('research.effort')) ? g('research.effort') : 'high',
     tokensPerTask: Math.max(0, Number(g('research.budget.tokensPerTask')) || 0),
     planLimitPercent: Number(g('research.planLimitPercent')) || null,
+    newLeadsPerTask: count('research.newLeadsPerTask'),
+    newLeadsPerRound: count('research.newLeadsPerRound'),
+    staleTaskMinutes: num('research.staleTaskMinutes'),
   };
 }
 
@@ -105,8 +115,30 @@ export function agentModel(model) {
   return /fable|mythos/.test(m) ? 'fable' : /opus/.test(m) ? 'opus' : /sonnet/.test(m) ? 'sonnet' : /haiku/.test(m) ? 'haiku' : 'opus';
 }
 
-/** Is research about this person allowed? Returns null if yes, else the reason. */
-export function personBlocked(pol, person) {
+/**
+ * The earliest year a person without a birth year can have been born, from their relatives: a parent's
+ * birth + 13, a spouse's birth − 15, a child's birth − 60. null when no relative has a year.
+ */
+export function earliestBirth(tree, id) {
+  const year = (pid) => tree.people[pid]?.birth?.date?.year || null;
+  const bounds = [];
+  for (const f of Object.values(tree.families || {})) {
+    const parents = [f.husband, f.wife].filter(Boolean);
+    if ((f.children || []).includes(id)) for (const p of parents) if (year(p)) bounds.push(year(p) + 13);
+    if (parents.includes(id)) {
+      for (const p of parents) if (p !== id && year(p)) bounds.push(year(p) - 15);
+      for (const c of f.children || []) if (year(c)) bounds.push(year(c) - 60);
+    }
+  }
+  return bounds.length ? Math.max(...bounds) : null;
+}
+
+/**
+ * Is research about this person allowed? Returns null if yes, else the reason. With the tree, a person
+ * without a birth year is judged by their relatives' years too (a child of someone born in 1950 may be
+ * living, whatever the import said).
+ */
+export function personBlocked(pol, person, tree = null) {
   if (!person) return null;
   if (pol.exceptions.some((e) => e.person === person.id)) return null;
   const born = person.birth?.date?.year;
@@ -114,6 +146,8 @@ export function personBlocked(pol, person) {
   if (dead) return null;
   if (born && born < pol.livingCutoffYear) return null;
   if (born || person.probablyLiving) return `${person.name?.full || person.id} may be living (born ${born ?? 'unknown'}, no death record): research about living people is not allowed`;
+  const earliest = tree ? earliestBirth(tree, person.id) : null;
+  if (earliest && earliest >= pol.livingCutoffYear) return `${person.name?.full || person.id} may be living (no birth year, but by their relatives born ${earliest} or later, and no death record): research about living people is not allowed`;
   return null;
 }
 

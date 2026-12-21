@@ -5,7 +5,10 @@
 // - a per-source rate limiter whose state is the source_requests table, so the limits hold across every
 //   agent, task and process: minimum interval, requests per task, per round, per day
 // - each request is logged with its time (the provenance record that findings are checked against)
-// - a refusal (429, 403, "too many requests", a CAPTCHA) blocks the source and stops every task using it
+// - a refusal (429, "too many requests", a CAPTCHA, a second 403 within an hour) blocks the source and
+//   stops every task using it; so does a result that does not match its search, where a source pack says
+//   how to tell (resultCheck: some archives answer fast searches with made-up results)
+// - a redirect to another source counts as a request against that source too
 // - pages that ask for a password are reported, never filled in
 // - a page that builds itself with JavaScript can be rendered in a headless browser (renderForTask),
 //   under the same rules; a researcher using a real browser (Claude in Chrome) claims each page first
@@ -15,6 +18,7 @@ import dns from 'node:dns';
 import net from 'node:net';
 import sharp from 'sharp';
 import { sourceForHost, upsertSource, setSourceState, addProposal, logEvent, DEFAULT_POLICY, KNOWN_SOURCES } from './store.mjs';
+import { fold } from '../text.mjs';
 import { policy } from './policy.mjs';
 import { mediaStore } from '../media-store.mjs';
 
@@ -213,8 +217,9 @@ export async function fetchForTask(db, { taskId = null, url, kind = 'page', fetc
       if (res.status >= 300 && res.status < 400 && res.headers.get('location') && hops++ < 5) {
         current = new URL(res.headers.get('location'), current);
         await checkHost(pol, current);
-        const s2 = sourceForHost(db, current.hostname);
-        if (s2 && s2.id !== source.id && s2.access !== 'open') resolveSource(db, current, taskId);
+        // a redirect to another source is a request to it: its rules and limits hold, and it is logged
+        const s2 = resolveSource(db, current, taskId);
+        if (s2.id !== source.id) await claimSlot(db, s2, task, current.href, `${kind}-redirect`, pol);
         continue;
       }
       break;
@@ -233,15 +238,51 @@ export async function fetchForTask(db, { taskId = null, url, kind = 'page', fetc
   if (task) db.raw.prepare('UPDATE research_tasks SET last_tool = ?, last_tool_at = ? WHERE id = ?').run(`${kind} ${u.href}`.slice(0, 300), now(), task.id);
 
   const text = /text|html|json|xml|javascript/.test(contentType) && buf.length < 400000 ? buf.toString('utf8') : '';
-  checkRefusal(db, source, task, res.status, res.headers.get('retry-after'), text);
-  return { status: res.status, url: current.href, contentType, body: buf, source, loginRequired: PASSWORD.test(text) };
+  const final = sourceForHost(db, current.hostname) || source;
+  checkRefusal(db, final, task, res.status, res.headers.get('retry-after'), text);
+  checkResult(db, final, task, current, text);
+  return { status: res.status, url: current.href, contentType, body: buf, source: final, loginRequired: PASSWORD.test(text) };
+}
+
+/** What a search's answer should show and does not ([] when it does, or there is no rule). */
+export function resultMismatch(rc, url, text) {
+  if (!rc?.params?.length || !text) return [];
+  const u = url instanceof URL ? url : new URL(url);
+  const wanted = rc.params.map((p) => u.searchParams.get(p)).filter((v) => v && v.trim());
+  if (!wanted.length) return [];
+  // what the answer shows, not the search it echoes (the form, links, scripts)
+  const body = String(text).replace(/\\u([0-9a-f]{4})/gi, (m, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/<(script|style|textarea|select)\b[\s\S]*?<\/\1\s*>/gi, ' ').replace(/<(input|title)\b[^>]*>/gi, ' ')
+    .replace(/\s(href|action|src|value|data-[\w-]+)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, ' ');
+  if (rc.unless) { try { if (new RegExp(rc.unless, 'i').test(body)) return []; } catch { /* a broken rule */ } }
+  const page = ` ${fold(body)} `;
+  return wanted.filter((v) => !page.includes(` ${fold(v)} `));
+}
+
+/**
+ * A source pack may say how to tell a real search result from made-up data (resultCheck: { params:
+ * [query parameters whose value a real result shows], unless: regex of a real "nothing found" answer }).
+ * A result that does not show what was searched counts as a refusal.
+ */
+function checkResult(db, source, task, url, text) {
+  const missing = resultMismatch(KNOWN_SOURCES.find((k) => k.id === source.id)?.resultCheck, url, text);
+  if (!missing.length) return;
+  const reason = `its results do not show what was searched (${missing.join(', ')}): likely made-up data after too many searches`;
+  const b = blockSource(db, source, reason, { taskId: task?.id });
+  throw new ToolError(`${source.name}: ${reason}. Nothing from this answer may be used. The source is blocked until ${b.until.slice(0, 16).replace('T', ' ')} UTC and this task is stopped. Call finish_task now with what you found.`, { stop: true });
 }
 
 /** A refusal (429, 403, 503 with Retry-After, "too many requests", a CAPTCHA): block the source, stop the tasks using it. */
 function checkRefusal(db, source, task, status, retryAfter, text) {
   // what the page says, not what its scripts mention (a reCAPTCHA script on a normal page is no refusal)
   if (text) text = text.replace(/<(script|style|noscript|template)\b[\s\S]*?<\/\1\s*>/gi, ' ');
-  const refused = status === 429 || status === 403 || (status === 503 && retryAfter) || (text && REFUSAL_TEXT.test(text.slice(0, 20000)) && !/<article|<main/i.test(text.slice(0, 5000)));
+  const said = text && REFUSAL_TEXT.test(text.slice(0, 20000)) && !/<article|<main/i.test(text.slice(0, 5000));
+  // a plain 403 may be one page that is not public: the first in an hour refuses only that page
+  if (status === 403 && !said) {
+    const recent = db.raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE source_id = ? AND status = 403 AND at > ?').get(source.id, new Date(Date.now() - 3600e3).toISOString()).n;
+    if (recent < 2) throw new ToolError(`${source.name} refused this page (HTTP 403). The source is not blocked, but a second refusal within an hour blocks it: do not retry this page, and go carefully with the rest.`);
+  }
+  const refused = status === 429 || status === 403 || (status === 503 && retryAfter) || said;
   if (!refused) return;
   const reason = status === 429 || status === 403 || status === 503 ? `HTTP ${status}` : 'the page says too many requests or asks for a CAPTCHA';
   const b = blockSource(db, source, reason, { taskId: task?.id });
@@ -321,13 +362,18 @@ export async function renderForTask(db, { taskId = null, url }) {
       if (ru.protocol === 'data:' || ru.protocol === 'blob:') return route.continue();
       if (!(await hostAllowed(ru))) return route.abort();
       if (['xhr', 'fetch'].includes(req.resourceType())) {
+        // the page's data calls are requests like any other: paced, counted and capped; only to registered sources
         const s = sourceForHost(db, ru.hostname);
-        if (s) db.raw.prepare('INSERT INTO source_requests (task_id, source_id, kind, url, at, note) VALUES (?, ?, ?, ?, ?, ?)').run(task?.id ?? null, s.id, 'render-data', ru.href, now(), `while rendering ${u.href}`.slice(0, 300));
+        if (!s) return route.abort();
+        try {
+          const id = await claimSlot(db, s, task, ru.href, 'render-data', pol);
+          db.raw.prepare('UPDATE source_requests SET status = 200, note = ? WHERE id = ?').run(`while rendering ${u.href}`.slice(0, 300), id);
+        } catch { return route.abort(); }
       }
       return route.continue();
     });
     const page = await ctx.newPage();
-    res = await page.goto(u.href, { waitUntil: 'networkidle', timeout: 45000 }).catch((e) => { if (/timeout/i.test(e.message)) return null; throw e; });
+    res = await page.goto(u.href, { waitUntil: 'networkidle', timeout: 120000 }).catch((e) => { if (/timeout/i.test(e.message)) return null; throw e; });
     await page.waitForTimeout(300);
     html = await page.content();
     finalUrl = page.url();

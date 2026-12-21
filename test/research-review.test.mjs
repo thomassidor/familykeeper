@@ -11,7 +11,12 @@ import * as O from '../core/research/orchestrator.mjs';
 import { fetchForTask } from '../core/research/fetcher.mjs';
 import { callTool } from '../core/research/tools.mjs';
 import { verifyFindings, planAfterRound, missingIn, norm } from '../core/research/review.mjs';
+import { installAgents } from '../core/research/agents.mjs';
 import { tmpdir } from './helpers.mjs';
+
+// the sub-agents start_round requires, in a folder of their own
+process.env.FAMILYKEEPER_AGENTS_DIR = tmpdir('agents');
+installAgents(process.env.FAMILYKEEPER_AGENTS_DIR);
 
 const GED = `0 HEAD
 1 CHAR UTF-8

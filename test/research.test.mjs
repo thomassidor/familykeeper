@@ -15,7 +15,12 @@ import { fetchForTask, ToolError, privateIp, imageAddress, scriptData, closeRend
 import { callTool } from '../core/research/tools.mjs';
 import { serveMcp } from '../core/research/mcp.mjs';
 import { runTask } from '../core/research/runner-api.mjs';
+import { installAgents } from '../core/research/agents.mjs';
 import { tmpdir } from './helpers.mjs';
+
+// the sub-agents start_round requires, in a folder of their own
+process.env.FAMILYKEEPER_AGENTS_DIR = tmpdir('agents');
+installAgents(process.env.FAMILYKEEPER_AGENTS_DIR);
 import { shortTitle } from '../core/text.mjs';
 
 const GED = `0 HEAD

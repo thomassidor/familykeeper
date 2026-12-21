@@ -12,7 +12,10 @@
    "match": [
     "familysearch"
    ],
-   "access": "owner"
+   "access": "owner",
+   "secondary": [
+    "familysearch\\.org/(en/)?tree/"
+   ]
   },
   {
    "id": "myheritage",
@@ -25,7 +28,14 @@
    "match": [
     "myheritage"
    ],
-   "access": "login"
+   "access": "login",
+   "secondary": [
+    "collection-1/",
+    "myheritage-family-trees",
+    "/names/",
+    "/site-family-tree-",
+    "/person-\\d"
+   ]
   },
   {
    "id": "geni",

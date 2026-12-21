@@ -276,6 +276,13 @@ const MIGRATIONS = [
   { version: 11, name: 'no shared codes', sql: [
     "DELETE FROM secrets WHERE key IN ('code_viewer', 'code_admin', 'code_viewer_version', 'code_admin_version')",
   ] },
+  // the second reading of a finding's record image, by an agent that does not see the finding
+  { version: 12, name: 'second readings', sql: [
+    `CREATE TABLE IF NOT EXISTS research_readings (
+       id INTEGER PRIMARY KEY, round_id INTEGER, group_id TEXT NOT NULL, finding TEXT NOT NULL, person TEXT,
+       image TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', reading TEXT, result TEXT, created_at TEXT NOT NULL, read_at TEXT)`,
+    'CREATE INDEX IF NOT EXISTS research_readings_finding ON research_readings (finding)',
+  ] },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
 
