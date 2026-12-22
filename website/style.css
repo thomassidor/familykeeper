@@ -114,6 +114,7 @@ h2 { font-size: clamp(2rem, 4.2vw, 3rem); letter-spacing: -0.005em; }
 .steps li::before { content: counter(s); font: 500 2.2rem/1 var(--serif); color: var(--gold-text); }
 .steps h3 { font-size: 1.45rem; margin: 6px 0 6px; }
 .steps p { color: var(--muted); font-size: 0.97rem; }
+.after { color: var(--muted); margin-top: 18px; }
 
 /* Footer */
 .foot { margin-top: clamp(80px, 10vw, 120px); border-top: 1px solid var(--border); padding: 36px 0 48px; font-size: 0.92rem; color: var(--muted); }
