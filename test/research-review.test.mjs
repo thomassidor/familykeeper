@@ -99,7 +99,7 @@ test('the verifier re-opens cited pages within the limits and flags findings the
   assert.equal(S.listProposals(db, 'open').filter((p) => p.kind === 'check-finding').length, 1);
   // the same over MCP, for Claude Code rounds
   const out = await callTool(db, 'verify_round', {});
-  assert.match(out.text, /2 finding\(s\) checked against their pages, 1 backed up, 1 to check/);
+  assert.match(out.text, /2 finding\(s\) checked against their pages, 1 backed up, 0 on scans, 1 to check/);
   assert.ok(db.auditLog(20).some((a) => a.action === 'research.verify'));
   db.close();
 });
@@ -129,7 +129,7 @@ test('verify_round answers while a long check goes on; calling again waits for t
   assert.equal(db.auditLog(50).filter((a) => a.action === 'research.verify').length, 0);
 
   const done = await verify({ round_id: r.round }, 15000);
-  assert.match(done.text, /2 finding\(s\) checked against their pages, 1 backed up, 1 to check/);
+  assert.match(done.text, /2 finding\(s\) checked against their pages, 1 backed up, 0 on scans, 1 to check/);
   assert.equal(hits.length - before, 2, 'each page is opened once, however many calls');
   // the answer can be had again, if it was lost
   assert.equal((await verify()).text, done.text);

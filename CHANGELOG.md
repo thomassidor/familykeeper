@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.3 (2026-12-22)
+
+No database change.
+
+- **Findings read on scans are no longer flagged for it.** The check of a round's findings compares text, and
+  took an archive's image viewer, or an image sent without saying it is one, for a page that lacked the
+  finding's words. It now tells scans apart, counts them on their own and leaves them to the second reading;
+  one that keeps no image for a second reading is named. Checking a round again takes the old flags off your
+  list, except where the second reading differs.
+
 ## 0.6.2 (2026-12-22)
 
 No database change.

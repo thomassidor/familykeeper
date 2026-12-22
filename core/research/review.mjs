@@ -23,7 +23,7 @@ import sharp from 'sharp';
 import { shortTitle, similarText, fold } from '../text.mjs';
 import { treeJson } from '../materialize.mjs';
 import { policy } from './policy.mjs';
-import { fetchForTask, htmlToText, scriptDataText, ToolError } from './fetcher.mjs';
+import { fetchForTask, htmlToText, scriptDataText, imageAddress, ToolError } from './fetcher.mjs';
 import * as S from './store.mjs';
 import * as O from './orchestrator.mjs';
 import { recordPlannerUsage } from './usage.mjs';
@@ -63,9 +63,20 @@ function groupsOf(db, { round, group }) {
   return db.raw.prepare("SELECT DISTINCT group_id g FROM research_tasks WHERE round_id = ? AND status = 'done' AND group_id IS NOT NULL").all(round).map((r) => r.g);
 }
 
+/** Is this answer a scan (an image or a PDF)? By its first bytes too: some archives send images without saying so. */
+export function isScan(contentType, body) {
+  if (/^(image\/|application\/pdf)/i.test(contentType || '')) return true;
+  const b = Buffer.from(body || '').subarray(0, 12), hex = b.toString('hex'), s = b.toString('latin1');
+  return hex.startsWith('ffd8ff') || hex.startsWith('89504e47') || /^(GIF8|II\*\0|MM\0\*|%PDF|RIFF....WEBP)/s.test(s);
+}
+
 /**
  * Check the findings of a round (or one research group) against the pages they cite.
- * Returns { checked, ok, flagged: [{ group, finding, title, person, missing, urls }], unreachable, notChecked }.
+ * Returns { checked, ok, scans, flagged: [{ group, finding, title, person, missing, urls }], unreachable, notChecked }.
+ * scans: findings no page's text backs up, but that cite a scan. A scan has no words to compare, so it says
+ * nothing for or against the finding: the second reading (queueReadings) is their check, when the finding
+ * keeps an image (image: true). One flagged before for such a page is taken off the owner's list, unless its
+ * second reading differs.
  * onProgress gets { done, total, secondsLeft } as it goes (secondsLeft: what the archives' limits make the
  * pages not opened yet take, at most).
  */
@@ -73,20 +84,21 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
   if (round == null && !group) throw new O.OrchestratorError('Say which round or research group to verify.');
   const vfs = dbVfs(db);
   const tree = JSON.parse(treeJson(db).json);
-  const pages = new Map();       // url -> { text } | { error } | { image: true }
+  const pages = new Map();       // url -> { text } | { error } | { scan: true }
   const refused = new Set();     // sources that refused: not asked again in this run
-  const out = { checked: 0, ok: 0, flagged: [], unreachable: [], notChecked: 0 };
+  const out = { checked: 0, ok: 0, scans: [], flagged: [], unreachable: [], notChecked: 0, withdrawn: 0 };
 
   async function page(url) {
     if (pages.has(url)) return pages.get(url);
     let r;
     try {
       const host = new URL(url).hostname;
-      if (refused.has(host)) r = { error: 'the archive refused an earlier request' };
+      if (imageAddress(url) !== url) r = { scan: true };   // a viewer's address: its page only shows the scan
+      else if (refused.has(host)) r = { error: 'the archive refused an earlier request' };
       else {
         const res = await fetchForTask(db, { url, fetchImpl });
-        if (/^image\//.test(res.contentType)) r = { image: true };
-        else if (res.status >= 400) r = { error: `HTTP ${res.status}` };
+        if (res.status >= 400) r = { error: `HTTP ${res.status}` };
+        else if (isScan(res.contentType, res.body)) r = { scan: true };
         else {
           const html = res.body.toString('utf8');
           r = { text: /html/.test(res.contentType) ? `${htmlToText(html, res.url)}\n${scriptDataText(html, res.url)}` : html };
@@ -105,7 +117,7 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
   const todo = docs.flatMap(([, doc]) => Object.values(doc.people || {}).flatMap((p) => (p.findings || []).map(urlsOf))).filter((u) => u.length);
   const progress = () => {
     if (!onProgress) return;
-    const left = new Set(todo.slice(out.checked).flat().filter((u) => !pages.has(u)));
+    const left = new Set(todo.slice(out.checked).flat().filter((u) => !pages.has(u) && imageAddress(u) === u));
     let secondsLeft = 0;
     for (const u of left) { try { secondsLeft += (S.sourceForHost(db, new URL(u).hostname)?.policy || S.DEFAULT_POLICY).minIntervalSec; } catch { /* not a url */ } }
     onProgress({ done: out.checked, total: todo.length, secondsLeft: Math.round(secondsLeft) });
@@ -118,21 +130,29 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
         if (!urls.length) { out.notChecked++; continue; }
         progress();
         out.checked++;
-        let best = null, reached = 0;
+        let best = null, reached = 0, scan = false;
         for (const u of urls) {
           const p = await page(u);
           if (p.error) continue;
           reached++;
-          if (p.image) { best = best || []; continue; }   // a scan: nothing to read, not held against it
+          if (p.scan) { scan = true; continue; }
           const m = missingIn(p.text, f, tree.people[pid]);
           if (!best || m.length < best.length) best = m;
           if (!m.length) break;
         }
         if (!reached) { out.unreachable.push({ group: g, finding: f.id, title: f.title, person: pid, urls }); continue; }
-        if (!best.length) { out.ok++; continue; }
+        const open = S.listProposals(db, 'open').find((p) => p.kind === 'check-finding' && p.payload?.finding === f.id);
+        const backed = best?.length === 0;
+        if (backed || scan) {
+          if (backed) out.ok++; else out.scans.push({ group: g, finding: f.id, title: f.title, person: pid, image: (f.images || []).some((x) => x?.file) });
+          if (open?.payload?.missing && !(open.payload.secondReading && !open.payload.readingAgrees)) {
+            S.decideProposal(db, open.id, 'withdrawn', by, backed ? 'checked again: the page backs it up' : 'checked again: it cites a scan, which has no text to compare');
+            out.withdrawn++;
+          }
+          continue;
+        }
         const item = { group: g, finding: f.id, title: f.title, person: pid, missing: best, urls };
         out.flagged.push(item);
-        const open = S.listProposals(db, 'open').some((p) => p.kind === 'check-finding' && p.payload?.finding === f.id);
         if (!open) {
           const what = best.map((m) => ({ quote: 'its quote', name: 'the name', year: 'the year' })[m]).join(', ');
           S.addProposal(db, { kind: 'check-finding', title: `Check "${f.title}": the page it cites does not show ${what}`, payload: item });
@@ -140,8 +160,8 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
       }
     }
   }
-  S.logEvent(db, 'verify', `Verified ${out.checked} finding(s)${round != null ? ` of round ${round}` : ` in ${group}`}: ${out.ok} backed up by their pages, ${out.flagged.length} to check, ${out.unreachable.length} not reachable.`, { roundId: round });
-  db.audit(by, 'research.verify', 'research', round != null ? `round-${round}` : group, { checked: out.checked, ok: out.ok, flagged: out.flagged.length, unreachable: out.unreachable.length });
+  S.logEvent(db, 'verify', `Verified ${out.checked} finding(s)${round != null ? ` of round ${round}` : ` in ${group}`}: ${out.ok} backed up by their pages, ${out.scans.length} on scans, ${out.flagged.length} to check, ${out.unreachable.length} not reachable${out.withdrawn ? `; ${out.withdrawn} earlier check(s) withdrawn` : ''}.`, { roundId: round });
+  db.audit(by, 'research.verify', 'research', round != null ? `round-${round}` : group, { checked: out.checked, ok: out.ok, scans: out.scans.length, flagged: out.flagged.length, unreachable: out.unreachable.length, withdrawn: out.withdrawn });
   return out;
 }
 
