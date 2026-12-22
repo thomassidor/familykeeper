@@ -76,7 +76,8 @@
    },
    "howto": [
     "Indexes and transcriptions of Danish church books (to the 1960s) and censuses (to 1940), with the Rigsarkivet scans. Searching needs the owner's sign-in: use it in the browser, where the owner is signed in.",
-    "A church book page has an address like /churchbook/sogn<id>/churchlisting<id>/opslag<id>. Cite that address; the scan it shows is a Rigsarkivet image, so note the parish, volume and page too."
+    "A church book page has an address like /churchbook/sogn<id>/churchlisting<id>/opslag<id>. Cite that address; the scan it shows is a Rigsarkivet image, so note the parish, volume and page too.",
+    "The page's \"Save Image\" link is the scan's own address at Rigsarkivet (https://api.rigsarkivet.dk/ao/v1/images/<imageid>). Give it to fetch_image and name the image in the finding, so a second reader can check it: what you see in the browser is not kept."
    ]
   }
  ]

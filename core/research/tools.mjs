@@ -140,7 +140,7 @@ export const researcherTools = [
   },
   {
     name: 'fetch_image',
-    description: 'Fetch an image (a record page, gravestone, newspaper clipping, photo, map) through the archive rules, keep it for the research group, and look at it. Give the image\'s own address; for known archives a viewer address works too (it is turned into the image address). Crop the relevant entry of a large page with crop (fractions 0–1 of the width and height). Name it like "1885-baptism-anna.jpg"; use that name in record_finding. Every image you look at stays in your context and is paid for again on every later turn: with view "small" you get a smaller copy, and with view "none" the image is only kept (for an image you have read already, or need not read).',
+    description: 'Fetch an image (a record page, gravestone, newspaper clipping, photo, map) through the archive rules, keep it for the research group, and look at it. Give the image\'s own address; for known archives a viewer address works too (it is turned into the image address). Crop the relevant entry of a large page with crop (fractions 0–1 of the width and height). Name it like "1885-baptism-anna.jpg"; use that name in record_finding. Every image you look at stays in your context and is paid for again on every later turn: with view "small" you get a smaller copy, and with view "none" the image is only kept (for an image you have read already, or need not read). While an archive rests after a round, the scan is noted instead and fetched after the round.',
     input: { type: 'object', properties: {
       task_id: { type: 'integer', description: T }, url: { type: 'string' },
       name: { type: 'string', description: 'File name: lower-case letters, digits, dots, dashes; ends in .jpg, .png, .gif, .webp or .tif.' },
@@ -152,14 +152,23 @@ export const researcherTools = [
       const t = activeTask(db, task_id);
       if (!Object.hasOwn(VIEWS, view)) throw new ToolError('view is full, small or none.');
       if (!NAME.test(name)) throw new ToolError('Give the image a file name of lower-case letters, digits, dots and dashes, ending in .jpg, .png, .gif, .webp or .tif.');
-      const exists = db.raw.prepare("SELECT 1 FROM research_staging WHERE task_id = ? AND kind = 'image' AND json_extract(payload, '$.name') = ?").get(t.id, name);
-      if (exists) throw new ToolError(`An image named ${name} is kept already in this task: choose another name.`);
+      const exists = db.raw.prepare("SELECT id, sha256 FROM research_staging WHERE task_id = ? AND kind = 'image' AND json_extract(payload, '$.name') = ?").get(t.id, name);
+      if (exists?.sha256) throw new ToolError(`An image named ${name} is kept already in this task: choose another name.`);
       const direct = imageAddress(url);
-      const r = await fetchForTask(db, { taskId: t.id, url: direct, kind: 'image', fetchImpl: ctx.fetchImpl, alias: direct !== url ? url : null });
+      let r;
+      try { r = await fetchForTask(db, { taskId: t.id, url: direct, kind: 'image', fetchImpl: ctx.fetchImpl, alias: direct !== url ? url : null }); }
+      catch (e) {
+        // the archive is on its pause: note the scan, and verify_round fetches it after the round (savePendingScans).
+        // It is kept whole: a crop chosen without having seen this image may miss the entry, so it is only a hint
+        if (!e.restsUntil) throw e;
+        if (!exists) stage(db, t.id, 'image', { name, url, later: direct, meta: { source: url, image: direct !== url ? direct : undefined, description, area: crop || undefined } });
+        return { text: `Not fetched now: the archive rests until ${utc(e.restsUntil)}. The scan is noted as ${name}: it is fetched after the round, whole, and read a second time. Do not wait for it or ask for it again. For a record you have read already on another page (in the browser, say), refer to it in record_finding images: ["${name}"], and cite the page you opened.` };
+      }
       if (/html|json|xml|text/i.test(r.contentType)) {
         throw new ToolError(`${r.url} is a web page (${r.contentType.split(';')[0]}), not an image. Open it with fetch_page: the image addresses are in its text (![…](…)) or in its scripts' data; the source's notes in your brief may say how its images are addressed.`);
       }
       const im = await storeImage(db, r.body, crop);
+      if (exists) db.raw.prepare('DELETE FROM research_staging WHERE id = ?').run(exists.id);   // noted before, fetched now
       const finalName = crop && !/\.jpe?g$/i.test(name) ? name.replace(/\.[a-z]+$/i, '.jpg') : name;
       stage(db, t.id, 'image', { name: finalName, url: direct !== url ? url : r.url, meta: { source: direct !== url ? url : r.url, image: direct !== url ? r.url : undefined, description, width: im.width, height: im.height, crop: crop || undefined } }, im.sha);
       const text = `Kept as ${finalName} (${im.width}×${im.height}${crop ? ', cropped' : ''}). Refer to it in record_finding images: ["${finalName}"].`;
@@ -472,9 +481,14 @@ export const driverTools = [
       const v = c.result;
       const readings = queueReadings(db, { round: r.id });
       if (readings.length && subAgents(ctx)) agentsReady(ctx);
-      const head = [`Round ${r.id}: ${v.checked} finding(s) checked against their pages, ${v.ok} backed up, ${v.scans.length} on scans, ${v.flagged.length} to check, ${v.unreachable.length} not reachable, ${v.notChecked} without a web source.`,
+      const head = [`Round ${r.id}: ${v.checked} finding(s) checked against their pages, ${v.ok} backed up, ${v.scans.length} on scans, ${v.flagged.length} to check, ${v.unreachable.length} not reachable, ${v.signIn.length} behind the owner's sign-in, ${v.notChecked} without a web source.`,
+        ...(v.scansSaved ? [`${v.scansSaved} scan(s) noted during the round were fetched now.`] : []),
         ...(v.scans.length ? ['A scan has no text to compare, which says nothing against the finding: a second reading of its saved image checks it.'] : []),
-        ...v.scans.filter((f) => !f.image).map((f) => `- ${f.finding} (${f.title}): cites a scan and keeps no image of it, so nothing has checked it`),
+        ...(v.signIn.length ? ["A page behind the owner's sign-in cannot be opened here, which says nothing against the finding: a second reading of its saved scan checks it."] : []),
+        ...v.signIn.filter((f) => !f.image && !f.waiting).map((f) => `- ${f.finding} (${f.title}): read only in the owner's browser and keeps no scan, so nothing has checked it`),
+        ...v.scans.filter((f) => !f.image && !f.waiting).map((f) => `- ${f.finding} (${f.title}): cites a scan and keeps no image of it, so nothing has checked it`),
+        ...v.scansWaiting.map((x) => `- ${x.name} (${x.findings.join(', ')}): its scan is not fetched yet, so nothing has checked it: ${x.why}`),
+        ...(v.scansWaiting.length ? [`Call verify_round with round_id ${r.id} and again: true ${v.scansWaiting.some((x) => x.until) ? `after ${utc(v.scansWaiting.map((x) => x.until || '').sort().at(-1))}` : 'later'} to fetch what is left; if it still fails, tell the owner.`] : []),
         ...(v.withdrawn ? [`${v.withdrawn} earlier check(s) of these findings no longer hold and were taken off the owner's list.`] : []),
         ...v.flagged.map((f) => `- ${f.finding} (${f.title}): the page does not show ${f.missing.join(', ')}`)];
       // without sub-agents, a second reading and the plan each need a conversation that has not seen the round
@@ -578,11 +592,12 @@ export const planTools = [
 export const readerTools = [
   {
     name: 'get_reading',
-    description: 'Start here (second reading): the record image to transcribe and whose entry to find on it.',
-    input: { type: 'object', properties: { reading_id: { type: 'integer' } }, required: ['reading_id'] },
-    async run(db, { reading_id }) {
+    description: 'Start here (second reading): the record image to transcribe and whose entry to find on it. Call it again with crop to look at a part of the image up close.',
+    input: { type: 'object', properties: { reading_id: { type: 'integer' },
+      crop: { type: 'object', properties: { left: { type: 'number' }, top: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' } }, description: 'Only this part of the image, as fractions (0–1) of its width and height.' } }, required: ['reading_id'] },
+    async run(db, { reading_id, crop = null }) {
       const { readingJob } = await import('./review.mjs');
-      return readingJob(db, reading_id);
+      return readingJob(db, reading_id, { crop });
     },
   },
   {

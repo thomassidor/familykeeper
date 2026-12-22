@@ -26,9 +26,12 @@ export const USER_AGENT = 'familykeeper-research/0.1 (family history research; p
 const now = () => new Date().toISOString();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** An error whose message is meant for the agent (returned as the tool result). */
+/**
+ * An error whose message is meant for the agent (returned as the tool result). restsUntil: the archive is on
+ * its pause after a round, so the same request can be made after that time.
+ */
 export class ToolError extends Error {
-  constructor(message, { stop = false } = {}) { super(message); this.stop = stop; }
+  constructor(message, { stop = false, restsUntil = null } = {}) { super(message); this.stop = stop; this.restsUntil = restsUntil; }
 }
 
 // A kept-alive connection the server has already closed: the request fails before any answer (ECONNRESET,
@@ -190,7 +193,7 @@ async function claimSlot(db, source, task, url, kind, pol) {
       if (!daySource.left) throw new ToolError(`${source.name}: the daily limit of ${p.dailyCap} requests is used up${until(daySource)}. Finish with what you have, and list what is left in openQuestions.`, { stop: true });
       if (!dayAll.left) throw new ToolError(`The research budget of ${pol.budget.requestsPerDay} requests a day is used up${until(dayAll)}. Finish with what you have, and list what is left in openQuestions.`, { stop: true });
       const rest = restUntil(db, source, task);
-      if (rest) throw new ToolError(`${source.name} rests ${Math.round(p.cooldownSec / 60)} min after a round, until ${utc(rest)}. Use other sources, or finish and list what is left in openQuestions.`);
+      if (rest) throw new ToolError(`${source.name} rests ${Math.round(p.cooldownSec / 60)} min after a round, until ${utc(rest)}. Use other sources, or finish and list what is left in openQuestions.`, { restsUntil: rest });
       if (task) {
         const mine = raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE task_id = ? AND source_id = ?').get(task.id, source.id).n;
         if (mine >= p.maxPerTask) throw new ToolError(`${source.name}: this task has used its ${p.maxPerTask} requests. Finish with what you have, and list what is left in openQuestions.`, { stop: true });
@@ -214,15 +217,17 @@ async function claimSlot(db, source, task, url, kind, pol) {
 /**
  * Fetch a URL for a task, through the rules. Returns { status, url, contentType, body (Buffer), source, loginRequired }.
  * Throws ToolError with a message for the agent.
+ * forTask ({ id, round_id }): a request made for a task after it ended (a scan it noted, see savePendingScans
+ * in review.mjs). It counts as the task's, so the archive's pause, the limits and the log hold as they did.
  */
-export async function fetchForTask(db, { taskId = null, url, kind = 'page', fetchImpl = globalThis.fetch, maxBytes = 25 * 1048576, alias = null }) {
+export async function fetchForTask(db, { taskId = null, forTask = null, url, kind = 'page', fetchImpl = globalThis.fetch, maxBytes = 25 * 1048576, alias = null }) {
   const pol = policy(db);
   if (pol.paused) throw new ToolError('Research is paused by the owner. Call finish_task now with what you have.', { stop: true });
   let u;
   try { u = new URL(url); } catch { throw new ToolError(`Not a web address: ${url}`); }
-  const task = taskInfo(db, taskId);
+  const task = forTask || taskInfo(db, taskId);
   await checkHost(pol, u);
-  const source = resolveSource(db, u, taskId);
+  const source = resolveSource(db, u, task?.id ?? null);
   const reqId = await claimSlot(db, source, task, u.href, kind, pol);
 
   let res, hops = 0, current = u;
@@ -233,7 +238,7 @@ export async function fetchForTask(db, { taskId = null, url, kind = 'page', fetc
         current = new URL(res.headers.get('location'), current);
         await checkHost(pol, current);
         // a redirect to another source is a request to it: its rules and limits hold, and it is logged
-        const s2 = resolveSource(db, current, taskId);
+        const s2 = resolveSource(db, current, task?.id ?? null);
         if (s2.id !== source.id) await claimSlot(db, s2, task, current.href, `${kind}-redirect`, pol);
         continue;
       }
@@ -250,7 +255,7 @@ export async function fetchForTask(db, { taskId = null, url, kind = 'page', fetc
   // the note keeps where a redirect led (→) and the address the agent gave, if it was rewritten (=)
   const note = [current.href !== u.href ? `→ ${current.href}` : null, alias && alias !== u.href ? `= ${alias}` : null].filter(Boolean).join(' ') || null;
   db.raw.prepare('UPDATE source_requests SET status = ?, bytes = ?, note = ? WHERE id = ?').run(res.status, buf.length, note, reqId);
-  if (task) db.raw.prepare('UPDATE research_tasks SET last_tool = ?, last_tool_at = ? WHERE id = ?').run(`${kind} ${u.href}`.slice(0, 300), now(), task.id);
+  if (task && !forTask) db.raw.prepare('UPDATE research_tasks SET last_tool = ?, last_tool_at = ? WHERE id = ?').run(`${kind} ${u.href}`.slice(0, 300), now(), task.id);
 
   const text = /text|html|json|xml|javascript/.test(contentType) && buf.length < 400000 ? buf.toString('utf8') : '';
   const final = sourceForHost(db, current.hostname) || source;
@@ -557,6 +562,15 @@ export const titleOf = (html) => decode((String(html).match(/<title[^>]*>([\s\S]
 
 // ---------- images ----------
 
+/** Cut a part out of an image: crop is { left, top, width, height } as fractions (0–1). Returns a JPEG. */
+export async function cropImage(buf, crop) {
+  const meta = await sharp(buf, { failOn: 'none' }).metadata();
+  const left = Math.max(0, Math.round(crop.left * meta.width)), top = Math.max(0, Math.round(crop.top * meta.height));
+  const width = Math.min(meta.width - left, Math.round(crop.width * meta.width)), height = Math.min(meta.height - top, Math.round(crop.height * meta.height));
+  if (!(width >= 10 && height >= 10)) throw new ToolError('The crop is too small: give left, top, width and height as fractions (0–1) of the image.');
+  return sharp(buf, { failOn: 'none' }).extract({ left, top, width, height }).jpeg({ quality: 90 }).toBuffer();
+}
+
 /** Store image bytes as a blob (kept while a staging row refers to it). Returns { sha, width, height, format, bytes }. */
 export async function storeImage(db, buf, crop = null) {
   let img = sharp(buf, { failOn: 'none' });
@@ -564,10 +578,7 @@ export async function storeImage(db, buf, crop = null) {
   if (!meta?.width) throw new ToolError('That address did not return an image.');
   let out = buf;
   if (crop) {
-    const left = Math.max(0, Math.round(crop.left * meta.width)), top = Math.max(0, Math.round(crop.top * meta.height));
-    const width = Math.min(meta.width - left, Math.round(crop.width * meta.width)), height = Math.min(meta.height - top, Math.round(crop.height * meta.height));
-    if (width < 10 || height < 10) throw new ToolError('The crop is too small: give left, top, width and height as fractions (0–1) of the image.');
-    out = await sharp(buf, { failOn: 'none' }).extract({ left, top, width, height }).jpeg({ quality: 90 }).toBuffer();
+    out = await cropImage(buf, crop);
     img = sharp(out);
   }
   const m = crop ? await img.metadata() : meta;

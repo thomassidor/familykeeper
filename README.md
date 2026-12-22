@@ -307,6 +307,9 @@ After a round, two checks run (setting `research.review`, on by default):
   finding that keeps a record image (up to 12 a round, tree fixes first). The reader sees the image and
   the person's name, not the finding, and transcribes the entry; code compares its date, name and place
   with the finding's, and a difference waits for you as a *check-finding* item with both readings.
+  A page behind your own sign-in cannot be re-opened by the verifier, so for a record read in your
+  browser this is the only check. The researcher gives the scan's own address, and if that archive is on
+  its pause after a round, the scan is noted and `verify_round` fetches it once the pause is over.
 - **The planner** (Claude API) reads the round and the plan, and proposes:
   - which leads are done or should wait;
   - new leads;
