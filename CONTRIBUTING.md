@@ -6,6 +6,8 @@ Thanks for helping. A few things keep familykeeper easy to work on:
   CLI are Node with `node:sqlite`. Please do not add a framework or bundler.
 - **Tests:** `npm test` (node:test). New importers, formats and rules come with a test, on made-up data.
   The demo family (`demo/`, written by `demo/make-demo.mjs`) is there for that.
+  A pull request runs them on Linux and Windows; macOS and the oldest Node on Windows only get the
+  Nightly workflow, which can also be started by hand on a branch.
 - **Never commit real family data.** Use the demo family or invent people. No real names, places,
   photos or captures of other people's sites in issues, tests or examples.
 - **Text on the site is translated.** Write it in English through `t('…')` (or `th()` with markup,
