@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+No database change.
+
+- **What waits for you gets shorter by itself.** After each round, and with a button under **Needs you** or `familykeeper
+  research crosscheck` (`--dry-run` to look first), plain rules take off the list what the tree, the plan or a second
+  reading has answered: a plan change the plan has already, a suggested lead like another, a tree fix the tree already
+  has, and a check of a finding that is gone or that a second reading backs up.
+- In autonomous mode, suggested leads and plan changes left from before it was turned on go into the plan too.
+- Each one is listed with its reason under **Answered without you**, is in the change log, and can be put back
+  (`research crosscheck --undo <id>`). The tree is never changed this way: tree fixes are still yours to decide.
+- A check of a finding used to wait for you even when the second reading agreed. Now it does so only when the reading
+  agreed on nothing but the name, which the reader had been told.
+
 ## 0.11.0 (2026-12-22)
 
 No database change. Sites that exist keep working as they are: nothing below appears on them unless it says so.

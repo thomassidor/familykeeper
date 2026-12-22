@@ -329,6 +329,13 @@ approve changes the tree. A finding you call wrong is marked as wrong on the per
 no to is not opened again, and what you write to a question or about a lead goes into the briefs of later
 rounds and to the planner.
 
+After each round, and with `research crosscheck` or the button on that page, plain rules (no model) take off the
+list what is answered already: a plan change the plan has, a suggested lead like one that exists or waits, a
+tree fix the tree has, a finding check whose finding is gone or whose second reading agrees. In autonomous
+mode, suggestions and plan changes left from before go into the plan, as new ones do. Each item keeps its reason,
+is in the change log, and can be put back, under **Answered without you** or with `research crosscheck --undo 12`; the
+cross-check then leaves it to you. It never changes the tree. `--dry-run` shows what it would do.
+
 After a round, two checks run (setting `research.review`, on by default):
 
 - **The verifier** re-opens every page a finding cites, through the same rate-limited fetcher, and
@@ -376,6 +383,7 @@ familykeeper research pack dk                # the archives of a region pack (pa
 familykeeper research status                 # what the next round takes, what waits and why
 familykeeper research round --runner api     # run a round here with the Claude API (needs credentials)
 familykeeper research queue                  # what waits for you;  research approve 12 / reject 12
+familykeeper research crosscheck --dry-run    # which items in the queue are answered already
 familykeeper research verify 7               # re-open the pages round 7's findings cite;  --group <g> for one group
 familykeeper research review 7               # verify, then let the planner propose the next steps
 familykeeper research approve 14 birthDate=1871-03-02   # a tree fix, with the correction to make

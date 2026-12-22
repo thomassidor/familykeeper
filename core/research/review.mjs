@@ -29,6 +29,7 @@ import * as S from './store.mjs';
 import * as O from './orchestrator.mjs';
 import { isAgentActor } from './agents.mjs';
 import { recordPlannerUsage } from './usage.mjs';
+import { afterRound } from './crosscheck.mjs';
 import { createLlm } from 'keeperkit/llm';
 
 export const PLANNER_MODEL = 'claude-opus-5-5';
@@ -350,20 +351,22 @@ Write only what the image shows. Leave out what you cannot read rather than gues
 }
 
 /**
- * Compare a reading with its finding. Returns { agree: bool, differs: [what], unreadable: bool }.
+ * Compare a reading with its finding. Returns { agree: bool, differs: [what], unreadable: bool, compared:
+ * [date | name | place] } (compared: what both of them give, so what an agreement rests on).
  * Date: the years must match, and the full dates where both have them; name: a given name or surname
  * of the person (accents and case aside) must be in the name read, or, for a fact or a relative whose
  * finding does not say whose entry it is, in the name of somebody the entry names; place: the places must share a word.
  */
 export function compareReading(finding, person, reading) {
-  if (!reading?.found) return { agree: false, differs: ['not found on the image'], unreadable: true };
-  const differs = [];
+  if (!reading?.found) return { agree: false, differs: ['not found on the image'], unreadable: true, compared: [] };
+  const differs = [], compared = [];
   // an entry gives several dates (birth and baptism, death and burial), and a finding about a relative
   // has their birth and death too: they agree when one of the entry's dates is one of the finding's
   const rel = finding.kind === 'relative' ? finding.relative || {} : {};
   const dates = (list) => list.filter(Boolean).map((d) => ({ y: yearOf(d), iso: isoOf(d) })).filter((d) => d.y);
   const fd = dates([finding.date, rel.birth, rel.death]), rd = dates([reading.date, ...(reading.otherDates || [])]);
   if (fd.length && rd.length) {
+    compared.push('date');
     if (!fd.some((a) => rd.some((b) => a.y === b.y))) differs.push(`the year (${rd[0].y} on the image, ${fd[0].y} in the finding)`);
     else {
       const ff = fd.filter((d) => d.iso?.length === 10), rf = rd.filter((d) => d.iso?.length === 10);
@@ -374,13 +377,15 @@ export function compareReading(finding, person, reading) {
   const read = ` ${[reading.name, ...named].filter(Boolean).map(fold).join(' ')} `;
   const names = [person?.name?.given?.split(/\s+/)[0], person?.name?.surname, ...(person?.name?.marriedSurnames || []), ...(person?.otherNames || []).map((o) => o.full || o)]
     .filter(Boolean).flatMap((n) => fold(n).split(' ')).filter((w) => w.length >= 3);
+  if (reading.name && names.length) compared.push('name');
   if (reading.name && names.length && !names.some((w) => read.includes(` ${w} `) || (w.length >= 5 && read.includes(w.slice(0, 5))))) differs.push(`the name ("${reading.name}" on the image)`);
   const readPlace = [reading.place, reading.residence].filter(Boolean).join(' ');
   if (finding.place && readPlace) {
     const a = new Set(fold(finding.place).split(' ').filter((w) => w.length >= 4)), b = fold(readPlace).split(' ').filter((w) => w.length >= 4);
+    if (a.size && b.length) compared.push('place');
     if (a.size && b.length && !b.some((w) => a.has(w) || [...a].some((x) => x.startsWith(w.slice(0, 5)) || w.startsWith(x.slice(0, 5))))) differs.push(`the place ("${reading.place || reading.residence}" on the image, "${finding.place}" in the finding)`);
   }
-  return { agree: !differs.length, differs, unreadable: false };
+  return { agree: !differs.length, differs, unreadable: false, compared };
 }
 
 /** What a second reading says, as the end of a check's title. */
@@ -389,7 +394,8 @@ const readingWords = (result) => (result.agree ? 'a second reading of its image 
 /**
  * Put a reading on the finding's check for the owner. A check already open (the page it cites did not
  * show the finding, as with a scan or a page behind a sign-in) gets the reading and its result, so the
- * owner sees both; it stays the owner's to decide. With no check open, a reading that differs opens one.
+ * owner sees both; one that agrees answers the check once the round's readings are in (crosscheck.mjs).
+ * With no check open, a reading that differs opens one.
  */
 function readingToCheck(db, r, f, reading, result) {
   const open = S.listProposals(db, 'open').find((p) => p.kind === 'check-finding' && p.payload?.finding === f.id);
@@ -412,11 +418,12 @@ export function recordReading(db, id, reading, { by = 'agent:reader' } = {}) {
   if (r.status !== 'open') throw new ToolError(`Reading ${id} is done already.`, { stop: true });
   const f = findingOf(db, r);
   const tree = JSON.parse(treeJson(db).json);
-  const result = f ? compareReading(f, subjectOf(f, tree.people[r.person], tree), reading) : { agree: false, differs: ['the finding is gone'], unreadable: true };
+  const result = f ? compareReading(f, subjectOf(f, tree.people[r.person], tree), reading) : { agree: false, differs: ['the finding is gone'], unreadable: true, compared: [] };
   db.raw.prepare("UPDATE research_readings SET status = 'done', reading = ?, result = ?, read_at = ? WHERE id = ?").run(JSON.stringify(reading), JSON.stringify(result), new Date().toISOString(), r.id);
   if (f) readingToCheck(db, r, f, reading, result);
   S.logEvent(db, 'verify', `Second reading of ${r.finding}: ${result.agree ? 'agrees with the finding' : result.differs.join(', ')}.`, { roundId: r.round_id });
   db.audit(by, 'research.reading', 'research', r.finding, { reading: r.id, agree: result.agree, differs: result.differs });
+  if (!readingsOf(db, r.round_id).some((x) => x.status === 'open')) afterRound(db, r.round_id);
   return result;
 }
 
@@ -605,6 +612,7 @@ export function applyPlan(db, round, input, { by = 'planner', model = null, usag
   }
   S.logEvent(db, 'plan', `The planner proposed ${ids.length} change(s) after round ${round}${noted.length ? `, noted what it learnt on ${noted.length} lead(s)` : ''}${rejected.length ? `; ${rejected.length} set aside (${rejected.slice(0, 3).join('; ')})` : ''}.`, { roundId: round });
   db.audit(by, 'research.plan', 'research', `round-${round}`, { proposals: ids.length, noted, rejected, model, usage });
+  afterRound(db, round);
   return { proposals: ids, noted, rejected, usage };
 }
 

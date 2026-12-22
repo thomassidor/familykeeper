@@ -46,13 +46,14 @@ const keyWords = (s) => new Set(fold(s).split(' ').filter((w) => w.length >= 3 &
 
 /**
  * Do two lead titles or questions ask the same thing? Their telling words overlap: 60% of all of them,
- * or 80% of the shorter one's (when it has three or more). "Find Anna's baptism in Hillside 1850" ≈ "Anna baptism Hillside parish 1850".
+ * or 80% of the shorter one's (when it has three or more; not with `whole`, for when a wrong yes costs more
+ * than a wrong no: a short title's words can all be in a longer one that asks something else). "Find Anna's baptism in Hillside 1850" ≈ "Anna baptism Hillside parish 1850".
  */
-export function similarText(a, b) {
+export function similarText(a, b, { whole = false } = {}) {
   const x = keyWords(a), y = keyWords(b);
   if (!x.size || !y.size) return false;
   let both = 0;
   for (const w of x) if (y.has(w)) both++;
   const small = Math.min(x.size, y.size);
-  return both / (x.size + y.size - both) >= 0.6 || (small >= 3 && both / small >= 0.8);
+  return both / (x.size + y.size - both) >= 0.6 || (!whole && small >= 3 && both / small >= 0.8);
 }

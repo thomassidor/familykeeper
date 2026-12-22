@@ -134,6 +134,12 @@ export function setLeadState(db, id, state, { waitUntil = null, note = null } = 
   R(db).prepare('UPDATE research_leads SET state = ?, wait_until = ?, data = ? WHERE id = ?').run(state, waitUntil, J(data), id);
 }
 
+/** Take a lead out of the plan (one nobody has worked on; a lead that was looked into is dropped instead). */
+export function deleteLead(db, id) {
+  R(db).prepare('DELETE FROM lead_sources WHERE lead_id = ?').run(id);
+  R(db).prepare('DELETE FROM research_leads WHERE id = ?').run(id);
+}
+
 /** Which registered sources a lead's text names (domains and known names). */
 export function linkLeadSources(db, leadId, text) {
   const t = String(text).toLowerCase();
