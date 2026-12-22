@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+No database change.
+
+- **Large trees are quicker to use, above all on a phone.** Measured with a made-up family of 5,000 people and 4,000
+  photos: the full tree opens four times faster and photo dating almost three, and both move far more smoothly; the
+  timeline opens at a crowded year in 3 seconds, not 43; and the image cloud takes a third of the time. The pages
+  look the same. The full tree, the cloud and the timeline now lay out and draw only what is near the screen, so the
+  Tab key goes through them area by area.
+- On the timeline, photos stacked so high in a crowded year that they were above the strip, out of sight, are no
+  longer fetched. The photo viewer still goes through all of them.
+- **The server sends long answers compressed**: the photo dating list is 106 KB instead of 1.8 MB for 4,000 photos.
+  On the first visit after an import, reading the camera data of 4,000 photos held up everyone else for five seconds;
+  now for about one.
+- The footer no longer shows under the spinner and then jumps down while a page loads.
+
 ## 0.10.2 (2026-12-22)
 
 No database change.

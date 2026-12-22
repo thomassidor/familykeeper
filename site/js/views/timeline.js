@@ -5,6 +5,7 @@
 import { html, raw, t } from '../util.js';
 import { N_ } from '../i18n.js';
 import * as D from '../data.js';
+import { packLanes } from '../lanes.js';
 import { openLightbox } from '../lightbox.js';
 import * as Hs from '../history.js';
 
@@ -43,16 +44,8 @@ function evInner(e) {
   return raw(h);
 }
 
-/** Greedy lane packing: items sorted by x0; returns a lane index for each. */
-function packLanes(items, gap = 5) {
-  const ends = [];
-  return items.map((it) => {
-    let lane = ends.findIndex((e) => e + gap <= it.x0);
-    if (lane < 0) { lane = ends.length; ends.push(0); }
-    ends[lane] = it.x1;
-    return lane;
-  });
-}
+
+const LANES = 40;        // in a tile of events
 
 export function renderTimeline(app, params) {
   const allEvents = Hs.collectEvents();
@@ -151,22 +144,19 @@ export function renderTimeline(app, params) {
     const phItems = phs.map((p) => ({ p, s: Math.round(Math.min(150, 58 + (p.weight - 1) * 24)) }))
       .sort((a, b) => b.s - a.s || a.p.yf - b.p.yf);
     // placed photos by stretch of the strip, so a new one is only checked against its neighbours
-    // (in the order they were placed, so the layout is the same as checking them all)
     const BIN = 200, bins = new Map();
     const binsOf = (l, r) => { const out = []; for (let b = Math.floor(l / BIN); b <= Math.floor(r / BIN); b++) out.push(b); return out; };
-    // the placed photos near a stretch, in the order they were placed
+    // the placed photos near a stretch, from the top down
     const nearby = (l, r) => {
       const near = new Set();
       for (const b of binsOf(l - 6, r + 6)) for (const i of bins.get(b) || []) near.add(i);
-      return [...near].sort((a, b) => a - b).map((i) => placed[i]).filter((q) => overlaps(q.l, q.r, l, r, 6));
+      return [...near].map((i) => placed[i]).filter((q) => overlaps(q.l, q.r, l, r, 6)).sort((a, b) => a.y - b.y);
     };
     const lowest = (around, l, r, s) => {
-      const cand = around.filter((q) => overlaps(q.l, q.r, l, r, 6));
       let y = 14;
-      for (let guard = 0; guard < 300; guard++) {
-        const hit = cand.find((q) => overlaps(q.y, q.y + q.s, y, y + s, 6));
-        if (!hit) return y;
-        y = hit.y + hit.s + 6;
+      for (const q of around) {
+        if (q.y >= y + s + 6) break;   // it fits above this one, and so above the rest
+        if (y < q.y + q.s + 6 && overlaps(q.l, q.r, l, r, 6)) y = q.y + q.s + 6;
       }
       return y;
     };
@@ -226,8 +216,14 @@ export function renderTimeline(app, params) {
         style="left:${Math.round(q.l)}px;bottom:${q.y}px;width:${q.s}px;height:${q.s}px" title="${photoTitle(q)}">
         <img src="${D.thumbUrl(q.p.m, D.thumbSize(q.s))}" alt="${t('Photo of {name}', { name: D.displayName(q.p.owner) })}" decoding="async">
         ${q.p.range ? html`<span class="est-corner" aria-hidden="true">≈</span><span class="tl-range" aria-hidden="true" style="left:${Math.round(X(q.p.range.from) - q.l - 3)}px;width:${Math.max(4, Math.round(X(q.p.range.to + 1) - X(q.p.range.from)))}px;bottom:${-q.y + 1}px"></span>` : ''}</button>`)}`;
-    const eventsHtml = (list) => html`${list.map((i) => { const it = evItems[i]; return html`<a class="tl-ev cat-${it.e.cat}${it.big ? ' big' : ''}${it.e.research ? ' res' : ''}" href="${it.e.href}"
-          style="left:${Math.round(it.x0)}px;bottom:${4 + evLanes[i] * LANE}px;max-width:${Math.round(it.x1 - it.x0)}px" title="${Hs.eventText(it.e)}">${evInner(it.e)}</a>`; })}`;
+    const eventHtml = (left, bottom) => (i) => { const it = evItems[i]; return html`<a class="tl-ev cat-${it.e.cat}${it.big ? ' big' : ''}${it.e.research ? ' res' : ''}" href="${it.e.href}"
+          style="left:${Math.round(it.x0) - left}px;bottom:${4 + evLanes[i] * LANE - bottom}px;max-width:${Math.round(it.x1 - it.x0)}px" title="${Hs.eventText(it.e)}">${evInner(it.e)}</a>`; };
+    // where events are stacked higher than the screen: in tiles of some lanes each, laid out only near it (.tile.off)
+    const eventsHtml = (list, c) => {
+      const tiles = [];
+      for (const i of list) (tiles[Math.floor(evLanes[i] / LANES)] ||= []).push(i);
+      return html`${tiles.map((l, k) => html`<div class="tile off" data-k="${k}" style="left:${c * CHUNK}px;bottom:${k * LANES * LANE}px;width:${CHUNK}px;height:${LANES * LANE}px">${l.map(eventHtml(c * CHUNK, k * LANES * LANE))}</div>`)}`;
+    };
     const marksHtml = (list) => html`${list.map((e) => html`<line class="mark cat-${e.cat}" x1="${X(e.yf)}" x2="${X(e.yf)}" y1="-6" y2="0"/>`)}`;
 
     photoStage.style.width = `${width}px`;
@@ -243,7 +239,10 @@ export function renderTimeline(app, params) {
     const layers = { stems: photoStage.querySelector('.tl-stems'), phs: photoStage.querySelector('.tl-phs'), evs: stage.querySelector('.tl-evs'), mk: stage.querySelector('.tl-marks') };
     const SVGNS = 'http://www.w3.org/2000/svg';
     shown = new Map();
-    fillChunks = (lo, hi) => {
+    // in crowded years photos are stacked far above the strip, where nobody can get to see them: only their
+    // stems are drawn (40: a shadow, and a strip that grew too little to be laid out again)
+    const inStrip = (q) => q.y < bandH + 40;
+    fillChunks = (lo, hi, top, height) => {
       const c0 = Math.floor(lo / CHUNK), c1 = Math.floor(hi / CHUNK);
       for (const [c, els] of shown) if (c < c0 - 1 || c > c1 + 1) { for (const el of els) el.remove(); shown.delete(c); }
       for (let c = c0; c <= c1; c++) {
@@ -252,14 +251,18 @@ export function renderTimeline(app, params) {
         const els = [document.createElement('div'), document.createElement('div'), document.createElement('div'), document.createElementNS(SVGNS, 'g')];
         els.forEach((el) => el.setAttribute('class', 'tl-chunk'));
         els[0].innerHTML = String(stemsHtml(ph));
-        els[1].innerHTML = String(photosHtml(ph));
-        els[2].innerHTML = String(eventsHtml(ev));
+        els[1].innerHTML = String(photosHtml(ph.filter(inStrip)));
+        els[2].innerHTML = String(eventsHtml(ev, c));
         els[3].innerHTML = String(marksHtml(mk));
         // in time order in the page, so the Tab key goes through them in order
         const after = [...shown.keys()].filter((k) => k > c).sort((x, y) => x - y)[0];
         [layers.stems, layers.phs, layers.evs, layers.mk].forEach((layer, k) => layer.insertBefore(els[k], after == null ? null : shown.get(after)[k]));
         shown.set(c, els);
       }
+      // the tiles of events on screen, and half a screen above and below: from how far up the bottom of the screen is
+      const up = Math.max(height, contentH + AXIS_H) - top - height - AXIS_H;
+      const k0 = Math.floor((up - height / 2) / (LANES * LANE)), k1 = Math.floor((up + 1.5 * height) / (LANES * LANE));
+      for (const els of shown.values()) for (const el of els[2].children) el.classList.toggle('off', el.dataset.k < k0 || el.dataset.k > k1);
     };
 
     // keep the same year in the middle of the screen
@@ -270,9 +273,11 @@ export function renderTimeline(app, params) {
 
   function centerYear() { return scale.yearAt(scroller.scrollLeft + scroller.clientWidth / 2 - PAD); }
   function sync() {
-    photoBox.scrollLeft = scroller.scrollLeft;
-    fillChunks(scroller.scrollLeft - scroller.clientWidth / 2, scroller.scrollLeft + 1.5 * scroller.clientWidth);
+    // read first, change after: asking where things are makes the browser lay out what was added
+    const { scrollLeft: left, scrollTop: top, clientWidth: w, clientHeight: h } = scroller;
     const y = Math.floor(centerYear());
+    photoBox.scrollLeft = left;
+    fillChunks(left - w / 2, left + 1.5 * w, top, h);
     yearEl.textContent = String(y);
     eraEl.textContent = Hs.worldHistory().filter((h) => h.to && h.from <= y && y <= h.to).map((h) => h.title).join(' · ');
     range.value = String(y);

@@ -4,6 +4,7 @@
 import { html, raw, plural, t } from '../util.js';
 import * as D from '../data.js';
 import { setupPanZoom } from './tree.js';
+import { toTiles, tileStyle, tileView } from '../tiles.js';
 import { isDirect } from '../history.js';
 
 const W = 100, H = 108, GX = 10, GY = 80, UNIT_GAP = 22, SGAP = 10;
@@ -257,14 +258,14 @@ function orderMembers(ids, spousesOf) {
   return out;
 }
 
-function card(n) {
+function card(n, tile) {
   const p = n.p;
   const ph = D.isPrivate(p) ? null : D.primaryPhoto(p);
   const sex = p.sex === 'M' ? 'm' : p.sex === 'F' ? 'f' : 'u';
   const cls = [`ftcard sex-${sex}`, isDirect(p.id) ? 'direct' : '', p.id === D.rootId() ? 'root' : '', ph ? '' : 'no-photo'].filter(Boolean).join(' ');
   return html`<a class="${cls}" href="#/person/${encodeURIComponent(p.id)}" data-id="${p.id}"
-    style="left:${Math.round(n.x - W / 2)}px;top:${Math.round(n.y - H / 2)}px" aria-label="${D.displayName(p)}${D.lifeYears(p) ? ', ' + D.lifeYears(p) : ''}">
-    <img src="${ph ? D.portraitUrl(p, ph, 'sm') : D.silhouette(p)}" alt="" loading="lazy" decoding="async" width="44" height="44">
+    style="left:${Math.round(n.x - W / 2) - tile.x}px;top:${Math.round(n.y - H / 2) - tile.y}px" aria-label="${D.displayName(p)}${D.lifeYears(p) ? ', ' + D.lifeYears(p) : ''}">
+    <img data-src="${ph ? D.portraitUrl(p, ph, 'sm') : D.silhouette(p)}" alt="" decoding="async" width="44" height="44">
     <span class="tcard-text"><span class="tcard-name">${D.displayName(p)}</span><span class="tcard-years">${D.lifeYears(p)}</span></span></a>`;
 }
 
@@ -287,6 +288,7 @@ function buildFullTree(app) {
   const top = Math.min(...ys) - H / 2 - 50, bottom = Math.max(...ys) + H / 2 + 50;
   const ox = -left, oy = -top, cw = right - left, ch = bottom - top;
   const direct = localStorage.getItem('full.direct') !== '0';
+  const tiles = toTiles(nodes, (n) => [n.x, n.y]);
 
   app.innerHTML = String(html`
   <section class="tree-page fulltree${direct ? ' show-direct' : ''}" aria-labelledby="ft-title">
@@ -315,7 +317,7 @@ function buildFullTree(app) {
         <svg class="tree-lines ft-lines" width="${cw}" height="${ch}" aria-hidden="true">
           <g transform="translate(${ox} ${oy})">${paths.map((p) => html`<path data-f="${p.id}" d="${p.d}"/>`)}</g>
         </svg>
-        <div class="tree-cards" style="transform:translate(${ox}px,${oy}px)">${nodes.map(card)}</div>
+        <div class="tree-cards" style="transform:translate(${ox}px,${oy}px)">${tiles.map((tile) => html`<div class="tile off" style="${tileStyle(tile)}">${tile.items.map((i) => card(nodes[i], tile))}</div>`)}</div>
       </div>
     </div>
     <p class="tree-hint muted">${t('Scroll to zoom, drag to move. Point at a person to see their closest family; click to open their profile.')}</p>
@@ -330,6 +332,7 @@ function buildFullTree(app) {
     if (g.height[tiny] == null) { g.el.hidden = false; g.el.classList.toggle('tiny', tiny); g.height[tiny] = g.el.offsetHeight; }
     return g.height[tiny];
   };
+  const showTiles = tileView(vp, tiles, [...app.querySelectorAll('.tree-cards > .tile')], { ox, oy, over: H });
   let wasFar = null;
   // start at a readable size around the person the tree starts from; ⤢ shows the whole tree
   const rootNode = nodes.find((n) => n.p.id === D.rootId());
@@ -337,6 +340,7 @@ function buildFullTree(app) {
   const pz = setupPanZoom(vp, canvas, home, { w: cw, h: ch }, {
     start: rootNode ? { ...home, k: 0.8 } : 'fit', minK: 0.03, fitPadLeft: 190,
     onZoom: (k, tx, ty) => {
+      showTiles(k, tx, ty);
       const far = k < 0.45;
       if (far !== wasFar) { page.classList.toggle('far', far); wasFar = far; }
       // keep the generation labels beside their rows, at a readable size

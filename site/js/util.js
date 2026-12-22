@@ -33,7 +33,17 @@ function render(v) {
 // "¥" is really "Ø", "¢" is "ø". Only repaired when the import says its data has
 // this slip (tree meta.textFixes includes "dos-nordic"; the Geni GEDCOM dialect sets it).
 let dosNordic = false;
-export function setTextFixes(list) { dosNordic = Array.isArray(list) && list.includes('dos-nordic'); }
+export function setTextFixes(list) { dosNordic = Array.isArray(list) && list.includes('dos-nordic'); for (const m of remembered) m.clear(); }
+const remembered = [];
+/**
+ * `fn(text)`, worked out once per text: the same names and places come back on every page and in every
+ * search. For the tree's own texts only; forgotten when a tree is loaded (setTextFixes).
+ */
+export function once(fn) {
+  const known = new Map();
+  remembered.push(known);
+  return (s) => { let v = known.get(s); if (v === undefined) known.set(s, v = fn(s)); return v; };
+}
 export function fixMojibake(s) {
   if (!s || !dosNordic) return s;
   return String(s).replace(/¥/g, 'Ø').replace(/¢/g, 'ø');

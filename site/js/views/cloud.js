@@ -8,6 +8,8 @@ import * as D from '../data.js';
 import { openLightbox } from '../lightbox.js';
 import { setupPanZoom } from './tree.js';
 import * as Hs from '../history.js';
+import { separator } from '../separate.js';
+import { toTiles, tileStyle, tileView, setPicture } from '../tiles.js';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
 const state = { direct: localStorage.getItem('cloud.direct') === '1' };
@@ -113,9 +115,8 @@ function build(directOnly) {
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const nodes = clusters.map((c) => ({ c, x: scale.x(c.year), y: c.side * 500 + (rnd() - 0.5) * 400, vx: 0, vy: 0, tx: scale.x(c.year), ty: c.side * 500 }));
   const TICKS = 500;
-  // the grid for separate(): cells about as big as two clusters of the usual size
-  const radii = nodes.map((n) => n.c.radius).sort((a, b) => a - b);
-  const grid = { maxR: radii.at(-1) || 1, cell: 2 * (radii[radii.length >> 1] || 1) + 22 };
+  const pass = separator(nodes.map((n) => n.c.radius));
+  const X = new Float64Array(nodes.length), Y = new Float64Array(nodes.length);
   for (let tick = 0; tick < TICKS; tick++) {
     const alpha = 1 - tick / TICKS;
     // time pulls hard on x (older to the left); the family side pulls gently on y
@@ -128,7 +129,9 @@ function build(directOnly) {
       a.vx += dx * f; a.vy += dy * f; b.vx -= dx * f; b.vy -= dy * f;
     }
     for (const n of nodes) { n.x += n.vx; n.y += n.vy; n.vx *= 0.55; n.vy *= 0.55; }
-    for (let pass = 0; pass < 2; pass++) separate(nodes, grid);
+    nodes.forEach((n, i) => { X[i] = n.x; Y[i] = n.y; });
+    pass(X, Y); pass(X, Y);
+    nodes.forEach((n, i) => { n.x = X[i]; n.y = Y[i]; });
   }
 
   const minX = Math.min(...nodes.map((n) => n.x - n.c.radius)) - 80, maxX = Math.max(...nodes.map((n) => n.x + n.c.radius)) + 80;
@@ -146,80 +149,23 @@ function build(directOnly) {
   return out;
 }
 
-/**
- * Push overlapping clusters apart, mostly up and down so the left-to-right time order survives.
- * Clusters are put in a grid; each is compared only with those in the cells within reach of an
- * overlap (its radius + the largest radius), in the same order as comparing every pair (i < j): the
- * same result as comparing them all, but for a pair brought together by the pushes within this
- * pass, which the next pass sees.
- */
-function separate(nodes, grid) {
-  const n = nodes.length;
-  // a few hundred clusters are quicker compared pair by pair than through the grid (whose cells a
-  // large cluster must look through many of); the grid pays off past that
-  if (n < GRID_FROM) {
-    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) push(nodes, i, j);
-    return;
-  }
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const p of nodes) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
-  // never more cells than a few per cluster, however far apart they have drifted
-  const cell = Math.max(grid.cell, Math.sqrt(((x1 - x0 + 1) * (y1 - y0 + 1)) / (4 * n + 64)));
-  const W = Math.floor((x1 - x0) / cell) + 1, H = Math.floor((y1 - y0) / cell) + 1;
-  // the clusters by cell (a counting sort, so each cell lists its clusters in index order)
-  const cellOf = new Int32Array(n), start = new Int32Array(W * H + 1), items = new Int32Array(n);
-  for (let i = 0; i < n; i++) { const c = Math.floor((nodes[i].x - x0) / cell) * H + Math.floor((nodes[i].y - y0) / cell); cellOf[i] = c; start[c + 1]++; }
-  for (let c = 0; c < W * H; c++) start[c + 1] += start[c];
-  const fill = start.slice(0, W * H);
-  for (let i = 0; i < n; i++) items[fill[cellOf[i]]++] = i;
-  const near = [];
-  for (let i = 0; i < n; i++) {
-    near.length = 0;
-    const reach = Math.ceil((nodes[i].c.radius + grid.maxR + 22) / cell);
-    const gx = Math.floor(cellOf[i] / H), gy = cellOf[i] % H;
-    for (let x = Math.max(0, gx - reach); x <= Math.min(W - 1, gx + reach); x++) {
-      for (let y = Math.max(0, gy - reach); y <= Math.min(H - 1, gy + reach); y++) {
-        const c = x * H + y;
-        for (let k = start[c]; k < start[c + 1]; k++) if (items[k] > i) near.push(items[k]);
-      }
-    }
-    near.sort((a, b) => a - b);
-    for (const j of near) push(nodes, i, j);
-  }
-}
-const GRID_FROM = 400;
-/** Clusters i and j (i < j) moved apart when they overlap. */
-function push(nodes, i, j) {
-  const a = nodes[i], b = nodes[j];
-  const dx = b.x - a.x, dy = b.y - a.y;
-  const min = a.c.radius + b.c.radius + 22;
-  if (dx > min || dx < -min || dy > min || dy < -min) return;
-  const d = Math.hypot(dx, dy) || 0.01;
-  if (d < min) {
-    const p = (min - d) / d / 2;
-    const py = Math.abs(dy) < 1 ? (i % 2 ? 1 : -1) * min * 0.02 : 0;
-    a.x -= dx * p * 0.35; b.x += dx * p * 0.35;
-    a.y -= dy * p * 1.3 + py; b.y += dy * p * 1.3 + py;
-  }
-}
-
 // Photos start as the small copy; a photo shown bigger on screen than that is made for (zoomed in)
 // is changed to the medium one (see renderCloud). Seen from far out, photos are not shown at all.
 const small = (m) => D.thumbUrl(m, 'sm');
 
-function clusterHtml(n, i) {
+function clusterHtml(n, i, tile) {
   const c = n.c, p = c.p;
   const ph = D.primaryPhoto(p);
   const sex = p.sex === 'M' ? 'm' : p.sex === 'F' ? 'f' : 'u';
-  return html`<div class="cl-cluster${c.direct ? ' direct' : ''}" data-i="${i}" style="left:${Math.round(n.x)}px;top:${Math.round(n.y)}px">
+  return html`<div class="cl-cluster${c.direct ? ' direct' : ''}" data-i="${i}" style="left:${Math.round(n.x) - tile.x}px;top:${Math.round(n.y) - tile.y}px">
     <span class="cl-halo" style="width:${c.radius * 2}px;height:${c.radius * 2}px"></span>
     ${c.items.map((it, j) => it.kind === 'photo'
       ? html`<button type="button" class="cl-photo${it.ph.direct ? ' direct' : ''}${it.ph.record ? ' record' : ''}${it.ph.range ? ` est est-${it.ph.estimated}` : ''}" data-j="${j}" style="left:${Math.round(it.x - it.s / 2)}px;top:${Math.round(it.y - it.s / 2)}px;width:${it.s}px;height:${it.s}px"
-          title="${D.displayName(it.ph.owner)}${it.ph.takenRaw ? ` · ${it.ph.takenRaw}${it.ph.range ? ` ${t('(estimated, not confirmed)')}` : ''}` : ''}"><img src="${small(it.ph.m)}" data-s="${it.s}" alt="${t('Photo of {name}', { name: D.displayName(it.ph.owner) })}" loading="lazy" decoding="async">${it.ph.range && it.s >= 44 ? html`<span class="est-corner" aria-hidden="true">≈</span>` : ''}</button>`
+          title="${D.displayName(it.ph.owner)}${it.ph.takenRaw ? ` · ${it.ph.takenRaw}${it.ph.range ? ` ${t('(estimated, not confirmed)')}` : ''}` : ''}"><img data-src="${small(it.ph.m)}" data-s="${it.s}" alt="${t('Photo of {name}', { name: D.displayName(it.ph.owner) })}" decoding="async">${it.ph.range && it.s >= 44 ? html`<span class="est-corner" aria-hidden="true">≈</span>` : ''}</button>`
       : html`<a class="cl-event cat-${it.e.cat}${it.e.research ? ' res' : ''}" href="${it.e.href}" style="left:${Math.round(it.x - it.s / 2)}px;top:${Math.round(it.y - it.s / 2)}px;width:${it.s}px;height:${it.s}px;font-size:${(it.s / 64).toFixed(2)}rem" title="${Hs.eventText(it.e)}">
           <span class="cl-ev-icon" aria-hidden="true">${it.e.icon}</span><span class="cl-ev-label">${t(it.e.label)}</span><span class="cl-ev-year">${it.e.date.year}</span></a>`)}
     <a class="cl-person sex-${sex}" href="#/person/${encodeURIComponent(p.id)}" style="width:${c.portrait}px;height:${c.portrait}px;left:${-c.portrait / 2}px;top:${-c.portrait / 2}px">
-      ${ph ? html`<img src="${D.portraitUrl(p, ph, 'sm')}" data-s="${c.portrait}" alt="" loading="lazy" decoding="async">` : html`<img src="${D.silhouette(p)}" alt="" loading="lazy" decoding="async">`}
+      ${ph ? html`<img data-src="${D.portraitUrl(p, ph, 'sm')}" data-s="${c.portrait}" alt="" decoding="async">` : html`<img data-src="${D.silhouette(p)}" alt="" decoding="async">`}
       <span class="cl-name">${D.displayName(p)}<span>${D.lifeYears(p)}</span></span></a>
   </div>`;
 }
@@ -228,6 +174,7 @@ export function renderCloud(app) {
   const data = build(state.direct);
   const { nodes, links, guides, box } = data;
   const ox = -box.minX, oy = -box.minY, cw = box.maxX - box.minX, ch = box.maxY - box.minY;
+  const tiles = toTiles(nodes, (n) => [n.x, n.y]);
   const photoCount = nodes.reduce((s, n) => s + n.c.photoCount, 0);
   const curve = (a, b) => {
     const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, dx = b.x - a.x, dy = b.y - a.y;
@@ -258,7 +205,7 @@ export function renderCloud(app) {
         <svg class="cl-links" width="${cw}" height="${ch}" aria-hidden="true"><g transform="translate(${ox} ${oy})">
           ${links.map((l, i) => html`<path data-a="${l.a}" data-b="${l.b}" class="rel-${l.rel} depth-${l.depth}" d="${curve(nodes[l.a], nodes[l.b])}"/>`)}
         </g></svg>
-        <div class="cl-clusters" style="transform:translate(${ox}px,${oy}px)">${nodes.map(clusterHtml)}</div>
+        <div class="cl-clusters" style="transform:translate(${ox}px,${oy}px)">${tiles.map((tile) => html`<div class="tile off" style="${tileStyle(tile)}">${tile.items.map((i) => clusterHtml(nodes[i], i, tile))}</div>`)}</div>
       </div>
     </div>
     <p class="tree-hint muted">${t('Scroll to zoom, drag to move. Click a photo to view it, a portrait to open the profile, a bubble to see the event.')}</p>
@@ -284,18 +231,23 @@ export function renderCloud(app) {
   const grow = (k) => {
     while (smallImgs.length && D.thumbSize(smallImgs[0].s * k) === 'md') {
       const { img, url } = smallImgs.shift();
-      img.src = url('md');
+      setPicture(img, url('md'));
     }
   };
   let wasFar = null, wasMid = null;
+  const isFar = (k) => k < 0.35;
+  // a cluster reaches its radius outside its tile, and the name under a portrait up to 110 pixels
+  const showTiles = tileView(vp, tiles, [...app.querySelectorAll('.cl-clusters > .tile')], { ox, oy, over: Math.max(110, ...nodes.map((n) => n.c.radius)) + 50,
+    pictures: (k) => (isFar(k) ? '.cl-person img' : 'img') });
   // start near the person the tree starts from, close enough to see the photos; ⤢ shows everything
   const rootNode = nodes.find((n) => n.c.p.id === D.rootId());
   const home = rootNode ? { x: rootNode.x + ox, y: rootNode.y + oy } : { x: ox, y: oy };
   setupPanZoom(vp, app.querySelector('.tree-canvas'), home, { w: cw, h: ch }, {
     start: rootNode ? { ...home, k: 0.55 } : 'fit', minK: 0.04, maxK: 3,
-    onZoom: (k) => {
+    onZoom: (k, tx, ty) => {
+      showTiles(k, tx, ty);
       // far out the photos are hidden (.far, styles.css), which also keeps them from loading
-      const far = k < 0.35, mid = k >= 0.35 && k < 0.7;
+      const far = isFar(k), mid = k >= 0.35 && k < 0.7;
       if (far !== wasFar) { page.classList.toggle('far', far); wasFar = far; }
       if (mid !== wasMid) { page.classList.toggle('mid', mid); wasMid = mid; }
       if (!far) grow(k);
@@ -309,7 +261,8 @@ export function renderCloud(app) {
   });
 
   // hover a cluster: light up its ties
-  const clusterEls = [...app.querySelectorAll('.cl-cluster')];
+  const clusterEls = [];
+  for (const el of app.querySelectorAll('.cl-cluster')) clusterEls[+el.dataset.i] = el;   // the page has them by tile
   const tiesOf = clusterEls.map(() => []);
   for (const p of app.querySelectorAll('.cl-links path')) { tiesOf[+p.dataset.a].push(p); tiesOf[+p.dataset.b].push(p); }
   // only what changes is touched: the lit cluster, its ties and the clusters at their other ends
