@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-12-22)
+
+No database change: a 0.5.0 database opens as it is, and 0.5.0 can open it again.
 
 - **Research leads from Claude.** Two new research tools, over `familykeeper mcp` and at `<site.url>/mcp`:
   `list_leads` reads the plan (its areas, their leads, one lead in full), and `save_lead` writes a new lead
