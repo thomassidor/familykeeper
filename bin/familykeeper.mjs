@@ -674,7 +674,7 @@ async function researchCommand(d, [sub, a, b, ...more]) {
       if (flags.has('--brief')) { console.log(t.brief_md); return; }
       const { brief_md, ...rest } = t;
       console.log(JSON.stringify(rest, null, 2));
-      for (const r of O.staging(d, t.id)) console.log(`  ${r.kind}: ${r.payload.finding?.title || r.payload.name || r.payload.query || r.payload.text || ''}`);
+      for (const r of O.staging(d, t.id)) console.log(`  ${r.kind}: ${r.payload.finding?.title || (r.kind === 'withdrawn' && `${r.payload.title} (${r.payload.reason})`) || r.payload.name || r.payload.query || r.payload.text || ''}`);
       return;
     }
     case 'stop': O.stopTask(d, Number(a), opt('note') || 'stopped from the command line'); console.log(`Task ${a} stopped; what it recorded is kept. End it with: familykeeper research close-round`); return;

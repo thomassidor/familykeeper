@@ -265,6 +265,9 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
    and the address, film and page numbers in \`where\`.
 8. Record each finding as soon as it is established (record_finding), and each search that found nothing
    (record_no_result). If you are stopped, what you recorded is kept.
+   When something you recorded turns out to be wrong, put it right before you finish: record it again,
+   whole, with \`replaces\` and its id, or take it back with withdraw_record and say why. Never leave a wrong
+   finding with a note asking to disregard it. After finish_task nothing can be changed.
 9. End with finish_task: the outcome (answered, partial, not-found or blocked), a 2–4 sentence summary,
    and the open questions as specific next steps, the most useful first (only a few become new leads).
 ${x.dropped}
@@ -391,6 +394,8 @@ function reportMd(group, summary, s, extra) {
   }
   const none = s.filter((r) => r.kind === 'no_result');
   if (none.length) { lines.push('## Searched without result', ''); for (const r of none) lines.push(`- ${[r.payload.source, r.payload.query, r.payload.note].filter(Boolean).join(' · ')}`); lines.push(''); }
+  const back = s.filter((r) => r.kind === 'withdrawn');
+  if (back.length) { lines.push('## Withdrawn by the researcher', '', 'Recorded and then taken back; not results.', ''); for (const { payload: w } of back) lines.push(`- ${w.title}: ${w.reason}`); lines.push(''); }
   const qs = s.filter((r) => r.kind === 'note' && r.payload.kind === 'open_question');
   if (qs.length) { lines.push('## Open questions', ''); for (const r of qs) lines.push(`- ${r.payload.text}`); lines.push(''); }
   if (extra) lines.push('## Notes from the researcher', '', extra, '');
@@ -455,6 +460,9 @@ export function finishTask(db, taskId, { summary = '', openQuestions = [], repor
       duplicatesInTree: notes('data_note').map(({ kind, ...d }) => d),
       searchedWithoutResult: s.filter((r) => r.kind === 'no_result').map((r) => r.payload),
     };
+    // what the researcher took back, and why (what it said stays in the task's own record)
+    const withdrawn = s.filter((r) => r.kind === 'withdrawn').map(({ payload: { id, was, title, person, reason } }) => ({ id, was, title, ...(person ? { person } : {}), reason }));
+    if (withdrawn.length) json.withdrawn = withdrawn;
     changes.push({ path: `research/${group}.json`, bytes: JSON.stringify(json, null, 2) });
     changes.push({ path: `research/${group}.md`, bytes: reportMd(group, summary, s, report) });
     const used = new Set(findings.flatMap((r) => r.payload.finding.images || []));
