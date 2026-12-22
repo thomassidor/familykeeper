@@ -274,7 +274,7 @@ export const researcherTools = [
       title: { type: 'string' }, kind: { type: 'string', enum: ['event', 'fact', 'relative', 'context', 'image'] },
       eventType: { type: 'string' }, date: { type: 'object', properties: { raw: { type: 'string' }, iso: { type: 'string' } } }, place: { type: 'string' },
       description: { type: 'string' }, quote: { type: 'string' },
-      relative: { type: 'object' }, confidence: { type: 'string', enum: CONF }, conflictsWith: { type: 'string' },
+      relative: { type: 'object' }, confidence: { type: 'string', enum: CONF }, conflictsWith: { type: 'string', description: 'How the record differs from the tree, for the owner: two or three plain sentences with what the tree says, what the record says and why you trust it. People by name, no ids or field names.' },
       change: { type: 'object', description: 'With conflictsWith: the correction this record supports, for the owner to approve in one step. { fields: { birthDate, birthPlace, deathDate, deathPlace, given, surname, marriedSurname, sex, occupation, … }, spouse: "<id in the tree>" or { given, surname, sex, birthDate }, marriage: { date, place }, family: "new" when the spouse is not the parent of the person\'s children already in the tree (a later marriage) }. Dates as 1871-03-02, 1871 or "about 1870". Only what the record shows.' },
       privateDetails: { type: 'boolean' },
       facts: { type: 'array', items: { type: 'object' } }, images: { type: 'array', items: { type: 'string' } },
@@ -355,9 +355,14 @@ export const researcherTools = [
   {
     name: 'ask_owner',
     description: 'Ask the owner something only they can do or know: a login-only or paid record, family knowledge, a decision. It goes to their queue; carry on with other work meanwhile.',
-    input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, question: { type: 'string' }, why: { type: 'string' }, where: { type: 'string', description: 'Where they could look (site, record).' } }, required: ['task_id', 'question'] },
-    run(db, { task_id, question, why = null, where = null }) {
+    input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, question: { type: 'string', description: 'The one thing you ask, first, in a plain sentence someone who has not seen the research understands. No ids, codes or abbreviations.' }, why: { type: 'string', description: 'What the answer would settle, in a sentence.' }, where: { type: 'string', description: 'Where they could look (site, record), with addresses, film and page numbers.' }, different: { type: 'boolean', description: 'Ask although an earlier question reads much like it, because yours asks something else.' } }, required: ['task_id', 'question'] },
+    run(db, { task_id, question, why = null, where = null, different = false }) {
       const t = activeTask(db, task_id);
+      const before = different ? null : S.askedBefore(db, question);
+      if (before) {
+        const became = before.state === 'open' ? 'It waits for an answer.' : before.state !== 'approved' ? 'They cannot help with it.' : before.note ? `Their answer: ${before.note}` : 'They marked it done.';
+        return { text: `Not asked: the owner was asked this already (question ${before.id}: "${before.q || before.title}"). ${became} If yours asks something else, ask again with different: true.` };
+      }
       const id = S.addProposal(db, { kind: 'question', title: question.slice(0, 200), payload: { question, why, where, lead: t.lead_id, group: t.group_id }, fromTask: t.id });
       return { text: `Asked (question ${id}). Do not wait for the answer.` };
     },

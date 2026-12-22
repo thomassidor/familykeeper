@@ -295,7 +295,14 @@ the database, with the same checks and change log as an edit on the site.
 
 A decision an agent makes (a command Claude Code runs is recorded as an agent's, whatever `--by` says) is
 recorded as the agent's. Tree fixes and finding checks an agent decided stand, but are listed under
-**Decided by an agent** on **Admin → Research** (and `research confirm`) until you confirm them.
+**Decided by Claude** on **Admin → Research** (and `research confirm`) until you confirm them, undo them in
+the change log, or take the decision back to make it yourself.
+
+**Needs you** on **Admin → Research** lists what waits for you, each as a question that opens to who it is
+about, the record, the tree's value next to the record's, and what each answer does. Only a tree fix you
+approve changes the tree. A finding you call wrong is marked as wrong on the person's page, a website you say
+no to is not opened again, and what you write to a question or about a lead goes into the briefs of later
+rounds and to the planner.
 
 After a round, two checks run (setting `research.review`, on by default):
 

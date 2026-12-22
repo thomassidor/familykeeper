@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+No database change.
+
+- **What waits for you under Admin → Research is easier to decide.** Each item is now a plain question in a short
+  list. Open it for who it is about, the picture and words of the record, the tree's value next to the record's,
+  and large buttons that each say what happens. The page writes the questions itself, in English or Danish, so
+  items already waiting read better too; the researcher's own notes are kept behind a tap.
+- **Your answers have an effect.** A finding you call wrong is marked as wrong on the person's page (the tree stays
+  as it is). A website you say no to is not opened again; one you allow is no longer new. What you write to a
+  question goes into the briefs of later rounds and to the planner, and the same question is not asked again.
+- **Leads that need you have buttons**: "Done, carry on", with room for what you found, and "Drop it".
+- **What Claude decided can be taken back**: "No, let me decide" puts the item back in the list. A change made in
+  the tree is undone in the change log, as before.
+- Researchers and the planner are told to write to you in plain sentences, with names instead of ids and codes.
+
 ## 0.6.4 (2026-12-22)
 
 No database change.

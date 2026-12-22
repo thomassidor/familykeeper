@@ -321,4 +321,5 @@ export default {
   'photo': 'billede',
   'photos': 'billeder',
   'Connect an app': 'Forbind en app',
+  'Marked as wrong: the record does not show this.': 'Markeret som forkert: kilden viser det ikke.',
 };

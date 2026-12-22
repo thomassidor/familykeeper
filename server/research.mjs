@@ -3,6 +3,7 @@
 
 import { planShape, logShape } from '../core/research/store.mjs';
 import { overview } from '../core/research/orchestrator.mjs';
+import { queueViews } from '../core/research/queue.mjs';
 
 const text = (x) => (typeof x === 'string' ? x : x && typeof x === 'object' ? [x.source, x.query, x.note, x.question, x.text].filter(Boolean).join(' — ') || JSON.stringify(x) : String(x ?? ''));
 
@@ -19,7 +20,7 @@ function gapsOf(p) {
   return g;
 }
 
-export function researchOverview({ db, vfs, people = {}, nameOf = () => null }) {
+export function researchOverview({ db, vfs, people = {}, families = {}, merged = {}, nameOf = () => null }) {
   const dir = 'research';
   const read = (f) => vfs.json(`${dir}/${f}`);
   const log = logShape(db);
@@ -57,7 +58,11 @@ export function researchOverview({ db, vfs, people = {}, nameOf = () => null }) 
   const names = {};
   const proposalPeople = orchestrator.proposals.flatMap((p) => [p.payload?.person, ...(p.payload?.people || [])]).filter(Boolean);
   for (const id of new Set([...(log.treeFixes || []), ...(log.lines || [])].flatMap((x) => x.people || []).concat(planPeople, proposalPeople))) names[id] = nameOf(id) || tree?.people[id]?.name?.full || id;
-  return { log, plan, groups, names, gaps, orchestrator };
+  // what each item that waits for the owner is about; the people of the leads that need them too
+  const { views, cards, card } = queueViews(db, { vfs, people, families, merged, proposals: [...orchestrator.proposals, ...orchestrator.unconfirmed] });
+  const waiting = new Set([...orchestrator.proposals.flatMap((p) => p.payload?.lead || []), ...(plan?.areas || []).flatMap((a) => a.leads || []).filter((l) => l.state === 'needs-human').map((l) => l.id)]);
+  for (const l of (plan?.areas || []).flatMap((a) => a.leads || [])) if (waiting.has(l.id)) (l.people || []).forEach(card);
+  return { log, plan, groups, names, gaps, orchestrator, queue: { views, cards } };
 }
 
 /** One group's readable report (the .md), for the admin page. */

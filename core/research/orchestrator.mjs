@@ -11,6 +11,7 @@
 //                         with a change is made in the tree at once (core/tree-edit.mjs)
 //   unconfirmed(db)       tree fixes and findings an agent decided, until the owner confirms them
 //                         (confirmDecision): an agent's yes is recorded as one, never as the owner's
+//                         or puts them back in the queue (reopenDecision)
 //   reapStale(db)         end tasks whose agent stopped calling tools, so their round can close
 
 import { dbVfs } from '../vfs.mjs';
@@ -159,7 +160,7 @@ function relatives(tree, id) {
 function alreadyRead(tree, people, vfs, fromGroup) {
   const lines = new Set();
   for (const id of people) for (const f of tree.people[id]?.research?.findings || []) {
-    for (const s of f.sources || []) lines.add(`- ${s.title || 'source'}${s.citation ? `, ${s.citation}` : ''}${s.url ? ` <${s.url}>` : ''} (finding ${f.id})`);
+    for (const s of f.sources || []) lines.add(`- ${s.title || 'source'}${s.citation ? `, ${s.citation}` : ''}${s.url ? ` <${s.url}>` : ''} (finding ${f.id}${f.rejected ? ', which the owner marked as wrong' : ''})`);
   }
   if (fromGroup) {
     const g = vfs.json(`research/${fromGroup}.json`);
@@ -190,7 +191,7 @@ ${x.people.join('\n') || '- (no particular people: see the lead)'}
 Use get_person for everything the tree says about someone, search_tree to find relatives, get_group for
 what an earlier research group found.
 
-## Already read (do not repeat these searches)
+${x.told.length ? `## What the owner told us\n\nFamily knowledge: a lead to check in the records, not a source to cite.\n\n${x.told.join('\n')}\n\n` : ''}## Already read (do not repeat these searches)
 
 ${x.read.join('\n') || '- nothing recorded yet'}
 
@@ -255,6 +256,13 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
 6. Never sign in yourself, solve a CAPTCHA, accept terms, or work around a block or a refusal. If something
    needs the owner (a paid record, a sign-in they do not have, family knowledge), use ask_owner.
 7. Write in ${x.pol.language}; keep original wording in \`quote\`, with your translation in \`description\`.
+   The owner reads what you write on a phone, without knowing the research: \`title\`, \`description\`,
+   \`conflictsWith\`, questions, open questions and the summary. Use whole, plain sentences. Name people by
+   name, never by id; no file or field names (tree.json, childOf), no finding ids, no unexplained
+   abbreviations or archive codes; dates like 26 July 1914. In \`conflictsWith\` say in two or three
+   sentences what the tree says, what the record says, and why you trust the record (or do not). A question
+   (ask_owner) starts with the one thing you ask, in a sentence of its own; what it is for goes in \`why\`,
+   and the address, film and page numbers in \`where\`.
 8. Record each finding as soon as it is established (record_finding), and each search that found nothing
    (record_no_result). If you are stopped, what you recorded is kept.
 9. End with finish_task: the outcome (answered, partial, not-found or blocked), a 2–4 sentence summary,
@@ -290,7 +298,7 @@ export function writeBrief(db, { taskId, lead, group, runner = 'claude-code' }) 
   const familyNotes = (brief.match(/## Useful public sources[^\n]*\n([\s\S]*?)(?=\n## |$)/)?.[1] || '').trim();
   const exceptions = pol.exceptions.length ? `\n   Exceptions, from historical records only (never present-day details): ${pol.exceptions.map((e) => `\`${e.person}\`${e.note ? ` (${e.note})` : ''}`).join(', ')}.` : '';
   const dropped = pol.droppedTopics.length ? `10. The owner asked not to pursue: ${pol.droppedTopics.join('; ')}.\n` : '';
-  return TEMPLATE({ task: taskId, lead, group, area, people, read: alreadyRead(tree, lead.people || [], vfs, lead.from), sources, pol, browser, exceptions, dropped, familyNotes });
+  return TEMPLATE({ task: taskId, lead, group, area, people, read: alreadyRead(tree, lead.people || [], vfs, lead.from), sources, pol, browser, exceptions, dropped, familyNotes, told: ownerWords(db, lead) });
 }
 
 // ---------- rounds ----------
@@ -589,11 +597,46 @@ export function decide(db, proposalId, approve, { by = 'admin', note = null, cha
     return { ...S.getProposal(db, proposalId), applied };
   }
   if (dryRun) return { ...p, dryRun: true, hint: hintFor(p, approve, apply) };
+  const effect = answerEffect(db, p, approve, by, note);
   if (approve) applyProposal(db, p, by);
   S.decideProposal(db, proposalId, approve ? 'approved' : 'rejected', by, note);
   db.audit(by, approve ? 'research.proposal.approve' : 'research.proposal.reject', 'proposal', proposalId, { kind: p.kind, title: p.title });
-  const hint = hintFor(p, approve, apply);
+  const hint = effect || hintFor(p, approve, apply);
   return { ...S.getProposal(db, proposalId), ...(hint ? { hint } : {}) };
+}
+
+/** Mark a finding as wrong in its research group: it stays on the person's page, with the mark. */
+function markFindingWrong(db, x, by, note) {
+  const file = `research/${x.group}.json`;
+  const vfs = dbVfs(db);
+  const doc = x.group && x.finding && vfs.exists(file) ? vfs.json(file) : null;
+  const f = Object.values(doc?.people || {}).flatMap((p) => p.findings || []).find((y) => y.id === x.finding);
+  if (!f) return false;
+  f.rejected = { at: today(), by, ...(note ? { note } : {}) };
+  applyChanges(db, [{ path: file, bytes: JSON.stringify(doc, null, 2) }], { actor: by, action: 'research.finding.reject' });
+  return true;
+}
+
+/**
+ * What the owner's answer does beyond being recorded; none of it touches the tree. A finding they reject
+ * is marked as wrong. A website they reject is not used again (off limits), one they approve is no longer
+ * new. An agent's answer has no such effect: a finding it rejected is marked once the owner confirms it.
+ */
+function answerEffect(db, p, approve, by, note) {
+  const x = p.payload || {};
+  if (!['check-finding', 'source-review'].includes(p.kind)) return null;
+  if (isAgentActor(by)) return approve ? null : 'Recorded only: an agent\'s answer changes nothing until the owner gives it.';
+  if (p.kind === 'check-finding') {
+    if (approve) return null;
+    return markFindingWrong(db, x, by, note) ? 'The finding is marked as wrong on the person\'s page. The tree is unchanged.' : 'Recorded; the finding is no longer stored.';
+  }
+  const s = x.source && S.getSource(db, x.source);
+  if (!s) return null;
+  const patch = approve ? (s.state === 'new' ? { state: 'ok' } : null) : { access: 'forbidden' };
+  if (!patch) return null;
+  S.upsertSource(db, { ...s, ...patch });
+  db.audit(by, 'research.source.update', 'source', s.id, patch);
+  return approve ? null : `${s.name} is off limits for research from now on.`;
 }
 
 /** Kinds whose decision says what is true about the family: an agent's decision waits for the owner's confirmation. */
@@ -612,9 +655,32 @@ export function confirmDecision(db, proposalId, { by, note = null }) {
   const p = S.getProposal(db, proposalId);
   if (!p) throw new OrchestratorError(`There is no proposal ${proposalId}.`);
   if (!unconfirmed(db).some((x) => x.id === p.id)) throw new OrchestratorError(`Proposal ${proposalId} needs no confirmation.`);
+  if (p.kind === 'check-finding' && p.state === 'rejected') markFindingWrong(db, p.payload || {}, by, note);
   S.setProposalPayload(db, p.id, { ...p.payload, confirmed: { at: now(), by, ...(note ? { note } : {}) } });
   db.audit(by, 'research.proposal.confirm', 'proposal', p.id, { kind: p.kind, title: p.title, decidedBy: p.decided_by, state: p.state });
   return S.getProposal(db, p.id);
+}
+
+/** The owner decides themselves what an agent decided: back to the queue. Not once the tree was changed (undo that in the change log). */
+export function reopenDecision(db, proposalId, { by }) {
+  if (isAgentActor(by)) throw new OrchestratorError('Only the owner takes back a decision an agent made.');
+  const p = unconfirmed(db).find((x) => x.id === Number(proposalId));
+  if (!p) throw new OrchestratorError(`Proposal ${proposalId} is not an agent's decision that waits for you.`);
+  if (p.payload?.applied?.lines?.length) throw new OrchestratorError('This one changed the tree: undo the change in the change log.');
+  const { applied, ...payload } = p.payload || {};
+  S.reopenProposal(db, p.id, { ...payload, reopened: { at: now(), by, state: p.state, decidedBy: p.decided_by } });
+  db.audit(by, 'research.proposal.reopen', 'proposal', p.id, { kind: p.kind, title: p.title, decidedBy: p.decided_by, state: p.state });
+  return S.getProposal(db, p.id);
+}
+
+/** What the owner told the research, for a brief on this lead: answers to questions of its area, or of no lead. */
+function ownerWords(db, lead) {
+  const inArea = (id) => !id || id === lead.id || (lead.area && S.getLead(db, id)?.area === lead.area);
+  const line = (s) => String(s).replace(/\s+/g, ' ').trim().slice(0, 1500);
+  return [
+    ...(lead.ownerNote ? [`- About this lead${lead.ownerNoteAt ? ` (${lead.ownerNoteAt})` : ''}: ${line(lead.ownerNote)}`] : []),
+    ...S.answeredQuestions(db).filter((a) => !isAgentActor(a.by) && inArea(a.lead)).slice(0, 12).map((a) => `- Asked: "${line(a.question)}" Answer (${a.date}): ${line(a.answer)}`),
+  ];
 }
 
 function hintFor(p, approve, apply) {

@@ -191,7 +191,9 @@ Research results go in the database. These files are how they are written and re
   family of their own, or the id of a family of the person's, as the other parent of its children.
   When the person is the only parent of children in the tree and `family` is not given, the change is
   refused rather than guessing; approve it with `--family new|<id>` (or on Admin → Research,
-  **Accept, spouse in a family of their own**). Every part is optional.
+  **Yes, but not the parent of these children**). Every part is optional.
+  `rejected` (`{ at, by, note }`) marks a finding the owner called wrong: it stays on the person's page,
+  shown as wrong, and later rounds are told. The tree is not changed by it.
 - **`additions.json`**: people the research found that no imported tree has (ids start with `R-`),
   and families linking them. A family whose id is already in the tree can only gain children found
   by the research.
