@@ -73,6 +73,29 @@
       <p class="error" role="alert"></p>
       <p class="switch"><button type="button" class="linkish" data-to="pw" data-i18n>Sign in with your user name</button></p>
     </form>
+    <section id="unclaimed" hidden>
+      <p data-i18n>This site is new and has no owner yet. To set it up, open the link familykeeper showed when it started.</p>
+      <p class="hint"><span data-i18n>With Docker, this command shows it:</span><br><code>docker compose logs familykeeper</code></p>
+      <p class="switch"><button type="button" class="linkish" data-to="code" data-i18n>I have a code</button></p>
+      <p class="error" role="alert"></p>
+    </section>
+    <form id="owner" hidden>
+      <p data-i18n>Welcome. This site is yours: choose how you sign in, and what the site is called. You can change it all later.</p>
+      <div class="field"><label for="o-name" data-i18n>Your name</label>
+        <input id="o-name" name="name" autocomplete="name" maxlength="80" required></div>
+      <div class="field"><label for="o-login" data-i18n>User name</label>
+        <input id="o-login" name="login" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="100" required></div>
+      <div class="field"><label for="o-new1" data-i18n>Password</label>
+        <input id="o-new1" name="password" type="password" autocomplete="new-password" minlength="10" required aria-describedby="o-hint">
+        <p class="hint" id="o-hint" data-i18n>At least 10 characters. A few words in a row are easy to remember.</p></div>
+      <div class="field"><label for="o-new2" data-i18n>The same password again</label>
+        <input id="o-new2" name="password2" type="password" autocomplete="new-password" minlength="10" required></div>
+      <div class="field"><label for="o-title" data-i18n>The name of the site</label>
+        <input id="o-title" name="title" autocomplete="off" maxlength="200" aria-describedby="o-title-hint">
+        <p class="hint" id="o-title-hint" data-i18n>For example: The Hartwell family. You can leave it empty.</p></div>
+      <button type="submit" data-i18n>Start the site</button>
+      <p class="error" role="alert"></p>
+    </form>
     <form id="setup" hidden>
       <p><span data-i18n>Choose your password. From now on you sign in with it and your user name:</span> <strong id="setup-login"></strong></p>
       <input type="text" name="username" id="setup-user" autocomplete="username" hidden>

@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // familykeeper: the command line.
 //
-//   familykeeper init [--demo] [--force]         a new database (the demo family with --demo); prints an admin sign-in code once
+//   familykeeper init [--demo] [--force]         a new database (the demo family with --demo); prints an admin sign-in code
+//                                                once. Not needed for a new site: serve makes the database itself
 //   familykeeper status                          the database in numbers
 //   familykeeper serve [--static] [--port N] [--host H]   the web server (server/server.mjs): the site live from
-//                                                the database; --static serves a build (dist/) instead
+//                                                the database; --static serves a build (dist/) instead. With no
+//                                                database yet it makes one and prints the link to set the site up
 //                                                (--base /family: the site is under a path of its domain)
 //   familykeeper demo [--port N] [--host H] [--base /demo]   the made-up demo family as a public demo: anyone looks
 //                                                around as a guest, nothing can be changed, nobody can sign in.
@@ -43,7 +45,8 @@
 //   familykeeper import enrichment <file.json>   photo details, tags and links for people already in the tree
 //   familykeeper import external-tree <file.json>   another family tree joined on (docs/formats.md)
 //   familykeeper import <adapter-command> …      an installed adapter's own import (adapters/<name>)
-//   familykeeper import photos <dir> [--into media/photos]   add photo files
+//   familykeeper import photos <dir> [--into media/photos]   add photo files; the ones the GEDCOM names go on
+//                                                their people, found by path or by name, before or after the GEDCOM
 //   familykeeper import folder <dir> <path> [--replace]      put a folder from disk into the data folder
 //
 //   familykeeper research list                   the research groups
@@ -102,9 +105,11 @@
 //
 // Every command takes --db <file>; otherwise the database is found as described in core/config.mjs.
 
+import '../core/need-node.mjs';   // first: is Node new enough, are the packages here
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { explain } from '../core/explain.mjs';
 import { resolveConfig, liveSiteOf } from '../core/config.mjs';
 import { cliActor as actorFor } from '../core/research/agents.mjs';
 
@@ -121,6 +126,15 @@ const dryRun = flags.has('--dry-run'), force = flags.has('--force');
 const [cmd, ...rest] = words;
 const config = resolveConfig();
 const mb = (n) => `${(n / 1048576).toFixed(1)} MB`;
+
+// A failure we have words for, and every error this program throws itself (a plain Error with a sentence),
+// is shown as that sentence. Anything else is a fault of familykeeper's: the stack helps to report it.
+process.on('uncaughtException', (e) => {
+  const said = explain(e, { db: config.db, port: opt('port') || process.env.PORT || 5175, host: opt('host') || process.env.HOST });
+  const ours = e?.constructor === Error && !e.code && !['serve', 'demo'].includes(cmd);
+  console.error(said || (ours && !process.env.FAMILYKEEPER_DEBUG ? e.message : e));
+  process.exit(1);
+});
 const adapterList = async () => (await import('../core/adapters.mjs')).adapters().filter((a) => a.importCommand);
 const adapterCommands = cmd === 'import' ? await adapterList() : [];
 const adapterImport = (name) => adapterCommands.find((a) => a.importCommand.name === name)?.importCommand || null;
@@ -128,7 +142,7 @@ const adapterImport = (name) => adapterCommands.find((a) => a.importCommand.name
 async function db() {
   const { openDb } = await import('../core/db.mjs');
   if (!fs.existsSync(config.db) && !['migrate-legacy', 'restore', 'init'].includes(cmd)) {
-    throw new Error(`No database at ${config.db}. Create one with: familykeeper init [--demo]`);
+    throw new Error(`No database at ${config.db}.\nIf you have one, say where: --db <file>, or "db" in familykeeper.json. For a new site, start it: familykeeper serve`);
   }
   return openDb(config.db);
 }
@@ -138,7 +152,15 @@ async function report(r, what) {
   const { formatReport } = await import('../core/impact.mjs');
   if (r.warnings?.length) console.log(`Warnings:\n  ${r.warnings.join('\n  ')}`);
   console.log(`${r.dryRun ? 'Dry run, nothing stored. It would change' : `Stored ${what}. Changed`}: ${r.written.length} file(s) written, ${r.removed.length} removed.`);
-  console.log(formatReport(r.report));
+  const m = r.media;   // photos and files the tree names (core/media-link.mjs)
+  if (!(m?.linked && r.report.unchanged)) console.log(formatReport(r.report));
+  if (m?.named) {
+    if (m.linked) console.log(`${m.linked} ${m.linked === 1 ? 'photo or file is' : 'photos and files are'} now on their people.`);
+    console.log(`The tree names ${m.named} ${m.named === 1 ? 'photo or file' : 'photos and files'}: ${m.here} here, ${m.named - m.here} not.`);
+    if (m.unclear.length) console.log(`More than one file fits (put the right one on the person's page):\n  ${m.unclear.slice(0, 10).join('\n  ')}`);
+    const rest = m.missing.filter((f) => !m.unclear.includes(f));
+    if (rest.length) console.log(`Not found by name:\n  ${rest.slice(0, 10).join('\n  ')}${rest.length > 10 ? `\n  and ${rest.length - 10} more` : ''}\nAdd them with: familykeeper import photos <folder>`);
+  }
 }
 
 /** Run a change; print a rejected change's reasons instead of a stack trace. */
@@ -165,7 +187,7 @@ switch (cmd) {
   case 'init': {
     // a new database; --demo fills it with the made-up demo family. The sign-in codes are shown
     // here once, on this terminal only (they are stored hashed).
-    if (fs.existsSync(config.db) && !force) throw new Error(`${config.db} exists already (use --force to start again; that deletes it)`);
+    if (fs.existsSync(config.db) && !force) throw new Error(`There is a database at ${config.db} already: familykeeper serve starts the site on it.\n(init --force starts again with an empty one, and deletes this one.)`);
     for (const ext of ['', '-wal', '-shm']) fs.rmSync(config.db + ext, { force: true });
     fs.mkdirSync(path.dirname(config.db), { recursive: true });
     const d = await db();
@@ -190,7 +212,7 @@ switch (cmd) {
   case 'user': case 'ai-date': case 'make-tasks': case 'import-answers': await import('../server/cli.mjs'); break;
 
   case 'status': {
-    if (!fs.existsSync(config.db)) { console.log(`No database at ${config.db}. Create one with: familykeeper migrate-legacy <project-dir>`); break; }
+    if (!fs.existsSync(config.db)) { console.log(`No database at ${config.db}.\nIf you have one, say where: --db <file>, or "db" in familykeeper.json. For a new site, start it: familykeeper serve`); break; }
     const d = await db();
     const { treeStatus } = await import('../core/materialize.mjs');
     const n = (sql) => d.raw.prepare(sql).get();
@@ -214,7 +236,7 @@ switch (cmd) {
     console.log(`backups    ${bs.configured ? `every ${bs.everyHours} h to ${bs.dir}, keeping ${bs.keep}` : 'not scheduled (familykeeper config set backup.dir <folder on another disk>)'}`);
     console.log(`           ${bs.last ? `last ${bs.last.at.slice(0, 16).replace('T', ' ')} (${bs.last.action})` : 'none yet'}${bs.warning ? `. ${bs.warning}` : ''}`);
     const users = d.raw.prepare("SELECT COUNT(*) n, SUM(role = 'admin') admins FROM users WHERE disabled_at IS NULL").get();
-    console.log(`sign-in    ${users.n ? `${users.n} ${users.n === 1 ? 'person' : 'people'} (${users.admins || 0} admin)` : 'no one yet (the server makes an admin account on first start)'}`);
+    console.log(`sign-in    ${users.n ? `${users.n} ${users.n === 1 ? 'person' : 'people'} (${users.admins || 0} admin)` : 'no one yet (familykeeper serve shows the link to set the site up)'}`);
     break;
   }
 
@@ -534,6 +556,10 @@ switch (cmd) {
     else if (sub === 'set' && k && v.length) {
       const { withImpact, formatReport } = await import('../core/impact.mjs');
       const value = v.join(' ');
+      if (k === 'backup.dir') {
+        const wrong = (await import('../core/explain.mjs')).folderProblem(path.resolve(path.dirname(config.db), value));
+        if (wrong) throw new Error(`Not saved. ${wrong}`);
+      }
       const { report: rep } = withImpact(d, () => { d.audit('cli', 'settings.set', 'setting', k, { from: d.setting(k), to: value }); d.setSetting(k, value); });
       console.log(`${k} = ${value}`);
       if (k.startsWith('pipeline.')) console.log(formatReport(rep));

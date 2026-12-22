@@ -32,7 +32,7 @@ export async function renderAdminUsers(app) {
           <label class="pe-field" for="us-login"><span>${t('User name')}</span><input id="us-login" name="login" required maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
           <label class="pe-field" for="us-role"><span>${t('Role')}</span><select id="us-role" name="role">${state.roles.map((r) => html`<option value="${r}">${role(r)}</option>`)}</select></label>
           <label class="pe-field wide" for="us-note"><span>${t('Note')} <span class="muted">${t('(optional, only admins see it)')}</span></span><input id="us-note" name="note" maxlength="300" autocomplete="off"></label>
-          <div class="wide"><button class="btn btn-primary">${t('Add and make a setup code')}</button></div>
+          <div class="wide"><button class="btn btn-primary">${t('Add and make an invitation')}</button></div>
         </form>
         <p class="us-add-out" aria-live="polite"></p>
     </section>
@@ -40,13 +40,18 @@ export async function renderAdminUsers(app) {
   const $ = (s) => app.querySelector(s);
 
   function reveal({ name, login }, code, expiresAt) {
-    $('.us-reveal').innerHTML = String(html`<section class="panel us-code" aria-labelledby="us-c"><h2 id="us-c">${t('The setup code for {name}', { name })}</h2>
-      <p class="us-code-value"><code>${code}</code> <button type="button" class="btn btn-small us-copy">${t('Copy')}</button></p>
-      <p>${th('Give it to {name} yourself (in person, by phone or in a private message). With it they sign in once, on the sign-in page under {haveCode}, and choose a password for the user name {login}. It works until {until}.', { name, haveCode: html`<em>${t('I have a code')}</em>`, login: html`<strong>${login}</strong>`, until: until(expiresAt) })}</p>
+    const base = (state.siteUrl || new URL('.', document.baseURI).href).replace(/\/$/, '');
+    const link = `${base}/login.html#code=${code}`;
+    const onlyHere = /^(localhost|127\.|\[::1\])/.test(new URL(base).hostname);
+    $('.us-reveal').innerHTML = String(html`<section class="panel us-code" aria-labelledby="us-c"><h2 id="us-c">${t('The invitation for {name}', { name })}</h2>
+      <p>${th('Send this link to {name} in a private message. It opens the site, where they choose a password for the user name {login}. It works once, until {until}.', { name, login: html`<strong>${login}</strong>`, until: until(expiresAt) })}</p>
+      <p class="ac-url"><input readonly class="us-link" value="${link}" aria-label="${t('The link for {name}', { name })}"> <button type="button" class="btn btn-small btn-primary us-copy">${t('Copy')}</button></p>
+      ${onlyHere ? html`<p class="dt-bad">${th('This link opens only on this computer, as the site has no address of its own yet. Set {key} on {data} once it has one, and make a new link with {reset}.', { key: html`<code>site.url</code>`, data: html`<a href="#/admin/data">${t('Admin → Data')}</a>`, reset: html`<em>${t('Reset sign-in')}</em>` })}</p>` : ''}
+      <p>${th('Or tell them the setup code, to type on the sign-in page under {haveCode}: {code}', { haveCode: html`<em>${t('I have a code')}</em>`, code: html`<code class="us-code-text">${code}</code>` })}</p>
       <p>${th('{shownOnce}: it is stored scrambled and cannot be looked up later. If it is lost or runs out, make a new one with {reset}.', { shownOnce: html`<strong>${t('It is shown only now')}</strong>`, reset: html`<em>${t('Reset sign-in')}</em>` })}</p>
       <p><button type="button" class="btn us-hide">${t('I have passed it on')}</button></p></section>`);
     $('.us-copy').addEventListener('click', async (e) => {
-      try { await navigator.clipboard.writeText(code); e.target.textContent = t('Copied'); } catch { e.target.textContent = t('Select and copy it'); }
+      try { await navigator.clipboard.writeText(link); e.target.textContent = t('Copied'); } catch { $('.us-link').select(); e.target.textContent = t('Select and copy it'); }
     });
     $('.us-hide').addEventListener('click', () => { $('.us-reveal').innerHTML = ''; });
     $('.us-reveal').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -70,7 +75,7 @@ export async function renderAdminUsers(app) {
       ${state.users.map((u) => {
         const self = me.userId === u.id;
         return html`<tr data-id="${u.id}" class="${u.disabledAt ? 'us-off' : ''}">
-          <td><strong>${u.name}</strong>${self ? html` <span class="badge">${t('you')}</span>` : ''}${u.disabledAt ? html` <span class="badge">${t('turned off')}</span>` : ''}${u.note ? html`<div class="muted small">${u.note}</div>` : ''}</td>
+          <td><input class="us-login us-name" value="${u.name}" maxlength="80" autocomplete="off" aria-label="${t('Name of {name}', { name: u.name })}">${self ? html` <span class="badge">${t('you')}</span>` : ''}${u.disabledAt ? html` <span class="badge">${t('turned off')}</span>` : ''}${u.note ? html`<div class="muted small">${u.note}</div>` : ''}</td>
           <td class="us-sign"><input class="us-login" value="${u.login || ''}" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="${t('User name of {name}', { name: u.name })}" ${u.disabledAt ? 'disabled' : ''}>
             <div class="muted small">${u.hasPassword ? t('with a password') : u.setupUntil ? t('setup code until {until}', { until: until(u.setupUntil) }) : u.hasCode ? t('with a personal code') : t('cannot sign in yet')}</div></td>
           <td><select class="us-role" aria-label="${t('Role of {name}', { name: u.name })}" ${self || u.disabledAt ? 'disabled' : ''}>${state.roles.map((r) => html`<option value="${r}" ${r === u.role ? 'selected' : ''}>${role(r)}</option>`)}</select></td>
@@ -86,7 +91,11 @@ export async function renderAdminUsers(app) {
     app.querySelectorAll('.us-table tr[data-id]').forEach((tr) => {
       const id = tr.dataset.id;
       const u = state.users.find((x) => String(x.id) === id);
-      tr.querySelector('.us-login').addEventListener('change', async (e) => {
+      tr.querySelector('.us-name').addEventListener('change', async (e) => {
+        try { await api(`/api/admin/users/${id}`, { method: 'PATCH', body: { name: e.target.value.trim() } }); await refresh(); }
+        catch (err) { alert(err.message); await refresh(); }
+      });
+      tr.querySelector('.us-sign .us-login').addEventListener('change', async (e) => {
         try { await api(`/api/admin/users/${id}`, { method: 'PATCH', body: { login: e.target.value.trim() || null } }); await refresh(); }
         catch (err) { alert(err.message); await refresh(); }
       });

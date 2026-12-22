@@ -73,7 +73,15 @@ async function birthPlacesByLocation(list, people) {
   if (top.length && list.isConnected) list.innerHTML = String(barsHtml(top));
 }
 
-/** A tree with nobody in it yet (familykeeper init): the first person, or a GEDCOM, starts it. */
+/** What is left to set up (views/setup-list.js), for the admins of a new site until they hide it. */
+function setupList(app) {
+  if (!API.whoAmI().setupOpen) return;
+  const box = document.createElement('div');
+  app.querySelector('.hero, .empty-start').after(box);
+  import('./setup-list.js').then((v) => v.renderSetupList(box)).catch((e) => console.error(e));
+}
+
+/** A tree with nobody in it yet: the first person, or a GEDCOM, starts it. */
 function renderEmpty(app) {
   const canAdd = API.hasServer() && API.canEdit();
   app.innerHTML = String(html`<section class="panel empty-start">
@@ -88,6 +96,7 @@ function renderEmpty(app) {
     const { openAddFirstPerson } = await import('./person-edit.js');
     openAddFirstPerson(e.currentTarget);
   });
+  setupList(app);
   document.title = D.site().title || t('Family tree');
 }
 
@@ -171,6 +180,7 @@ export function renderHome(app) {
     <p class="more-link"><a href="#/cloud">${t('All {n} photos in the image cloud →', { n: photoCount })}</a></p></section>` : ''}
   `);
   document.title = document.body.dataset.siteTitle;
+  setupList(app);
   const bars = app.querySelector('.bars');
   if (bars) birthPlacesByLocation(bars, visible);
 }

@@ -53,9 +53,21 @@ function parseHash() {
 
 const notice = (title, text) => () => { app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${title}</h1><p>${text}</p></section>`); };
 
+/** A link with someone's setup code (Admin → Users), opened in a browser where somebody is signed in already. */
+function codeLink(code) {
+  app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${t('Someone is signed in here')}</h1>
+    <p>${th('You are signed in as {name}. This link lets somebody new choose their password: sign out to use it here, or open it on their own phone or computer.', { name: html`<strong>${API.whoAmI().name}</strong>` })}</p>
+    <p><button type="button" class="btn btn-primary" data-use>${t('Sign out and use the link')}</button> <a class="btn" href="#/">${t('Go to the start page')}</a></p></section>`);
+  app.querySelector('[data-use]').addEventListener('click', async () => {
+    await fetch(API.at('/api/logout'), { method: 'POST', credentials: 'same-origin' });
+    location.href = `${API.at('/login.html')}#code=${encodeURIComponent(code)}`;
+  });
+}
+
 /** What a page is: { view } to load, then draw(module) (may return a promise); title, when it sets none itself. */
 function page({ parts, params }) {
   const [view, arg] = parts;
+  if (/^code=[\w-]+$/.test(view || '')) return { draw: () => codeLink(view.slice(5)), title: t('Someone is signed in here') };
   switch (view) {
     case undefined: case '': return { view: 'home', draw: (v) => v.renderHome(app) };
     case 'tree': return { view: 'tree', draw: (v) => v.renderTree(app, arg || D.startId()), title: t('Tree') };

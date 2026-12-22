@@ -1,13 +1,14 @@
 # familykeeper in a container. The database lives in the /data volume:
-#   docker compose run --rm familykeeper node bin/familykeeper.mjs init --demo   (once; note the codes)
-#   docker compose up -d
+# docs/setup.md is the way to use it, with compose.yaml. The first start makes the database and shows, in the
+# log, the link to set the site up.
 FROM node:24-slim
 WORKDIR /app
-ENV NODE_ENV=production FAMILYKEEPER_DB=/data/family.fkdb
+ENV NODE_ENV=production FAMILYKEEPER_DB=/data/family.fkdb FAMILYKEEPER_CONTAINER=1
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY . .
-RUN mkdir -p /data && chown node:node /data /app
+# `familykeeper` is the command line: docker compose exec familykeeper familykeeper status
+RUN mkdir -p /data && chown node:node /data /app && chmod +x bin/familykeeper.mjs && ln -s /app/bin/familykeeper.mjs /usr/local/bin/familykeeper
 USER node
 VOLUME /data
 EXPOSE 5175

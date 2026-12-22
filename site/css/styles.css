@@ -1247,6 +1247,15 @@ button.chip { font: inherit; cursor: pointer; }
 .us-reveal { margin: 0 clamp(.75rem, 3vw, 2rem); }
 .us-code { border-top-color: var(--accent); }
 .us-code-value code { font-size: 1.5rem; letter-spacing: .08em; padding: .2rem .6rem; background: var(--bg-2); border-radius: var(--radius-sm); }
+.us-code-text { letter-spacing: .06em; }
+.us-name { width: 100%; min-width: 9rem; font-weight: 600; }
+.setup-list ol { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .8rem; }
+.setup-list li { display: grid; grid-template-columns: 1.5rem 1fr; gap: .7rem; }
+.setup-list li p { margin: .15rem 0 0; }
+.setup-list li code { overflow-wrap: anywhere; }
+.setup-list li.done strong { color: var(--muted); font-weight: 500; }
+.su-mark { width: 1.4rem; height: 1.4rem; margin-top: .1rem; border: 1px solid var(--gold, var(--border)); border-radius: 50%; display: grid; place-items: center; font-size: .85rem; }
+.su-out:empty { display: none; }
 .us-off td { color: var(--muted); }
 .us-add { margin-bottom: .5rem; }
 .lg-filters select { margin-left: .3rem; }

@@ -33,7 +33,9 @@ import { createService } from './service.mjs';
 import { createAuth, createLimiter, atLeast } from './auth.mjs';
 import { cookie, isSecure, limitKey, parseCookies, proxyTrust } from 'keeperkit/http';
 import { createPeopleApi } from './people.mjs';
-import { isStored } from '../core/tree-store.mjs';
+import { isStored, startEmptyTree } from '../core/tree-store.mjs';
+import { explain, folderProblem } from '../core/explain.mjs';
+import { createSetupApi, setupOpen, siteUrlFromEnv } from './setup.mjs';
 import { createUsersApi } from './admin-users.mjs';
 import { resolveConfig } from '../core/config.mjs';
 import { createDataApi } from './admin-data.mjs';
@@ -63,19 +65,28 @@ const HOST = opt('host', process.env.HOST || '127.0.0.1');
 const BASE = basePath(opt('base', process.env.BASE_PATH || ''));
 const TRUST_PROXY = opt('trust-proxy', process.env.TRUST_PROXY || 'loopback');
 
+const NEW_DB = !DEMO && !fs.existsSync(CONFIG.db);
 const svc = createService(CONFIG.db);
 const auth = createAuth(svc.db, { cookiePath: `${BASE}/` });
 const limiter = createLimiter();
 const thumbs = createThumbs({ vfs: svc.vfs, cacheDir: CONFIG.cacheDir });
 
-// No one can sign in as admin (a new database): make an admin account and write its code to a
-// private file (never printed). The admin then adds the family on Admin → Users. A public demo has none.
+// A new database: an empty tree kept in it, so the site works from the first page on (what `familykeeper
+// init` does too).
+if (!DEMO && !auth.listUsers().length && !isStored(svc.db) && !svc.vfs.paths().length) startEmptyTree(svc.db, { actor: 'server' });
+// ... and an owner: whoever reads the link printed here (at every start until someone used it) becomes the
+// first admin. Nobody else can: the site shows nothing without it.
+const owner = DEMO ? null : await auth.ownerSetup();
+if (owner?.made) svc.db.audit('server', 'user.add', 'user', owner.user.id, { name: owner.user.name, role: owner.user.role });   // never the code
+
+// Nobody can sign in as admin in a database that had people in it (the last admin was turned off by hand, say):
+// make an admin account and write its code to a private file (never printed).
 if (!DEMO && !auth.hasAdmin()) {
   const { user, code } = await auth.addUser({ name: 'Admin', role: 'admin', note: 'Made on first start. Rename it to yourself.' }, 'server');
   svc.db.audit('server', 'user.add', 'user', user.id, { name: user.name, role: user.role });   // never the code
   const file = path.join(CONFIG.cacheDir, 'sign-in-code.txt');
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `An admin account made on first start. Sign in with this code, then delete this file.\nA new one: familykeeper user reset-code ${user.id}\n\n  ${code}\n`);
+  fs.writeFileSync(file, `An admin account made on first start. Sign in with this code, then delete this file.\nA new one: familykeeper user reset-code ${user.id}\n\n  ${code}\n`, { mode: 0o600 });
   console.log(`No admin account yet: made one and wrote its sign-in code to ${file} (read it, then delete the file)`);
 }
 
@@ -103,7 +114,7 @@ const BASE_HEADERS = {
 };
 let researchApi = null;
 let dataApi = null;   // made on first use (needs json/send, defined below)
-let usersApi = null, peopleApi = null, placesApi = null, duplicatesApi = null, mediaApi = null, memoriesApi = null;
+let setupApi = null, usersApi = null, peopleApi = null, placesApi = null, duplicatesApi = null, mediaApi = null, memoriesApi = null;
 
 function resolveFile(urlPath) {
   for (const [prefix, dir] of mounts) {
@@ -422,12 +433,13 @@ async function api(req, res, rawPath, who) {
   if (urlPath === '/api/me') {
     if (!who) return json(res, 200, { role: null });
     // signed in with a setup code: nothing but choosing the password
-    if (who.setup) return json(res, 200, { role: null, setup: { name: who.name, login: who.login } });
+    if (who.setup) return json(res, 200, { role: null, setup: who.owner ? { owner: true, title: svc.db.setting('site.title') || '' } : { name: who.name, login: who.login } });
     // canEdit: may add and change people (needs the tree kept in the database); live: the site reads the
     // tree from the database, so a change shows at once (not in a built dist/)
     // person: the user's own person in the tree (followed through merges); claim: the one they said is
     // them, waiting for an admin
     return json(res, 200, { role, name: who.name, userId: who.userId, ...(who.guest ? { guest: true } : {}), canEdit: atLeast(role, 'contributor') && isStored(svc.db), live: LIVE,
+      ...(role === 'admin' && setupOpen(svc.db) ? { setupOpen: true } : {}),   // the start page's list of what is left to set up
       person: livePerson(who.person), claim: livePerson(who.claim) });
   }
   // Your user name and password: from a setup code's session, or signed in (with the current password
@@ -439,18 +451,27 @@ async function api(req, res, rawPath, who) {
     if (limiter.blocked(ip)) return json(res, 429, { error: 'Too many wrong tries. Wait 15 minutes and try again.' });
     const b = (await readJson(req)) || {};
     let p;
-    try { p = await auth.setOwnSignIn(who.userId, { login: b.login, password: b.password, current: b.current, setup: who.setup, key: ip }); }
+    try { p = await auth.setOwnSignIn(who.userId, { name: b.name, login: b.login, password: b.password, current: b.current, setup: who.setup, key: ip }); }
     catch (e) {
       if (e.wrongPassword) { limiter.fail(ip); await new Promise((ok) => setTimeout(ok, 400)); }
       return json(res, e.status || 400, { error: e.message, min: e.min });
     }
     svc.db.audit(who.actor, 'user.sign-in', 'user', String(who.userId), { name: who.name, login: p.login, password: Boolean(b.password), setup: who.setup || undefined });   // never the password
+    if (who.owner) {
+      // the new site has its owner: its name, its address when the start said one, and the list of what is left to set up
+      const set = (k, v) => { svc.db.audit(who.actor, 'settings.set', 'setting', k, { from: svc.db.setting(k), to: v }); svc.db.setSetting(k, v); };
+      const title = String(b.title || '').trim().slice(0, 200);
+      if (title) set('site.title', title);
+      if (siteUrlFromEnv() && !svc.db.setting('site.url')) set('site.url', siteUrlFromEnv());
+      svc.db.setSetting('setup.open', '1');
+      svc.invalidate();
+    }
     // a new password ends the other sessions, and the apps connected with the old one
     if (b.password) connect.disconnectAll(who.userId, 'new password', who.actor);
     return json(res, 200, { login: p.login, hasPassword: p.hasPassword, role: p.role }, { 'Set-Cookie': [auth.cookieFor(req, p), ...signIns.remember(req, p.login)] });
   }
   // the sign-in page shows the site's name (only when the owner set one: site.title)
-  if (urlPath === '/api/title') return json(res, 200, { title: svc.db.setting('site.title') || null, locale: svc.db.setting('site.locale') || null, ...(DEMO ? { guest: true } : {}) });
+  if (urlPath === '/api/title') return json(res, 200, { title: svc.db.setting('site.title') || null, locale: svc.db.setting('site.locale') || null, ...(DEMO ? { guest: true } : {}), ...(!DEMO && auth.isUnclaimed() ? { unclaimed: true } : {}) });
   if (!role) return json(res, 401, { error: 'Sign in first.' });
 
   // the to-do page: checks on the tree and what waits elsewhere (contributors and admins)
@@ -642,6 +663,13 @@ async function api(req, res, rawPath, who) {
     return json(res, 404, { error: 'Not found' });
   }
 
+  if (seg[0] === 'setup') {
+    setupApi ||= createSetupApi({ svc, auth, json });
+    const handled = await setupApi(req, res, seg, who);
+    if (handled !== null) return handled;
+    return json(res, 405, { error: 'Not allowed' });
+  }
+
   if (seg[0] === 'duplicates') {
     duplicatesApi ||= (await import('./admin-duplicates.mjs')).createDuplicatesApi({ svc, json, readJson });
     const handled = await duplicatesApi(req, res, seg, query, who);
@@ -780,8 +808,19 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+server.on('error', (e) => {
+  const said = explain(e, { port: PORT, host: HOST });
+  if (!said) throw e;
+  console.error(said);
+  process.exit(1);
+});
 server.listen(PORT, HOST, () => {
+  if (NEW_DB) console.log(`New database: ${CONFIG.db}`);
   console.log(`familykeeper at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}${BASE}/  (${DEMO ? 'public demo: guests look around, nothing can be changed; ' : ''}${LIVE ? 'live: site and data from the database' : `built site in ${CONFIG.distDir}, --static`}; database ${CONFIG.db})`);
+  if (owner) console.log(ownerText());
+  const backupDir = DEMO ? null : backupState(svc.db).dir;
+  const noBackup = backupDir && folderProblem(backupDir);
+  if (noBackup) console.warn(`Backups cannot be written: ${noBackup}`);
   // camera data and thumbnails of newly imported photos ahead of the first visit
   if (LIVE) setTimeout(() => { svc.catalog.readExif().catch((e) => console.warn(`camera data: ${e.message}`)).finally(warmThumbs); }, 3000).unref();
   if (DEMO) {   // nothing to back up and nobody to write to; what the relatives wrote stays recent
@@ -792,6 +831,16 @@ server.listen(PORT, HOST, () => {
   setInterval(backupWhenDue, 10 * 60_000).unref();
   setInterval(digestWhenDue, 15 * 60_000).unref();
 });
+
+/** Where to set a new site up, for whoever started it. */
+function ownerText() {
+  const local = ['0.0.0.0', '::', '127.0.0.1', '::1', 'localhost'].includes(HOST);
+  const base = (process.env.SITE_URL || `http://${local ? 'localhost' : HOST}:${PORT}${BASE}`).replace(/\/+$/, '');
+  return ['', 'This site is new and has no owner yet. Open this link to set it up:', '',
+    `    ${base}/login.html#code=${owner.setupCode}`, '',
+    ...(new URL(base).hostname === 'localhost' && ['0.0.0.0', '::'].includes(HOST) ? ["(From another device, when the site is open to your network: put this machine's address in place of localhost.)"] : []),
+    'Keep the link to yourself: whoever uses it first owns the site. It works for a day, or until', 'familykeeper starts again and shows a new one.', ''].join('\n');
+}
 
 // The weekly e-mail (core/digest.mjs): when mail.* is set and someone asked for it, once a week.
 let sendingDigest = false;

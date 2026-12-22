@@ -11,7 +11,7 @@ const when = (iso) => (iso ? new Date(iso).toLocaleString(dateLocale(), { day: '
 const ACTIONS = {
   'files.upload': N_('uploaded'), 'files.remove': N_('removed'), 'files.put': N_('stored'), 'import.gedcom': N_('imported GEDCOM'), 'research.import': N_('research stored'),
   'research.import.remove': N_('research image removed'), 'research.brief': N_('research workspace'), 'settings.set': N_('setting changed'), 'settings.unset': N_('setting removed'),
-  'person.unlink': N_('family link taken out'), 'tree.store': N_('tree moved into the database'), 'tree.export': N_('tree exported as GEDCOM'),
+  'person.unlink': N_('family link taken out'), 'media.link': N_('photos put on their people'), 'setup.done': N_('setup list hidden'), 'tree.store': N_('tree moved into the database'), 'tree.export': N_('tree exported as GEDCOM'),
   'auth.code.change': N_('sign-in code changed'), 'backup': N_('backup'), 'backup.download': N_('backup downloaded'), 'restore': N_('restore'),
   'photo.tag.add': N_('person placed in photo'), 'photo.tag.update': N_('photo tag changed'), 'photo.tag.delete': N_('photo tag removed'),
   'photo.date.set': N_('photo date set'), 'photo.date.clear': N_('photo date cleared'),
@@ -93,15 +93,16 @@ export async function renderAdminData(app, params = {}) {
         })}</p>` : ''}
         <p class="muted small">${th('"Without sign-in secrets" leaves out the code hashes and session key, for a copy you hand to someone else. Restore with {restore}.', { restore: html`<code>familykeeper restore &lt;file&gt;</code>` })}</p>
       </section>
-      ${status.stored ? html`<section class="panel" aria-labelledby="dt-g"><h2 id="dt-g">GEDCOM</h2>
+      ${status.stored && !status.stored.empty ? html`<section class="panel" aria-labelledby="dt-g"><h2 id="dt-g">GEDCOM</h2>
         <p>${th('The tree is kept in the database since {when}: people are added and changed on their own pages, and every change is in the {log}. The imported files stay in the data folder as the record of where the tree came from; a new GEDCOM import would no longer change it.', { when: when(status.stored.at), log: html`<a href="#/admin/log?action=person.">${t('change log')}</a>` })}</p>
         <p class="dt-row"><a class="btn" href="api/admin/data/export.ged" download>${t('Download the tree as GEDCOM')}</a></p>
         <p class="muted small">${t('For another genealogy program: people, names, events, notes, photo references and families. Research findings stay here.')}</p>
-      </section>` : html`<section class="panel" aria-labelledby="dt-g"><h2 id="dt-g">${t('Import a new GEDCOM export')}</h2>
-        <p>${t('Replaces the imported tree. Corrections, people added by research, research findings, photo tags and dates stay; the preview shows anything that no longer attaches.')}</p>
+      </section>` : html`<section class="panel" aria-labelledby="dt-g"><h2 id="dt-g">${status.stored ? t('Import your tree') : t('Import a new GEDCOM export')}</h2>
+        <p>${status.stored ? t('Export your tree as a GEDCOM file (.ged) from the program or website you keep it in, and choose that file here. You see what it brings before anything is stored. This works while nobody has been added; after it, the tree is kept and changed here.')
+          : t('Replaces the imported tree. Corrections, people added by research, research findings, photo tags and dates stay; the preview shows anything that no longer attaches.')}</p>
         <p class="dt-row"><input type="file" accept=".ged" class="dt-ged" aria-label="${t('GEDCOM file')}"></p>
         <div class="dt-ged-out" aria-live="polite"></div>
-        <p class="muted small">${th('To add and change people on the site, keep the tree in the database: {cmd}. {download}.', { cmd: html`<code>familykeeper tree store</code>`, download: html`<a href="api/admin/data/export.ged" download>${t('Download the tree as GEDCOM')}</a>` })}</p>
+        ${status.stored ? '' : html`<p class="muted small">${th('To add and change people on the site, keep the tree in the database: {cmd}. {download}.', { cmd: html`<code>familykeeper tree store</code>`, download: html`<a href="api/admin/data/export.ged" download>${t('Download the tree as GEDCOM')}</a>` })}</p>`}
       </section>`}
       <section class="panel dt-settings" aria-labelledby="dt-set"><h2 id="dt-set">${t('Settings')}</h2><div class="dt-settings-body"></div></section>
       <section class="panel" aria-labelledby="dt-c"><h2 id="dt-c">${t('Sign-in')}</h2>
@@ -149,7 +150,7 @@ export async function renderAdminData(app, params = {}) {
     };
     const store = async (force = false) => {
       out.querySelector('.dt-go')?.setAttribute('disabled', '');
-      try { const r = await run(false, force); out.innerHTML = show(r, false); onDone?.(r); refresh(); }
+      try { const r = await run(false, force); out.innerHTML = show(r, false); if (onDone?.(r) !== 'left') refresh(); }
       catch (e) { fail(e, false); }
     };
     try {
@@ -165,7 +166,9 @@ export async function renderAdminData(app, params = {}) {
     const file = e.target.files[0];
     if (!file) return;
     const q = (dry) => `/api/admin/data/import-gedcom?name=${encodeURIComponent(file.name)}${dry ? '&dryRun=1' : ''}`;
-    previewThen($('.dt-ged-out'), (dry) => send(q(dry), { method: 'POST', body: file }), { what: t('Import it') });
+    previewThen($('.dt-ged-out'), (dry) => send(q(dry), { method: 'POST', body: file }), { what: t('Import it'),
+      // a new site's first tree: the pages have the people from now on
+      onDone: status.stored ? () => { import('../app.js').then((a) => a.reloadTree('#/')); return 'left'; } : undefined });
   });
 
   // ---------- settings ----------
