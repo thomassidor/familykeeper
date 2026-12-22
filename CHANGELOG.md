@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.11.0 (2026-12-22)
+
+No database change. Sites that exist keep working as they are: nothing below appears on them unless it says so.
+
+- **Setting up a new site is nine steps, in one guide: [docs/setup.md](docs/setup.md).** With Docker it takes one file,
+  `compose.yaml`, which now downloads the ready image. (In a copy of the repository `docker compose build` still builds
+  it.) What differs per machine goes in a `.env` file: `DOMAIN`, `COMPOSE_PROFILES=https`, `BACKUP_DIR`, `LISTEN` and
+  `SITE_PORT`.
+- **No `init` needed.** The first `familykeeper serve` (or `npm start`) makes the database and shows a link. Whoever opens it
+  first becomes the owner and chooses a name, a password and the site's name. There is no default password, and without
+  the link the site shows nothing. `familykeeper init` still works as before.
+- **Inviting someone is sending a link.** Admin → Users makes one that opens on *choose your password*. The setup code in
+  it can still be typed. On every site.
+- **A new site's start page lists what is left to set up**, for admins: photos, address, backups, family.
+- **Photos find their people whenever they come.** `familykeeper import photos` after the GEDCOM left them on nobody; now
+  they go on the people the GEDCOM names them for, by path or by file name, also from paths like
+  `C:\Users\…\anna.jpg`. It says which are missing. A big folder is no longer read into memory at once.
+- Admin → Data offers the GEDCOM import on a new, empty site. It was hidden there, though the start page pointed to it.
+- `familykeeper import gedcom --dry-run` works on a new site.
+- Admins can change people's names on Admin → Users.
+- **Failures say what to do**, without a stack trace: an old Node, packages not installed, a port in use, a folder that can't be
+  written in, a file that isn't there. `backup.dir` is checked when you set it.
+- In the container `familykeeper` is a command: `docker compose exec familykeeper familykeeper status`.
+
 ## 0.10.3 (2026-12-22)
 
 No database change.

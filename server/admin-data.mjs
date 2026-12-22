@@ -8,7 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { applyChanges, importGedcom, ChangeRejected } from '../core/imports.mjs';
 import { treeStatus, treeJson } from '../core/materialize.mjs';
-import { storedInfo, treeRevision } from '../core/tree-store.mjs';
+import { storedInfo, isEmptyStart, treeRevision } from '../core/tree-store.mjs';
 import { treeToGedcom } from '../core/gedcom-export.mjs';
 import { withImpact } from '../core/impact.mjs';
 import { backup } from '../core/backup.mjs';
@@ -18,6 +18,7 @@ import { isSecretKey } from '../core/db.mjs';
 import { cleanRel } from '../core/vfs.mjs';
 import { kindOf } from '../core/validate.mjs';
 import { adapters } from '../core/adapters.mjs';
+import { folderProblem } from '../core/explain.mjs';
 
 const MAX_UPLOAD = 64 * 1024 * 1024;
 const SETTING_KEY = /^[a-z][a-z0-9_.-]{1,80}$/i;
@@ -82,6 +83,8 @@ function distInfo(distDir) {
 
 export function createDataApi({ svc, config, auth, live, json, send, headers }) {
   const { db, vfs } = svc;
+  // setup.*: where the first setup stands (server/setup.mjs), nothing to change by hand
+  const shownSettings = () => Object.fromEntries(Object.entries(db.settings()).filter(([k]) => !k.startsWith('setup.')));
   const outcome = (res, r) => json(res, 200, { report: r.report, warnings: r.warnings, written: r.written, removed: r.removed, dryRun: r.dryRun });
   const rejected = (res, e) => json(res, 422, { error: 'Not stored: a check failed.', errors: e.errors, warnings: e.warnings });
   /** Media kept outside the database file (a sidecar or a folder): not in a downloaded backup. */
@@ -105,8 +108,8 @@ export function createDataApi({ svc, config, auth, live, json, send, headers }) 
         db: { file: config.db, bytes: fs.statSync(config.db).size, schema: db.schemaVersion() },
         files: { count: f.files, bytes: f.bytes, distinct: b.n, distinctBytes: b.bytes },
         tree: t,
-        stored: storedInfo(db) ? { ...storedInfo(db), revision: treeRevision(db) } : null,
-        settings: db.settings(),
+        stored: storedInfo(db) ? { ...storedInfo(db), revision: treeRevision(db), empty: isEmptyStart(db) } : null,   // empty: nobody added yet, so a GEDCOM may still come in
+        settings: shownSettings(),
         known: KNOWN_SETTINGS,
         site: live ? { mode: 'live' } : { mode: 'dist', dist: distInfo(config.distDir), lastDataChange: lastDataChange(db) },
         imports: db.importHistory(15),
@@ -179,12 +182,16 @@ export function createDataApi({ svc, config, auth, live, json, send, headers }) 
         const value = String(body.value ?? '').trim();
         if (!value || value.length > 2000) return json(res, 400, { error: 'Give a value (at most 2000 characters).' });
         if (key === 'pipeline.gedcom' && !vfs.exists(value)) return json(res, 400, { error: `There is no file ${value} in the data folder.` });
+        if (key === 'backup.dir') {
+          const wrong = folderProblem(path.resolve(path.dirname(db.file), value));
+          if (wrong) return json(res, 400, { error: `Not saved. ${wrong}` });
+        }
         const { report } = withImpact(db, () => { db.audit(actor, 'settings.set', 'setting', key, { from: db.setting(key), to: value }); db.setSetting(key, value); });
-        return json(res, 200, { report, settings: db.settings() });
+        return json(res, 200, { report, settings: shownSettings() });
       }
       if (m === 'DELETE') {
         const { report } = withImpact(db, () => { db.audit(actor, 'settings.unset', 'setting', key, { from: db.setting(key) }); db.deleteSetting(key); });
-        return json(res, 200, { report, settings: db.settings() });
+        return json(res, 200, { report, settings: shownSettings() });
       }
     }
 

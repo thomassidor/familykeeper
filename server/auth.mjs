@@ -62,13 +62,34 @@ export function createAuth(db, { cookiePath = '/' } = {}) {
     return u;
   };
 
+  // ---------- a new site's owner ----------
+  // A database nobody is in has no owner. The server makes the first admin account, without a password, and
+  // shows a setup code where only whoever runs it can see it (its own output). The code lets them choose
+  // their name, user name and password; until then the setting setup.admin says which account waits.
+  const waiting = () => { const id = Number(db.setting('setup.admin')); return id && users.get(id) && !users.get(id).hasPassword ? id : null; };
+  /** Whether the site is new and nobody has set it up yet. */
+  const isUnclaimed = () => waiting() != null;
+  /**
+   * For the server's start: a fresh setup code for the owner-to-be of a new database: { setupCode, expiresAt,
+   * made }. The last one shown is the one that works. Null once the site has an owner, and for every
+   * database that had anybody in it before.
+   */
+  async function ownerSetup() {
+    if (!waiting() && users.list().length) return null;
+    const made = !waiting();
+    const r = made ? await users.add({ name: 'Admin', role: 'admin', login: 'admin', setup: true }, 'server') : users.issueSetupCode(waiting());
+    if (made) db.setSetting('setup.admin', r.user.id);
+    return { user: publicUser(r.user), setupCode: r.setupCode, expiresAt: r.expiresAt, made };
+  }
+
   /** Whether anyone can sign in as admin: an active admin account. */
   const hasAdmin = () => users.countAtLeast('admin') > 0;
 
   // ---------- people ----------
   // from keeperkit's user (the app's own columns are in .row) or a row of the table
-  // A setup code's session (mustSetPassword) has no role: it may only choose the password (setup: true).
-  const principalOf = (u) => ({ role: u.mustSetPassword ? null : u.role, setup: Boolean(u.mustSetPassword), userId: u.id, name: u.name, actor: `user:${u.id}`,
+  // A setup code's session (mustSetPassword) has no role: it may only choose the password (setup: true). The
+  // new site's owner-to-be (owner: true) chooses their name and user name with it.
+  const principalOf = (u) => ({ role: u.mustSetPassword ? null : u.role, setup: Boolean(u.mustSetPassword), ...(u.mustSetPassword && waiting() === u.id ? { owner: true } : {}), userId: u.id, name: u.name, actor: `user:${u.id}`,
     login: u.login ?? null, hasPassword: Boolean(u.hasPassword), hasCode: Boolean(u.hasCode),
     person: (u.row ?? u).person_id || null, claim: (u.row ?? u).person_claim || null });
   /** What an admin may see of a user (keeperkit's user, or a row of the table as it was): never the code columns. */
@@ -113,16 +134,21 @@ export function createAuth(db, { cookiePath = '/' } = {}) {
    * sessions end. Resolves the principal to sign this browser in as again.
    */
   const setOwnSignIn = (id, fields) => inWords(() => setOwnSignInNow(id, fields));
-  async function setOwnSignInNow(id, { login, password, current, setup = false, key = null }) {
+  async function setOwnSignInNow(id, { name, login, password, current, setup = false, key = null }) {
     const u = users.get(id);
     if (!u) throw Object.assign(new Error('No such user.'), { status: 404 });
     if (!setup && u.hasPassword && !(u.login && (await users.signInWithPassword(u.login, String(current ?? ''), { key })))) {
       throw Object.assign(new Error('That is not your current password.'), { status: 403, wrongPassword: true });
     }
+    const owner = setup && waiting() === u.id;
+    if (owner && !String(name || '').trim()) throw Object.assign(new Error('Write your name.'), { status: 400 });
+    if (owner && !String(login || '').trim()) throw Object.assign(new Error('Choose a user name.'), { status: 400 });
+    if (owner) users.update(id, { name: String(name).trim() });
     if (login != null && String(login).trim() && String(login).trim() !== u.login) users.update(id, { login });
     if (password != null && password !== '') await users.setPassword(id, String(password));
     else if (!users.get(id).hasPassword) throw Object.assign(new Error('Choose a password.'), { status: 400 });
     if (users.get(id).hasCode) users.removeCode(id);
+    if (owner) db.deleteSetting('setup.admin');
     return principalOf(users.get(id));
   }
   /** A new code for a user; the old one stops working and their sessions end. */
@@ -229,7 +255,7 @@ export function createAuth(db, { cookiePath = '/' } = {}) {
   const roleFromRequest = (req) => principalFromRequest(req)?.role || null;
 
   return {
-    hasAdmin, signIn, limitSignIns, cookieFor, clearCookie, principalFromRequest, roleFromRequest,
+    hasAdmin, isUnclaimed, ownerSetup, signIn, limitSignIns, cookieFor, clearCookie, principalFromRequest, roleFromRequest,
     addUser, resetCode, resetSignIn, setOwnSignIn, updateUser, setDisabled, setPerson, setClaim, mailOf, setMail, digestUsers, calendarPath, userForCalendar, listUsers, getUser, actorName,
   };
 }

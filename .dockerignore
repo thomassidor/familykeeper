@@ -10,3 +10,7 @@ dist
 familykeeper.json
 adapters
 website
+import
+backups
+compose.yaml
+.env

@@ -1,23 +1,40 @@
-# familykeeper in a container; docs/deploying.md explains each step.
-#   docker compose run --rm familykeeper node bin/familykeeper.mjs init --demo   (once; note the codes)
-#   docker compose up -d                                     the site on http://127.0.0.1:5175 only
-#   DOMAIN=family.example.org docker compose --profile https up -d   with Caddy in front: HTTPS on 80/443
+# familykeeper with Docker. The whole way, step by step: docs/setup.md
+#   https://github.com/thomassidor/familykeeper/blob/main/docs/setup.md
+#
+#   docker compose up -d                      start it; it starts again by itself after a restart
+#   docker compose logs familykeeper          the first time: the link to set the site up
+#   docker compose pull && docker compose up -d       a newer version (make a backup first)
+#   docker compose exec familykeeper familykeeper status      any familykeeper command
+#
+# What you may want to change goes in a file named .env next to this one, never in here:
+#   DOMAIN=family.example.org    the site's own address. With the next line: HTTPS on it, with a certificate
+#   COMPOSE_PROFILES=https       that is fetched and renewed by itself (ports 80 and 443 must reach this machine)
+#   BACKUP_DIR=/mnt/disk2/familykeeper    where backups go, on another disk (default: the folder backups here)
+#   LISTEN=0.0.0.0               let the whole home network open it, without HTTPS (default: only this machine)
+#   SITE_PORT=5180               when another program has port 5175
 services:
   familykeeper:
-    build: .
+    image: ghcr.io/thomassidor/familykeeper:latest
+    build: .   # only in a copy of the repository: docker compose build
     ports:
-      - "127.0.0.1:5175:5175"   # only this machine; the world comes in through Caddy (or your own proxy)
+      - "${LISTEN:-127.0.0.1}:${SITE_PORT:-5175}:5175"   # the world comes in through Caddy (or your own proxy)
     environment:
-      # the proxy reaches the container from a private address; only this machine can reach the port
-      TRUST_PROXY: private
+      # Whose word is taken for where a visitor comes from (it counts wrong passwords). The proxy reaches the container
+      # from a private address, and only this machine can reach the port. With LISTEN the home network can too, and
+      # its addresses are private as well: then nobody's word is taken (LISTEN's own value matches no visitor).
+      TRUST_PROXY: ${LISTEN:-private}
+      # for the link that sets a new site up, and its site.url
+      SITE_URL: ${DOMAIN:+https://}${DOMAIN:-http://localhost:${SITE_PORT:-5175}}
     volumes:
       - familykeeper-data:/data
-      # scheduled backups: familykeeper config set backup.dir /backups (a folder on another disk)
+      # photos to bring in: familykeeper import photos /import
+      - ./import:/import:ro
+      # scheduled backups, once they are turned on: backup.dir = /backups
       - ${BACKUP_DIR:-./backups}:/backups
     restart: unless-stopped
 
   # HTTPS with a certificate from Let's Encrypt, renewed by itself. Needs DOMAIN (the site's name) pointing at this machine
-  # and ports 80 and 443 open to it. Only started with --profile https.
+  # and ports 80 and 443 open to it. Only started with COMPOSE_PROFILES=https (or --profile https).
   caddy:
     image: caddy:2
     profiles: [https]

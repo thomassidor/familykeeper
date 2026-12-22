@@ -86,6 +86,10 @@ jobs:
           for i in $(seq 1 30); do [ "$(docker inspect -f '{{.State.Health.Status}}' fk-ro)" = healthy ] && break; sleep 2; done
           test "$(docker inspect -f '{{.State.Health.Status}}' fk-ro)" = healthy
           docker logs fk-ro
+      - name: The setup guide (docs/setup.md), followed with Docker Compose from an empty folder
+        run: |
+          docker rm -f fk
+          node scripts/check-setup.mjs familykeeper
       - name: The image runs the public demo under a path, read-only and with no data folder
         run: |
           docker run -d --name fk-demo --user 10375:10375 --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \

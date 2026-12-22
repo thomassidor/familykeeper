@@ -56,7 +56,8 @@ switch (cmd) {
     const [sub, a, b] = words;
     const how = (u) => (u.hasPassword ? `user name ${u.login}` : u.setupUntil ? `setup code until ${u.setupUntil.slice(0, 16).replace('T', ' ')} UTC` : u.hasCode ? 'personal code' : 'cannot sign in');
     const show = (u) => `${String(u.id).padStart(3)}  ${u.role.padEnd(11)} ${u.name}  (${how(u)})${u.disabledAt ? '  (turned off)' : ''}${u.lastSeenAt ? `  last seen ${u.lastSeenAt.slice(0, 10)}` : ''}`;
-    const setupLine = (user, setupCode, expiresAt) => `${user.name} signs in once with this setup code and chooses a password for the user name ${user.login}\n(shown once; it is not kept; it works until ${expiresAt.slice(0, 16).replace('T', ' ')} UTC):\n  ${setupCode}`;
+    const url = (svc.db.setting('site.url') || '').replace(/\/+$/, '');
+    const setupLine = (user, setupCode, expiresAt) => `${user.name} signs in once with this setup code and chooses a password for the user name ${user.login}\n(shown once; it is not kept; it works until ${expiresAt.slice(0, 16).replace('T', ' ')} UTC):\n  ${setupCode}${url ? `\nor by opening this link:\n  ${url}/login.html#code=${setupCode}` : ''}`;
     if (!sub || sub === 'list') {
       const users = auth.listUsers();
       console.log(users.length ? users.map(show).join('\n') : 'No personal accounts yet. Add one with: familykeeper user add <name> --role admin');

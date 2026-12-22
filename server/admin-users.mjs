@@ -40,7 +40,7 @@ export function createUsersApi({ svc, auth, json, readJson, connect = null }) {
     const body = m === 'POST' || m === 'PATCH' ? await readJson(req).catch(() => ({})) : {};
     const self = (id) => Number(id) === who.userId;
 
-    if (!a && m === 'GET') return json(res, 200, { users: auth.listUsers(), roles: ROLES, me: who });
+    if (!a && m === 'GET') return json(res, 200, { users: auth.listUsers(), roles: ROLES, me: who, siteUrl: db.setting('site.url') || null });   // siteUrl: where an invitation's link goes
 
     if (!a && m === 'POST') {
       const { user, code, setupCode, expiresAt } = await auth.addUser({ name: body.name, login: body.login, role: body.role || 'viewer', note: body.note }, who.actor);

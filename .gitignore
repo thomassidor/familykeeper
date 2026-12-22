@@ -4,6 +4,10 @@ dist/
 .familykeeper-cache/
 .env
 
+# the folders compose.yaml mounts
+/import/
+/backups/
+
 # your database and its media: back them up with `familykeeper backup`, never commit them
 *.fkdb
 *.fkdb-wal

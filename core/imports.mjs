@@ -11,7 +11,8 @@ import { dbVfs, cleanRel, sha256 } from './vfs.mjs';
 import { validateFile, kindOf } from './validate.mjs';
 import { preview, withImpact } from './impact.mjs';
 import { gedcomToTree } from '../importers/gedcom/gedcom.mjs';
-import { storedInfo, isEmptyStart, dropEmptyStart, startEmptyTree, storeTree } from './tree-store.mjs';
+import { storedInfo, isStored, isEmptyStart, dropEmptyStart, startEmptyTree, storeTree } from './tree-store.mjs';
+import { linkMedia } from './media-link.mjs';
 
 // files that only feed the import pipeline: once the tree is kept in the database they change nothing
 const IMPORT_ONLY = (kind) => kind && kind !== 'json' && kind !== 'research-group';
@@ -46,7 +47,13 @@ export function applyChanges(db, changes, { actor = 'cli', action = 'files.put',
     return { path: p, bytes: Buffer.isBuffer(c.bytes) ? c.bytes : Buffer.from(String(c.bytes), 'utf8') };
   });
   // an empty start nobody has added to: a GEDCOM import fills it, and the tree is kept in the database again
-  const fillsEmpty = !dryRun && isEmptyStart(db) && norm.some((c) => !c.remove && IMPORT_ONLY(kindOf(c.path)));
+  const fillsEmpty = isEmptyStart(db) && norm.some((c) => !c.remove && IMPORT_ONLY(kindOf(c.path)));
+  if (fillsEmpty && dryRun) {
+    // the same check, on the database as the import would find it; put back whatever happens
+    db.raw.exec('SAVEPOINT empty_start');
+    try { dropEmptyStart(db); return applyChanges(db, changes, { actor, action, dryRun, settings, force }); }
+    finally { db.raw.exec('ROLLBACK TO empty_start; RELEASE empty_start'); }
+  }
   if (fillsEmpty) {
     const was = storedInfo(db);
     dropEmptyStart(db);
@@ -54,7 +61,7 @@ export function applyChanges(db, changes, { actor = 'cli', action = 'files.put',
       const r = applyChanges(db, changes, { actor, action, dryRun, settings, before, after, force });
       const kept = storeTree(db, { actor });
       db.audit(actor, 'tree.store', 'tree', null, { people: kept.people, families: kept.families, fromEmptyStart: was.at });
-      return { ...r, stored: kept };
+      return { ...r, stored: kept, media: linkMedia(db, { actor }) };
     } catch (e) {
       if (!storedInfo(db)) startEmptyTree(db, { actor: was.by });
       throw e;
@@ -159,15 +166,27 @@ export function importFolder(db, dir, prefix, { kind = 'folder', replace = false
   if (!p) throw new ChangeRejected([`bad folder: ${prefix}`]);
   if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) throw new ChangeRejected([`no folder ${dir}`]);
   const files = walkDir(dir).filter(filter);
-  const changes = files.map((rel) => ({ path: `${p}/${rel}`, bytes: fs.readFileSync(path.join(dir, rel)) }));
+  // a photo or film goes into the store one at a time, never the whole folder in memory; the files that are
+  // checked (kindOf) are few and small
+  const store = dbVfs(db).store;
+  const changes = files.map((rel) => {
+    const to = `${p}/${rel}`, bytes = fs.readFileSync(path.join(dir, rel));
+    return kindOf(cleanRel(to) || to) ? { path: to, bytes } : { path: to, sha: store.put(bytes) };
+  });
   if (replace) {
     const keep = new Set(changes.map((c) => c.path));
     for (const old of dbVfs(db).paths().filter((x) => x.startsWith(`${p}/`) && !keep.has(x))) changes.push({ path: old, remove: true });
   }
-  return applyChanges(db, changes, {
-    actor, action: `import.${kind}`, dryRun,
-    after: (d) => d.recordImport(kind, { label: label || path.basename(path.resolve(dir)), path: p, actor, stats: { files: files.length } }),
-  });
+  let r;
+  try {
+    r = applyChanges(db, changes, {
+      actor, action: `import.${kind}`, dryRun,
+      after: (d) => d.recordImport(kind, { label: label || path.basename(path.resolve(dir)), path: p, actor, stats: { files: files.length } }),
+    });
+  } catch (e) { store.dropOrphans(); throw e; }
+  if (dryRun) { store.dropOrphans(); return r; }
+  // photos that come after the tree find their people now (before it, the import finds them)
+  return isStored(db) ? { ...r, media: linkMedia(db, { actor }) } : r;
 }
 
 export const IMAGE = /\.(jpe?g|png|gif|bmp|webp|tiff?)$/i;

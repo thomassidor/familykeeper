@@ -28,33 +28,51 @@ familykeeper database (family.fkdb)
                familykeeper serve (site + admin)     familykeeper build -> dist/
 ```
 
-## Quick start
+## Set it up
 
-Requires Node 22.13+ (tested with Node 24; the database uses the built-in `node:sqlite`).
+You need a machine that stays on and [Docker](https://docs.docker.com/get-started/get-docker/). Then:
 
 ```sh
+mkdir -p familykeeper/import familykeeper/backups && cd familykeeper
+curl -fO https://raw.githubusercontent.com/thomassidor/familykeeper/main/compose.yaml
+docker compose up -d
+docker compose logs familykeeper       # shows a link: open it to choose your name and password
+```
+
+The rest is in the browser: import the GEDCOM file of a tree you have (or add the first person), and invite the family
+with a link each. The start page lists what is left to do.
+
+**[The setup guide](docs/setup.md)** goes through it step by step, also on Windows and a NAS: what you should see, your
+photos, an address with HTTPS, backups, updating, and what to do when something goes wrong.
+
+Only want to look? The [live demo](https://familykeeper.thomassidor.com/demo/) needs nothing installed.
+
+### Without Docker
+
+With Node 22.13 or newer (tested with Node 24; the database uses the built-in `node:sqlite`):
+
+```sh
+git clone https://github.com/thomassidor/familykeeper
+cd familykeeper
 npm install
-node bin/familykeeper.mjs init --demo        # a database with a made-up demo family; prints two sign-in codes once
-node bin/familykeeper.mjs serve              # http://127.0.0.1:5175/
+npm start                              # makes the database family.fkdb here, and shows the link to set it up
 ```
 
-Or only look around in the demo family, without a sign-in and without keeping anything: `node bin/familykeeper.mjs demo`.
-That is what the [live demo](https://familykeeper.thomassidor.com/demo/) runs; you can put one
-online too ([docs/deploying.md](docs/deploying.md#a-public-demo)).
-
-With your own family instead, start from nothing: `init`, `serve`, sign in with the admin code (under
-*I have a code*), choose your user name and password, and choose **Add the first person** on the start page. Or bring a tree you have:
+`familykeeper …` in this documentation is then `npx familykeeper …` in that folder (with Docker: `docker compose exec
+familykeeper familykeeper …`). To bring a tree and its photos from the command line, in any order:
 
 ```sh
-node bin/familykeeper.mjs init               # an empty tree; note the sign-in codes it prints
-node bin/familykeeper.mjs import gedcom my-family.ged --dry-run   # what it would add
-node bin/familykeeper.mjs import gedcom my-family.ged
-node bin/familykeeper.mjs import folder photos/ media             # the files the GEDCOM's OBJE/FILE lines name
-node bin/familykeeper.mjs config set site.title "The Hartwell family"
-node bin/familykeeper.mjs serve
+familykeeper import gedcom my-family.ged --dry-run   # what it would add
+familykeeper import gedcom my-family.ged
+familykeeper import photos photos/                   # they find their people by the file names in the GEDCOM
 ```
 
-Run `node bin/familykeeper.mjs` alone for every command. `npm test` runs the tests.
+To look around in the made-up demo family on your own machine, without a sign-in and without keeping anything:
+`npx familykeeper demo`. That is what the live demo runs; you can put one online too
+([docs/deploying.md](docs/deploying.md#a-public-demo)). `npx familykeeper init --demo --db demo.fkdb` makes a demo family you
+can change, and prints a code to sign in with (`npx familykeeper serve --db demo.fkdb`).
+
+Run `familykeeper` alone for every command. `npm test` runs the tests.
 
 `--host 0.0.0.0` makes the server reachable from other devices; put it behind HTTPS before exposing it
 to the internet. Behind a reverse proxy, `--trust-proxy` (or `TRUST_PROXY`) says whose `X-Forwarded-For`
@@ -73,16 +91,16 @@ Everyone signs in with their own user name and password, and has one of three ro
 | **Admin** | also manage users, photos, research, data and settings |
 
 Add people on **Admin → Users** with a name and a user name, or with `familykeeper user add "Anna"
---login anna --role contributor`. You get a **setup code**, shown once and good for a day: give it to
-Anna, who signs in with it (under *I have a code*) and chooses her password. A forgotten password:
-**Reset sign-in** (or `familykeeper user reset-sign-in <id>`) stops the old one and makes a new setup
-code. A new role takes effect at once; turning an account off signs that person out. Accounts are
+--login anna --role contributor`. You get a **link**, shown once and good for a day: send it to
+Anna, who opens it and chooses her password. (Or tell her the setup code in it, for *I have a code* on
+the sign-in page.) A forgotten password: **Reset sign-in** (or `familykeeper user reset-sign-in <id>`)
+stops the old one and makes a new link. A new role takes effect at once; turning an account off signs that person out. Accounts are
 turned off, never deleted, so the change log can always say who did what.
 
-`init` makes the first account, an admin, and prints a sign-in code once. Sign in with it, and **Your
-account** asks you to choose a user name and password; the code then stops working. Rename the account
-to yourself on **Admin → Users** and add the family from there. Personal codes from older versions keep
-working the same way until their owner chooses a password. No account is shared by several people, so
+The first account is the owner's, an admin: whoever opens the link the first start shows chooses its name, user name and
+password. Until then the site shows nothing to anyone. (`familykeeper init` makes a database without starting the site
+and prints a sign-in code instead.) Personal codes, from there and from older versions, keep working until
+their owner chooses a password. No account is shared by several people, so
 every change in the log has a name.
 
 **Every change is logged**: who made it, when, and what it was, with the value before and after. See it
@@ -562,9 +580,9 @@ after it starts; both keep them in the cache folder, by the photo's content hash
 
 Run `familykeeper serve` on a machine that has the database, behind HTTPS (a reverse proxy such as
 Caddy). It serves the site straight from the database, so every change shows at once and there is
-nothing to build. **[docs/deploying.md](docs/deploying.md)** walks through it: a machine with Node or
-containers (`compose.yaml` starts Caddy too with `--profile https`), HTTPS, backups that leave the
-machine, updating, and a restore drill. `familykeeper serve --static` serves a site made with `familykeeper build` instead;
+nothing to build. **[docs/setup.md](docs/setup.md)** does it with Docker, step by step.
+**[docs/deploying.md](docs/deploying.md)** has the other ways: a machine with Node, a hosting platform, a path of
+a domain, and backups that leave the machine. `familykeeper serve --static` serves a site made with `familykeeper build` instead;
 `dist/` alone also works on any static host, but without sign-in and admin pages, so only do that for
 a `--public` build.
 
@@ -580,6 +598,7 @@ server/                    web server, admin APIs, photo catalog, dating/ (AI pr
 site/                      the site: vanilla JS modules + CSS, no build step; map/ (the web map, routes)
 scripts/                   build-site.mjs and helpers; screenshots.mjs remakes docs/screenshots and website/img
 demo/                      the made-up demo family (make-demo.mjs writes it, draw.mjs draws its pictures)
+docs/setup.md              setting a site up, step by step; docs/deploying.md: the other ways
 docs/formats.md            every file format
 docs/screenshots/          the demo family, for this README
 website/                   the project's website (one static page, no script; see website/README.md)
