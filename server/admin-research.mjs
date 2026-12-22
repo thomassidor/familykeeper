@@ -7,8 +7,9 @@
 //   POST   round/close                    end the running round (tasks stop, what they recorded is kept)
 //   POST   tasks/:id/stop                 stop one task
 //   POST   proposals/:id/approve|reject   the needs-you queue   {note, apply?: false (a tree fix: only record it), family?: 'new' | id (where its spouse goes)}
+//   POST   proposals/:id/confirm|reopen   what an agent decided: it stands, or it goes back to the queue
 //   PUT    sources/:id     {state, access, policy, canary, notes}
-//   PUT    leads/:id       {state}
+//   PUT    leads/:id       {state, note?, answer? (what the owner tells the research about it)}
 
 import * as O from '../core/research/orchestrator.mjs';
 import * as S from '../core/research/store.mjs';
@@ -78,6 +79,10 @@ export function createResearchApi({ svc, json, readJson }) {
       try { return json(res, 200, O.confirmDecision(db, Number(b), { by: actor, note: body.note || null })); }
       catch (e) { return json(res, 409, { error: e.message }); }
     }
+    if (a === 'proposals' && b && c === 'reopen' && m === 'POST') {
+      try { return json(res, 200, O.reopenDecision(db, Number(b), { by: actor })); }
+      catch (e) { return json(res, 409, { error: e.message }); }
+    }
     if (a === 'proposals' && b && (c === 'approve' || c === 'reject') && m === 'POST') {
       try { return json(res, 200, O.decide(db, Number(b), c === 'approve', { by: actor, note: body.note || null, family: body.family || null, apply: body.apply !== false })); }
       catch (e) { return json(res, 409, { error: e.message }); }
@@ -111,7 +116,9 @@ export function createResearchApi({ svc, json, readJson }) {
       if (!LEAD_STATES.includes(body.state)) return json(res, 400, { error: `state: ${LEAD_STATES.join(', ')}` });
       if (!S.getLead(db, b)) return json(res, 404, { error: 'No such lead' });
       S.setLeadState(db, b, body.state, { note: body.note || null, waitUntil: body.waitUntil || null });
-      db.audit(actor, 'research.lead.state', 'lead', b, { state: body.state });
+      const answer = String(body.answer || '').trim().slice(0, 4000);
+      if (answer) S.setLeadFields(db, b, { ownerNote: answer, ownerNoteAt: new Date().toISOString().slice(0, 10) });
+      db.audit(actor, 'research.lead.state', 'lead', b, { state: body.state, ...(answer ? { answer } : {}) });
       return json(res, 200, S.getLead(db, b));
     }
     return null;
