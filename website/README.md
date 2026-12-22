@@ -10,6 +10,9 @@ Its one script is a visit counter, `/_tk/script.js`: tallykeeper, served from th
 the host (no cookies, nothing stored in the browser, no consent banner).
 A host without it answers 404 and the page works the same.
 
+*Try the demo family* opens `demo/`, the public demo (`familykeeper demo --base /demo`), which the host serves
+under the same address ([docs/deploying.md](../docs/deploying.md#a-public-demo)). It is not in this folder.
+
 - `index.html`, `style.css`: the page.
 - `mark.svg`, `mark-on-dark.svg`, `favicon.svg`: familykeeper's mark, copied from `site/img/`.
 - `fonts/`: Cormorant Garamond and Hanken Grotesk (latin), copied from `site/fonts/` (SIL Open Font License).

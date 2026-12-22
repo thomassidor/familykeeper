@@ -5,7 +5,8 @@ genealogy program, your photos and films, and whatever else you know. It gives y
 the family behind a sign-in, with a tree, life stories, every photo on one page, a timeline, a map of where
 the family lived and moved, and tools for dating photos and doing research. **Everything lives in one SQLite file**, so a backup is one file.
 
-**Website:** [familykeeper.thomassidor.com](https://familykeeper.thomassidor.com/)
+**Website:** [familykeeper.thomassidor.com](https://familykeeper.thomassidor.com/) ·
+**[Try the live demo](https://familykeeper.thomassidor.com/demo/)**: a made-up family, no sign-in
 
 | | |
 |---|---|
@@ -38,7 +39,8 @@ node bin/familykeeper.mjs serve              # http://127.0.0.1:5175/
 ```
 
 Or only look around in the demo family, without a sign-in and without keeping anything: `node bin/familykeeper.mjs demo`.
-That can also be put online for anyone to see ([docs/deploying.md](docs/deploying.md#a-public-demo)).
+That is what the [live demo](https://familykeeper.thomassidor.com/demo/) runs; you can put one
+online too ([docs/deploying.md](docs/deploying.md#a-public-demo)).
 
 With your own family instead, start from nothing: `init`, `serve`, sign in with the admin code (under
 *I have a code*), choose your user name and password, and choose **Add the first person** on the start page. Or bring a tree you have:
