@@ -139,10 +139,11 @@ async function sendData(req, res, urlPath, thumb, face = null) {
   const size = thumbs.sizes[thumb];
   if (size) {
     const box = face ? svc.faceBox(face, rel) : null;
-    const file = await thumbs.get(rel, size, box);
+    const cut = box && await thumbs.get(rel, size, box);
+    const file = cut || await thumbs.get(rel, size);
     if (file) {
       const st = await fs.promises.stat(file);
-      return sendBytes(req, res, { etag: box ? path.basename(file, '.jpg') : `${meta.sha256}-${size}`, type: 'image/jpeg', size: st.size, cache: MEDIA_CACHE,
+      return sendBytes(req, res, { etag: cut ? path.basename(file, '.jpg') : `${meta.sha256}-${size}`, type: 'image/jpeg', size: st.size, cache: MEDIA_CACHE,
         stream: ({ start, end }) => fs.createReadStream(file, { start, end }) });
     }
   }
@@ -811,8 +812,8 @@ function backupWhenDue() {
   });
 }
 
-// Make the thumbnails of every photo in the tree, and of the faces marked there, in the background, so pages full of photos are
-// quick on the first visit too (the ones a page asks for are made first, on request).
+// Make the thumbnails of every photo in the tree, and of the faces marked there, in the background, so
+// pages full of photos are quick on the first visit too (the ones a page asks for are made first, on request).
 function warmThumbs() {
   try {
     const tree = JSON.parse(svc.tree().json);

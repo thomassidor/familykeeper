@@ -63,12 +63,12 @@ export async function makeThumb(bytes, dest, size, box = null) {
 
 /**
  * Thumbnails on demand for the server. `vfs` is the data folder (core/vfs.mjs). `get(rel, size, box)`
- * (`box`: only the face there) resolves to the thumbnail's file path, or null when there is none to be had (not an image, or
- * it could not be read): then the photo itself is sent. A few are made at a time, each only once.
+ * (`box`: only the face there) resolves to the thumbnail's file path, or null when there is none to be had
+ * (not an image, or it could not be read): then the photo itself is sent. A few are made at a time, each only once.
  */
 export function createThumbs({ vfs, cacheDir, parallel = Math.max(1, Math.min(4, os.availableParallelism() - 1)) }) {
   const inFlight = new Map();   // dest -> promise
-  const failed = new Set();     // content hashes of photos sharp could not read: not tried again until restart
+  const failed = new Set();     // files sharp could not make: not tried again until restart
   const queue = [];
   let running = 0;
   const pump = () => {
@@ -85,7 +85,7 @@ export function createThumbs({ vfs, cacheDir, parallel = Math.max(1, Math.min(4,
     const meta = vfs.meta(rel);
     if (!meta) return Promise.resolve(null);
     const dest = thumbFile(cacheDir, meta.sha256, size, box);
-    if (failed.has(meta.sha256)) return Promise.resolve(null);
+    if (failed.has(dest)) return Promise.resolve(null);
     if (fs.existsSync(dest)) return Promise.resolve(dest);
     if (inFlight.has(dest)) return inFlight.get(dest);
     const p = schedule(async () => {
@@ -95,8 +95,8 @@ export function createThumbs({ vfs, cacheDir, parallel = Math.max(1, Math.min(4,
       await makeThumb(bytes, dest, size, box);
       return dest;
     }).catch((e) => {
-      if (!failed.has(meta.sha256)) console.warn(`thumbnail failed: ${rel}: ${e.message}`);
-      failed.add(meta.sha256);
+      console.warn(`thumbnail failed: ${rel}: ${e.message}`);
+      failed.add(dest);
       return null;
     }).finally(() => inFlight.delete(dest));
     inFlight.set(dest, p);
