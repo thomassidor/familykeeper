@@ -22,19 +22,22 @@ function fresh() {
 }
 
 // ---------- the direct line ----------
+/** A person and all of their ancestors, in every generation. */
+export function lineOf(start) {
+  const out = new Set();
+  const stack = [start];
+  while (stack.length) {
+    const id = stack.pop();
+    if (!id || out.has(id)) continue;
+    out.add(id);
+    for (const par of D.allParents(D.person(id))) stack.push(par.id);
+  }
+  return out;
+}
 /** The root person and all of their ancestors. */
 export function directLine() {
   fresh();
-  if (directSet) return directSet;
-  directSet = new Set();
-  const stack = [D.rootId()];
-  while (stack.length) {
-    const id = stack.pop();
-    if (!id || directSet.has(id)) continue;
-    directSet.add(id);
-    for (const par of D.allParents(D.person(id))) stack.push(par.id);
-  }
-  return directSet;
+  return (directSet ||= lineOf(D.rootId()));
 }
 export const isDirect = (id) => directLine().has(id);
 

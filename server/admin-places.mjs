@@ -7,8 +7,9 @@
 
 import { listPlaces, placeSummary, setPlace, resetPlace } from '../core/places.mjs';
 import { geocodePlaces } from './geocode.mjs';
+import { aiError } from './llm.mjs';
 
-export function createPlacesApi({ svc, json, readJson, aiError }) {
+export function createPlacesApi({ svc, json, readJson }) {
   // one run at a time; its progress is kept here for the page to show
   let job = null;
   const tree = () => JSON.parse(svc.tree().json);
@@ -25,7 +26,7 @@ export function createPlacesApi({ svc, json, readJson, aiError }) {
       if (!['new', 'missing', 'all'].includes(scope)) return json(res, 400, { error: 'scope must be new, missing or all' });
       job = { running: true, scope, phase: 'ai', done: 0, total: 0, startedAt: new Date().toISOString(), by: who.name };
       geocodePlaces(svc.db, tree(), { scope, actor: who.actor, onProgress: (p) => Object.assign(job, p) })
-        .then((r) => Object.assign(job, { running: false, phase: 'done', result: r, endedAt: new Date().toISOString(), error: r.errors[0] ? aiError({ message: r.errors[0] }) : null }))
+        .then((r) => Object.assign(job, { running: false, phase: 'done', result: r, endedAt: new Date().toISOString(), error: r.errors[0] || null }))
         .catch((e) => Object.assign(job, { running: false, phase: 'done', error: aiError(e), endedAt: new Date().toISOString() }));
       return json(res, 202, { job });
     }

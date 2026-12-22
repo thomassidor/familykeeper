@@ -78,6 +78,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ro" && sudo chown 10375:10375 "$RUNNER_TEMP/ro"
           LOCKED="--user 10375:10375 --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true -v $RUNNER_TEMP/ro:/data"
           docker run --rm $LOCKED familykeeper node bin/familykeeper.mjs init --demo > /dev/null
+          docker run --rm $LOCKED familykeeper claude --version   # place lookup and photo dating on a Claude plan
           docker run -d --name fk-ro $LOCKED -p 5176:5175 familykeeper
           for i in $(seq 1 30); do curl -fs http://127.0.0.1:5176/healthz > /dev/null && break; sleep 2; done
           test "$(curl -fs http://127.0.0.1:5176/healthz)" = ok

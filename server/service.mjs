@@ -58,6 +58,7 @@ export function createService(dbFile) {
       life: catalog.life, familiesAsParent: catalog.familiesAsParent, people: catalog.people, families: catalog.families,
       tags: db.tagsFor(photo.key), exif: catalog.exifOf(photo),
       model: db.setting('ai.model') || undefined, familyContext: db.setting('ai.familyContext') || undefined,
+      backend: db.setting('ai.backend') || 'auto',
     };
   }
 
@@ -139,7 +140,7 @@ export function createService(dbFile) {
         key: p.key, title: p.title, local: p.local, thumb: p.thumb, album: p.album,
         people: p.sourceTagged.map((id) => ({ id, name: name(id), birth: catalog.life(id)?.birth })),
         sourceDate: p.sourceDate, sourceLabel: p.sourceLabel, uploadedYear: p.uploadedYear,
-        status: r.status, estimate: r.estimate, hard: r.hard, conflicts: r.conflicts || 0, split: Boolean(r.split), sourceDatePlausible: r.sourceDatePlausible ?? null,
+        status: r.status, estimate: r.estimate, rejected: Boolean(r.rejected), hard: r.hard, conflicts: r.conflicts || 0, split: Boolean(r.split), sourceDatePlausible: r.sourceDatePlausible ?? null,
         ai: run ? { at: run.created_at, model: run.model } : null,
         tags: { placed: tags.filter((t) => t.status === 'confirmed' && t.x != null).length, suggested: tags.filter((t) => t.status === 'suggested').length },
       };
@@ -151,7 +152,7 @@ export function createService(dbFile) {
     if (!p) return null;
     const r = dating(key);
     const tags = db.tagsFor(key).map((t) => ({ ...t, name: t.person_id ? name(t.person_id) : null }));
-    const run = db.latestRun(key);
+    const run = db.latestRun(key), set = db.dateFor(key);
     // candidates for tagging: tagged at the source first, then their close family
     const cand = new Map();
     const addC = (id, why) => { if (id && catalog.life(id) && !cand.has(id)) cand.set(id, { ...catalog.life(id), why }); };
@@ -165,7 +166,7 @@ export function createService(dbFile) {
     }
     return {
       photo: { ...p, bytes: undefined, exif: catalog.exifOf(p), sourceTaggedNames: p.sourceTagged.map((id) => ({ id, name: name(id) })) },
-      dating: r, tags, manual: db.dateFor(key),
+      dating: r, tags, manual: set?.source === 'rejected' ? null : set,
       run: run && { id: run.id, at: run.created_at, model: run.model, promptVersion: run.prompt_version, observations: run.observations, usage: run.usage },
       runs: db.runsFor(key),
       candidates: [...cand.values()],
@@ -218,6 +219,46 @@ export function createService(dbFile) {
     invalidate(key);
   }
   function clearDate(key, actor = 'admin') { db.clearDate(key); db.audit(actor, 'photo.date.clear', 'photo', key); invalidate(key); }
+
+  const MAX_DECIDE = 500;   // a request
+  /**
+   * Decide the estimates of several photos in one go. action: 'accept' (the estimate becomes the date), 'reject'
+   * (it is not used any more, until the evidence gives another one) or 'undo' (take either back). photos:
+   * [{ key, year, from, to }], the estimate as it was seen: one that has changed since is left alone.
+   * Returns { done: [key], skipped: [{ key, why: 'unknown' | 'decided' | 'none' | 'changed' }] }.
+   */
+  function decideDates({ action, photos } = {}, actor = 'admin') {
+    if (!['accept', 'reject', 'undo'].includes(action)) throw bad('action must be accept, reject or undo');
+    if (!Array.isArray(photos) || !photos.length) throw bad('give the photos');
+    if (photos.length > MAX_DECIDE) throw bad(`at most ${MAX_DECIDE} photos at a time`);
+    const done = [], skipped = [], rows = allRows(), seen = new Set();
+    db.transaction(() => {
+      for (const ph of photos) {
+        const key = String(ph?.key ?? '');
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const skip = (why) => skipped.push({ key, why });
+        if (!catalog.get(key)) { skip('unknown'); continue; }
+        if (action === 'undo') {
+          if (!['accepted', 'rejected'].includes(rows.date(key)?.source)) { skip('changed'); continue; }
+          db.clearDate(key);
+          db.audit(actor, 'photo.date.clear', 'photo', key);
+        } else {
+          const r = dating(key, rows), e = r.estimate;
+          if (r.status === 'manual') { skip('decided'); continue; }
+          if (!e) { skip('none'); continue; }
+          if (e.year !== ph.year || e.from !== ph.from || e.to !== ph.to) { skip('changed'); continue; }
+          const value = { year: e.year, from: e.from, to: e.to, note: e.basis ? String(e.basis).slice(0, 500) : null, source: action === 'accept' ? 'accepted' : 'rejected' };
+          db.setDate(key, value);
+          db.audit(actor, action === 'accept' ? 'photo.date.set' : 'photo.date.reject', 'photo', key, value);
+        }
+        done.push(key);
+      }
+    });
+    for (const key of done) cache.delete(key);
+    if (done.length) catalog.refresh();
+    return { done, skipped };
+  }
 
   /** Store an AI run and turn its boxes into suggested tags for review. */
   function storeRun(key, run) {
@@ -308,5 +349,5 @@ export function createService(dbFile) {
     return places;
   }
 
-  return { catalog, db, vfs, tree: () => treeJson(db), treeObject, placesJson, dating, overlay, faceBox, confirmedFaces, photoList, photoDetail, addTag, updateTag, deleteTag, setDate, clearDate, storeRun, analyze, ctxFor, invalidate, faces };
+  return { catalog, db, vfs, tree: () => treeJson(db), treeObject, placesJson, dating, overlay, faceBox, confirmedFaces, photoList, photoDetail, addTag, updateTag, deleteTag, setDate, clearDate, decideDates, storeRun, analyze, ctxFor, invalidate, faces };
 }

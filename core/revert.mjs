@@ -24,7 +24,7 @@ import { dbVfs } from './vfs.mjs';
 import { undoMemory, memoryRow } from './memories.mjs';
 
 const TREE = new Set(['person.update', 'person.events', 'person.sources', 'person.add', 'person.link', 'person.unlink', 'person.delete', 'person.merge', 'person.parents', 'family.update', 'media.add', 'media.update', 'media.delete']);
-const PHOTO = new Set(['photo.tag.add', 'photo.tag.update', 'photo.tag.delete', 'photo.date.set', 'photo.date.clear']);
+const PHOTO = new Set(['photo.tag.add', 'photo.tag.update', 'photo.tag.delete', 'photo.date.set', 'photo.date.reject', 'photo.date.clear']);
 const PLACE = new Set(['place.set', 'place.reset']);
 const MEMORY = new Set(['memory.add', 'memory.edit', 'memory.delete', 'memory.restore']);
 export const REVERTABLE = new Set([...TREE, ...PHOTO, ...PLACE, ...MEMORY]);
@@ -285,19 +285,19 @@ function photoRevert(db, row, d, actor, opts, lines) {
   }
   // photo dates: what it was before is the latest earlier date change of the same photo
   const key = row.entity_id;
-  const prev = parse(db.raw.prepare("SELECT * FROM audit_log WHERE entity = 'photo' AND entity_id = ? AND action IN ('photo.date.set', 'photo.date.clear') AND id < ? ORDER BY id DESC LIMIT 1").get(key, row.id));
-  const before = prev?.action === 'photo.date.set' ? prev.detail : null;
+  const prev = parse(db.raw.prepare("SELECT * FROM audit_log WHERE entity = 'photo' AND entity_id = ? AND action IN ('photo.date.set', 'photo.date.reject', 'photo.date.clear') AND id < ? ORDER BY id DESC LIMIT 1").get(key, row.id));
+  const before = prev && prev.action !== 'photo.date.clear' ? prev.detail : null;
   const cur = db.dateFor(key);
   const same = (a, b) => (!a && !b) || (a && b && a.year === b.year && (a.from_year ?? a.from) === (b.from_year ?? b.from) && (a.to_year ?? a.to) === (b.to_year ?? b.to));
-  if (!same(cur, row.action === 'photo.date.set' ? d : null)) throw changedSince("The photo's date");
+  if (!same(cur, row.action === 'photo.date.clear' ? null : d)) throw changedSince("The photo's date");
   if (before) {
     db.setDate(key, before);
-    db.audit(actor, 'photo.date.set', 'photo', key, { ...before, ...opts });
-    lines.push(`the photo's date is back to ${before.year}${before.from !== before.to ? ` (${before.from}–${before.to})` : ''}`);
+    db.audit(actor, before.source === 'rejected' ? 'photo.date.reject' : 'photo.date.set', 'photo', key, { ...before, ...opts });
+    lines.push(before.source === 'rejected' ? "the photo's estimated date is rejected again" : `the photo's date is back to ${before.year}${before.from !== before.to ? ` (${before.from}–${before.to})` : ''}`);
   } else {
     db.clearDate(key);
     db.audit(actor, 'photo.date.clear', 'photo', key, opts);
-    lines.push("the photo's date set by hand is taken away again");
+    lines.push(row.action === 'photo.date.reject' ? "the photo's estimated date is no longer rejected" : "the photo's date set by hand is taken away again");
   }
 }
 

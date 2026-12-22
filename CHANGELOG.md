@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+No database change.
+
+- **The tree goes as far as the family does.** *Generations up* and *down* offer as many as the tree has, instead of
+  at most 8 and 6, and you can zoom out far enough to see them.
+- **All ancestors, in every generation, on the full tree.** Point at someone and all their ancestors light up with the lines
+  between them, not only the closest family; they stay lit while you drag the tree along. *Highlight direct line* now
+  marks the lines too, and shows when the whole tree is on the screen.
+- **Several photos at once on Photo dating.** Tick photos (Shift-click for a range, or *Select all*) and approve or reject their
+  dates in one go, with an undo. Rejecting an estimate is new, also on a photo's own page: it is not used any more,
+  until new evidence gives another one.
+- **Place lookup and photo dating work on a Claude plan.** They only knew the paid Claude API. Now they also use Claude
+  Code on the server, signed in with `claude auth login` or `CLAUDE_CODE_OAUTH_TOKEN`. The container image has it, and
+  `ai.backend` chooses when both are set up. In the image `HOME` is now `/tmp`.
+
 ## 0.11.0 (2026-12-22)
 
 No database change. Sites that exist keep working as they are: nothing below appears on them unless it says so.

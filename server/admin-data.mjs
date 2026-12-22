@@ -29,6 +29,7 @@ export const KNOWN_SETTINGS = {
   'tree.rootPerson': 'The id of the person the tree starts from (the home page and the "direct line" views).',
   'privacy.assumeDeceasedAfterYears': 'Someone born more than this many years ago, with no death recorded, is taken to have died (default 100).',
   'ai.model': 'The Claude model for photo dating and the research runner (default claude-opus-5-5).',
+  'ai.backend': 'How the site asks Claude to read place names and photos: api (the Claude API), claude-code (the Claude Code command on the server, on a Claude plan) or auto (default: the API when it has credentials, else Claude Code).',
   'ai.familyContext': 'A few lines about where the family lived and when, given to the photo-dating AI.',
   'pipeline.gedcom': 'Which GEDCOM file in sources/ the tree is built from (when there are several).',
   'pipeline.gedcomDialect': 'Read the GEDCOM in this dialect (generic, or the name of a site whose export it is), whatever its header says. Usually left empty.',

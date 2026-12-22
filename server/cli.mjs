@@ -14,7 +14,7 @@
 //
 // Photo dating with the AI (same prompt and answer format either way):
 //   node server/cli.mjs ai-date [which] [--limit N] [--yes]
-//        through the Claude API; needs `ant auth login` or ANTHROPIC_API_KEY
+//        on the Claude API or Claude Code, whichever is set up (server/llm.mjs, setting ai.backend)
 //   node server/cli.mjs make-tasks [which] [--limit N]   task files for Claude Code agents (no API key)
 //   node server/cli.mjs import-answers             store the agents' answers in the database
 //   which: --undated (default) | --uncertain | --all | --key <photo key>[,<key>...]
@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { createService } from './service.mjs';
 import { createAuth } from './auth.mjs';
 import { resolveConfig } from '../core/config.mjs';
+import { backendFor } from './llm.mjs';
 
 const ROOT = process.cwd();
 const rest = process.argv.slice(2);
@@ -96,7 +97,7 @@ switch (cmd) {
   }
   case 'ai-date': {
     const list = pick().slice(0, Number(opt('limit')) || Infinity);
-    console.log(`${list.length} photo(s) to analyse with the Claude API (roughly $0.05–0.20 each).`);
+    console.log(`${list.length} photo(s) to analyse with ${backendFor(svc.db.setting('ai.backend')) === 'claude-code' ? 'Claude Code (on your Claude plan)' : 'the Claude API (roughly $0.05–0.20 each)'}.`);
     if (list.length > 5 && !rest.includes('--yes')) { console.log('Add --yes to go ahead.'); break; }
     let n = 0, inTok = 0, outTok = 0;
     for (const p of list) {
@@ -107,7 +108,7 @@ switch (cmd) {
         console.log(`${++n}/${list.length} ${p.key} → ${d.estimate ? `${d.estimate.label} (${d.estimate.from}–${d.estimate.to}, ${d.estimate.confidence})` : d.status}`);
       } catch (e) {
         console.log(`${++n}/${list.length} ${p.key} failed: ${e.message}`);
-        if (/credential|api key|authentication/i.test(e.message + e.constructor?.name)) break;
+        if (e.setup || /credential|api key|authentication/i.test(e.message + e.constructor?.name)) break;
       }
     }
     console.log(`tokens: ${inTok} in, ${outTok} out`);

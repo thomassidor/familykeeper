@@ -14,7 +14,7 @@ const ACTIONS = {
   'person.unlink': N_('family link taken out'), 'media.link': N_('photos put on their people'), 'setup.done': N_('setup list hidden'), 'tree.store': N_('tree moved into the database'), 'tree.export': N_('tree exported as GEDCOM'),
   'auth.code.change': N_('sign-in code changed'), 'backup': N_('backup'), 'backup.download': N_('backup downloaded'), 'restore': N_('restore'),
   'photo.tag.add': N_('person placed in photo'), 'photo.tag.update': N_('photo tag changed'), 'photo.tag.delete': N_('photo tag removed'),
-  'photo.date.set': N_('photo date set'), 'photo.date.clear': N_('photo date cleared'),
+  'photo.date.set': N_('photo date set'), 'photo.date.clear': N_('photo date cleared'), 'photo.date.reject': N_('estimated photo date rejected'),
   'person.add': N_('person added'), 'person.update': N_('person changed'), 'person.link': N_('relative linked'), 'person.delete': N_('person removed'), 'person.revert': N_('site changes undone'),
   'user.add': N_('user added'), 'user.update': N_('user changed'), 'user.disable': N_('user turned off'), 'user.enable': N_('user turned on'), 'user.code.reset': N_('new code for a user'), 'user.sign-in': N_('user name and password chosen'), 'user.sign-in.reset': N_('sign-in of a user started over'), 'auth.setup': N_('signed in with a setup code'),
   'auth.signin': N_('signed in'), 'auth.code.off': N_('shared code turned off'),
