@@ -280,6 +280,61 @@ test("a finding about a relative is read as that relative's entry, against any d
   db.close();
 });
 
+test("a finding that rests on somebody else's entry is read as that entry", async () => {
+  const eva = { name: { full: 'Eva Example', given: 'Eva', surname: 'Example' } };
+  const tree = { people: { I9: { name: { full: 'Hanna Testdatter', given: 'Hanna', surname: 'Testdatter' } } } };
+  // a relative named in parts, and an entry that goes before everyone
+  assert.equal(subjectOf({ kind: 'relative', relative: { given: 'Olaf', surname: 'Testman' } }, eva).name.full, 'Olaf Testman');
+  assert.equal(subjectOf({ kind: 'relative', relative: {} }, eva), eva);
+  assert.equal(subjectOf({ kind: 'relative', entry: 'Petra Sampel', relative: { name: 'Hanna', inTreeId: 'I9' } }, eva, tree).name.full, 'Petra Sampel');
+  assert.equal(subjectOf({ kind: 'fact', entry: 'Petra Sampel' }, eva).name.full, 'Petra Sampel');
+
+  const reading = { found: true, name: 'Petra', date: { iso: '1812-02-09' }, relatives: [{ name: 'Inger, daughter of Olaf Testman', relation: 'mother' }] };
+  const rel = { kind: 'relative', date: { iso: '1812-02-09' }, relative: { given: 'Olaf', surname: 'Testman' } };
+  // without entry, an entry that names the relative (or the person of a fact) is enough
+  assert.deepEqual(compareReading(rel, subjectOf(rel, eva), reading).differs, []);
+  assert.deepEqual(compareReading({ ...rel, kind: 'fact' }, subjectOf(rel, eva), reading).differs, []);
+  // but not for an event, which must be their own, nor when nobody there has the name
+  assert.match(compareReading({ ...rel, kind: 'event' }, subjectOf(rel, eva), reading).differs.join(), /the name/);
+  assert.match(compareReading(rel, subjectOf(rel, eva), { ...reading, relatives: [{ name: 'Inger Sampel' }] }).differs.join(), /the name/);
+  // with entry, it must be that entry: another one that names them as well does not do
+  const own = { ...rel, entry: 'Petra Sampel' };
+  assert.deepEqual(compareReading(own, subjectOf(own, eva), reading).differs, []);
+  assert.match(compareReading(own, subjectOf(own, eva), { ...reading, name: 'Ulla' }).differs.join(), /the name/);
+  assert.match(compareReading(own, subjectOf(own, eva), { ...reading, date: { iso: '1814-02-09' } }).differs.join(), /the year/);
+
+  // the whole way: the researcher names the entry, and the reader is asked for it, not told what the finding is about
+  const db = demo();
+  const r = await O.startRound(db, { max: 2 });
+  const task = r.tasks.find((t) => t.lead === 'carl-baptism');
+  const id = task.id;
+  const brief = await callTool(db, 'get_task', { task_id: id });
+  assert.match(brief.text, /entry \(whose entry the first image shows/);
+  await callTool(db, 'fetch_page', { task_id: id, url: `${base}/record/12` });
+  await callTool(db, 'fetch_image', { task_id: id, url: `${base}/scan/12.png`, name: '1812-baptism.jpg', view: 'none' });
+  const finding = { task_id: id, person_id: 'I1', title: 'Her grandfather was Olaf Testman', kind: 'relative', date: { iso: '1812-02-09' }, confidence: 'probable', images: ['1812-baptism.jpg'], sources: [{ title: 'Parish book', url: `${base}/record/12` }] };
+  const vague = await callTool(db, 'record_finding', { ...finding, relative: { relation: 'grandfather' } });
+  assert.match(vague.text, /a second reader will be asked for the entry of Anna Example/);
+  const fid = vague.text.match(/Recorded (\S+)\./)[1];
+  const fixed = await callTool(db, 'record_finding', { ...finding, relative: { given: 'Olaf', surname: 'Testman', relation: 'grandfather' }, entry: 'Petra Sampel', replaces: fid });
+  assert.equal(fixed.text, `Corrected ${fid}.`);
+  await callTool(db, 'finish_task', { task_id: id, outcome: 'answered', summary: 'Found him.' });
+  for (const t of r.tasks.filter((x) => x.id !== id)) await callTool(db, 'finish_task', { task_id: t.id, outcome: 'not-found', summary: 'Nothing.' });
+  const stored = dbVfs(db).json(`research/${fid.replace(/-f\d+$/, '')}.json`).people.I1.findings[0];
+  assert.equal(stored.relative.name, 'Olaf Testman');
+  assert.equal(stored.entry, 'Petra Sampel');
+  await callTool(db, 'verify_round', {}, { agentsDir: AGENT_DIR });
+  const [open] = queueReadings(db, { round: r.round });
+  const job = await callTool(db, 'get_reading', { reading_id: open.id });
+  assert.match(job.text, /entry about \*\*Petra Sampel\*\*/);
+  assert.doesNotMatch(job.text, /Testman|Anna/);
+  assert.ok((await callTool(db, 'record_reading', { reading_id: open.id, ...reading })).stop);
+  // the made-up page lacks the year, so the page check is open; the reading on it agrees
+  const check = S.listProposals(db, 'open').find((p) => p.kind === 'check-finding' && p.payload.secondReading === open.id);
+  assert.deepEqual([check.payload.readingAgrees, check.payload.differs, check.payload.missing], [true, [], ['year']]);
+  db.close();
+});
+
 test('a finding that cites a scan is left to its second reading, and an earlier flag for it is taken back', async () => {
   assert.equal(isScan('image/jpeg', ''), true);
   assert.equal(isScan('application/octet-stream', png), true, 'told by its first bytes');
