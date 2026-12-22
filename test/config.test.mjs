@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { resolveConfig, buildOutRefusal, APP_ROOT } from '../core/config.mjs';
+import { resolveConfig, buildOutRefusal, liveSiteOf, APP_ROOT } from '../core/config.mjs';
 import { openDb } from '../core/db.mjs';
 import { loadDemo } from '../core/demo.mjs';
 import { tmpdir } from './helpers.mjs';
@@ -53,4 +53,28 @@ test('familykeeper build writes into the "dist" folder outside familykeeper, and
   assert.ok(fs.existsSync(path.join(dir, 'site-build', 'index.html')));
   assert.ok(fs.existsSync(path.join(dir, 'site-build', 'data', 'tree.json')));
   assert.ok(!fs.existsSync(path.join(APP_ROOT, 'dist', 'data', 'tree.json')) || fs.statSync(path.join(APP_ROOT, 'dist')).mtimeMs < Date.now() - 60e3, 'nothing went into familykeeper/dist');
+});
+
+test('the research tools refuse to run on a copy of a live site\'s database, wherever they are started', () => {
+  const dir = tmpdir('config-live'), elsewhere = tmpdir('config-elsewhere');
+  fs.mkdirSync(path.join(dir, 'data'));
+  const file = path.join(dir, 'data', 'family.fkdb'), scratch = path.join(dir, 'data', 'scratch.fkdb');
+  for (const f of [file, scratch]) { const db = openDb(f); loadDemo(db); db.close(); }
+  const setup = (json) => fs.writeFileSync(path.join(dir, 'familykeeper.json'), JSON.stringify({ db: 'data/family.fkdb', ...json }));
+  // the input is empty, so a server that does start ends at once
+  const mcp = (cwd, ...args) => spawnSync(process.execPath, [path.join(APP_ROOT, 'bin/familykeeper.mjs'), 'mcp', ...args], { cwd, encoding: 'utf8', input: '', timeout: 30000 });
+
+  setup({});
+  assert.equal(liveSiteOf(file), null);
+  assert.equal(mcp(dir).status, 0, 'no liveSite: runs as before');
+
+  setup({ liveSite: 'https://family.example.org/' });
+  assert.equal(liveSiteOf(file), 'https://family.example.org');
+  for (const r of [mcp(dir), mcp(elsewhere, '--db', file)]) {
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /copy of the database at https:\/\/family\.example\.org .*https:\/\/family\.example\.org\/mcp/);
+    assert.equal(r.stdout, '');
+  }
+  assert.equal(liveSiteOf(scratch), null);
+  assert.equal(mcp(dir, '--db', scratch).status, 0, 'another database, for testing, still works');
 });

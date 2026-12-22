@@ -7,6 +7,9 @@
 // tasks) goes next to the database unless "cacheDir" says otherwise. The built site goes to the
 // dist/ folder inside familykeeper unless "dist" says otherwise (keep it next to your own data when
 // familykeeper is a checkout you do not want family files in).
+//
+// "liveSite" says that the database is a copy, and where the site with the real one is: the research
+// tools (familykeeper mcp) then refuse to run on the copy, where their work would be lost.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,6 +32,23 @@ export function resolveConfig({ argv = process.argv.slice(2), env = process.env,
   const cacheDir = json.cacheDir ? path.resolve(base, json.cacheDir) : path.join(path.dirname(db), '.familykeeper-cache');
   const distDir = json.dist ? path.resolve(base, json.dist) : path.join(APP_ROOT, 'dist');
   return { db, cacheDir, distDir, configFile: file, appRoot: APP_ROOT };
+}
+
+/**
+ * The site whose database `db` is only a copy of, or null: "liveSite" in the familykeeper.json that
+ * names this database. The file is looked for from the database's folder upwards, so it makes no
+ * difference where a command was started or whether it was given --db.
+ */
+export function liveSiteOf(db) {
+  const real = (p) => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } };
+  for (let dir = path.dirname(path.resolve(db)); ; dir = path.dirname(dir)) {
+    const f = path.join(dir, 'familykeeper.json');
+    if (fs.existsSync(f)) {
+      const json = JSON.parse(fs.readFileSync(f, 'utf8'));
+      if (json.liveSite && json.db && real(path.resolve(dir, json.db)) === real(db)) return String(json.liveSite).replace(/\/+$/, '');
+    }
+    if (path.dirname(dir) === dir) return null;
+  }
 }
 
 /**
