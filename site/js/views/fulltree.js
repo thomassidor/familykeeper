@@ -264,7 +264,7 @@ function card(n) {
   const cls = [`ftcard sex-${sex}`, isDirect(p.id) ? 'direct' : '', p.id === D.rootId() ? 'root' : '', ph ? '' : 'no-photo'].filter(Boolean).join(' ');
   return html`<a class="${cls}" href="#/person/${encodeURIComponent(p.id)}" data-id="${p.id}"
     style="left:${Math.round(n.x - W / 2)}px;top:${Math.round(n.y - H / 2)}px" aria-label="${D.displayName(p)}${D.lifeYears(p) ? ', ' + D.lifeYears(p) : ''}">
-    <img src="${ph ? D.thumbUrl(ph, 'sm') : D.silhouette(p)}" alt="" loading="lazy" decoding="async" width="44" height="44">
+    <img src="${ph ? D.portraitUrl(p, ph, 'sm') : D.silhouette(p)}" alt="" loading="lazy" decoding="async" width="44" height="44">
     <span class="tcard-text"><span class="tcard-name">${D.displayName(p)}</span><span class="tcard-years">${D.lifeYears(p)}</span></span></a>`;
 }
 

@@ -167,7 +167,7 @@ export function renderHome(app) {
 
   ${withPhotos.length ? html`<section class="panel" aria-labelledby="h-photos"><h2 id="h-photos">${t('Photos')}</h2>
     <ul class="photo-strip">${withPhotos.map((p) => { const m = D.primaryPhoto(p); return html`<li><a href="#/person/${encodeURIComponent(p.id)}">
-      <img src="${D.thumbUrl(m)}" alt="" loading="lazy" decoding="async"><span>${D.displayName(p)}</span></a></li>`; })}</ul>
+      <img src="${D.portraitUrl(p, m)}" alt="" loading="lazy" decoding="async"><span>${D.displayName(p)}</span></a></li>`; })}</ul>
     <p class="more-link"><a href="#/cloud">${t('All {n} photos in the image cloud →', { n: photoCount })}</a></p></section>` : ''}
   `);
   document.title = document.body.dataset.siteTitle;

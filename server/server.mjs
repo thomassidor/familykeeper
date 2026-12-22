@@ -116,8 +116,9 @@ function resolveFile(urlPath) {
 }
 
 // /data/<path> when live: the tree and the data folder from the database. `?thumb=sm|md|lg` asks for a
-// smaller copy of a photo (server/thumbs.mjs); the photo itself when none can be made.
-async function sendData(req, res, urlPath, thumb) {
+// smaller copy of a photo (server/thumbs.mjs); the photo itself when none can be made. With `&face=<tag id>`
+// it is the face marked there, when someone confirmed it (site/js/data.js portraitUrl).
+async function sendData(req, res, urlPath, thumb, face = null) {
   const rel = cleanRel(urlPath.slice('/data/'.length));
   if (!rel) return send(res, 403, 'Forbidden');
   const type = TYPES[path.extname(rel).toLowerCase()] || 'application/octet-stream';
@@ -137,10 +138,12 @@ async function sendData(req, res, urlPath, thumb) {
   if (!meta) return send(res, 404, 'Not found');
   const size = thumbs.sizes[thumb];
   if (size) {
-    const file = await thumbs.get(rel, size);
+    const box = face ? svc.faceBox(face, rel) : null;
+    const cut = box && await thumbs.get(rel, size, box);
+    const file = cut || await thumbs.get(rel, size);
     if (file) {
       const st = await fs.promises.stat(file);
-      return sendBytes(req, res, { etag: `${meta.sha256}-${size}`, type: 'image/jpeg', size: st.size, cache: MEDIA_CACHE,
+      return sendBytes(req, res, { etag: cut ? path.basename(file, '.jpg') : `${meta.sha256}-${size}`, type: 'image/jpeg', size: st.size, cache: MEDIA_CACHE,
         stream: ({ start, end }) => fs.createReadStream(file, { start, end }) });
     }
   }
@@ -743,7 +746,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 401, 'Sign in first.');
     }
     if (urlPath === '/login.html') return send(res, 302, '', { Location: `${BASE}/` });
-    if (LIVE && urlPath.startsWith('/data/')) return await sendData(req, res, urlPath, query.get('thumb'));
+    if (LIVE && urlPath.startsWith('/data/')) return await sendData(req, res, urlPath, query.get('thumb'), query.get('face'));
     return sendFile(req, res, urlPath);
   } catch (e) {
     console.error(e);
@@ -809,8 +812,8 @@ function backupWhenDue() {
   });
 }
 
-// Make the thumbnails of every photo in the tree in the background, so pages full of photos are
-// quick on the first visit too (the ones a page asks for are made first, on request).
+// Make the thumbnails of every photo in the tree, and of the faces marked there, in the background, so
+// pages full of photos are quick on the first visit too (the ones a page asks for are made first, on request).
 function warmThumbs() {
   try {
     const tree = JSON.parse(svc.tree().json);
@@ -821,6 +824,7 @@ function warmThumbs() {
       for (const f of p.research?.findings || []) for (const im of f.images || []) add(im);
     }
     for (const set of Object.values(tree.albums || {})) for (const al of set?.albums || []) for (const ph of al.photos || []) add(ph);
-    thumbs.warm([...rels]).catch((e) => console.warn(`thumbnails: ${e.message}`));
+    const faces = svc.confirmedFaces().filter((f) => rels.has(f.rel));
+    thumbs.warm([...[...rels].map((rel) => ({ rel })), ...faces]).catch((e) => console.warn(`thumbnails: ${e.message}`));
   } catch (e) { console.warn(`thumbnails: ${e.message}`); }
 }

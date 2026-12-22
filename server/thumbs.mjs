@@ -17,18 +17,43 @@ export const THUMB_SIZES = { sm: 160, md: 480, lg: 1600 };
 const WARM_SIZES = [THUMB_SIZES.sm, THUMB_SIZES.md];
 export const THUMBABLE = /\.(jpe?g|png|gif|bmp|webp|tiff?)$/i;
 
-/** Where the thumbnail of the photo with this content hash is kept. md keeps the built site's old name. */
-export function thumbFile(cacheDir, sha256, size) {
+/** How much wider than the marked face its picture is: the hair, the neck and a little of the shoulders. */
+const FACE_ROOM = 1.9;
+const perMille = (v) => Math.round(v * 1000);
+
+/** The square around a face: `box` { x, y, w, h } in fractions of a picture of `width` x `height`; never outside it. */
+export function faceSquare(width, height, { x, y, w, h }) {
+  const side = Math.max(1, Math.min(width, height, Math.round(FACE_ROOM * Math.max(w * width, h * height))));
+  const at = (centre, whole) => Math.round(Math.min(whole - side, Math.max(0, centre * whole - side / 2)));
+  return { left: at(x + w / 2, width), top: at(y + h / 2, height), width: side, height: side };
+}
+
+/**
+ * Where the thumbnail of the photo with this content hash is kept. md keeps the built site's old name.
+ * With `box`, the picture of the face there, which has a name of its own: a moved box makes a new one.
+ */
+export function thumbFile(cacheDir, sha256, size, box = null) {
+  if (box) return path.join(cacheDir, 'thumbs', `${sha256}-face-${[box.x, box.y, box.w, box.h].map(perMille).join('-')}-${size}.jpg`);
   return path.join(cacheDir, 'thumbs', size === THUMB_SIZES.md ? `${sha256}.jpg` : `${sha256}-${size}.jpg`);
 }
 
-/** Make one thumbnail from the image's bytes; written to a temporary name first, so a half-written file is never served. */
-export async function makeThumb(bytes, dest, size) {
+/**
+ * Make one thumbnail from the image's bytes, of the whole photo or (with `box`) of the face there; written to a
+ * temporary name first, so a half-written file is never served.
+ */
+export async function makeThumb(bytes, dest, size, box = null) {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   const tmp = `${dest}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
   try {
     // failOn none: a scan cut short at the end still makes a thumbnail of what is there
-    await openImage(bytes, { failOn: 'none' }).rotate().resize(size, size, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: size > THUMB_SIZES.md ? 85 : 80 }).toFile(tmp);
+    let image = openImage(bytes, { failOn: 'none' }).rotate();
+    if (box) {
+      // the box is on the photo as it is shown: turned the way the camera says
+      const meta = await openImage(bytes, { failOn: 'none' }).metadata();
+      const { width, height } = meta.autoOrient || meta;
+      image = image.extract(faceSquare(width, height, box));
+    }
+    await image.resize(size, size, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: size > THUMB_SIZES.md ? 85 : 80 }).toFile(tmp);
     fs.renameSync(tmp, dest);
   } catch (e) {
     fs.rmSync(tmp, { force: true });
@@ -37,13 +62,13 @@ export async function makeThumb(bytes, dest, size) {
 }
 
 /**
- * Thumbnails on demand for the server. `vfs` is the data folder (core/vfs.mjs). `get(rel, size)`
- * resolves to the thumbnail's file path, or null when there is none to be had (not an image, or
- * it could not be read): then the photo itself is sent. A few are made at a time, each only once.
+ * Thumbnails on demand for the server. `vfs` is the data folder (core/vfs.mjs). `get(rel, size, box)`
+ * (`box`: only the face there) resolves to the thumbnail's file path, or null when there is none to be had
+ * (not an image, or it could not be read): then the photo itself is sent. A few are made at a time, each only once.
  */
 export function createThumbs({ vfs, cacheDir, parallel = Math.max(1, Math.min(4, os.availableParallelism() - 1)) }) {
   const inFlight = new Map();   // dest -> promise
-  const failed = new Set();     // content hashes of photos sharp could not read: not tried again until restart
+  const failed = new Set();     // files sharp could not make: not tried again until restart
   const queue = [];
   let running = 0;
   const pump = () => {
@@ -55,35 +80,38 @@ export function createThumbs({ vfs, cacheDir, parallel = Math.max(1, Math.min(4,
   };
   const schedule = (fn) => new Promise((resolve, reject) => { queue.push(() => fn().then(resolve, reject)); pump(); });
 
-  function get(rel, size) {
+  function get(rel, size, box = null) {
     if (!THUMBABLE.test(rel)) return Promise.resolve(null);
     const meta = vfs.meta(rel);
     if (!meta) return Promise.resolve(null);
-    const dest = thumbFile(cacheDir, meta.sha256, size);
-    if (failed.has(meta.sha256)) return Promise.resolve(null);
+    const dest = thumbFile(cacheDir, meta.sha256, size, box);
+    if (failed.has(dest)) return Promise.resolve(null);
     if (fs.existsSync(dest)) return Promise.resolve(dest);
     if (inFlight.has(dest)) return inFlight.get(dest);
     const p = schedule(async () => {
       if (fs.existsSync(dest)) return dest;
       const bytes = vfs.read(rel);
       if (!bytes) return null;
-      await makeThumb(bytes, dest, size);
+      await makeThumb(bytes, dest, size, box);
       return dest;
     }).catch((e) => {
-      if (!failed.has(meta.sha256)) console.warn(`thumbnail failed: ${rel}: ${e.message}`);
-      failed.add(meta.sha256);
+      console.warn(`thumbnail failed: ${rel}: ${e.message}`);
+      failed.add(dest);
       return null;
     }).finally(() => inFlight.delete(dest));
     inFlight.set(dest, p);
     return p;
   }
 
-  /** Make the missing thumbnails of these photos in the background, one at a time, so the first visit to a photo-heavy page is quick too. */
-  async function warm(rels) {
-    for (const rel of rels) for (const size of WARM_SIZES) {
+  /**
+   * Make the missing thumbnails of these photos ({ rel, box }) in the background, one at a time, so the first
+   * visit to a photo-heavy page is quick too.
+   */
+  async function warm(photos) {
+    for (const { rel, box } of photos) for (const size of WARM_SIZES) {
       // wait while pages are asking for thumbnails: they come first
       while (running || queue.length) await new Promise((r) => setTimeout(r, 250));
-      await get(rel, size);
+      await get(rel, size, box);
     }
   }
 

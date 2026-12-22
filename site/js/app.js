@@ -250,7 +250,7 @@ const suggest = debounce(() => {
     const ph = D.isPrivate(p) ? null : D.primaryPhoto(p);
     const why = D.searchHint(p, q);
     return html`<li role="option" id="sg-${i}" aria-selected="false" data-id="${p.id}">
-    <img src="${ph ? D.thumbUrl(ph, 'sm') : D.silhouette(p)}" alt="" width="28" height="28" loading="lazy" decoding="async">
+    <img src="${ph ? D.portraitUrl(p, ph, 'sm') : D.silhouette(p)}" alt="" width="28" height="28" loading="lazy" decoding="async">
     <span class="sg-text"><span class="sg-name">${D.displayName(p)}</span>${why ? html`<span class="sg-why">${why}</span>` : ''}</span> <span class="sg-years">${D.lifeYears(p)}</span></li>`;
   })}
     ${more ? html`<li role="option" id="sg-all" aria-selected="false" data-all="1" class="sg-all">${t('All results for “{q}”', { q })}</li>` : ''}

@@ -12,7 +12,8 @@
 // What it does:
 //   1. copies site/ to <out>/
 //   2. writes a filtered <out>/data/tree.json (minified), data/site.json and data/places.json (the map)
-//   3. copies only the photos that are still referenced after filtering, plus small thumbnails
+//   3. copies only the photos that are still referenced after filtering, plus small thumbnails, and the
+//      face of each person that is marked on a photo of theirs and confirmed (media.face)
 //
 // Public mode:
 //   - removes contact data (emails, phones, addresses) for everyone
@@ -35,6 +36,7 @@ import { placesJson } from '../core/places.mjs';
 import { livingCutoff } from '../core/research/policy.mjs';
 import { dbVfs } from '../core/vfs.mjs';
 import { treeJson } from '../core/materialize.mjs';
+import { mediaId } from '../core/tree-shape.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -284,11 +286,24 @@ for (const m of media) {
   }
 }
 
+// each person's face, cut out of the photos on their page where it is marked (as portraitUrl() in site/js/data.js)
+if (THUMBS) {
+  const faces = new Map(DB.allTags().filter((t) => t.status === 'confirmed' && t.person_id && t.x != null && t.w > 0 && t.h > 0).reverse()
+    .map((t) => [`${t.person_id}|${t.media_key}`, t]));
+  for (const p of Object.values(obj(out.people))) for (const m of arr(p.media)) {
+    const t = m.local && (!m.kind || m.kind === 'photo') && /\.(jpe?g|png|gif|bmp|webp)$/i.test(m.local) && faces.get(`${p.id}|${mediaId(m)}`);
+    if (!t) continue;
+    const { sha256 } = vfs.meta(m.local), box = { x: t.x, y: t.y, w: t.w, h: t.h };
+    const cached = thumbFile(CONFIG.cacheDir, sha256, THUMB_SIZE, box);
+    thumbJobs.push({ m, src: m.local, sha: path.basename(cached, '.jpg'), cached, box, rel: `media/thumbs/${path.basename(cached).replace(sha256, sha256.slice(0, 32))}` });
+  }
+}
+
 let thumbsMade = 0;
 if (thumbJobs.length) {
   fs.mkdirSync(CACHE, { recursive: true });
   const todo = [...new Map(thumbJobs.filter((j) => !fs.existsSync(j.cached)).map((j) => [j.cached, j])).values()];
-  if (todo.length) await makeThumbs(todo.map((j) => ({ src: j.src, dest: j.cached, size: THUMB_SIZE })));
+  if (todo.length) await makeThumbs(todo.map((j) => ({ src: j.src, dest: j.cached, size: THUMB_SIZE, box: j.box })));
   for (const j of thumbJobs) {
     if (!fs.existsSync(j.cached)) continue;
     const rel = `data/${j.rel}`, tag = `thumb-${THUMB_SIZE}:${j.sha}`;
@@ -301,7 +316,8 @@ if (thumbJobs.length) {
       }
       thumbsMade++;
     }
-    j.m.thumb = j.rel;
+    if (j.box) j.m.face = { thumb: j.rel, size: j.box.w * j.box.h };
+    else j.m.thumb = j.rel;
   }
 }
 
@@ -311,7 +327,7 @@ async function makeThumbs(jobs) {
   const worker = async () => {
     while (next < jobs.length) {
       const j = jobs[next++];
-      try { await makeThumb(vfs.read(j.src), j.dest, j.size); }
+      try { await makeThumb(vfs.read(j.src), j.dest, j.size, j.box); }
       catch (e) { failed++; console.warn(`thumbnail failed: ${j.src}: ${e.message}`); }
     }
   };

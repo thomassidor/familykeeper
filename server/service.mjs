@@ -97,6 +97,20 @@ export function createService(dbFile) {
     return { tags, removed, dates };
   }
 
+  // a face someone confirmed: placed in the photo, and given a person
+  const isFace = (t) => t?.status === 'confirmed' && t.person_id && t.x != null && t.w > 0 && t.h > 0;
+  const boxOf = (t) => ({ x: t.x, y: t.y, w: t.w, h: t.h });
+  /** The box of the confirmed face `id` on the photo stored at `rel`; null when there is no such face there. */
+  function faceBox(id, rel) {
+    const t = db.tag(Number(id));
+    return isFace(t) && catalog.get(t.media_key)?.local === rel ? boxOf(t) : null;
+  }
+  /** Every confirmed face: [{ rel, box, person }], `rel` the photo's path in the data folder. */
+  function confirmedFaces() {
+    const local = new Map(catalog.list().map((p) => [p.key, p.local]));
+    return db.allTags().filter((t) => isFace(t) && local.has(t.media_key)).map((t) => ({ rel: local.get(t.media_key), box: boxOf(t), person: t.person_id }));
+  }
+
   /** Admin overview: every photo with its date, span and limits. */
   function photoList() {
     const runs = db.latestRuns();
@@ -276,5 +290,5 @@ export function createService(dbFile) {
     return places;
   }
 
-  return { catalog, db, vfs, tree: () => treeJson(db), treeObject, placesJson, dating, overlay, photoList, photoDetail, addTag, updateTag, deleteTag, setDate, clearDate, storeRun, analyze, ctxFor, invalidate, faces };
+  return { catalog, db, vfs, tree: () => treeJson(db), treeObject, placesJson, dating, overlay, faceBox, confirmedFaces, photoList, photoDetail, addTag, updateTag, deleteTag, setDate, clearDate, storeRun, analyze, ctxFor, invalidate, faces };
 }
