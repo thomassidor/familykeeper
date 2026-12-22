@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.2 (2026-12-22)
+
+No database change.
+
+- **Round pictures show more around the face**: the head and shoulders, instead of a face that filled half the circle.
+
 ## 0.10.1 (2026-12-22)
 
 No database change.

@@ -17,8 +17,11 @@ export const THUMB_SIZES = { sm: 160, md: 480, lg: 1600 };
 const WARM_SIZES = [THUMB_SIZES.sm, THUMB_SIZES.md];
 export const THUMBABLE = /\.(jpe?g|png|gif|bmp|webp|tiff?)$/i;
 
-/** How much wider than the marked face its picture is: the hair, the neck and a little of the shoulders. */
-const FACE_ROOM = 1.9;
+/**
+ * How much wider than the marked face its picture is: the head and the shoulders. It is part of the picture's file
+ * name and (FACE_ROOM in site/js/data.js, the same number) of its address, so another width shows at once.
+ */
+export const FACE_ROOM = 2.5;
 const perMille = (v) => Math.round(v * 1000);
 
 /** The square around a face: `box` { x, y, w, h } in fractions of a picture of `width` x `height`; never outside it. */
@@ -33,7 +36,7 @@ export function faceSquare(width, height, { x, y, w, h }) {
  * With `box`, the picture of the face there, which has a name of its own: a moved box makes a new one.
  */
 export function thumbFile(cacheDir, sha256, size, box = null) {
-  if (box) return path.join(cacheDir, 'thumbs', `${sha256}-face-${[box.x, box.y, box.w, box.h].map(perMille).join('-')}-${size}.jpg`);
+  if (box) return path.join(cacheDir, 'thumbs', `${sha256}-face${FACE_ROOM}-${[box.x, box.y, box.w, box.h].map(perMille).join('-')}-${size}.jpg`);
   return path.join(cacheDir, 'thumbs', size === THUMB_SIZES.md ? `${sha256}.jpg` : `${sha256}-${size}.jpg`);
 }
 
