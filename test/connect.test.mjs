@@ -123,7 +123,7 @@ test('Claude connects: the metadata, a 401 that names it, sign-in first, the adm
   const init = await (await rpc(t.access_token, 'initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'claude-ai', version: '1' } })).json();
   assert.equal(init.result.serverInfo.name, 'familykeeper');
   const tools = (await (await rpc(t.access_token, 'tools/list', {}, 2)).json()).result.tools.map((x) => x.name);
-  for (const n of ['research_status', 'start_round', 'get_task', 'fetch_page', 'finish_task', 'get_person']) assert.ok(tools.includes(n), n);
+  for (const n of ['research_status', 'start_round', 'get_task', 'fetch_page', 'finish_task', 'get_person', 'list_leads', 'save_lead']) assert.ok(tools.includes(n), n);
   const status = await (await rpc(t.access_token, 'tools/call', { name: 'research_status', arguments: {} }, 3)).json();
   assert.equal(status.result.isError, false);
   assert.match(status.result.content[0].text, /Research is/);

@@ -14,6 +14,7 @@ const KINDS = [['', N_('All changes')], ['person.', N_('People')], ['tree.', N_(
 const ACTIONS = {
   'tree.store': N_('moved the tree into the database'), 'tree.store.file': N_('kept a research file'), 'tree.export': N_('exported the tree as GEDCOM'),
   'files.upload': N_('uploaded a file'), 'files.remove': N_('removed a file'), 'files.put': N_('stored a file'), 'import.gedcom': N_('imported a GEDCOM'), 'research.import': N_('stored research'),
+  'research.lead.add': N_('wrote a research lead'), 'research.lead.edit': N_('changed a research lead'), 'research.lead.state': N_('changed the state of a research lead'),
   'backup.scheduled': N_('made a scheduled backup'), 'backup.failed': N_('could not make a scheduled backup'), 'backup': N_('made a backup'),
   'settings.set': N_('changed a setting'), 'settings.unset': N_('removed a setting'), 'auth.code.change': N_('changed a shared code'), 'auth.code.off': N_('turned off a shared code'),
   'auth.signin': N_('signed in'), 'backup.download': N_('downloaded a backup'), 'photo.tag.add': N_('placed a person in a photo'), 'photo.tag.update': N_('changed a photo tag'),
@@ -85,6 +86,10 @@ function describe(r) {
   }
   if (r.action === 'place.geocode.done') {
     return html`${what}: ${t('{looked} looked for, {found} found, {missing} not found', { looked: d.looked, found: d.found, missing: d.missing })}${d.errors ? html` <span class="muted">(${tn(d.errors, '{n} error', '{n} errors')})</span>` : ''}`;
+  }
+  if (r.entity === 'lead' && d.title) {
+    const st = d.changes?.state;
+    return html`${what}: “${d.title}” <span class="muted"><code>${r.entity_id}</code>${st ? ` (${st.from} → ${st.to})` : ''}</span>`;
   }
   return html`${what}${r.entity_id ? html`: <code>${r.entity_id}</code>` : ''}`;
 }

@@ -369,6 +369,10 @@ familykeeper research agents                 # familykeeper-researcher (-browser
 familykeeper research confirm                # tree fixes and findings an agent decided;  research confirm 12
 ```
 
+To add a question of your own to the plan, or change one, ask Claude: "write a lead to find …" or "drop the
+lead about …". It reads the plan with `list_leads` and writes with `save_lead`. That applies at once and is
+in the change log; what the researchers and the planner suggest still waits for you under **Needs you**.
+
 #### Research from anywhere: claude.ai, the Claude apps, Claude Code on another machine
 
 A site online can offer the same tools at `<site.url>/mcp`. Claude signs in to it with OAuth. Turn it on
