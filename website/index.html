@@ -43,7 +43,7 @@
 <section class="wrap" id="what">
   <p class="eyebrow">For the family</p>
   <h2>A place to look the family up</h2>
-  <p class="intro">Everyone signs in with a code of their own, on a phone or a computer, in English or Danish. Nothing is public and nothing needs an app.</p>
+  <p class="intro">Everyone signs in with a password of their own, on a phone or a computer, in English or Danish. Nothing is public and nothing needs an app.</p>
   <div class="grid">
     <article>
       <h3>The tree</h3>
@@ -165,28 +165,31 @@
 
 <section class="wrap" id="start">
   <p class="eyebrow">Get started</p>
-  <h2>Run it with the demo family</h2>
-  <p class="intro">To only look, <a href="demo/">open the live demo</a>: no sign-in, and nothing you do there is kept. To run it yourself: Node 22.13 or newer, no build step. The demo is a made-up family of 79 people over seven generations, with photos, a film, places and research.</p>
-  <pre class="term" aria-label="Starting the demo"><span class="p">$</span> git clone https://github.com/thomassidor/familykeeper
-<span class="p">$</span> cd familykeeper &amp;&amp; npm install
-<span class="p">$</span> node bin/familykeeper.mjs init --demo
-<span class="c">demo family: 75 people from a GEDCOM, plus photos, a film, an enrichment file, an external tree and research</span>
-<span class="p">$</span> node bin/familykeeper.mjs serve
-<span class="c">http://127.0.0.1:5175/</span></pre>
+  <h2>Set it up in nine steps</h2>
+  <p class="intro">To only look, <a href="demo/">open the live demo</a>: no sign-in, and nothing you do there is kept. For your own family you need a machine that stays on, at home or rented, and <a href="https://docs.docker.com/get-started/get-docker/">Docker</a>. Four commands start it; the last one shows a link, and the rest is in the browser.</p>
+  <pre class="term" aria-label="Starting familykeeper"><span class="p">$</span> mkdir -p familykeeper/import familykeeper/backups &amp;&amp; cd familykeeper
+<span class="p">$</span> curl -fO https://raw.githubusercontent.com/thomassidor/familykeeper/main/compose.yaml
+<span class="p">$</span> docker compose up -d
+<span class="p">$</span> docker compose logs familykeeper
+<span class="c">This site is new and has no owner yet. Open this link to set it up:
+
+    http://localhost:5175/login.html#code=abcd-efgh-ijkl</span></pre>
   <ol class="steps">
     <li>
       <h3>Your own family</h3>
-      <p><code>init</code> without <code>--demo</code>, then <code>import gedcom</code> your export and <code>import folder</code> its photos. Or add the first person on the start page.</p>
+      <p>Open the link and choose your password. Then import the GEDCOM file of the tree you have, and its photos, or add the first person on the start page.</p>
+    </li>
+    <li>
+      <h3>An address and backups</h3>
+      <p>Two lines in a settings file give it HTTPS on your own domain. One press of a button turns on a daily backup.</p>
     </li>
     <li>
       <h3>Invite them</h3>
-      <p>Add the family on Admin → Users, each with their own code and role.</p>
-    </li>
-    <li>
-      <h3>Put it online</h3>
-      <p>On a small server or a computer at home, behind HTTPS, with Node or containers. <a href="https://github.com/thomassidor/familykeeper/blob/main/docs/deploying.md">The deploying guide</a> walks through it, a restore drill included.</p>
+      <p>Add the family on Admin → Users and send each a link. It opens the site, where they choose their own password.</p>
     </li>
   </ol>
+  <p class="cta"><a class="button" href="https://github.com/thomassidor/familykeeper/blob/main/docs/setup.md">The setup guide</a></p>
+  <p>Step by step, also for Windows and a NAS, with what you should see and what to do when it goes wrong. Without Docker: <a href="https://github.com/thomassidor/familykeeper/blob/main/docs/deploying.md">the other ways</a>.</p>
 </section>
 
 </main>

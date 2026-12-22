@@ -21,11 +21,11 @@ function items(s) {
   const https = location.protocol === 'https:';
   out.push({ done: Boolean(s.siteUrl), what: t('An address the family can open'),
     how: https ? t('The site needs to know its own address, for the links in invitations and e-mails.')
-      : th('So far the site answers only here. {guide} shows how to give it an address with HTTPS.', { guide: guide('5-let-the-family-in', t('The setup guide')) }),
+      : th('So far the site answers only here. {guide} shows how to give it an address with HTTPS.', { guide: guide('7-give-it-an-address', t('The setup guide')) }),
     button: https ? [t('Use {url}', { url: here }), () => api('/api/admin/data/settings/site.url', { method: 'PUT', body: { value: here } })] : null });
   const b = s.backups;
   out.push({ done: b.configured && !b.problem, what: t('A daily backup'),
-    how: b.problem ? b.problem : b.dir ? th('Off until you turn it on. {dir} is the folder {backups} next to {compose}; better still, one on another disk ({guide}).', { dir: html`<code>${b.dir}</code>`, backups: html`<code>backups</code>`, compose: html`<code>compose.yaml</code>`, guide: guide('6-turn-on-backups', t('how')) })
+    how: b.problem ? b.problem : b.dir ? th('Off until you turn it on. {dir} is the folder {backups} next to {compose}; better still, one on another disk ({guide}).', { dir: html`<code>${b.dir}</code>`, backups: html`<code>backups</code>`, compose: html`<code>compose.yaml</code>`, guide: guide('8-turn-on-backups', t('how')) })
       : th('Set {key} on {data} to a folder on another disk.', { key: html`<code>backup.dir</code>`, data: data() }),
     button: b.dir && !b.configured && !b.problem ? [t('Back up every day'), () => api('/api/admin/data/settings/backup.dir', { method: 'PUT', body: { value: b.dir } })] : null });
   out.push({ done: s.users > 1, what: t('The family'), how: th('Add them on {users}: each gets a link to choose a password with.', { users: html`<a href="#/admin/users">${t('Admin → Users')}</a>` }) });

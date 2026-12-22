@@ -10,6 +10,7 @@ import { treeJson } from '../core/materialize.mjs';
 import { startEmptyTree, isEmptyStart, isStored, changeTree, storedInfo } from '../core/tree-store.mjs';
 import { addPerson } from '../core/tree-edit.mjs';
 import { importGedcom } from '../core/imports.mjs';
+import { createAuth } from '../server/auth.mjs';
 import { tmpdir } from './helpers.mjs';
 
 const GED = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'demo', 'family.ged'));
@@ -52,11 +53,14 @@ test('a GEDCOM that does not pass leaves the empty start as it was', () => {
   db.close();
 });
 
-test('a server started with no admin account makes one and writes its code to a private file, once', async () => {
+test('a server whose database has people but no admin makes one and writes its code to a private file, once', async () => {
   const { startServer, signIn } = await import('./helpers.mjs');
   const dir = tmpdir('empty-start');
   const file = path.join(dir, 'first.fkdb');
-  openDb(file).close();
+  const was = openDb(file);
+  const auth = createAuth(was);
+  await auth.addUser({ name: 'Ann', role: 'viewer' });   // a new database has nobody, and shows its owner a link instead (setup.test.mjs)
+  was.close();
   let s = await startServer(file);
   const codeFile = path.join(dir, '.familykeeper-cache', 'sign-in-code.txt');
   try {
@@ -72,6 +76,6 @@ test('a server started with no admin account makes one and writes its code to a 
     assert.equal(fs.existsSync(codeFile), false, 'not again once there is an admin');
   } finally { s.stop(); }
   const db = openDb(file);
-  assert.equal(db.raw.prepare('SELECT COUNT(*) n FROM users').get().n, 1);
+  assert.equal(db.raw.prepare('SELECT COUNT(*) n FROM users').get().n, 2);
   db.close();
 });

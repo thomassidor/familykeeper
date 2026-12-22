@@ -7,7 +7,7 @@ details, research notes. Treat a running instance like any other private web app
 
 - **Personal accounts** with a role (viewer, contributor, admin): a user name and a password (at least
   10 characters, stored as a scrypt hash). An admin adds someone and gets a setup code, shown once and
-  good for 24 hours; its session can do nothing but choose the password. Codes (setup codes, and the
+  good for 24 hours (or the same code in a link to send them); its session can do nothing but choose the password. Codes (setup codes, and the
   personal codes of older versions, which work until their owner chooses a password) are random (about
   59 bits), stored as an HMAC (to find the account) and a scrypt hash. The role is read on every request,
   so a change of role or a turned-off account takes effect at once. A new password, a reset or a
@@ -15,6 +15,11 @@ details, research notes. Treat a running instance like any other private web app
   no shared accounts: every sign-in is one person. `backup --no-secrets` leaves every hash out.
   Passwords are checked with scrypt (N=2^15, r=8, p=3); one stored by an older version keeps working and is
   stored again with more work the next time its owner signs in.
+- **A new site has no password, not a default one.** The first start shows a link with a setup code in the program's own
+  output (the terminal, or the container's log), and only there: whoever opens it first becomes the owner and chooses a
+  password. Until then the site answers nobody, and says only that it is new. The code is as random as the others, good
+  for a day, and replaced at every start until it is used. The part of a link after `#` never reaches a server or its
+  log. A database that has or had anybody in it is never offered to a newcomer this way.
 - **Guessing is slowed**, by address and by account. After a wrong try an address waits 1 second, then 2, 4 and
   so on, and after 10 in 15 minutes until those are over. One account takes 20 wrong passwords, wherever they
   come from, then one more every 30 seconds; it is never locked. A browser that has signed in to the account

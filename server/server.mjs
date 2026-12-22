@@ -815,9 +815,7 @@ server.on('error', (e) => {
   process.exit(1);
 });
 server.listen(PORT, HOST, () => {
-  if (NEW_DB) console.log(`New database: ${CONFIG.db}`);
-  console.log(`familykeeper at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}${BASE}/  (${DEMO ? 'public demo: guests look around, nothing can be changed; ' : ''}${LIVE ? 'live: site and data from the database' : `built site in ${CONFIG.distDir}, --static`}; database ${CONFIG.db})`);
-  if (owner) console.log(ownerText());
+  console.log(`${NEW_DB ? `New database: ${CONFIG.db}\n` : ''}familykeeper at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}${BASE}/  (${DEMO ? 'public demo: guests look around, nothing can be changed; ' : ''}${LIVE ? 'live: site and data from the database' : `built site in ${CONFIG.distDir}, --static`}; database ${CONFIG.db})${owner ? `\n${ownerText()}` : ''}`);
   const backupDir = DEMO ? null : backupState(svc.db).dir;
   const noBackup = backupDir && folderProblem(backupDir);
   if (noBackup) console.warn(`Backups cannot be written: ${noBackup}`);
