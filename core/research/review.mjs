@@ -66,8 +66,10 @@ function groupsOf(db, { round, group }) {
 /**
  * Check the findings of a round (or one research group) against the pages they cite.
  * Returns { checked, ok, flagged: [{ group, finding, title, person, missing, urls }], unreachable, notChecked }.
+ * onProgress gets { done, total, secondsLeft } as it goes (secondsLeft: what the archives' limits make the
+ * pages not opened yet take, at most).
  */
-export async function verifyFindings(db, { round = null, group = null, fetchImpl, by = 'verifier' } = {}) {
+export async function verifyFindings(db, { round = null, group = null, fetchImpl, by = 'verifier', onProgress = null } = {}) {
   if (round == null && !group) throw new O.OrchestratorError('Say which round or research group to verify.');
   const vfs = dbVfs(db);
   const tree = JSON.parse(treeJson(db).json);
@@ -98,13 +100,23 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
     return r;
   }
 
-  for (const g of groupsOf(db, { round, group })) {
-    if (!vfs.exists(`research/${g}.json`)) continue;
-    const doc = vfs.json(`research/${g}.json`);
+  const docs = groupsOf(db, { round, group }).filter((g) => vfs.exists(`research/${g}.json`)).map((g) => [g, vfs.json(`research/${g}.json`)]);
+  const urlsOf = (f) => (f.sources || []).map((s) => s.url).filter((u) => /^https?:/.test(u || ''));
+  const todo = docs.flatMap(([, doc]) => Object.values(doc.people || {}).flatMap((p) => (p.findings || []).map(urlsOf))).filter((u) => u.length);
+  const progress = () => {
+    if (!onProgress) return;
+    const left = new Set(todo.slice(out.checked).flat().filter((u) => !pages.has(u)));
+    let secondsLeft = 0;
+    for (const u of left) { try { secondsLeft += (S.sourceForHost(db, new URL(u).hostname)?.policy || S.DEFAULT_POLICY).minIntervalSec; } catch { /* not a url */ } }
+    onProgress({ done: out.checked, total: todo.length, secondsLeft: Math.round(secondsLeft) });
+  };
+
+  for (const [g, doc] of docs) {
     for (const [pid, { findings = [] }] of Object.entries(doc.people || {})) {
       for (const f of findings) {
-        const urls = (f.sources || []).map((s) => s.url).filter((u) => /^https?:/.test(u || ''));
+        const urls = urlsOf(f);
         if (!urls.length) { out.notChecked++; continue; }
+        progress();
         out.checked++;
         let best = null, reached = 0;
         for (const u of urls) {
@@ -131,6 +143,33 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
   S.logEvent(db, 'verify', `Verified ${out.checked} finding(s)${round != null ? ` of round ${round}` : ` in ${group}`}: ${out.ok} backed up by their pages, ${out.flagged.length} to check, ${out.unreachable.length} not reachable.`, { roundId: round });
   db.audit(by, 'research.verify', 'research', round != null ? `round-${round}` : group, { checked: out.checked, ok: out.ok, flagged: out.flagged.length, unreachable: out.unreachable.length });
   return out;
+}
+
+// Checks that run in this process: db -> round -> { done, total, secondsLeft, result, error, ended }.
+const checks = new WeakMap();
+
+/**
+ * Check a round's findings without making the caller wait for all of it: the archives' limits can make it
+ * take many minutes, longer than a tool call may (above all over the network, where the answer would be
+ * lost). The check runs on in this process; each call waits at most waitMs and returns the check, with
+ * `result` once it is done. A call for a round whose check runs, or is done, gets that one: no page is
+ * opened twice for it. again: check once more. A check that failed is started afresh by the next call.
+ */
+export async function checkRound(db, round, { waitMs = 30000, again = false, ...opts } = {}) {
+  const mine = checks.get(db) || checks.set(db, new Map()).get(db);
+  let c = mine.get(round);
+  if (!c || (c.ended && (again || c.error))) {
+    c = { done: 0, total: null, secondsLeft: null, result: null, error: null, ended: false };
+    mine.set(round, c);
+    const job = c;
+    job.promise = verifyFindings(db, { ...opts, round, onProgress: (p) => Object.assign(job, p) })
+      .then((r) => { job.result = r; }, (e) => { job.error = e; }).finally(() => { job.ended = true; });
+  }
+  let timer;
+  await Promise.race([c.promise, new Promise((ok) => { timer = setTimeout(ok, waitMs); })]);
+  clearTimeout(timer);
+  if (c.error) throw c.error;
+  return c;
 }
 
 // ---------- the second reading ----------

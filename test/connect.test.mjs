@@ -105,7 +105,7 @@ test('Claude connects: the metadata, a 401 that names it, sign-in first, the adm
   const q = new URLSearchParams({ response_type: 'code', client_id: reg.client_id, redirect_uri: CALLBACK, code_challenge: 'a'.repeat(43), code_challenge_method: 'S256' });
   const anon = await req(`/oauth/authorize?${q}`);
   assert.equal(anon.status, 302);
-  assert.match(anon.headers.get('location'), /^\/login\.html#\/admin\/connect\/[\w-]+$/);
+  assert.match(anon.headers.get('location'), /^\/login\.html#\/admin\/connect\/[\w.-]+$/);
   const ada = await signIn(codes.ada);
   const id = decodeURIComponent(anon.headers.get('location').split('/').pop());
   const view = await (await admin(ada, `/api/admin/connect/${id}`)).json();
