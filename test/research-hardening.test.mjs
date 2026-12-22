@@ -316,6 +316,104 @@ test('a finding that cites a scan is left to its second reading, and an earlier 
   db.close();
 });
 
+test('a scan noted while its archive rests is fetched after the round and read a second time', async () => {
+  const db = demo();
+  db.setSetting('research.browser', '1');
+  S.upsertSource(db, { id: 'owner-site', name: 'Sign-in site', url: 'https://owner.example/', domains: ['owner.example'], access: 'owner', policy: { minIntervalSec: 0.1, maxPerTask: 20, maxParallelTasks: 3, cooldownSec: 0, dailyCap: 200 } });
+  S.upsertSource(db, { ...S.getSource(db, 'other-archive'), policy: { minIntervalSec: 0.1, maxPerTask: 20, maxParallelTasks: 3, cooldownSec: 3600, dailyCap: 200 } });
+  // an earlier round used the archive a moment ago, so it is on its pause
+  const earlier = await O.startRound(db, { max: 1 });
+  await fetchForTask(db, { taskId: earlier.tasks[0].id, url: `${alt}/record/12` });
+  O.stopTask(db, earlier.tasks[0].id); O.closeRound(db, earlier.round);
+  const r = await O.startRound(db, { max: 2 });
+  const id = r.tasks.find((t) => t.lead === 'carl-baptism').id;
+  assert.match((await callTool(db, 'get_task', { task_id: id })).text, /What you see in the browser is not kept/);
+
+  const page = 'https://owner.example/book/12', scan = `${alt}/scan/12.png`;
+  await callTool(db, 'browser_visit', { task_id: id, url: page });
+  const asked = () => hits.filter((u) => u === '/scan/12.png').length, before = asked();
+  const image = () => callTool(db, 'fetch_image', { task_id: id, url: scan, name: '1875-baptism-carl.png', crop: { left: 0, top: 0.4, width: 0.9, height: 0.2 } });
+  const noted = await image();
+  assert.ok(!noted.isError);
+  assert.match(noted.text, /rests until .*noted as 1875-baptism-carl\.png/);
+  await image();   // asked again: noted once
+  assert.equal(asked(), before, 'the archive was not asked during its pause');
+  assert.equal(db.raw.prepare("SELECT COUNT(*) n FROM research_staging WHERE task_id = ? AND kind = 'image'").get(id).n, 1);
+  // an image refused for another reason is still an error, and is not noted
+  assert.ok((await callTool(db, 'fetch_image', { task_id: id, url: 'https://owner.example/scan.png', name: 'x.png' })).isError);
+
+  const finding = (title, images) => callTool(db, 'record_finding', { task_id: id, person_id: 'I3', title, kind: 'event', eventType: 'baptism', date: { raw: '2 May 1875', iso: '1875-05-02' }, place: 'Bækby', confidence: 'confirmed', images, sources: [{ title: 'Parish book', url: page }] });
+  assert.doesNotMatch((await finding('With its scan', ['1875-baptism-carl.png'])).text, /WARNING/);
+  await finding('Without a scan', []);
+  await callTool(db, 'finish_task', { task_id: id, outcome: 'answered', summary: 'Found the baptism.' });
+  for (const t of r.tasks.filter((x) => x.id !== id)) await callTool(db, 'finish_task', { task_id: t.id, outcome: 'not-found', summary: 'Nothing.' });
+  const group = r.tasks.find((t) => t.id === id).group;
+  const stored = () => dbVfs(db).json(`research/${group}.json`).people.I3.findings[0];
+  assert.deepEqual([stored().images.length, stored().pendingImages.length], [0, 1]);
+
+  // still resting: the check does not ask for the scan either, and says what is left
+  const first = (await callTool(db, 'verify_round', {}, { agentsDir: AGENT_DIR })).text;
+  assert.match(first, /0 not reachable, 2 behind the owner's sign-in/);
+  assert.match(first, /1875-baptism-carl\.png \(.*-f1\): its scan is not fetched yet.*rests/);
+  assert.match(first, /again: true after \d{4}-/);
+  assert.match(first, /Without a scan\): read only in the owner's browser and keeps no scan, so nothing has checked it/);
+  assert.doesNotMatch(first, /familykeeper-reader|With its scan\)/);
+  assert.equal(asked(), before);
+
+  // the pause is over
+  db.raw.prepare("UPDATE source_requests SET at = ? WHERE source_id = 'other-archive'").run(new Date(Date.now() - 2 * 3600e3).toISOString());
+  const second = (await callTool(db, 'verify_round', { again: true }, { agentsDir: AGENT_DIR })).text;
+  assert.match(second, /1 scan\(s\) noted during the round were fetched now/);
+  assert.match(second, /1 finding\(s\) keep a record image for a second reading/);
+  assert.equal(asked(), before + 1);
+  const row = db.raw.prepare('SELECT task_id, status FROM source_requests WHERE url = ?').get(scan);
+  assert.deepEqual([row.task_id, row.status], [id, 200], "it counts as the task's request");
+  assert.equal(stored().pendingImages, undefined);
+  assert.deepEqual([stored().images[0].width, stored().images[0].height], [400, 300], 'the whole image, not the crop');
+  assert.ok(dbVfs(db).exists(`research/${stored().images[0].file}`));
+
+  // the reader sees it, with where to look, and can look closer
+  const [reading] = queueReadings(db, { round: r.round });
+  const job = await callTool(db, 'get_reading', { reading_id: reading.id });
+  assert.match(job.text, /near left 0, top 0\.4, width 0\.9, height 0\.2/);
+  assert.doesNotMatch(job.text, /1875|Bækby|May/);
+  const close = await callTool(db, 'get_reading', { reading_id: reading.id, crop: { left: 0.5, top: 0.5, width: 0.5, height: 0.5 } });
+  const { width, height } = await sharp(Buffer.from(close.image.data, 'base64')).metadata();
+  assert.deepEqual([width, height], [200, 150]);
+  assert.ok((await callTool(db, 'get_reading', { reading_id: reading.id, crop: { left: 0.5 } })).isError);
+
+  // nothing is fetched twice
+  assert.doesNotMatch((await callTool(db, 'verify_round', { again: true }, { agentsDir: AGENT_DIR })).text, /noted during the round/);
+  assert.equal(asked(), before + 1);
+  db.close();
+});
+
+test('a noted scan is fetched in the same task when its pause ends, and one that cannot be fetched stays noted', async () => {
+  const db = demo();
+  const rest = (sec) => S.upsertSource(db, { ...S.getSource(db, 'demo-archive'), policy: { minIntervalSec: 0.1, maxPerTask: 20, maxParallelTasks: 3, cooldownSec: sec, dailyCap: 200 } });
+  const earlier = await O.startRound(db, { max: 1 });
+  await fetchForTask(db, { taskId: earlier.tasks[0].id, url: `${base}/record/12` });
+  O.stopTask(db, earlier.tasks[0].id); O.closeRound(db, earlier.round);
+  const r = await O.startRound(db, { max: 2 });
+  const id = r.tasks.find((t) => t.lead === 'carl-baptism').id;
+  rest(3600);
+  const image = (name, url) => callTool(db, 'fetch_image', { task_id: id, url: `${base}${url}`, name, view: 'none' });
+  assert.match((await image('a.png', '/scan/12.png')).text, /noted as a\.png/);
+  assert.match((await image('b.png', '/record/12')).text, /noted as b\.png/);
+  rest(0);
+  assert.match((await image('a.png', '/scan/12.png')).text, /Kept as a\.png/);
+  assert.ok((await image('a.png', '/scan/12.png')).isError, 'kept already');
+  await callTool(db, 'fetch_page', { task_id: id, url: `${base}/record/12` });
+  await callTool(db, 'record_finding', { task_id: id, person_id: 'I3', title: 'Baptised 1875', kind: 'event', date: { iso: '1875-05-02' }, confidence: 'confirmed', images: ['a.png', 'b.png'], sources: [{ url: `${base}/record/12` }] });
+  await callTool(db, 'finish_task', { task_id: id, outcome: 'answered', summary: 'Found.' });
+  for (const t of r.tasks.filter((x) => x.id !== id)) await callTool(db, 'finish_task', { task_id: t.id, outcome: 'not-found', summary: 'Nothing.' });
+  const v = await verifyFindings(db, { round: r.round });
+  assert.deepEqual([v.ok, v.scansSaved, v.scansWaiting.map((x) => [x.name, x.why])], [1, 0, [['b.png', 'its address did not return an image']]]);
+  const f = dbVfs(db).json(`research/${r.tasks.find((t) => t.id === id).group}.json`).people.I3.findings[0];
+  assert.deepEqual([f.images.length, f.pendingImages.length], [1, 1]);
+  db.close();
+});
+
 test("a viewer's address is a scan, and is not opened to look for text", async () => {
   const db = demo();
   dbVfs(db).write('research/demo-scan.json', JSON.stringify({ people: { I3: { findings: [{ id: 'demo-scan-f1', title: 'Baptised 1875', kind: 'event', date: { iso: '1875-05-02' }, quote: 'Carl', images: [], sources: [{ url: 'https://arkivalieronline.rigsarkivet.dk/da/billedviser?bsid=1#1,2' }] }] } } }));

@@ -1,12 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.6.4 (2026-12-22)
 
 No database change.
 
 - **The research tools can be kept off a copy of the database.** With `"liveSite"` in `familykeeper.json`,
   `familykeeper mcp` refuses to run on the database that file names and says where to connect instead. An app
   still set up for the local server could otherwise do its research on an outdated copy without anyone noticing.
+- **Records read in your browser can be checked by a second reading.** A scan the researcher saw there was not
+  kept when its archive was on the pause after a round, so nothing could check the finding. `fetch_image` now
+  notes such a scan and `verify_round` fetches it after the round, within the archive's limits, for the second
+  reading. Researchers are told to look for a scan's own address. The result names every finding that nothing
+  has checked, and counts pages behind your sign-in apart from pages that could not be reached.
+- **The second reader can look at a part of the image up close** (`get_reading` with `crop`).
 
 ## 0.6.3 (2026-12-22)
 

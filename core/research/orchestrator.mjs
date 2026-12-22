@@ -225,6 +225,10 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
 - If a site shows a CAPTCHA, "too many requests" or a block page, call **report_block** and stop using it.
 - Prefer fetch_page and fetch_image where they work: they are quicker and keep the images. For a record
   seen only in the browser, quote it in the finding and cite the visited page.
+- What you see in the browser is not kept, so nobody can check it. When the page shows a scan that has an
+  address of its own (a "Save image" or download link, often at another archive), give that address to
+  fetch_image and name the image in the finding. If that archive is resting, the tool notes the scan and it
+  is fetched after the round. Never pass on an address that needs the sign-in.
 ` : ''}
 ## Rules
 
@@ -426,7 +430,12 @@ export function finishTask(db, taskId, { summary = '', openQuestions = [], repor
   if (findings.length || s.some((r) => r.kind !== 'image')) {
     const people = {};
     for (const { payload: { person, finding } } of findings) {
-      const f = { ...finding, images: (finding.images || []).map((name) => { const im = images.find((i) => i.payload.name === name); return im ? { file: `images/${group}/${name}`, ...im.payload.meta } : null; }).filter(Boolean) };
+      const named = (finding.images || []).map((name) => images.find((i) => i.payload.name === name)).filter(Boolean);
+      const file = (im) => `images/${group}/${im.payload.name}`;
+      const f = { ...finding, images: named.filter((im) => im.sha256).map((im) => ({ file: file(im), ...im.payload.meta })) };
+      // scans noted while their archive was resting: verify_round fetches them (review.mjs, savePendingScans)
+      const later = named.filter((im) => !im.sha256).map((im) => ({ file: file(im), fetch: im.payload.later, ...im.payload.meta }));
+      if (later.length) f.pendingImages = later;
       (people[person] ||= { narrative: null, findings: [] }).findings.push(f);
     }
     const notes = (k) => s.filter((r) => r.kind === 'note' && r.payload.kind === k).map((r) => r.payload);
@@ -442,7 +451,7 @@ export function finishTask(db, taskId, { summary = '', openQuestions = [], repor
     changes.push({ path: `research/${group}.md`, bytes: reportMd(group, summary, s, report) });
     const used = new Set(findings.flatMap((r) => r.payload.finding.images || []));
     for (const im of images) if (used.has(im.payload.name)) {
-      const bytes = mediaStore(db).get(im.sha256);
+      const bytes = im.sha256 && mediaStore(db).get(im.sha256);
       if (bytes) changes.push({ path: `research/images/${group}/${im.payload.name}`, bytes });
     }
   }

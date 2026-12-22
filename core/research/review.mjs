@@ -23,7 +23,8 @@ import sharp from 'sharp';
 import { shortTitle, similarText, fold } from '../text.mjs';
 import { treeJson } from '../materialize.mjs';
 import { policy } from './policy.mjs';
-import { fetchForTask, htmlToText, scriptDataText, imageAddress, ToolError } from './fetcher.mjs';
+import { applyChanges } from '../imports.mjs';
+import { fetchForTask, htmlToText, scriptDataText, imageAddress, cropImage, ToolError } from './fetcher.mjs';
 import * as S from './store.mjs';
 import * as O from './orchestrator.mjs';
 import { recordPlannerUsage } from './usage.mjs';
@@ -71,8 +72,58 @@ export function isScan(contentType, body) {
 }
 
 /**
+ * Fetch the scans that tasks noted while their archive was resting (fetch_image), and put them on their
+ * findings, so a second reading can check them. Each counts as its task's request: the pause after an earlier
+ * round, the archive's limits and the budget hold. What cannot be fetched now stays noted for another call.
+ * Returns { saved, waiting: [{ name, findings, why, until }] }.
+ */
+export async function savePendingScans(db, groups, { fetchImpl, by = 'verifier', onProgress = null } = {}) {
+  const vfs = dbVfs(db);
+  const findingsOf = (doc) => Object.values(doc?.people || {}).flatMap((p) => p.findings || []);
+  const out = { saved: 0, waiting: [] };
+  const todo = groups.map((g) => {
+    const doc = vfs.exists(`research/${g}.json`) ? vfs.json(`research/${g}.json`) : null;
+    const images = new Map(findingsOf(doc).flatMap((f) => f.pendingImages || []).map((im) => [im.file, im]));
+    return { path: `research/${g}.json`, doc, images };
+  }).filter((x) => x.images.size);
+  let left = todo.flatMap((x) => [...x.images.values()]);
+
+  for (const { path, doc, images } of todo) {
+    const task = doc.task != null ? db.raw.prepare('SELECT id, round_id FROM research_tasks WHERE id = ?').get(doc.task) : null;
+    const got = new Map();
+    for (const im of images.values()) {
+      onProgress?.(left.map((x) => x.fetch));
+      left = left.filter((x) => x !== im);
+      try {
+        const r = await fetchForTask(db, { forTask: task, url: im.fetch, kind: 'image', fetchImpl, alias: im.source !== im.fetch ? im.source : null });
+        if (r.status >= 400) throw new ToolError(`the archive answered HTTP ${r.status}`);
+        const meta = await sharp(r.body, { failOn: 'none' }).metadata().catch(() => null);
+        if (!meta?.width) throw new ToolError('its address did not return an image');
+        got.set(im.file, { bytes: r.body, width: meta.width, height: meta.height });
+      } catch (e) {
+        out.waiting.push({ name: im.file.split('/').at(-1), findings: findingsOf(doc).filter((f) => (f.pendingImages || []).some((x) => x.file === im.file)).map((f) => f.id), why: e.message, until: e.restsUntil || null });
+      }
+    }
+    if (!got.size) continue;
+    const fresh = vfs.json(path);   // read again: fetching took a while
+    for (const f of findingsOf(fresh).filter((x) => x.pendingImages)) {
+      for (const { fetch: _, ...im } of f.pendingImages.filter((x) => got.has(x.file))) (f.images ||= []).push({ ...im, width: got.get(im.file).width, height: got.get(im.file).height });
+      f.pendingImages = f.pendingImages.filter((x) => !got.has(x.file));
+      if (!f.pendingImages.length) delete f.pendingImages;
+    }
+    applyChanges(db, [{ path, bytes: JSON.stringify(fresh, null, 2) }, ...[...got].map(([file, x]) => ({ path: `research/${file}`, bytes: x.bytes }))], { actor: by, action: 'research.scans' });
+    out.saved += got.size;
+  }
+  return out;
+}
+
+/**
  * Check the findings of a round (or one research group) against the pages they cite.
- * Returns { checked, ok, scans, flagged: [{ group, finding, title, person, missing, urls }], unreachable, notChecked }.
+ * Returns { checked, ok, scans, flagged: [{ group, finding, title, person, missing, urls }], unreachable, signIn, notChecked,
+ * scansSaved, scansWaiting }.
+ * First it fetches the scans noted for later (savePendingScans).
+ * signIn: findings whose pages only the owner's browser can open. Like a scan that says nothing for or
+ * against them, and the second reading of a saved scan is their check.
  * scans: findings no page's text backs up, but that cite a scan. A scan has no words to compare, so it says
  * nothing for or against the finding: the second reading (queueReadings) is their check, when the finding
  * keeps an image (image: true). One flagged before for such a page is taken off the owner's list, unless its
@@ -86,7 +137,11 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
   const tree = JSON.parse(treeJson(db).json);
   const pages = new Map();       // url -> { text } | { error } | { scan: true }
   const refused = new Set();     // sources that refused: not asked again in this run
-  const out = { checked: 0, ok: 0, scans: [], flagged: [], unreachable: [], notChecked: 0, withdrawn: 0 };
+  const out = { checked: 0, ok: 0, scans: [], flagged: [], unreachable: [], signIn: [], notChecked: 0, withdrawn: 0, scansSaved: 0, scansWaiting: [] };
+  const seconds = (urls) => { let n = 0; for (const u of urls) { try { n += (S.sourceForHost(db, new URL(u).hostname)?.policy || S.DEFAULT_POLICY).minIntervalSec; } catch { /* not a url */ } } return Math.round(n); };
+  const later = await savePendingScans(db, groupsOf(db, { round, group }), { fetchImpl, by, onProgress: onProgress && ((urls) => onProgress({ done: 0, total: null, secondsLeft: seconds(urls) })) });
+  out.scansSaved = later.saved;
+  out.scansWaiting = later.waiting;
 
   async function page(url) {
     if (pages.has(url)) return pages.get(url);
@@ -94,6 +149,7 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
     try {
       const host = new URL(url).hostname;
       if (imageAddress(url) !== url) r = { scan: true };   // a viewer's address: its page only shows the scan
+      else if (['owner', 'login'].includes(S.sourceForHost(db, host)?.access)) r = { error: "needs the owner's sign-in", signIn: true };
       else if (refused.has(host)) r = { error: 'the archive refused an earlier request' };
       else {
         const res = await fetchForTask(db, { url, fetchImpl });
@@ -118,9 +174,7 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
   const progress = () => {
     if (!onProgress) return;
     const left = new Set(todo.slice(out.checked).flat().filter((u) => !pages.has(u) && imageAddress(u) === u));
-    let secondsLeft = 0;
-    for (const u of left) { try { secondsLeft += (S.sourceForHost(db, new URL(u).hostname)?.policy || S.DEFAULT_POLICY).minIntervalSec; } catch { /* not a url */ } }
-    onProgress({ done: out.checked, total: todo.length, secondsLeft: Math.round(secondsLeft) });
+    onProgress({ done: out.checked, total: todo.length, secondsLeft: seconds(left) });
   };
 
   for (const [g, doc] of docs) {
@@ -130,21 +184,26 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
         if (!urls.length) { out.notChecked++; continue; }
         progress();
         out.checked++;
-        let best = null, reached = 0, scan = false;
+        let best = null, reached = 0, scan = false, signIn = false;
+        const about = { image: (f.images || []).some((x) => x?.file), waiting: Boolean(f.pendingImages?.length) };
         for (const u of urls) {
           const p = await page(u);
-          if (p.error) continue;
+          if (p.error) { signIn ||= Boolean(p.signIn); continue; }
           reached++;
           if (p.scan) { scan = true; continue; }
           const m = missingIn(p.text, f, tree.people[pid]);
           if (!best || m.length < best.length) best = m;
           if (!m.length) break;
         }
-        if (!reached) { out.unreachable.push({ group: g, finding: f.id, title: f.title, person: pid, urls }); continue; }
+        if (!reached) {
+          if (signIn) out.signIn.push({ group: g, finding: f.id, title: f.title, person: pid, ...about });
+          else out.unreachable.push({ group: g, finding: f.id, title: f.title, person: pid, urls });
+          continue;
+        }
         const open = S.listProposals(db, 'open').find((p) => p.kind === 'check-finding' && p.payload?.finding === f.id);
         const backed = best?.length === 0;
         if (backed || scan) {
-          if (backed) out.ok++; else out.scans.push({ group: g, finding: f.id, title: f.title, person: pid, image: (f.images || []).some((x) => x?.file) });
+          if (backed) out.ok++; else out.scans.push({ group: g, finding: f.id, title: f.title, person: pid, ...about });
           if (open?.payload?.missing && !(open.payload.secondReading && !open.payload.readingAgrees)) {
             S.decideProposal(db, open.id, 'withdrawn', by, backed ? 'checked again: the page backs it up' : 'checked again: it cites a scan, which has no text to compare');
             out.withdrawn++;
@@ -160,8 +219,8 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
       }
     }
   }
-  S.logEvent(db, 'verify', `Verified ${out.checked} finding(s)${round != null ? ` of round ${round}` : ` in ${group}`}: ${out.ok} backed up by their pages, ${out.scans.length} on scans, ${out.flagged.length} to check, ${out.unreachable.length} not reachable${out.withdrawn ? `; ${out.withdrawn} earlier check(s) withdrawn` : ''}.`, { roundId: round });
-  db.audit(by, 'research.verify', 'research', round != null ? `round-${round}` : group, { checked: out.checked, ok: out.ok, scans: out.scans.length, flagged: out.flagged.length, unreachable: out.unreachable.length, withdrawn: out.withdrawn });
+  S.logEvent(db, 'verify', `Verified ${out.checked} finding(s)${round != null ? ` of round ${round}` : ` in ${group}`}: ${out.ok} backed up by their pages, ${out.scans.length} on scans, ${out.flagged.length} to check, ${out.unreachable.length} not reachable, ${out.signIn.length} behind the owner's sign-in${out.scansSaved ? `; ${out.scansSaved} noted scan(s) fetched` : ''}${out.scansWaiting.length ? `; ${out.scansWaiting.length} scan(s) still to fetch` : ''}${out.withdrawn ? `; ${out.withdrawn} earlier check(s) withdrawn` : ''}.`, { roundId: round });
+  db.audit(by, 'research.verify', 'research', round != null ? `round-${round}` : group, { checked: out.checked, ok: out.ok, scans: out.scans.length, flagged: out.flagged.length, unreachable: out.unreachable.length, signIn: out.signIn.length, scansSaved: out.scansSaved, scansWaiting: out.scansWaiting.length, withdrawn: out.withdrawn });
   return out;
 }
 
@@ -244,8 +303,8 @@ export function subjectOf(finding, person, tree = null) {
 
 const getReading = (db, id) => { const r = db.raw.prepare('SELECT * FROM research_readings WHERE id = ?').get(Number(id)); return r && { ...r, reading: P(r.reading), result: P(r.result) }; };
 
-/** The reader's job: the image and what to read, without the finding. Returns { text, image }. */
-export async function readingJob(db, id) {
+/** The reader's job: the image and what to read, without the finding; with crop, that part of the image up close. Returns { text, image }. */
+export async function readingJob(db, id, { crop = null } = {}) {
   const r = getReading(db, id);
   if (!r) throw new ToolError(`There is no reading ${id}.`);
   if (r.status !== 'open') throw new ToolError(`Reading ${id} is done already.`, { stop: true });
@@ -255,13 +314,18 @@ export async function readingJob(db, id) {
   const name = p?.name?.full || [p?.name?.given, p?.name?.surname].filter(Boolean).join(' ') || 'the person named in the task';
   const bytes = dbVfs(db).read(`research/${r.image}`);
   if (!bytes) throw new ToolError(`The image of reading ${id} is gone.`, { stop: true });
-  const copy = await sharp(bytes, { failOn: 'none' }).resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
+  const copy = await sharp(crop ? await cropImage(bytes, crop) : bytes, { failOn: 'none' }).resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
+  const image = { data: copy.toString('base64'), mimeType: 'image/jpeg' };
+  if (crop) return { text: `Reading ${r.id}: the part of the image you asked for. Answer with record_reading as described before.`, image };
   const pol = policy(db);
+  const area = (f?.images || []).find((x) => x?.file === r.image)?.area;
   return { text: `# Reading ${r.id}
 
 This image is a record kept by a family history project. Find the entry about **${name}**${p?.otherNames?.length ? ` (also written ${p.otherNames.map((o) => o.full || o).slice(0, 3).join(', ')})` : ''}, and transcribe it.
 Names in old records are often spelled differently, in another language or abbreviated. If several
 entries could be theirs, take the one that fits best and say why in notes.
+To read small writing, call get_reading again with crop (fractions of the image).${area ? `
+The entry may be near left ${area.left}, top ${area.top}, width ${area.width}, height ${area.height}; look elsewhere too if it is not.` : ''}
 
 Answer with record_reading (reading_id ${r.id}):
 - found: whether you found an entry that could be theirs
@@ -273,8 +337,7 @@ Answer with record_reading (reading_id ${r.id}):
 - relatives: everyone named with them, with how they relate (father, mother, spouse, godparent, …)
 - transcription: the entry word for word; notes: what you could not read, in ${pol.language}
 
-Write only what the image shows. Leave out what you cannot read rather than guess.`,
-  image: { data: copy.toString('base64'), mimeType: 'image/jpeg' } };
+Write only what the image shows. Leave out what you cannot read rather than guess.`, image };
 }
 
 /**
