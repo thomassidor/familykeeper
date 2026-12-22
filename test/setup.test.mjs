@@ -120,6 +120,19 @@ test('a database from before keeps its sign-in: no link, no list, nothing change
   } finally { s.stop(); }
 });
 
+test('open to the home network (compose.yaml with LISTEN), wrong tries count whatever X-Forwarded-For says', async () => {
+  const compose = fs.readFileSync(path.join(path.dirname(CLI), '..', 'compose.yaml'), 'utf8');
+  assert.match(compose, /TRUST_PROXY: \$\{LISTEN:-private\}/);
+  const s = await startServer(path.join(tmpdir('setup'), 'n.fkdb'), [], { env: { TRUST_PROXY: '0.0.0.0' } });
+  try {
+    let status = 0;
+    for (let i = 1; i <= 30 && status !== 429; i++) {
+      status = (await fetch(`${s.base}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `203.0.113.${i}` }, body: '{"code":"wrong-code-here"}' })).status;
+    }
+    assert.equal(status, 429);
+  } finally { s.stop(); }
+});
+
 // ---------- photos ----------
 const GED = Buffer.from(['0 HEAD', '1 CHAR UTF-8',
   '0 @I1@ INDI', '1 NAME Peter /Sample/', '1 OBJE', '2 FILE C:\\Users\\Peter\\Family\\peter.jpg',

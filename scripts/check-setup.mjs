@@ -140,6 +140,12 @@ try {
   await answers();
   assert.match(await link(), /^http:\/\/localhost:5180\//);
   assert.match(compose('port', 'familykeeper', '5175'), /0\.0\.0\.0:5180/);
+  // open to the home network, a visitor can't pretend to be a new one for every wrong try
+  let status = 0;
+  for (let i = 1; i <= 30 && status !== 429; i++) {
+    status = (await fetch(`${base}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `203.0.113.${i}` }, body: '{"code":"wrong-code-here"}' })).status;
+  }
+  assert.equal(status, 429, 'wrong tries are counted whatever X-Forwarded-For says');
   console.log('\nThe setup guide works.');
 } catch (e) {
   console.error(e);

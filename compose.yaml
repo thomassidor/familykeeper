@@ -19,8 +19,10 @@ services:
     ports:
       - "${LISTEN:-127.0.0.1}:${SITE_PORT:-5175}:5175"   # the world comes in through Caddy (or your own proxy)
     environment:
-      # the proxy reaches the container from a private address; only this machine can reach the port
-      TRUST_PROXY: private
+      # Whose word is taken for where a visitor comes from (it counts wrong passwords). The proxy reaches the container
+      # from a private address, and only this machine can reach the port. With LISTEN the home network can too, and
+      # its addresses are private as well: then nobody's word is taken (LISTEN's own value matches no visitor).
+      TRUST_PROXY: ${LISTEN:-private}
       # for the link that sets a new site up, and its site.url
       SITE_URL: ${DOMAIN:+https://}${DOMAIN:-http://localhost:${SITE_PORT:-5175}}
     volumes:
