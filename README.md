@@ -37,6 +37,9 @@ node bin/familykeeper.mjs init --demo        # a database with a made-up demo fa
 node bin/familykeeper.mjs serve              # http://127.0.0.1:5175/
 ```
 
+Or only look around in the demo family, without a sign-in and without keeping anything: `node bin/familykeeper.mjs demo`.
+That can also be put online for anyone to see ([docs/deploying.md](docs/deploying.md#a-public-demo)).
+
 With your own family instead, start from nothing: `init`, `serve`, sign in with the admin code (under
 *I have a code*), choose your user name and password, and choose **Add the first person** on the start page. Or bring a tree you have:
 
@@ -572,7 +575,7 @@ packs/                     history/ (timeline events), sources/ (archives and th
 server/                    web server, admin APIs, photo catalog, dating/ (AI prompt, rules), geocode.mjs
 site/                      the site: vanilla JS modules + CSS, no build step; map/ (the web map, routes)
 scripts/                   build-site.mjs and helpers; screenshots.mjs remakes docs/screenshots and website/img
-demo/                      the made-up demo family (make-demo.mjs writes it)
+demo/                      the made-up demo family (make-demo.mjs writes it, draw.mjs draws its pictures)
 docs/formats.md            every file format
 docs/screenshots/          the demo family, for this README
 website/                   the project's website (one static page, no script; see website/README.md)

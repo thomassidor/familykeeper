@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+No database change.
+
+- **A public demo**: `familykeeper demo` shows the made-up demo family to anyone, with a button to look around as a
+  guest instead of a sign-in. A guest sees the whole site and can change nothing; there is no admin and no account to
+  sign in to. It makes a new database each time it starts and keeps nothing. See `docs/deploying.md`.
+- **The site can be under a path** of a domain, such as `https://example.org/family/`: `--base /family` or
+  `BASE_PATH`. Research from claude.ai needs the site at the root of its own domain, and says so.
+- **A new demo family**: 79 people over seven generations, with their stories, 48 drawn photos from 1872 to 2023, a
+  short film, records, three research groups, memories, and faces that nobody has named yet. The impossible dates in
+  the old one are gone. A database you already have is not changed.
+
 ## 0.7.0 (2026-12-22)
 
 No database change.

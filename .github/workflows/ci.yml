@@ -86,3 +86,13 @@ jobs:
           for i in $(seq 1 30); do [ "$(docker inspect -f '{{.State.Health.Status}}' fk-ro)" = healthy ] && break; sleep 2; done
           test "$(docker inspect -f '{{.State.Health.Status}}' fk-ro)" = healthy
           docker logs fk-ro
+      - name: The image runs the public demo under a path, read-only and with no data folder
+        run: |
+          docker run -d --name fk-demo --user 10375:10375 --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+            -p 5177:5175 familykeeper node bin/familykeeper.mjs demo --host 0.0.0.0 --base /demo
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:5177/healthz > /dev/null && break; sleep 2; done
+          curl -fs http://127.0.0.1:5177/demo/login.html | grep -q "Look around as a guest"
+          curl -fs -c "$RUNNER_TEMP/guest" -X POST http://127.0.0.1:5177/demo/api/guest
+          curl -fs -b "$RUNNER_TEMP/guest" http://127.0.0.1:5177/demo/data/tree.json | grep -q "Hartwell"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b "$RUNNER_TEMP/guest" -X POST http://127.0.0.1:5177/demo/api/memories)" = 403
+          docker logs fk-demo
