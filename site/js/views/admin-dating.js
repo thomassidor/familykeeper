@@ -26,6 +26,7 @@ const needsReview = (ph) => ph.status !== 'not-a-photo' && ph.status !== 'manual
   && (!ph.estimate || ph.estimate.confidence === 'possible' || ph.conflicts > 0 || ph.split);
 const MAX_PX = 80;   // pixels per year, zoomed in all the way
 const MIN_YEARS = 12;
+const CHUNK = 50;    // rows in a group
 /** The years the timeline shows: those of the photos on the list (the estimate, else the possible years), a little padded. */
 export function span(rows, now = NOW) {
   const ys = rows.flatMap((ph) => { const r = ph.estimate || ph.hard; return r ? [r.from, r.to] : []; }).filter((y) => y > 1700);
@@ -135,9 +136,9 @@ export async function renderAdminDating(app, params) {
     for (let y = Math.ceil(start / step) * step; y <= end; y += step) ticks.push(y);
     $('.adm-axis').innerHTML = String(html`<div class="adm-axis-track" style="width:${W}px">${ticks.map((y) => html`<span style="left:${x(y)}px">${y}</span>`)}</div>`);
 
-    $('.adm-rows').innerHTML = String(html`${rows.map((ph) => {
+    const row = (ph) => {
       const m = media.get(ph.key);
-      const thumb = m ? D.thumbUrl(m) : `data/${ph.local}`;
+      const thumb = m ? D.thumbUrl(m, D.thumbSize(42)) : `data/${ph.local}`;   // 2.6rem on the page
       // one person: the whole name (a first name alone is often shared); more: first names
       const names = ph.people.length === 1 ? [ph.people[0].name] : ph.people.map((p) => p.name.split(' ')[0]);
       const who = names.length > 3 ? `${names.slice(0, 3).join(', ')} +${names.length - 3}` : names.join(', ') || ph.title || t('Photo');
@@ -161,9 +162,13 @@ export async function renderAdminDating(app, params) {
           ${ph.uploadedYear && inView(ph.uploadedYear) ? html`<span class="adm-up" style="left:${x(ph.uploadedYear + 0.5)}px"></span>` : ''}
         </a>
       </li>`;
-    })}`);
+    };
+    // by the fifty, so the browser can leave out those off the screen (.adm-chunk in styles.css)
+    const chunks = Array.from({ length: Math.ceil(rows.length / CHUNK) }, (_, i) => rows.slice(i * CHUNK, (i + 1) * CHUNK));
+    $('.adm-rows').innerHTML = String(html`${chunks.map((c) => html`<div class="adm-chunk" role="presentation" style="--n:${c.length}">${c.map(row)}</div>`)}`);
     if (!rows.length) $('.adm-rows').innerHTML = String(html`<li class="adm-empty muted">${t('No photos in this group.')}</li>`);
     $('.adm-tl').style.setProperty('--px', `${px}px`);
+    $('.adm-tl').style.setProperty('--w', `${W}px`);
     $('.adm-tl').style.setProperty('--grid-start', `${-((start % 10) * px)}px`);
 
     const todo = photos.filter((p) => !p.ai && p.status !== 'manual' && p.status !== 'not-a-photo');

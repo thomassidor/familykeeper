@@ -14,15 +14,17 @@ const loading = () => { app.innerHTML = String(html`<div class="loading" role="s
 
 // ---------- views, loaded when their page first opens ----------
 // admin: the page needs the admin pages' texts (i18n/da-admin.js)
+// a view, and the files only it needs: fetched side by side, not one after the other
+const withFiles = (view, ...files) => { for (const f of files) f.catch(() => {}); return view; };   // when one fails, so does the view
 const VIEWS = {
   home: { load: () => import('./views/home.js') },
   tree: { load: () => import('./views/tree.js') },
   person: { load: () => import('./views/person.js') },
   search: { load: () => import('./views/search.js') },
   research: { load: () => import('./views/research.js') },
-  fulltree: { load: () => import('./views/fulltree.js') },
-  timeline: { load: () => import('./views/timeline.js') },
-  cloud: { load: () => import('./views/cloud.js') },
+  fulltree: { load: () => withFiles(import('./views/fulltree.js'), import('./tiles.js')) },
+  timeline: { load: () => withFiles(import('./views/timeline.js'), import('./lanes.js')) },
+  cloud: { load: () => withFiles(import('./views/cloud.js'), import('./tiles.js'), import('./separate.js')) },
   photos: { load: () => import('./views/photos.js') },
   map: { load: () => import('./views/map.js') },
   book: { load: () => import('./views/book.js') },
