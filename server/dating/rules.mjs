@@ -34,14 +34,17 @@ const span = (from, to) => (from === to ? `${from}` : `${from ?? '…'}–${to ?
  *   photo   catalogue entry (sourceTagged, sourceDate, sourceLabel, uploadedYear, legacyEstimate, title, key)
  *   exif    camera data from the file or null
  *   tags    rows from photo_tags for this photo
- *   manual  row from photo_dates or null
+ *   manual  row from photo_dates or null; with source 'rejected' it is an estimate an admin turned down, which
+ *           is not used again as long as the evidence gives the same one
  *   run     latest dating run (with .observations) or null
  *   life(id) → {id, name, sex, birth, death}
  *   familiesAsParent(id) → [{id, parents, marriage, children:[life]}]
  *   nowYear
  */
 export function datePhoto(input) {
-  const { photo, exif, tags = [], manual, run, life, familiesAsParent } = input;
+  const { photo, exif, tags = [], run, life, familiesAsParent } = input;
+  const turnedDown = input.manual?.source === 'rejected' ? input.manual : null;
+  const manual = turnedDown ? null : input.manual;
   const nowYear = input.nowYear || new Date().getFullYear();
   const obs = run?.observations || null;
   const C = [];
@@ -267,6 +270,10 @@ export function datePhoto(input) {
       else if (preciseStrong && to - from <= 4 && !split) confidence = 'probable';
       else confidence = 'possible';
       if (confidence === 'probable' && conflicts.some((c) => WEIGHT[c.strength] >= WEIGHT.strong)) confidence = 'possible';
+    }
+
+    if (turnedDown && !manualC && turnedDown.year === year && turnedDown.from_year === from && turnedDown.to_year === to) {
+      return { key: photo.key, status: 'undated', rejected: { year, from, to }, estimate: null, hard: limits, hardConflict, constraints: C, present: presentList, conflicts: conflicts.length };
     }
 
     const top = [...sat].sort((a, b) => WEIGHT[b.strength] - WEIGHT[a.strength]);

@@ -184,7 +184,9 @@ export function renderTree(app, id, { refit = false } = {}) {
   const minX = Math.min(...xs) - W, maxX = Math.max(...xs) + W, minY = Math.min(...ys) - H, maxY = Math.max(...ys) + H;
   const ox = -minX, oy = -minY;  // shift everything into positive space
 
-  const opt = (v, max) => Array.from({ length: max + 1 }, (_, i) => html`<option value="${i}" ${i === v ? raw('selected') : ''}>${i}</option>`);
+  // as many generations as the tree has; one chosen on a larger tree shows as all of this one
+  const most = Math.max(1, D.generations() - 1);
+  const opt = (v) => Array.from({ length: most + 1 }, (_, i) => html`<option value="${i}" ${i === Math.min(v, most) ? raw('selected') : ''}>${i}</option>`);
 
   app.innerHTML = String(html`
   <section class="tree-page" aria-labelledby="tree-title">
@@ -197,8 +199,8 @@ export function renderTree(app, id, { refit = false } = {}) {
         ${parentChoice(center)}
       </div>
       <div class="tree-controls">
-        <label><span class="hide-phone">${t('Generations')} </span>${t('up')} <select id="t-up">${opt(state.up, 8)}</select></label>
-        <label>${t('down')} <select id="t-down">${opt(state.down, 6)}</select></label>
+        <label><span class="hide-phone">${t('Generations')} </span>${t('up')} <select id="t-up">${opt(state.up)}</select></label>
+        <label>${t('down')} <select id="t-down">${opt(state.down)}</select></label>
         <label class="check"><input type="checkbox" id="t-sib" ${state.siblings ? raw('checked') : ''}> ${t('Siblings')}</label>
         <span class="zoom-btns" role="group" aria-label="${t('Zoom')}">
           <button type="button" class="btn btn-icon" data-zoom="out" aria-label="${t('Zoom out')}">−</button>
@@ -222,7 +224,7 @@ export function renderTree(app, id, { refit = false } = {}) {
   const canvas = app.querySelector('.tree-canvas');
   const centerPos = { x: ox, y: oy }; // centre card position in canvas space
   setupPanZoom(vp, canvas, centerPos, { w: maxX - minX, h: maxY - minY }, {
-    start: keepK ? { x: centerPos.x, y: centerPos.y, k: keepK } : 'readable',
+    start: keepK ? { x: centerPos.x, y: centerPos.y, k: keepK } : 'readable', minK: 0.03,
     onZoom: (k) => { lastK = k; },
   });
 

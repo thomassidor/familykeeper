@@ -5,7 +5,7 @@ import { html, raw, plural, t } from '../util.js';
 import * as D from '../data.js';
 import { setupPanZoom } from './tree.js';
 import { toTiles, tileStyle, tileView } from '../tiles.js';
-import { isDirect } from '../history.js';
+import { isDirect, directLine, lineOf } from '../history.js';
 
 const W = 100, H = 108, GX = 10, GY = 80, UNIT_GAP = 22, SGAP = 10;
 const SLOT = W + GX;
@@ -193,6 +193,7 @@ function computeLayout() {
     const kids = arr(f.children).map((id) => pos.get(id)).filter(Boolean);
     let d = '';
     let ax, ay;
+    const to = new Map();   // child -> the line from the parents to that child alone
     if (ps.length === 2 && ps[0].y === ps[1].y && Math.abs(ps[0].x - ps[1].x) <= SLOT + 1) {
       const [l, r] = ps[0].x < ps[1].x ? ps : [ps[1], ps[0]];
       d += `M${l.x + W / 2} ${l.y}H${r.x - W / 2}`;
@@ -204,6 +205,7 @@ function computeLayout() {
       if (ps.length === 2) { d += `M${Math.min(ps[0].x, ps[1].x)} ${ay + 8}H${Math.max(ps[0].x, ps[1].x)}`; ay += 8; }
     }
     if (kids.length && ax != null) {
+      const couple = d;
       const top = Math.min(...kids.map((k) => k.y - H / 2));
       const busY = Math.max(ay + 10, top - GY / 2 + ((fi % 3) - 1) * 7);
       const lo = Math.min(ax, ...kids.map((k) => k.x)), hi = Math.max(ax, ...kids.map((k) => k.x));
@@ -211,8 +213,9 @@ function computeLayout() {
       if (hi - lo > 0.5) d += `M${lo} ${busY}H${hi}`;
       const spines = new Map();
       for (const k of kids) {
-        if (!k.stacked) { d += `M${k.x} ${busY}V${k.y - H / 2}`; continue; }
+        if (!k.stacked) { d += `M${k.x} ${busY}V${k.y - H / 2}`; to.set(k.p.id, `${couple}M${ax} ${ay}V${busY}H${k.x}V${k.y - H / 2}`); continue; }
         const sx = k.x - W / 2 - 7;
+        to.set(k.p.id, `${couple}M${ax} ${ay}V${busY}H${sx}V${k.y}H${k.x - W / 2}`);
         const sp = spines.get(sx) || { top: k.y, bottom: k.y }; sp.bottom = Math.max(sp.bottom, k.y); spines.set(sx, sp);
         d += `M${sx} ${k.y}H${k.x - W / 2}`;
       }
@@ -220,7 +223,7 @@ function computeLayout() {
         d += `M${Math.min(sx, lo)} ${busY}H${Math.max(sx, hi)}M${sx} ${busY}V${sp.bottom}`;
       }
     }
-    if (d) paths.push({ id: f.id, d, ids: [f.husband, f.wife, ...arr(f.children)].filter(Boolean) });
+    if (d) paths.push({ id: f.id, d, ids: [f.husband, f.wife, ...arr(f.children)].filter(Boolean), to });
   });
 
   // row labels (their words are put in when the page is drawn, in the site's language)
@@ -234,6 +237,9 @@ function computeLayout() {
   cached = { nodes, paths, labels, minX, gens, version: D.version() };
   return cached;
 }
+
+/** The lines between the people of `line` (lineOf) and their parents, in every generation, as one path. */
+export const lineage = (paths, line) => paths.map((p) => [...p.to].filter(([id]) => line.has(id)).map(([, d]) => d).join('')).join('');
 
 /** A generation's name, counted from the person the tree starts from (g = 0). */
 function genName(g) {
@@ -315,12 +321,12 @@ function buildFullTree(app) {
         <div class="ft-rows" style="transform:translate(${ox}px,${oy}px)">${labels.map((l) => html`
           <div class="ft-row" style="top:${l.y - H / 2 - GY / 2 + 4}px;left:${minX - LABEL_W}px;width:${right - minX + LABEL_W - 40}px;height:${l.h + GY - 8}px"></div>`)}</div>
         <svg class="tree-lines ft-lines" width="${cw}" height="${ch}" aria-hidden="true">
-          <g transform="translate(${ox} ${oy})">${paths.map((p) => html`<path data-f="${p.id}" d="${p.d}"/>`)}</g>
+          <g transform="translate(${ox} ${oy})">${paths.map((p) => html`<path data-f="${p.id}" d="${p.d}"/>`)}<path class="ft-line ft-direct" d="${lineage(paths, directLine())}"/><path class="ft-line ft-lit"/></g>
         </svg>
         <div class="tree-cards" style="transform:translate(${ox}px,${oy}px)">${tiles.map((tile) => html`<div class="tile off" style="${tileStyle(tile)}">${tile.items.map((i) => card(nodes[i], tile))}</div>`)}</div>
       </div>
     </div>
-    <p class="tree-hint muted">${t('Scroll to zoom, drag to move. Point at a person to see their closest family; click to open their profile.')}</p>
+    <p class="tree-hint muted">${t('Scroll to zoom, drag to move. Point at a person to see their closest family and all their ancestors; click to open their profile.')}</p>
   </section>`);
 
   const vp = app.querySelector('.tree-viewport');
@@ -333,7 +339,8 @@ function buildFullTree(app) {
     return g.height[tiny];
   };
   const showTiles = tileView(vp, tiles, [...app.querySelectorAll('.tree-cards > .tile')], { ox, oy, over: H });
-  let wasFar = null;
+  let wasFar = null, lineW = 0;
+  const lineEls = [...app.querySelectorAll('.ft-line')], litLine = app.querySelector('.ft-lit');
   // start at a readable size around the person the tree starts from; ⤢ shows the whole tree
   const rootNode = nodes.find((n) => n.p.id === D.rootId());
   const home = rootNode ? { x: rootNode.x + ox, y: rootNode.y + oy } : { x: ox, y: oy };
@@ -343,6 +350,9 @@ function buildFullTree(app) {
       showTiles(k, tx, ty);
       const far = k < 0.45;
       if (far !== wasFar) { page.classList.toggle('far', far); wasFar = far; }
+      // the lines of ancestors stay thick enough to follow with the whole tree on the screen
+      const w = Math.max(3.2, Math.round(2 / k));
+      if (w !== lineW) { lineW = w; for (const el of lineEls) el.style.strokeWidth = w; }
       // keep the generation labels beside their rows, at a readable size
       let below = -1e9;
       for (const g of genEls) {
@@ -362,27 +372,31 @@ function buildFullTree(app) {
     localStorage.setItem('full.direct', e.target.checked ? '1' : '0');
   });
 
-  // hover: highlight a person's own families
+  // hover: highlight a person's own families, and their ancestors in every generation
   const byPerson = new Map();
   for (const p of paths) for (const id of p.ids) (byPerson.get(id) || byPerson.set(id, []).get(id)).push(p);
-  const pathEls = new Map([...app.querySelectorAll('.ft-lines path')].map((el) => [el.dataset.f, el]));
+  const pathEls = new Map([...app.querySelectorAll('.ft-lines path[data-f]')].map((el) => [el.dataset.f, el]));
   const cardEls = new Map([...app.querySelectorAll('.ftcard')].map((el) => [el.dataset.id, el]));
   // The page's hovering class dims everything else, which restyles the whole tree: it is set when
   // the pointer comes onto a card and taken off when it has left them all (not on every card in
   // between, nor in the gaps between neighbouring cards).
   let lit = [], litId = null, leaving = 0;
-  const unlight = () => { for (const el of lit) el.classList.remove('hl'); lit = []; litId = null; };
+  const unlight = () => { for (const el of lit) el.classList.remove('hl'); lit = []; litId = null; litLine.removeAttribute('d'); };
   const clear = () => { clearTimeout(leaving); leaving = 0; unlight(); page.classList.remove('hovering'); };
-  const clearSoon = () => { clearTimeout(leaving); leaving = setTimeout(clear, 120); };
+  // (dragging the tree along keeps them, so the line can be followed off the screen)
+  const clearSoon = () => { clearTimeout(leaving); if (vp.dataset.dragged === '1') return; leaving = setTimeout(clear, 120); };
   const light = (id) => {
     clearTimeout(leaving); leaving = 0;
     if (id === litId) return;          // still the same person (the pointer moved onto the photo or name)
     unlight();
     litId = id;
     for (const p of byPerson.get(id) || []) {
-      const el = pathEls.get(p.id); if (el) { el.classList.add('hl'); lit.push(el); el.parentNode.append(el); }
+      const el = pathEls.get(p.id); if (el) { el.classList.add('hl'); lit.push(el); }
       for (const pid of p.ids) { const c = cardEls.get(pid); if (c) { c.classList.add('hl'); lit.push(c); } }
     }
+    const line = lineOf(id);
+    litLine.setAttribute('d', lineage(paths, line));
+    for (const aid of line) { const c = cardEls.get(aid); if (c && !c.classList.contains('hl')) { c.classList.add('hl'); lit.push(c); } }
     if (!page.classList.contains('hovering')) page.classList.add('hovering');
   };
   const cards = app.querySelector('.tree-cards');

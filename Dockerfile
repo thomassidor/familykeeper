@@ -2,6 +2,11 @@
 # docs/setup.md is the way to use it, with compose.yaml. The first start makes the database and shows, in the
 # log, the link to set the site up.
 FROM node:24-slim
+# The Claude Code CLI, for reading place names and photos on a Claude plan (server/llm.mjs). Pinned, and it never
+# updates itself: a new version comes with a new image. It keeps its own files in the volume.
+ARG CLAUDE_CODE_VERSION=2.1.353
+RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} && npm cache clean --force && claude --version
+ENV CLAUDE_CONFIG_DIR=/data/claude DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 HOME=/tmp
 WORKDIR /app
 ENV NODE_ENV=production FAMILYKEEPER_DB=/data/family.fkdb FAMILYKEEPER_CONTAINER=1
 COPY package.json package-lock.json .npmrc ./

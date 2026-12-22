@@ -5,6 +5,7 @@ import { html, t, tn, th, plural, cap } from '../util.js';
 import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 import { api } from '../api.js';
+import { aiSetup } from './admin-ai.js';
 
 const NOW = new Date().getFullYear();
 // "confirmed" and not "Confirmed" (that is the church confirmation, on the person page)
@@ -27,6 +28,9 @@ const needsReview = (ph) => ph.status !== 'not-a-photo' && ph.status !== 'manual
 const MAX_PX = 80;   // pixels per year, zoomed in all the way
 const MIN_YEARS = 12;
 const CHUNK = 50;    // rows in a group
+const SEND = 400;    // photos in one request
+/** Whether a photo has an estimate to approve or reject: worked out, and not decided by hand yet. */
+export const decidable = (ph) => ph.status === 'dated' && Boolean(ph.estimate);
 /** The years the timeline shows: those of the photos on the list (the estimate, else the possible years), a little padded. */
 export function span(rows, now = NOW) {
   const ys = rows.flatMap((ph) => { const r = ph.estimate || ph.hard; return r ? [r.from, r.to] : []; }).filter((y) => y > 1700);
@@ -54,6 +58,8 @@ export async function renderAdminDating(app, params) {
   const zoom = (() => { try { return JSON.parse(sessionStorage.getItem('adm.zoom')); } catch { return null; } })();
   if (zoom?.f === state.filter) state.px = Number(zoom.px) || 0;
   let stop = false, busy = false;
+  const picked = new Set();              // keys of the photos ticked
+  let lastPick = null, last = null;      // the row ticked last (shift-click ticks up to here); the last decision, to undo
 
   app.innerHTML = String(html`<section class="adm adm-dating" aria-labelledby="adm-h">
     <header class="adm-head">
@@ -71,8 +77,7 @@ export async function renderAdminDating(app, params) {
         <span class="adm-progress" role="status"></span>
       </div>
       ${status.aiCredentials ? '' : html`<details class="notice adm-note"><summary>${t('AI dating is off on this server')}</summary>
-        <p>${th('It needs Claude API credentials on the server: run {login} or set {key}, then restart the server. Without them, Claude Code agents can do the same job: {makeTasks}, then {importAnswers}.', {
-          login: html`<code>ant auth login</code>`, key: html`<code>ANTHROPIC_API_KEY</code>`,
+        <p>${aiSetup(status)} ${th('Without it, Claude Code agents can do the same job: {makeTasks}, then {importAnswers}.', {
           makeTasks: html`<code>familykeeper make-tasks</code>`, importAnswers: html`<code>familykeeper import-answers</code>`,
         })}</p></details>`}
       <ul class="adm-legend" aria-label="${t('Legend')}">
@@ -81,6 +86,14 @@ export async function renderAdminDating(app, params) {
         <li><span class="lg-dot"></span> ${t('best year')}</li><li><span class="lg-src">◆</span> ${t("the source's date (hollow: a scan date)")}</li><li><span class="lg-up">│</span> ${t('uploaded')}</li>
       </ul>
     </header>
+    <div class="adm-bulk" role="group" aria-label="${t('Several photos at once')}">
+      <label class="check"><input type="checkbox" class="adm-all"> ${t('Select all')}</label>
+      <button type="button" class="btn btn-small btn-primary" data-bulk="accept" disabled>${t('Approve dates')}</button>
+      <button type="button" class="btn btn-small" data-bulk="reject" disabled>${t('Reject dates')}</button>
+      <button type="button" class="btn btn-small btn-quiet" data-bulk="undo" hidden>${t('Undo')}</button>
+      <span class="adm-picked muted" role="status"></span>
+      <span class="adm-bulk-out" role="status"></span>
+    </div>
     <div class="adm-tl" tabindex="0" aria-label="${t('Photos on a timeline')}"><div class="adm-axis" aria-hidden="true"></div><ol class="adm-rows"></ol></div>
   </section>`);
 
@@ -104,6 +117,22 @@ export async function renderAdminDating(app, params) {
     return v;
   }
 
+  /** The buttons and the count; the ticks themselves are on the rows. */
+  function renderBulk() {
+    const can = visible().filter(decidable), n = picked.size, all = $('.adm-all');
+    all.checked = n > 0 && n === can.length;
+    all.indeterminate = n > 0 && n < can.length;
+    all.disabled = !can.length;
+    $('.adm-picked').textContent = n ? tn(n, '{n} photo selected', '{n} photos selected') : t('Tick the photos whose dates you want to approve or reject; Shift-click ticks a whole range.');
+    for (const b of app.querySelectorAll('[data-bulk="accept"], [data-bulk="reject"]')) b.disabled = !n || busy;
+    $('[data-bulk="undo"]').hidden = !last;
+  }
+  const tick = (key, on) => { if (on) picked.add(key); else picked.delete(key); };
+  function showTicks() {
+    app.querySelectorAll('.adm-pick input').forEach((el) => { el.checked = picked.has(el.value); el.closest('.adm-row').classList.toggle('picked', el.checked); });
+    renderBulk();
+  }
+
   function render() {
     const counts = { open: 0, review: 0, undated: 0, possible: 0, probable: 0, confirmed: 0, all: photos.length };
     for (const ph of photos) {
@@ -123,9 +152,11 @@ export async function renderAdminDating(app, params) {
     });
 
     const rows = visible();
+    const can = new Set(rows.filter(decidable).map((r) => r.key));
+    for (const k of picked) if (!can.has(k)) picked.delete(k);   // only what is on the list can be decided
     sessionStorage.setItem('adm.order', JSON.stringify(rows.map((r) => r.key)));
     const { start, end } = span(rows);
-    const avail = $('.adm-tl').clientWidth - $('.adm-label')?.offsetWidth || $('.adm-tl').clientWidth - 280;
+    const avail = $('.adm-tl').clientWidth - parseFloat(getComputedStyle($('.adm-axis')).paddingLeft);
     const px = state.px || Math.min(MAX_PX, Math.max(3, Math.floor((avail - 16) / (end - start))));
     const W = (end - start) * px;
     const x = (y) => (Math.min(end, Math.max(start, y)) - start) * px;
@@ -146,12 +177,14 @@ export async function renderAdminDating(app, params) {
       const e = ph.estimate;
       const href = `#/admin/photo/${encodeURIComponent(ph.key)}`;
       const tip = e ? `${e.label} (${e.from}–${e.to}), ${CONF_WORD[e.confidence] ? t(CONF_WORD[e.confidence]) : e.confidence}: ${e.basis}` : ph.status === 'not-a-photo' ? t('Not a photograph') : t('No estimate yet');
-      return html`<li class="adm-row c-${c}">
+      return html`<li class="adm-row c-${c}${picked.has(ph.key) ? ' picked' : ''}">
+        ${decidable(ph) ? html`<label class="adm-pick"><input type="checkbox" value="${ph.key}" ${picked.has(ph.key) ? 'checked' : ''} aria-label="${t('Select {photo}, {date}', { photo: who, date: e.label })}"></label>` : html`<span class="adm-pick"></span>`}
         <a class="adm-label" href="${href}">
           <img src="${thumb}" alt="" loading="lazy" decoding="async">
           <span class="adm-who">${who}</span>
           <span class="adm-date">${e ? html`<strong>${e.label}</strong> <span class="badge b-${c}">${confLabel(c)}${ph.status === 'manual' ? ` · ${t('by hand')}` : ''}</span>` : html`<span class="badge b-${c}">${c === 'not' ? t('Not a photo') : t('Undated')}</span>`}
             ${ph.ai ? '' : html`<span class="adm-flag" title="${t('Not analysed by the AI yet')}">${t('no AI')}</span>`}
+            ${ph.rejected ? html`<span class="adm-flag" title="${t('Its estimate was rejected')}">${t('rejected')}</span>` : ''}
             ${ph.conflicts ? html`<span class="adm-flag warn" title="${t('Some evidence disagrees')}">⚠ ${ph.conflicts}</span>` : ''}
             ${ph.tags.suggested ? html`<span class="adm-flag" title="${t('Tags suggested by the AI to review')}">${t('{n} to review', { n: ph.tags.suggested })}</span>` : ''}</span>
         </a>
@@ -175,7 +208,51 @@ export async function renderAdminDating(app, params) {
     const btn = $('.adm-ai');
     btn.hidden = !status.aiCredentials || (!todo.length && !busy);
     btn.textContent = busy ? t('Stop') : tn(todo.length, 'Analyse {n} photo with AI', 'Analyse {n} photos with AI');
+    renderBulk();
   }
+
+  // ---------- several at once ----------
+  $('.adm-rows').addEventListener('click', (e) => {
+    const box = e.target.closest('.adm-pick input');
+    if (!box) return;
+    const keys = [...app.querySelectorAll('.adm-pick input')].map((el) => el.value);
+    const a = keys.indexOf(lastPick), b = keys.indexOf(box.value);
+    if (e.shiftKey && a >= 0) for (const k of keys.slice(Math.min(a, b), Math.max(a, b) + 1)) tick(k, box.checked);
+    else tick(box.value, box.checked);
+    lastPick = box.value;
+    showTicks();
+  });
+  $('.adm-all').addEventListener('change', (e) => {
+    for (const ph of visible().filter(decidable)) tick(ph.key, e.target.checked);
+    showTicks();
+  });
+  async function decide(action, list) {
+    const out = { done: [], skipped: [] };
+    busy = true; renderBulk();
+    let error = '';
+    try {
+      for (let i = 0; i < list.length; i += SEND) {
+        const r = await api('/api/admin/photo-dates', { method: 'POST', body: { action, photos: list.slice(i, i + SEND) } });
+        out.done.push(...r.done); out.skipped.push(...r.skipped);
+      }
+    } catch (e) { error = e.message; }
+    busy = false;
+    last = action === 'undo' || !out.done.length ? null : out.done.map((key) => ({ key }));
+    picked.clear();
+    try { photos = await api('/api/admin/photos'); D.applyOverlay(await api('/api/overlay')); } catch (e) { error ||= e.message; }
+    render();
+    const n = out.done.length;
+    $('.adm-bulk-out').textContent = [
+      action === 'accept' ? tn(n, '{n} date approved.', '{n} dates approved.') : action === 'reject' ? tn(n, '{n} date rejected.', '{n} dates rejected.') : tn(n, '{n} photo is as it was.', '{n} photos are as they were.'),
+      out.skipped.length ? tn(out.skipped.length, '{n} had changed and was left alone.', '{n} had changed and were left alone.') : '', error].filter(Boolean).join(' ');
+  }
+  $('.adm-bulk').addEventListener('click', (e) => {
+    const action = e.target.closest('[data-bulk]')?.dataset.bulk;
+    if (!action || busy) return;
+    if (action === 'undo') { if (last) decide('undo', last); return; }
+    // what was seen goes along: an estimate that has changed since is not decided unseen
+    decide(action, photos.filter((ph) => picked.has(ph.key) && decidable(ph)).map((ph) => ({ key: ph.key, year: ph.estimate.year, from: ph.estimate.from, to: ph.estimate.to })));
+  });
 
   app.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => {
     state.filter = b.dataset.f; sessionStorage.setItem('adm.filter', state.filter);
@@ -195,7 +272,8 @@ export async function renderAdminDating(app, params) {
     if (busy) { stop = true; return; }
     const todo = photos.filter((p) => !p.ai && p.status !== 'manual' && p.status !== 'not-a-photo');
     if (!todo.length) return;
-    if (!confirm(tn(todo.length, 'Send {n} photo to the Claude API ({model}) for analysis?\nThis costs roughly $0.05–0.20 per photo.', 'Send {n} photos to the Claude API ({model}) for analysis?\nThis costs roughly $0.05–0.20 per photo.', { model: status.model }))) return;
+    if (status.ai?.backend === 'claude-code' ? !confirm(tn(todo.length, 'Send {n} photo to Claude ({model}) for analysis?\nThis counts towards the limits of the Claude plan the server is signed in to.', 'Send {n} photos to Claude ({model}) for analysis?\nThis counts towards the limits of the Claude plan the server is signed in to.', { model: status.model }))
+      : !confirm(tn(todo.length, 'Send {n} photo to the Claude API ({model}) for analysis?\nThis costs roughly $0.05–0.20 per photo.', 'Send {n} photos to the Claude API ({model}) for analysis?\nThis costs roughly $0.05–0.20 per photo.', { model: status.model }))) return;
     busy = true; stop = false; render();
     let n = 0, failed = 0;
     for (const ph of todo) {
@@ -205,7 +283,7 @@ export async function renderAdminDating(app, params) {
       catch (e) {
         failed++;
         $('.adm-progress').textContent = e.message;
-        if (e.status === 502 && /credentials/i.test(e.message)) break;
+        if (e.data?.setup) break;
       }
       photos = await api('/api/admin/photos');
       render();

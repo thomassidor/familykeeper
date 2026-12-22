@@ -4,6 +4,7 @@
 import { html, t, tn, th } from '../util.js';
 import { N_ } from '../i18n.js';
 import { api } from '../api.js';
+import { aiSetup } from './admin-ai.js';
 import { createMap } from '../map/slippy.js';
 import { placesChanged } from './map.js';
 import { EVENT_LABEL } from './person.js';
@@ -64,7 +65,7 @@ export async function renderAdminPlaces(app, params) {
     $('.pl-summary').innerHTML = String(html`
       <p>${th('{found} of {names} place names are on the map, covering {usesFound} of {uses} uses in the tree.', { found: html`<strong>${s.found}</strong>`, names: s.names, usesFound: s.usesFound, uses: s.uses })}
         ${s.waiting ? html`${th('{n} not looked up yet.', { n: html`<strong>${s.waiting}</strong>` })} ` : ''}${s.missing ? html`${t('{n} not found.', { n: s.missing })} ` : ''}${s.notAPlace ? tn(s.notAPlace, '{n} not a place.', '{n} not places.') : ''}</p>
-      ${status && !status.aiCredentials ? html`<p class="notice small">${th('The server has no Claude API credentials, so it cannot read the place names. Sign in with {login} or set ANTHROPIC_API_KEY, then restart the server; or place them by hand below.', { login: html`<code>ant auth login</code>` })}</p>` : ''}
+      ${status && !status.aiCredentials ? html`<p class="notice small">${aiSetup(status)} ${t('Until then the place names cannot be read; you can place them by hand below.')}</p>` : ''}
       <p class="pl-actions">
         <button type="button" class="btn btn-primary" data-run="new" ${running || !s.waiting ? 'disabled' : ''}>${s.waiting ? tn(s.waiting, 'Find the {n} new place', 'Find the {n} new places') : t('Find new places')}</button>
         <button type="button" class="btn" data-run="missing" ${running || !s.missing ? 'disabled' : ''}>${s.missing ? t('Try the {n} not found again', { n: s.missing }) : t('Try the ones not found again')}</button>

@@ -4,6 +4,7 @@ import { html, t, th } from '../util.js';
 import { N_, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
 import { api } from '../api.js';
+import { aiSetup } from './admin-ai.js';
 
 const STRENGTH_LABEL = { hard: N_('fact'), decisive: N_('decisive'), strong: N_('strong'), medium: N_('medium'), weak: N_('weak') };
 const strength = (s) => (STRENGTH_LABEL[s] ? t(STRENGTH_LABEL[s]) : s);
@@ -267,15 +268,17 @@ export async function renderAdminPhoto(app, key, params = null, { admin = true }
       ${r.status === 'not-a-photo' ? html`<p class="ap-big">${t('Not a photograph')}</p><p class="muted">${r.note}</p>`
         : e ? html`<p class="ap-big">${e.label} <span class="badge b-${e.confidence}">${confWord(e.confidence)}${man ? ` · ${t('set by hand')}` : ''}</span></p>
             <p>${e.from !== e.to ? html`${th('Most likely between {from} and {to}.', { from: html`<strong>${e.from}</strong>`, to: html`<strong>${e.to}</strong>` })} ` : ''}<span class="muted">${e.basis}</span></p>`
-        : html`<p class="ap-big">${t('Undated')}</p><p class="muted">${t('Only the limits are known: {years}.', { years: yrs(r.hard?.from, r.hard?.to) })}</p>`}
+        : html`<p class="ap-big">${t('Undated')}</p><p class="muted">${t('Only the limits are known: {years}.', { years: yrs(r.hard?.from, r.hard?.to) })}</p>${r.rejected ? html`<p class="muted">${t('The estimate {years} was rejected. It is not used unless new evidence gives another one.', { years: yrs(r.rejected.from, r.rejected.to) })}</p>` : ''}`}
       ${r.hardConflict ? html`<p class="notice warn">${t('The hard facts contradict each other — usually a wrongly tagged person. Check the people in the photo.')}</p>` : ''}
       <p class="ap-actions">
-        <button type="button" class="btn btn-primary" data-act="ai" ${status.aiCredentials ? '' : 'disabled'} title="${status.aiCredentials ? t('Send the photo to {model}', { model: status.model }) : t('No Claude API credentials on the server')}">${busy === 'ai' ? t('Analysing…') : detail.run ? t('Analyse again with AI') : t('Analyse with AI')}</button>
-        ${e && !man ? html`<button type="button" class="btn" data-act="accept-date">${t('Accept this estimate')}</button>` : ''}
+        <button type="button" class="btn btn-primary" data-act="ai" ${status.aiCredentials ? '' : 'disabled'} title="${status.aiCredentials ? t('Send the photo to {model}', { model: status.model }) : t('Claude is not set up on the server')}">${busy === 'ai' ? t('Analysing…') : detail.run ? t('Analyse again with AI') : t('Analyse with AI')}</button>
+        ${e && !man ? html`<button type="button" class="btn" data-act="accept-date">${t('Accept this estimate')}</button>
+        <button type="button" class="btn" data-act="reject-date">${t('Reject this estimate')}</button>` : ''}
+        ${r.rejected ? html`<button type="button" class="btn" data-act="clear-date">${t('Use the estimate again')}</button>` : ''}
         <button type="button" class="btn" data-act="set-date">${man ? t('Change the date') : t('Set the date by hand')}</button>
         ${man ? html`<button type="button" class="btn" data-act="clear-date">${t('Clear the date set by hand')}</button>` : ''}
       </p>
-      ${status.aiCredentials ? '' : html`<p class="muted small">${th('AI analysis needs {login} or {key} on the server.', { login: html`<code>ant auth login</code>`, key: html`<code>ANTHROPIC_API_KEY</code>` })}</p>`}
+      ${status.aiCredentials ? '' : html`<p class="muted small">${aiSetup(status)}</p>`}
       <form class="ap-dateform" hidden>
         <label>${t('Year')} <input name="year" type="number" min="1800" max="${new Date().getFullYear()}" required value="${man?.year ?? e?.year ?? ''}"></label>
         <label>${t('From')} <input name="from" type="number" min="1800" value="${man?.from_year ?? ''}"></label>
@@ -291,6 +294,10 @@ export async function renderAdminPhoto(app, key, params = null, { admin = true }
     const e = detail.dating.estimate;
     if (act === 'set-date') { const f = $('.ap-dateform'); f.hidden = !f.hidden; if (!f.hidden) f.year.focus(); }
     if (act === 'accept-date') save(() => api(`/api/admin/photos/${encodeURIComponent(key)}/date`, { method: 'PUT', body: { year: e.year, from: e.from, to: e.to, note: e.basis, source: 'accepted' } }));
+    if (act === 'reject-date') save(async () => {
+      await api('/api/admin/photo-dates', { method: 'POST', body: { action: 'reject', photos: [{ key, year: e.year, from: e.from, to: e.to }] } });
+      return api(`/api/admin/photos/${encodeURIComponent(key)}`);
+    });
     if (act === 'clear-date') save(() => api(`/api/admin/photos/${encodeURIComponent(key)}/date`, { method: 'DELETE' }));
     if (act === 'ai') {
       if (busy) return;
