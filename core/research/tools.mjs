@@ -41,6 +41,25 @@ function activeTask(db, id) {
 const stage = (db, taskId, kind, payload, sha = null) =>
   Number(db.raw.prepare('INSERT INTO research_staging (task_id, kind, payload, sha256, created_at) VALUES (?, ?, ?, ?, ?)').run(taskId, kind, JSON.stringify(payload), sha, now()).lastInsertRowid);
 
+// What a researcher recorded can be put right until its task ends. A finding is named by its id, a note
+// or a search by its row here ("note-12", "search-13"). A correction rewrites the row, so the id stays;
+// a withdrawn record keeps its row too (kind "withdrawn", with the reason), so its id is never given again.
+const REF = { note: 'note', no_result: 'search' };
+const refOf = (r) => (r.kind === 'finding' ? r.payload.finding.id : `${REF[r.kind]}-${r.id}`);
+const labelOf = ({ kind, payload: p }) => (kind === 'finding' ? p.finding.title : kind === 'note' ? p.title || p.text || p.note || p.name || p.kind : [p.source, p.query].filter(Boolean).join(' · '));
+
+/** A record of this task by its id; kind: only that kind. Throws when there is none, or it was withdrawn. */
+function recorded(db, taskId, id, kind = null) {
+  const rows = O.staging(db, taskId);
+  if (rows.some((r) => r.kind === 'withdrawn' && r.payload.id === id)) throw new ToolError(`${id} was withdrawn. Record it anew if it holds after all.`);
+  const own = rows.filter((r) => r.kind === 'finding' || REF[r.kind]);
+  const row = own.find((r) => refOf(r) === id);
+  if (row && (!kind || row.kind === kind)) return row;
+  const ids = own.filter((r) => !kind || r.kind === kind).map(refOf);
+  throw new ToolError(`This task has no ${{ finding: 'finding', note: 'note', no_result: 'search' }[kind] || 'record'} ${id}${ids.length ? ` (it has ${ids.join(', ')})` : ''}. Only what this task recorded can be changed; for a mistake in earlier research, record what is right and say so in it.`);
+}
+const restage = (db, rowId, payload) => db.raw.prepare('UPDATE research_staging SET payload = ? WHERE id = ?').run(JSON.stringify(payload), rowId);
+
 /** URLs this task fetched or opened (requested, redirected to, and the address given before a rewrite). */
 function fetchedUrls(db, taskId) {
   const out = new Set();
@@ -81,6 +100,7 @@ function findLines(text, find, max = 60) {
 // ---------- the researcher's tools ----------
 
 const T = 'The research task id from your brief.';
+const REPLACES = (what) => `To correct ${what} you recorded in this task: its id. Give the whole of it again, as it should be; it takes the old one's place and keeps the id.`;
 export const researcherTools = [
   {
     name: 'get_task',
@@ -268,7 +288,7 @@ export const researcherTools = [
   },
   {
     name: 'record_finding',
-    description: 'Record one finding about one person as soon as it is established. Every source URL must be a page or image fetched in this task; findings citing anything else are flagged for the owner. Returns the finding id.',
+    description: 'Record one finding about one person as soon as it is established. Every source URL must be a page or image fetched in this task; findings citing anything else are flagged for the owner. Returns the finding id. To correct a finding of this task, record it again, whole, with replaces.',
     input: { type: 'object', properties: {
       task_id: { type: 'integer', description: T }, person_id: { type: 'string', description: 'The tree id of the person the finding is about.' },
       title: { type: 'string' }, kind: { type: 'string', enum: ['event', 'fact', 'relative', 'context', 'image'] },
@@ -279,9 +299,11 @@ export const researcherTools = [
       privateDetails: { type: 'boolean' },
       facts: { type: 'array', items: { type: 'object' } }, images: { type: 'array', items: { type: 'string' } },
       sources: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, url: { type: 'string' }, repository: { type: 'string' }, citation: { type: 'string' }, accessed: { type: 'string' } } }, minItems: 1 },
+      replaces: { type: 'string', description: REPLACES('a finding') },
     }, required: ['task_id', 'person_id', 'title', 'kind', 'confidence', 'sources'] },
     run(db, a) {
       const t = activeTask(db, a.task_id);
+      const old = a.replaces ? recorded(db, t.id, a.replaces, 'finding') : null;
       const tr = tree(db);
       const person = tr.people[a.person_id];
       if (!person) throw new ToolError(`There is no person ${a.person_id} in the tree. Findings are about people in the tree; a new relative goes in relative {…} of a finding about someone in the tree.`);
@@ -302,9 +324,10 @@ export const researcherTools = [
       // a viewer address counts when its image was fetched (the brief may ask to cite the viewer, not the image)
       const wasFetched = (u) => fetched.has(normUrl(u)) || fetched.has(normUrl(imageAddress(u)));
       const unfetched = a.sources.filter((s) => s.url && !wasFetched(s.url)).map((s) => s.url);
-      const n = db.raw.prepare("SELECT COUNT(*) n FROM research_staging WHERE task_id = ? AND kind = 'finding'").get(t.id).n + 1;
-      const id = `${t.group_id}-f${n}`;
-      const { task_id, person_id, ...rest } = a;
+      // withdrawn findings count too, so an id is never given twice
+      const n = db.raw.prepare("SELECT COUNT(*) n FROM research_staging WHERE task_id = ? AND (kind = 'finding' OR (kind = 'withdrawn' AND json_extract(payload, '$.was') = 'finding'))").get(t.id).n + 1;
+      const id = old ? old.payload.finding.id : `${t.group_id}-f${n}`;
+      const { task_id, person_id, replaces, ...rest } = a;
       const finding = { id, ...rest, images, sources: a.sources.map((s) => ({ accessed: now().slice(0, 10), ...s })) };
       if (unfetched.length) finding.unverifiedSources = unfetched;
       const notes = [];
@@ -322,34 +345,52 @@ export const researcherTools = [
       const relBorn = Number(String(rel.birth?.raw ?? rel.birth?.iso ?? rel.birth ?? '').match(/\b(1[5-9]\d\d|20\d\d)\b/)?.[1]) || null;
       const relLiving = (relPerson && personBlocked(pol, relPerson, tr)) || (!rel.death && relBorn && relBorn >= pol.livingCutoffYear && !(relPerson && pol.exceptions.some((e) => e.person === relPerson.id)));
       if (relLiving && !finding.privateDetails) { finding.privateDetails = true; notes.push('it names a relative who may be living, so it is marked privateDetails; write nothing about their present-day life'); }
-      stage(db, t.id, 'finding', { person: person_id, finding });
-      return { text: `Recorded ${id}.${notes.length ? ` Note: ${notes.join('; ')}.` : ''}${unfetched.length ? ` WARNING: not fetched in this task, so flagged for the owner: ${unfetched.join(', ')}. Cite pages you opened with fetch_page or fetch_image.` : ''}` };
+      if (old) restage(db, old.id, { person: person_id, finding });
+      else stage(db, t.id, 'finding', { person: person_id, finding });
+      return { text: `${old ? 'Corrected' : 'Recorded'} ${id}.${notes.length ? ` Note: ${notes.join('; ')}.` : ''}${unfetched.length ? ` WARNING: not fetched in this task, so flagged for the owner: ${unfetched.join(', ')}. Cite pages you opened with fetch_page or fetch_image.` : ''}` };
     },
   },
   {
     name: 'record_no_result',
-    description: 'Record a search that found nothing, so nobody repeats it.',
-    input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, source: { type: 'string' }, query: { type: 'string' }, note: { type: 'string' } }, required: ['task_id', 'source', 'query'] },
-    run(db, { task_id, source, query, note = null }) {
+    description: 'Record a search that found nothing, so nobody repeats it. Returns its id.',
+    input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, source: { type: 'string' }, query: { type: 'string' }, note: { type: 'string' }, replaces: { type: 'string', description: REPLACES('a search') } }, required: ['task_id', 'source', 'query'] },
+    run(db, { task_id, source, query, note = null, replaces = null }) {
       const t = activeTask(db, task_id);
-      stage(db, t.id, 'no_result', { source, query, note, date: now().slice(0, 10) });
-      return { text: 'Recorded.' };
+      const old = replaces ? recorded(db, t.id, replaces, 'no_result') : null;
+      const payload = { source, query, note, date: now().slice(0, 10) };
+      if (old) { restage(db, old.id, payload); return { text: `Corrected ${replaces}.` }; }
+      return { text: `Recorded as search-${stage(db, t.id, 'no_result', payload)}.` };
     },
   },
   {
     name: 'record_note',
-    description: 'Record something for the research group that is not a finding about one person: context (history of a place or event, with sources), a place (name, coordinates, notes), a data_note (possible duplicates or errors in the tree, with the ids), or an open_question (a specific next step).',
+    description: 'Record something for the research group that is not a finding about one person: context (history of a place or event, with sources), a place (name, coordinates, notes), a data_note (possible duplicates or errors in the tree, with the ids), or an open_question (a specific next step). Returns its id. Not for taking something back: correct it with replaces, or use withdraw_record.',
     input: { type: 'object', properties: {
       task_id: { type: 'integer', description: T }, kind: { type: 'string', enum: ['context', 'place', 'data_note', 'open_question'] },
       title: { type: 'string' }, text: { type: 'string' }, appliesTo: { type: 'array', items: { type: 'string' } }, ids: { type: 'array', items: { type: 'string' } },
       name: { type: 'string' }, lat: { type: 'number' }, lon: { type: 'number' }, sources: { type: 'array', items: { type: 'object' } },
+      replaces: { type: 'string', description: REPLACES('a note') },
     }, required: ['task_id', 'kind'] },
-    run(db, { task_id, kind, ...rest }) {
+    run(db, { task_id, kind, replaces = null, ...rest }) {
       const t = activeTask(db, task_id);
+      const old = replaces ? recorded(db, t.id, replaces, 'note') : null;
       if (kind === 'open_question' && !rest.text) throw new ToolError('An open question needs text.');
       if (kind === 'data_note') rest.note = rest.note || rest.text;
-      stage(db, t.id, 'note', { kind, ...rest });
-      return { text: 'Recorded.' };
+      if (old) { restage(db, old.id, { kind, ...rest }); return { text: `Corrected ${replaces}.` }; }
+      return { text: `Recorded as note-${stage(db, t.id, 'note', { kind, ...rest })}.` };
+    },
+  },
+  {
+    name: 'withdraw_record',
+    description: 'Take back something you recorded in this task that turned out to be wrong: a finding, a note or a search, by the id you got when you recorded it. It is not stored as a result and proposes nothing; that it was withdrawn, and why, stays in the report. If it only needs correcting, record it again with replaces instead.',
+    input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, id: { type: 'string', description: 'The id: a finding\'s, or note-… or search-…' }, reason: { type: 'string', description: 'What was wrong, in a plain sentence, so nobody makes the same mistake again.' } }, required: ['task_id', 'id', 'reason'] },
+    run(db, { task_id, id, reason }) {
+      const t = activeTask(db, task_id);
+      if (!String(reason || '').trim()) throw new ToolError('Say in reason what was wrong with it. Nothing is withdrawn.');
+      const row = recorded(db, t.id, id);
+      const payload = { id, was: row.kind, title: labelOf(row), ...(row.payload.person ? { person: row.payload.person } : {}), reason: String(reason).trim(), at: now(), record: row.payload };
+      db.raw.prepare("UPDATE research_staging SET kind = 'withdrawn', payload = ? WHERE id = ?").run(JSON.stringify(payload), row.id);
+      return { text: `Withdrew ${id}. The report says so, with your reason.` };
     },
   },
   {
@@ -626,12 +667,27 @@ export const readerTools = [
 export const allTools = [...driverTools, ...planTools, ...researcherTools, ...readerTools];
 export const toolByName = new Map(allTools.map((t) => [t.name, t]));
 
+/**
+ * What an agent wrote, with letters it gave as JSON escapes ("S\u00f8nder") as the letters they stand for:
+ * a model sometimes escapes a letter twice in a tool call. Addresses, control characters, plain ASCII and
+ * half a surrogate pair are left as they are.
+ */
+export function plainLetters(v) {
+  if (Array.isArray(v)) return v.map(plainLetters);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plainLetters(x)]));
+  if (typeof v !== 'string' || /^\s*https?:\/\//i.test(v)) return v;
+  return v.replace(/(?:\\u[0-9a-f]{4})+/gi, (run) => {
+    const out = run.replace(/\\u([0-9a-f]{4})/gi, (m, h) => (parseInt(h, 16) >= 0xa0 ? String.fromCharCode(parseInt(h, 16)) : m));
+    return out.isWellFormed() ? out : run;
+  });
+}
+
 /** Run a tool by name; always returns { text, image?, isError?, stop? }. */
 export async function callTool(db, name, args = {}, ctx = {}) {
   const tool = toolByName.get(name);
   if (!tool) return { text: `Unknown tool ${name}.`, isError: true };
   try {
-    const r = await tool.run(db, args || {}, ctx);
+    const r = await tool.run(db, plainLetters(args || {}), ctx);
     return r;
   } catch (e) {
     if (e instanceof ToolError || e instanceof O.OrchestratorError) return { text: e.message, isError: true, stop: e.stop };

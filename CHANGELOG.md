@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.0 (2026-12-22)
+
+No database change.
+
+- **Researchers can put right what they recorded.** Until its task ends, a researcher can correct a finding, a note or
+  a search (it records it again with `replaces`, through the same checks, and it keeps its id) or take it back with
+  `withdraw_record`. What is withdrawn is no result: it proposes nothing and nobody checks it. The research group's
+  report says what was withdrawn and why. Before, a mistake stayed, next to a note asking to disregard it.
+- **Letters like ø no longer end up as `\u00f8`** in findings. A model sometimes escapes a letter twice when it calls a
+  tool; the tools now store the letter. Findings stored earlier are not changed.
+- The research sub-agents have a new tool: run `familykeeper research agents` after updating, then start a new Claude
+  Code session.
+
 ## 0.8.0 (2026-12-22)
 
 No database change.
