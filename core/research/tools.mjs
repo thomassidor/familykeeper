@@ -472,7 +472,10 @@ export const driverTools = [
       const v = c.result;
       const readings = queueReadings(db, { round: r.id });
       if (readings.length && subAgents(ctx)) agentsReady(ctx);
-      const head = [`Round ${r.id}: ${v.checked} finding(s) checked against their pages, ${v.ok} backed up, ${v.flagged.length} to check, ${v.unreachable.length} not reachable, ${v.notChecked} without a web source.`,
+      const head = [`Round ${r.id}: ${v.checked} finding(s) checked against their pages, ${v.ok} backed up, ${v.scans.length} on scans, ${v.flagged.length} to check, ${v.unreachable.length} not reachable, ${v.notChecked} without a web source.`,
+        ...(v.scans.length ? ['A scan has no text to compare, which says nothing against the finding: a second reading of its saved image checks it.'] : []),
+        ...v.scans.filter((f) => !f.image).map((f) => `- ${f.finding} (${f.title}): cites a scan and keeps no image of it, so nothing has checked it`),
+        ...(v.withdrawn ? [`${v.withdrawn} earlier check(s) of these findings no longer hold and were taken off the owner's list.`] : []),
         ...v.flagged.map((f) => `- ${f.finding} (${f.title}): the page does not show ${f.missing.join(', ')}`)];
       // without sub-agents, a second reading and the plan each need a conversation that has not seen the round
       if (!subAgents(ctx)) {

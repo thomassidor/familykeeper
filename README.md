@@ -301,8 +301,8 @@ After a round, two checks run (setting `research.review`, on by default):
 
 - **The verifier** re-opens every page a finding cites, through the same rate-limited fetcher, and
   checks that it shows the finding's quote, the person's name and the year. A finding its pages do not
-  back up waits for you as a *check-finding* item. It is plain code, so it cannot be talked into
-  agreeing. That shows the words are on the page, not that the record was read right, so:
+  back up waits for you as a *check-finding* item. A scan has no text to compare, so a finding that
+  cites one is left to the second reading. It is plain code, so it cannot be talked into agreeing. That shows the words are on the page, not that the record was read right, so:
 - **A second reading**: after a Claude Code round, `verify_round` also asks for a reader sub-agent per
   finding that keeps a record image (up to 12 a round, tree fixes first). The reader sees the image and
   the person's name, not the finding, and transcribes the entry; code compares its date, name and place

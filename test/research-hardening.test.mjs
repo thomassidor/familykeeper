@@ -14,7 +14,7 @@ import * as S from '../core/research/store.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import { fetchForTask, ToolError, resultMismatch, fetchOnce } from '../core/research/fetcher.mjs';
 import { callTool } from '../core/research/tools.mjs';
-import { queueReadings, compareReading, subjectOf, recompareReadings } from '../core/research/review.mjs';
+import { queueReadings, compareReading, subjectOf, recompareReadings, verifyFindings, isScan } from '../core/research/review.mjs';
 import { AGENTS, installAgents, agentProblems, cliActor, isAgentActor } from '../core/research/agents.mjs';
 import { policy, personBlocked, earliestBirth } from '../core/research/policy.mjs';
 import { similarText } from '../core/text.mjs';
@@ -120,6 +120,7 @@ before(async () => {
     hits.push(req.url);
     if (req.url === '/record/12') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end('<main><h1>Baptisms 1875</h1><p>No. 12: Carl, son of Bo Example and Anna, baptised 2 May 1875.</p></main>'); }
     if (req.url === '/scan/12.png') { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(png); }
+    if (req.url === '/unlabelled/12') { res.writeHead(200, { 'Content-Type': 'application/octet-stream' }); return res.end(png); }
     if (req.url.startsWith('/private')) { res.writeHead(403, { 'Content-Type': 'text/html' }); return res.end('<p>Forbidden</p>'); }
     if (req.url === '/moved') { res.writeHead(302, { Location: `${alt}/record/12` }); return res.end(); }
     res.writeHead(404); res.end('not found');
@@ -279,13 +280,58 @@ test("a finding about a relative is read as that relative's entry, against any d
   db.close();
 });
 
+test('a finding that cites a scan is left to its second reading, and an earlier flag for it is taken back', async () => {
+  assert.equal(isScan('image/jpeg', ''), true);
+  assert.equal(isScan('application/octet-stream', png), true, 'told by its first bytes');
+  assert.equal(isScan('text/html', '<p>Baptisms</p>'), false);
+  const db = demo();
+  const r = await O.startRound(db, { max: 2 });
+  const id = r.tasks.find((t) => t.lead === 'carl-baptism').id;
+  await callTool(db, 'fetch_page', { task_id: id, url: `${base}/record/12` });
+  await callTool(db, 'fetch_image', { task_id: id, url: `${base}/unlabelled/12`, name: '1875-baptism-carl.jpg', view: 'none' });
+  const scan = [{ title: 'Parish book, the scan', url: `${base}/unlabelled/12` }];
+  const finding = (title, more) => callTool(db, 'record_finding', { task_id: id, person_id: 'I3', title, kind: 'event', eventType: 'baptism', date: { raw: '2 May 1875', iso: '1875-05-02' }, place: 'Bækby', quote: 'Words that are only on the scan and nowhere on the page', confidence: 'confirmed', images: ['1875-baptism-carl.jpg'], sources: scan, ...more });
+  await finding('On the scan');
+  await finding('On the scan, with a page', { sources: [{ title: 'Parish book', url: `${base}/record/12` }, ...scan] });
+  await finding('On the scan, no image kept', { images: [] });
+  await finding('Only a page', { sources: [{ title: 'Parish book', url: `${base}/record/12` }] });
+  await callTool(db, 'finish_task', { task_id: id, outcome: 'answered', summary: 'Found the baptism.' });
+  for (const t of r.tasks.filter((x) => x.id !== id)) await callTool(db, 'finish_task', { task_id: t.id, outcome: 'not-found', summary: 'Nothing.' });
+
+  const text = (await callTool(db, 'verify_round', {}, { agentsDir: AGENT_DIR })).text;
+  assert.match(text, /4 finding\(s\) checked against their pages, 0 backed up, 3 on scans, 1 to check/);
+  assert.match(text, /On the scan, no image kept\): cites a scan and keeps no image of it/);
+  const checks = () => S.listProposals(db, 'open').filter((p) => p.kind === 'check-finding');
+  assert.deepEqual(checks().map((p) => p.payload.title), ['Only a page']);
+
+  // flags an earlier version made: taken back, except where a second reading differs
+  const { scans } = await verifyFindings(db, { round: r.round });
+  const old = (f, more = {}) => S.addProposal(db, { kind: 'check-finding', title: `Check "${f.title}"`, payload: { ...f, missing: ['quote'], ...more } });
+  const a = old(scans[0], { secondReading: 1, readingAgrees: true }), b = old(scans[1], { secondReading: 2, readingAgrees: false });
+  const again = await verifyFindings(db, { round: r.round });
+  assert.equal(again.withdrawn, 1);
+  assert.equal(S.getProposal(db, a).state, 'withdrawn');
+  assert.equal(S.getProposal(db, b).state, 'open', 'a reading that differs stays with the owner');
+  assert.deepEqual(O.unconfirmed(db), [], 'nothing for the owner to confirm');
+  db.close();
+});
+
+test("a viewer's address is a scan, and is not opened to look for text", async () => {
+  const db = demo();
+  dbVfs(db).write('research/demo-scan.json', JSON.stringify({ people: { I3: { findings: [{ id: 'demo-scan-f1', title: 'Baptised 1875', kind: 'event', date: { iso: '1875-05-02' }, quote: 'Carl', images: [], sources: [{ url: 'https://arkivalieronline.rigsarkivet.dk/da/billedviser?bsid=1#1,2' }] }] } } }));
+  const v = await verifyFindings(db, { group: 'demo-scan', fetchImpl: () => assert.fail('the viewer was opened') });
+  assert.deepEqual([v.checked, v.scans.length, v.flagged.length, v.unreachable.length], [1, 1, 0, 0]);
+  assert.equal(db.raw.prepare('SELECT COUNT(*) n FROM source_requests').get().n, 0);
+  db.close();
+});
+
 test("a page check gets the second reading of the finding's image, and a round's readings can be compared again", async () => {
   const db = demo();
   const r = await O.startRound(db, { max: 2 });
   const id = r.tasks.find((t) => t.lead === 'carl-baptism').id;
   await callTool(db, 'fetch_page', { task_id: id, url: `${base}/record/12` });
   await callTool(db, 'fetch_image', { task_id: id, url: `${base}/scan/12.png`, name: '1875-baptism-carl.jpg', view: 'none' });
-  // a quote the page does not show (as with a scan or a page behind a sign-in): the page check flags it
+  // a quote the page does not show: the page check flags it
   await callTool(db, 'record_finding', { task_id: id, person_id: 'I3', title: 'Baptised 1875', kind: 'event', eventType: 'baptism', date: { raw: '2 May 1875', iso: '1875-05-02' }, place: 'Bækby', quote: 'Words that are only on the scan and nowhere on the page', confidence: 'confirmed', images: ['1875-baptism-carl.jpg'], sources: [{ title: 'Parish book', url: `${base}/record/12` }] });
   await callTool(db, 'finish_task', { task_id: id, outcome: 'answered', summary: 'Found the baptism.' });
   for (const t of r.tasks.filter((x) => x.id !== id)) await callTool(db, 'finish_task', { task_id: t.id, outcome: 'not-found', summary: 'Nothing.' });
