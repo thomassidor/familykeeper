@@ -67,6 +67,8 @@
 //                                     [--interval S] [--per-task N] [--parallel N] [--daily N] [--cooldown S]
 //                                     [--canary-url U --canary-match regex]
 //   familykeeper research queue                  proposals and questions;  approve <id> | reject <id> [--note]
+//   familykeeper research crosscheck [--dry-run] take off the queue what is answered already (plain rules; also runs
+//                                                after each round);  --undo <id>: put an item back
 //   familykeeper research readings <round> [--compare]   a round's second readings; --compare: compare them
 //                                                with their findings again and put the results on their checks
 //   familykeeper research confirm [<id>]         decisions an agent made on tree fixes and findings: list them,
@@ -115,7 +117,7 @@ import { cliActor as actorFor } from '../core/research/agents.mjs';
 
 const argv = process.argv.slice(2);
 const flags = new Set(argv.filter((a) => a.startsWith('--')));
-const VALUE_FLAGS = ['--base', '--trust-proxy', '--user', '--take', '--db', '--port', '--host', '--out', '--born-before', '--limit', '--key', '--people', '--note', '--group', '--into',
+const VALUE_FLAGS = ['--undo', '--base', '--trust-proxy', '--user', '--take', '--db', '--port', '--host', '--out', '--born-before', '--limit', '--key', '--people', '--note', '--group', '--into',
   '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--login', '--as', '--of', '--by', '--family', '--scope', '--kind', '--to-dir', '--keep'];
 const words = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && VALUE_FLAGS.includes(argv[i - 1])));
 const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : null; };
@@ -453,7 +455,7 @@ switch (cmd) {
       await change(() => W.researchImport(d, a, { group: opt('group'), dryRun, force }), 'the research group');
     } else if (sub) {
       await researchCommand(d, rest);
-    } else throw new Error('usage: familykeeper research list | brief | import | status | round | tasks | task | stop | close-round | verify | review | plan | lead | sources | source | queue | approve | reject | readings | confirm | pause | resume | mode | requests');
+    } else throw new Error('usage: familykeeper research list | brief | import | status | round | tasks | task | stop | close-round | verify | review | plan | lead | sources | source | queue | approve | reject | crosscheck | readings | confirm | pause | resume | mode | requests');
     break;
   }
 
@@ -786,6 +788,14 @@ async function researchCommand(d, [sub, a, b, ...more]) {
       const q = S.listProposals(d, 'open');
       if (!q.length) console.log('Nothing waits for you.');
       for (const p of q) console.log(`#${p.id}  ${p.kind.padEnd(13)} ${p.title}${p.from_task ? `  (task ${p.from_task})` : ''}`);
+      return;
+    }
+    case 'crosscheck': {
+      const { crossCheck, undoCrossCheck } = await import('../core/research/crosscheck.mjs');
+      if (opt('undo')) { const p = undoCrossCheck(d, opt('undo'), { by: actor }); console.log(`#${p.id} waits in the queue again: ${p.title}`); return; }
+      const { items } = crossCheck(d, { by: actor, dryRun });
+      for (const x of items) console.log(`#${x.id}  ${x.kind.padEnd(13)} ${(x.state === 'approved' ? 'applied' : 'answered').padEnd(8)} ${x.title}\n    ${x.reason}`);
+      console.log(items.length ? `${items.length} item(s) ${dryRun ? 'would be taken' : 'taken'} off the queue; ${S.listProposals(d, 'open').length - (dryRun ? items.length : 0)} left.${dryRun ? ' Dry run: nothing stored.' : ' Put one back with: familykeeper research crosscheck --undo <id>'}` : 'Nothing in the queue is answered already.');
       return;
     }
     case 'agents': {

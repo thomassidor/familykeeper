@@ -1,0 +1,200 @@
+// The cross-check of the needs-you queue: plain rules, no model, that take off the list what the tree,
+// the plan or a second reading has answered already. It runs after a round (when the round closes, when
+// its last second reading is in, and when the planner has answered) and on demand (`familykeeper
+// research crosscheck`, or the button on Admin → Research). It never changes the tree.
+//
+//   crossCheck(db, { by, dryRun, roundId })   the items it answers: [{ id, kind, title, state, rule, reason, … }]
+//   afterRound(db, roundId)                   the same, logged instead of thrown when it fails
+//   undoCrossCheck(db, id, { by })            put an item back: it waits for the owner again, and the
+//                                             cross-check leaves it alone from then on
+//   crossChecked(db)                          what it answered lately, for the page
+//
+// The rules, each kept on the item (payload.crosscheck.rule) with what it rests on:
+//   state-already   a lead-state whose lead has that state
+//   tree-has-it     a tree-fix whose whole change the tree has
+//   finding-gone    a check-finding whose finding is no longer stored
+//   reading-agrees  a check-finding whose finding a second reading of its image backs up
+//   like-lead       a new-lead like a lead in the plan, like-item: like one that waits already
+//   applied         in autonomous mode, a new-lead or lead-state from before it was on: applied, as that
+//                   mode does with new ones
+//   overtaken       such a lead-state when the lead's state was decided again after it was proposed
+// An answered item is 'withdrawn' (nobody has to decide it), one that was applied 'approved'.
+
+import { dbVfs } from '../vfs.mjs';
+import { similarText } from '../text.mjs';
+import { treeJson } from '../materialize.mjs';
+import { policy } from './policy.mjs';
+import { queueViews } from './queue.mjs';
+import * as S from './store.mjs';
+import * as O from './orchestrator.mjs';
+import { compareReading, subjectOf, norm } from './review.mjs';
+
+export const ACTOR = 'crosscheck';
+const now = () => new Date().toISOString();
+const P = (s) => { try { return JSON.parse(s); } catch { return null; } };
+const arr = (x) => (Array.isArray(x) ? x : []);
+
+const REASON = {
+  'state-already': (x) => `the lead is ${x.leadState} already`,
+  'tree-has-it': () => 'the tree says this already',
+  'finding-gone': () => 'the finding is no longer stored',
+  'reading-agrees': (x) => `second reading ${x.reading} of its image agrees (${x.compared.join(', ')})`,
+  'like-lead': (x) => `like the lead "${x.like.title}" (${x.like.id})`,
+  'like-item': (x) => `like #${x.like.id}, which waits already: "${x.like.title}"`,
+  applied: () => 'plan changes apply at once in autonomous mode',
+  overtaken: () => "the lead's state was decided again later",
+};
+
+const years = (s) => new Set(String(s).match(/\b1[0-9]{3}\b|\b20[0-9]{2}\b/g) || []);
+const apart = (a, b) => a.size > 0 && b.size > 0 && ![...a].some((x) => b.has(x));
+
+/**
+ * Do two leads ask the same? Stricter than when a lead is proposed, as this takes one off the owner's list:
+ * most of all their words are the same (similarText, whole), and they are not told apart by what alike titles
+ * differ in when they do not ask the same: other people, or other years ("1901 census …", "1911 census …").
+ */
+export function sameLead(a, b) {
+  return similarText(a.title, b.title, { whole: true }) && !apart(new Set(arr(a.people)), new Set(arr(b.people))) && !apart(years(a.title), years(b.title));
+}
+
+/** Does the change name something, and only parts the tree can be compared on? (An empty one is not "in the tree already".) */
+const comparable = (change, view) => {
+  const n = view.fields.length + (view.spouse ? 1 : 0) + (view.marriage ? 1 : 0);
+  return n > 0 && view.fields.length === Object.keys(change.fields || {}).length;
+};
+
+/** The leads whose state somebody decided after proposal `p` was made: by hand, or by a later proposal. */
+function decidedLater(db, p) {
+  const lead = p.payload.lead;
+  return Boolean(db.raw.prepare("SELECT 1 FROM audit_log WHERE action = 'research.lead.state' AND entity_id = ? AND at > ? LIMIT 1").get(lead, p.created_at)
+    || db.raw.prepare("SELECT 1 FROM proposals WHERE kind = 'lead-state' AND state = 'approved' AND id > ? AND json_extract(payload, '$.lead') = ? LIMIT 1").get(p.id, lead));
+}
+
+/** What the rules answer now, oldest item first within each kind. Changes nothing. */
+function answers(db) {
+  const auto = policy(db).mode === 'autonomous';
+  const dropped = policy(db).droppedTopics.map(norm).filter(Boolean);
+  // left alone: what somebody put back to decide it themselves
+  const open = S.listProposals(db, 'open').filter((p) => p.payload && !p.payload.crosscheck?.undone && !p.payload.reopened).reverse();
+  const out = [];
+  const answer = (p, rule, more = {}, state = 'withdrawn') => out.push({ id: p.id, kind: p.kind, title: p.title, state, rule, reason: REASON[rule](more), ...more });
+  const of = (kind) => open.filter((p) => p.kind === kind);
+
+  // the plan: for each lead its newest item counts, and older ones are overtaken by it
+  const newest = new Map(of('lead-state').map((p) => [p.payload.lead, p.id]));
+  for (const p of of('lead-state')) {
+    const x = p.payload, lead = x.lead && S.getLead(db, x.lead);
+    if (!lead) continue;
+    if (lead.state === x.state && (x.state !== 'waiting' || (lead.waitUntil || null) === (x.waitUntil || null))) answer(p, 'state-already', { lead: lead.id, leadState: lead.state });
+    else if (!auto) continue;
+    else if (newest.get(x.lead) !== p.id || decidedLater(db, p)) answer(p, 'overtaken', { lead: lead.id });
+    else answer(p, 'applied', { lead: lead.id, before: { state: lead.state, waitUntil: lead.waitUntil || null, stateNote: lead.stateNote || null } }, 'approved');
+  }
+
+  const leads = S.listLeads(db);
+  // everything that waits and stays, whoever put it there; those before an item are what it can repeat
+  const waiting = S.listProposals(db, 'open').filter((p) => p.kind === 'new-lead').reverse();
+  const gone = new Set();
+  const about = (p) => ({ title: p.payload?.title || p.title, people: p.payload?.people });
+  for (const p of of('new-lead')) {
+    const me = about(p);
+    const lead = leads.find((l) => sameLead(l, me));
+    const other = !lead && waiting.find((q) => q.id < p.id && !gone.has(q.id) && sameLead(about(q), me));
+    if (lead) answer(p, 'like-lead', { like: { id: lead.id, title: lead.title } });
+    else if (other) answer(p, 'like-item', { like: { id: other.id, title: about(other).title } });
+    else if (auto && p.payload.title && p.payload.area && S.getArea(db, p.payload.area) && !dropped.some((d) => norm(me.title).includes(d))) { answer(p, 'applied', { lead: O.leadIdOf(p) }, 'approved'); continue; }
+    else continue;
+    gone.add(p.id);
+  }
+
+  const fixes = of('tree-fix').filter((p) => p.payload.person && p.payload.change && !p.payload.applied);
+  const checks = of('check-finding').filter((p) => p.payload.finding && p.payload.group);
+  if (!fixes.length && !checks.length) return out;
+  const vfs = dbVfs(db), tree = P(treeJson(db).json);
+  const { views } = queueViews(db, { vfs, people: tree.people, families: tree.families, merged: tree.merged || {}, proposals: fixes });
+  for (const p of fixes) {
+    const c = views[p.id].change;
+    if (c?.same && comparable(p.payload.change, c)) answer(p, 'tree-has-it');
+  }
+
+  for (const p of checks) {
+    const x = p.payload, file = `research/${x.group}.json`;
+    if (!/^[a-z0-9-]+$/i.test(x.group)) continue;
+    const doc = vfs.exists(file) ? P(vfs.text(file)) : { people: {} };
+    if (!doc) continue;   // a file that cannot be read says nothing about its findings
+    const [person, f] = Object.entries(doc.people || {}).flatMap(([id, y]) => arr(y.findings).map((g) => [id, g])).find(([, g]) => g.id === x.finding) || [];
+    if (!f) { answer(p, 'finding-gone', { finding: x.finding }); continue; }
+    // compared again with the finding as it is now; the reader is told the name, so a name alone backs up nothing
+    const r = db.raw.prepare("SELECT id, reading FROM research_readings WHERE finding = ? AND group_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1").get(x.finding, x.group);
+    const result = r && compareReading(f, subjectOf(f, tree.people[person], tree), P(r.reading));
+    if (result?.agree && result.compared.includes('name') && result.compared.length > 1) answer(p, 'reading-agrees', { reading: r.id, compared: result.compared });
+  }
+  return out;
+}
+
+/**
+ * Answer what the rules can. by: who asked for it (null: a round did); the decisions are the cross-check's own.
+ * dryRun: only say what it would do. Returns { items, dryRun? }.
+ */
+export function crossCheck(db, { by = null, dryRun = false, roundId = null } = {}) {
+  const items = answers(db);
+  if (dryRun) return { items, dryRun: true };
+  const done = [];
+  if (items.length) {
+    db.transaction(() => {
+      for (const { id, kind, title, state, rule, reason, ...detail } of items) {
+        const p = S.getProposal(db, id);
+        if (p?.state !== 'open') continue;   // answered in the meantime by somebody else
+        if (state === 'approved') O.applyProposal(db, p, ACTOR);
+        S.setProposalPayload(db, id, { ...p.payload, crosscheck: { rule, at: now(), ...(by ? { by } : {}), ...detail } });
+        S.decideProposal(db, id, state, ACTOR, `Cross-check: ${reason}.`);
+        db.audit(ACTOR, 'research.crosscheck', 'proposal', id, { kind, title, state, rule, reason, ...(by ? { by } : {}) });
+        done.push({ id, kind, title, state, rule, reason, ...detail });
+      }
+      const n = (st) => done.filter((x) => x.state === st).length;
+      if (done.length) S.logEvent(db, 'crosscheck', `Cross-check of what waits for the owner: ${n('withdrawn')} item(s) answered already, ${n('approved')} plan change(s) applied. ${done.slice(0, 40).map((x) => `#${x.id}: ${x.reason}`).join('; ')}${done.length > 40 ? '; …' : ''}.`, { roundId });
+    });
+  }
+  return { items: done };
+}
+
+/** After a round, or a step of its review: a cross-check that fails is logged and never loses the round. */
+export function afterRound(db, roundId = null) {
+  try { return crossCheck(db, { roundId }); } catch (e) {
+    S.logEvent(db, 'crosscheck', `The cross-check failed: ${e.message}`, { roundId });
+    return { items: [] };
+  }
+}
+
+export const isCrossChecked = (p) => p?.decided_by === ACTOR && ['approved', 'withdrawn'].includes(p.state);
+
+/** What the cross-check answered in the last `days` days, newest first. */
+export function crossChecked(db, { days = 30, limit = 100 } = {}) {
+  return db.raw.prepare("SELECT * FROM proposals WHERE decided_by = ? AND state IN ('approved', 'withdrawn') AND decided_at > ? ORDER BY decided_at DESC, id DESC LIMIT ?")
+    .all(ACTOR, new Date(Date.now() - days * 86400e3).toISOString(), limit).map((p) => ({ ...p, payload: P(p.payload) }));
+}
+
+/** Put an item back in the queue, and the plan as it was before; refused once the lead was worked on or changed. */
+export function undoCrossCheck(db, proposalId, { by }) {
+  const p = S.getProposal(db, Number(proposalId));
+  if (!isCrossChecked(p)) throw new O.OrchestratorError(`Proposal ${proposalId} was not answered by the cross-check.`);
+  const c = p.payload.crosscheck;
+  db.transaction(() => {
+    if (p.state === 'approved') {
+      const lead = S.getLead(db, c.lead);
+      const changed = db.raw.prepare("SELECT 1 FROM audit_log WHERE action LIKE 'research.lead.%' AND entity_id = ? AND at > ? LIMIT 1").get(c.lead, p.decided_at);
+      const used = db.raw.prepare('SELECT 1 FROM research_tasks WHERE lead_id = ? LIMIT 1').get(c.lead);
+      if (p.kind === 'new-lead') {
+        if (lead && (changed || used || lead.state !== 'ready')) throw new O.OrchestratorError('The research has worked on this lead, or it was changed, since: change it in the plan instead.');
+        if (lead) S.deleteLead(db, c.lead);
+      } else {
+        if (!lead || changed || lead.state !== p.payload.state) throw new O.OrchestratorError("The lead's state was changed again since: change it in the plan instead.");
+        S.setLeadState(db, c.lead, c.before.state, { waitUntil: c.before.waitUntil });
+        S.setLeadFields(db, c.lead, { stateNote: c.before.stateNote });
+      }
+    }
+    S.reopenProposal(db, p.id, { ...p.payload, crosscheck: { ...c, undone: { at: now(), by } } });
+    db.audit(by, 'research.crosscheck.undo', 'proposal', p.id, { kind: p.kind, title: p.title, rule: c.rule, state: p.state });
+  });
+  return S.getProposal(db, p.id);
+}

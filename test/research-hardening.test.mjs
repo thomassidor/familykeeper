@@ -11,6 +11,7 @@ import { openDb } from '../core/db.mjs';
 import { dbVfs } from '../core/vfs.mjs';
 import { treeJson } from '../core/materialize.mjs';
 import * as S from '../core/research/store.mjs';
+import { undoCrossCheck } from '../core/research/crosscheck.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import { fetchForTask, ToolError, resultMismatch, fetchOnce } from '../core/research/fetcher.mjs';
 import { callTool } from '../core/research/tools.mjs';
@@ -205,7 +206,7 @@ test('a command Claude Code runs is recorded as an agent; its tree fixes wait fo
 test('a reader compares its own reading of the image with the finding; a different reading goes to the owner', async () => {
   const carl = { name: { given: 'Carl', surname: 'Example' } };
   const f = { date: { iso: '1875-05-02' }, place: 'Bækby' };
-  assert.deepEqual(compareReading(f, carl, { found: true, name: 'Carolus Exampel', date: { iso: '1875-05-02' }, place: 'Baekby sogn' }), { agree: true, differs: [], unreadable: false });
+  assert.deepEqual(compareReading(f, carl, { found: true, name: 'Carolus Exampel', date: { iso: '1875-05-02' }, place: 'Baekby sogn' }), { agree: true, differs: [], unreadable: false, compared: ['date', 'name', 'place'] });
   assert.match(compareReading(f, carl, { found: true, name: 'Carl Example', date: { iso: '1876' } }).differs.join(), /the year \(1876 on the image, 1875/);
   assert.match(compareReading(f, carl, { found: true, name: 'Carl Example', date: { iso: '1875-06-02' } }).differs.join(), /the date/);
   assert.match(compareReading(f, carl, { found: true, name: 'Maria Testdatter', date: { iso: '1875' } }).differs.join(), /the name/);
@@ -329,8 +330,8 @@ test("a finding that rests on somebody else's entry is read as that entry", asyn
   assert.match(job.text, /entry about \*\*Petra Sampel\*\*/);
   assert.doesNotMatch(job.text, /Testman|Anna/);
   assert.ok((await callTool(db, 'record_reading', { reading_id: open.id, ...reading })).stop);
-  // the made-up page lacks the year, so the page check is open; the reading on it agrees
-  const check = S.listProposals(db, 'open').find((p) => p.kind === 'check-finding' && p.payload.secondReading === open.id);
+  // the made-up page lacks the year, so a page check was open; the reading on it agrees
+  const check = S.listProposals(db).find((p) => p.kind === 'check-finding' && p.payload.secondReading === open.id);
   assert.deepEqual([check.payload.readingAgrees, check.payload.differs, check.payload.missing], [true, [], ['year']]);
   db.close();
 });
@@ -495,12 +496,15 @@ test("a page check gets the second reading of the finding's image, and a round's
 
   const [reading] = queueReadings(db, { round: r.round });
   await callTool(db, 'record_reading', { reading_id: reading.id, found: true, name: 'Carl Example', date: { raw: '2 May 1875', iso: '1875-05-02' }, place: 'Bækby' });
-  assert.equal(checks().length, 1, 'the reading goes on the check that is open, not a new one');
-  const c = checks()[0];
+  assert.equal(checks().length, 0, 'it was the last reading of the round and agrees: the cross-check answers the page check');
+  const all = S.listProposals(db).filter((p) => p.kind === 'check-finding');
+  assert.equal(all.length, 1, 'the reading went on the check that was open, not a new one');
+  const c = all[0];
   assert.match(c.title, /the page it cites does not show .*; a second reading of its image agrees$/);
   assert.equal(c.payload.readingAgrees, true);
   assert.equal(c.payload.secondReading, reading.id);
-  assert.equal(c.state, 'open', 'the owner still decides');
+  assert.deepEqual([c.state, c.payload.crosscheck.rule], ['withdrawn', 'reading-agrees']);
+  undoCrossCheck(db, c.id, { by: 'admin' });
 
   // compared again (say after the comparison changed): the check says the new result, once
   db.raw.prepare('UPDATE research_readings SET result = ? WHERE id = ?').run(JSON.stringify({ agree: false, differs: ['the year'], unreadable: false }), reading.id);

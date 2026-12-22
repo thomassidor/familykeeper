@@ -1,0 +1,181 @@
+// The cross-check of the needs-you queue (core/research/crosscheck.mjs): what is answered already leaves the
+// list, with its reason, and can be put back. On the demo family, with made-up findings; nothing is fetched.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { openDb } from '../core/db.mjs';
+import { loadDemo } from '../core/demo.mjs';
+import { treeJson } from '../core/materialize.mjs';
+import { storeTree } from '../core/tree-store.mjs';
+import { applyChanges } from '../core/imports.mjs';
+import { crossCheck, undoCrossCheck, crossChecked, sameLead } from '../core/research/crosscheck.mjs';
+import { applyPlan } from '../core/research/review.mjs';
+import * as O from '../core/research/orchestrator.mjs';
+import * as S from '../core/research/store.mjs';
+import { tmpdir, startServer, signIn } from './helpers.mjs';
+
+const BAPTISM = { id: 'g1-f2', title: 'Baptism of George Hartwell', kind: 'event', eventType: 'baptism', confidence: 'confirmed', date: { raw: '12 December 1875', iso: '1875-12-12' }, place: 'Hillside', sources: [{ title: 'Baptisms', url: 'https://example.org/301' }] };
+
+function stored(name, { mode = 'manual', file = path.join(tmpdir(name), 'demo.fkdb') } = {}) {
+  const db = openDb(file);
+  loadDemo(db);
+  storeTree(db, { actor: 'cli' });
+  applyChanges(db, [{ path: 'research/g1.json', bytes: JSON.stringify({ group: 'g1', people: { I9: { findings: [BAPTISM] } } }) }], { actor: 'agent:task-1', action: 'research.import' });
+  // the demo family's own plan and queue are left out: these tests make theirs
+  for (const t of ['proposals', 'lead_sources', 'research_leads', 'research_areas']) db.raw.exec(`DELETE FROM ${t}`);
+  db.setSetting('research.mode', mode);
+  S.upsertArea(db, { id: 'a', kind: 'branch', title: 'The Hartwells', question: 'Who?', status: 'active' });
+  S.upsertLead(db, 'a', { id: 'will', title: 'The will of Thomas Hartwell, 1914', state: 'ready', priority: 1, people: ['I1'] });
+  S.upsertLead(db, 'a', { id: 'census', title: 'George Hartwell in the 1901 census', state: 'done', priority: 2, people: ['I9'] });
+  return db;
+}
+const add = (db, kind, payload, title = 'An item') => S.addProposal(db, { kind, title, payload });
+const lead = (db, title, more = {}) => add(db, 'new-lead', { area: 'a', title, why: 'Because.', from: 'g1', people: [], ...more }, `New lead: ${title}`);
+const reading = (db, r, finding = 'g1-f2') => db.raw.prepare("INSERT INTO research_readings (round_id, group_id, finding, person, image, status, reading, result, created_at) VALUES (1, 'g1', ?, 'I9', 'x.jpg', 'done', ?, '{}', '2026-01-01')").run(finding, JSON.stringify({ found: true, ...r }));
+const rules = (r) => Object.fromEntries(r.items.map((x) => [x.id, x.rule]));
+const state = (db, id) => S.getProposal(db, id).state;
+const people = (db) => { const t = JSON.parse(treeJson(db).json); return JSON.stringify([Object.values(t.people).map(({ research, ...p }) => p), t.families]); };
+
+test('a plan change the plan has, and a tree fix the tree has, are answered; the rest waits', () => {
+  const db = stored('cc-same');
+  const t = JSON.parse(treeJson(db).json);
+  const died = t.people.I1.death.date.iso;
+  const f = Object.values(t.families).find((x) => x.husband && x.wife);
+  const done = add(db, 'lead-state', { lead: 'census', state: 'done' }), other = add(db, 'lead-state', { lead: 'will', state: 'done' });
+  S.setLeadState(db, 'will', 'ready');
+  S.upsertLead(db, 'a', { id: 'later', title: 'Later', state: 'waiting', waitUntil: '2030-01-01' });
+  const until = add(db, 'lead-state', { lead: 'later', state: 'waiting', waitUntil: '2031-01-01' });
+  const has = add(db, 'tree-fix', { person: 'I1', change: { fields: { deathDate: died } } });
+  const wed = add(db, 'tree-fix', { person: f.husband, change: { spouse: f.wife } });
+  const part = add(db, 'tree-fix', { person: 'I1', change: { fields: { deathDate: died, occupation: 'Lighthouse keeper' } } });
+  const empty = add(db, 'tree-fix', { person: 'I1', change: { fields: {} } }), unknown = add(db, 'tree-fix', { person: 'I1', change: { fields: { shoeSize: '9' } } });
+  const words = add(db, 'tree-fix', { person: 'I1', conflict: 'The year is wrong.' }), ask = add(db, 'question', { question: 'Who?' });
+  const was = people(db);
+
+  const dry = crossCheck(db, { dryRun: true });
+  assert.deepEqual(rules(dry), { [done]: 'state-already', [has]: 'tree-has-it', [wed]: 'tree-has-it' });
+  assert.equal(S.listProposals(db, 'open').length, 10, 'a dry run stores nothing');
+  assert.deepEqual(rules(crossCheck(db, { by: 'admin' })), rules(dry));
+  for (const id of [other, until, part, empty, unknown, words, ask]) assert.equal(state(db, id), 'open');
+  const p = S.getProposal(db, has);
+  assert.deepEqual([p.state, p.decided_by, p.note, p.payload.crosscheck.by], ['withdrawn', 'crosscheck', 'Cross-check: the tree says this already.', 'admin']);
+  const log = db.raw.prepare("SELECT * FROM audit_log WHERE action = 'research.crosscheck' AND entity_id = ?").get(String(has));
+  assert.deepEqual([log.actor, JSON.parse(log.detail).reason], ['crosscheck', 'the tree says this already']);
+  assert.match(S.listEvents(db, 1)[0].text, /3 item\(s\) answered already, 0 plan change/);
+  assert.equal(people(db), was, 'the tree is never touched');
+  assert.equal(O.unconfirmed(db).length, 0, 'nothing for the owner to confirm');
+  assert.deepEqual(crossCheck(db).items, []);
+});
+
+test('a suggested lead like one in the plan or on the list is answered; other people or years make it another', () => {
+  const db = stored('cc-like');
+  const like = lead(db, 'Thomas Hartwell: the will, 1914', { people: ['I1'] });
+  const son = lead(db, 'The will of Thomas Hartwell, 1914', { people: ['I2'] });
+  const first = lead(db, 'Burial of Edith Hartwell in Hillside'), second = lead(db, 'Edith Hartwell burial, Hillside parish');
+  const year = lead(db, 'George Hartwell in the 1911 census', { people: ['I9'] });
+  const r = crossCheck(db);
+  assert.deepEqual(rules(r), { [like]: 'like-lead', [second]: 'like-item' });
+  assert.equal(r.items[0].like.id, 'will');
+  assert.equal(r.items[1].like.id, first);
+  for (const id of [son, first, year]) assert.equal(state(db, id), 'open');
+  assert.equal(sameLead({ title: 'What became of Ada, Ben and Cora North?' }, { title: 'Add the children Ada, Ben and Cora North, born in Hillside, to the tree under their parents' }), false, 'all words of a short title in a long one is not enough');
+});
+
+test('in autonomous mode what waited from before goes into the plan, once, and the newest word on a lead counts', () => {
+  const db = stored('cc-auto', { mode: 'autonomous' });
+  db.setSetting('research.droppedTopics', 'horoscopes');
+  S.upsertLead(db, 'a', { id: 'ship', title: 'The ship', state: 'ready' });
+  const old = add(db, 'lead-state', { lead: 'will', state: 'done' }), now = add(db, 'lead-state', { lead: 'will', state: 'needs-human' });
+  const stale = add(db, 'lead-state', { lead: 'ship', state: 'done' });
+  db.raw.prepare("UPDATE proposals SET created_at = '2026-01-01T00:00:00.000Z' WHERE id = ?").run(stale);
+  db.audit('admin', 'research.lead.state', 'lead', 'ship', { state: 'ready' });
+  const fresh = lead(db, 'Burial of Edith Hartwell in Hillside', { people: ['I2'] }), twin = lead(db, 'Edith Hartwell burial in Hillside', { people: ['I2'] });
+  const nowhere = lead(db, 'The shop in Bristol', { area: 'gone' }), dropped = lead(db, 'Family horoscopes');
+  const fix = add(db, 'tree-fix', { person: 'I1', change: { fields: { deathDate: '1914-07-26' } } });
+  const r = crossCheck(db);
+  assert.deepEqual(rules(r), { [old]: 'overtaken', [now]: 'applied', [stale]: 'overtaken', [fresh]: 'applied', [twin]: 'like-item' });
+  assert.deepEqual([state(db, now), state(db, old), state(db, fresh)], ['approved', 'withdrawn', 'approved']);
+  assert.deepEqual([S.getLead(db, 'will').state, S.getLead(db, 'ship').state], ['needs-human', 'ready']);
+  const made = S.getLead(db, `g1-q${fresh}`);
+  assert.deepEqual([made.title, made.state, made.people], ['Burial of Edith Hartwell in Hillside', 'ready', ['I2']]);
+  for (const id of [nowhere, dropped, fix]) assert.equal(state(db, id), 'open', 'no area, a dropped topic, or a tree fix: the owner’s');
+});
+
+test('a finding check ends when its finding is gone, or when a second reading backs it up with more than the name', () => {
+  const db = stored('cc-reading');
+  const x = { person: 'I9', finding: 'g1-f2', group: 'g1', missing: ['quote'] };
+  const gone = add(db, 'check-finding', { ...x, finding: 'g1-f9' }), nameless = add(db, 'check-finding', { person: 'I9' }), check = add(db, 'check-finding', x);
+  assert.deepEqual(rules(crossCheck(db)), { [gone]: 'finding-gone' });
+  reading(db, { name: 'George Hartwell' });
+  assert.deepEqual(crossCheck(db).items, [], 'the reader was told the name');
+  reading(db, { name: 'George Hartwell', date: { iso: '1876-12-12' } });
+  assert.deepEqual(crossCheck(db).items, [], 'it differs');
+  reading(db, { name: 'Geo. Hartwell', date: { iso: '1875-12-12' } });
+  const r = crossCheck(db);
+  assert.deepEqual([rules(r), r.items[0].compared], [{ [check]: 'reading-agrees' }, ['date', 'name']]);
+  assert.equal(state(db, nameless), 'open');
+});
+
+test('an item put back stays with the owner, and the plan is as it was', () => {
+  const db = stored('cc-undo', { mode: 'autonomous' });
+  S.setLeadState(db, 'will', 'waiting', { waitUntil: '2030-01-01', note: 'The archive is closed.' });
+  const st = add(db, 'lead-state', { lead: 'will', state: 'done' }), nl = lead(db, 'Burial of Edith Hartwell'), used = lead(db, 'The shop in Bristol');
+  const same = add(db, 'lead-state', { lead: 'census', state: 'done' });
+  crossCheck(db);
+  assert.equal(crossChecked(db).length, 4);
+  for (const id of [st, nl, same]) undoCrossCheck(db, id, { by: 'admin' });
+  const will = S.getLead(db, 'will');
+  assert.deepEqual([will.state, will.waitUntil, will.stateNote], ['waiting', '2030-01-01', 'The archive is closed.']);
+  assert.ok(!S.getLead(db, `g1-q${nl}`));
+  assert.deepEqual([S.getProposal(db, st).state, S.getProposal(db, st).decided_by, S.getProposal(db, st).payload.crosscheck.undone.by], ['open', null, 'admin']);
+  assert.deepEqual(crossCheck(db).items, [], 'and is not answered again');
+  assert.throws(() => undoCrossCheck(db, st, { by: 'admin' }), /not answered by the cross-check/);
+  assert.equal(O.decide(db, nl, true, { by: 'admin' }).state, 'approved', 'the owner answers it');
+  assert.ok(S.getLead(db, `g1-q${nl}`));
+  // a lead the research has taken since is not pulled from under it
+  db.raw.prepare("INSERT INTO research_tasks (lead_id, status) VALUES (?, 'done')").run(`g1-q${used}`);
+  assert.throws(() => undoCrossCheck(db, used, { by: 'admin' }), /in the plan instead/);
+  assert.equal(state(db, used), 'approved');
+});
+
+test('it runs by itself when a round closes and when the planner has answered; a failure never loses the round', async () => {
+  const db = stored('cc-round');
+  const done = add(db, 'lead-state', { lead: 'census', state: 'done' });
+  const r = await O.startRound(db, { max: 1 });
+  O.closeRound(db, r.round);
+  assert.equal(state(db, done), 'withdrawn');
+  const again = add(db, 'lead-state', { lead: 'census', state: 'done' });
+  applyPlan(db, r.round, {});
+  assert.equal(state(db, again), 'withdrawn');
+  const last = add(db, 'lead-state', { lead: 'census', state: 'done' });
+  db.raw.exec("CREATE TEMP TRIGGER broken BEFORE UPDATE ON proposals BEGIN SELECT RAISE(ABORT, 'broken'); END");
+  applyPlan(db, r.round, {});
+  assert.equal(state(db, last), 'open');
+  assert.match(S.listEvents(db, 1)[0].text, /cross-check failed: broken/);
+});
+
+test('the site and the command line: run it, see what it answered, put one back', async (t) => {
+  const file = path.join(tmpdir('cc-site'), 'demo.fkdb');
+  const db = stored(null, { file });
+  const a = add(db, 'lead-state', { lead: 'census', state: 'done' }), b = lead(db, 'Thomas Hartwell: the will, 1914', { people: ['I1'] });
+  const { createAuth } = await import('../server/auth.mjs');
+  const { code } = await createAuth(db).addUser({ name: 'Owner', role: 'admin' });
+  db.close();
+  const fk = (...args) => execFileSync(process.execPath, [path.join(import.meta.dirname, '..', 'bin', 'familykeeper.mjs'), 'research', ...args, '--db', file], { encoding: 'utf8' });
+  assert.match(fk('crosscheck', '--dry-run'), /2 item\(s\) would be taken off the queue; 0 left\. Dry run/);
+  const srv = await startServer(file);
+  t.after(() => srv.stop());
+  const Cookie = await signIn(srv.base, code);
+  const call = async (p, method = 'GET', body = null) => { const r = await fetch(`${srv.base}/api/admin/research${p}`, { method, headers: { Cookie, 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }); return [r.status, await r.json()]; };
+  assert.equal((await call('/crosscheck', 'POST', { dryRun: true }))[1].items.length, 2);
+  assert.equal((await call(''))[1].orchestrator.proposals.length, 2);
+  assert.equal((await call('/crosscheck', 'POST', {}))[1].items.length, 2);
+  const [, d] = await call('');
+  assert.deepEqual([d.orchestrator.proposals.length, d.orchestrator.crosschecked.map((p) => p.id).sort()], [0, [a, b].sort()]);
+  assert.ok(d.queue.cards.I1, 'with who it is about');
+  assert.equal((await call(`/proposals/${b}/reopen`, 'POST', {}))[1].state, 'open');
+  assert.equal((await call(`/proposals/${b}/reopen`, 'POST', {}))[0], 409);
+  assert.match(fk('crosscheck', '--undo', String(a)), /waits in the queue again/);
+  assert.match(fk('crosscheck'), /Nothing in the queue is answered already/);
+});

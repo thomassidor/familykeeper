@@ -8,7 +8,7 @@
 //   keepTyped(root)          what is open and typed, to put back after the page is drawn again: () => {}
 
 import { html, formatDate, tidy, plural, t, th } from '../util.js';
-import { N_, dateLocale, language } from '../i18n.js';
+import { N_, tn, dateLocale, language } from '../i18n.js';
 import { api } from '../api.js';
 import * as D from '../data.js';
 import { loadTree } from '../data.js';
@@ -54,6 +54,13 @@ const LEAD_NO = {
 const OUTCOME = {
   answered: N_('The research says its question is answered.'), partial: N_('The research answered part of it, and there is more to read.'),
   'not-found': N_('The research searched and found nothing.'), blocked: N_('What is left needs you: a sign-in, a payment or something only the family knows.'),
+};
+
+// why the cross-check took an item off the list (core/research/crosscheck.mjs)
+const CLOSED = {
+  'state-already': N_('The plan says this already.'), 'tree-has-it': N_('The tree says this already.'), 'finding-gone': N_('What it was about is no longer stored.'),
+  'reading-agrees': N_('A second reading of the picture says the same.'), 'like-lead': N_('The plan has one like it: “{title}”.'), 'like-item': N_('One like it waits already: “{title}”.'),
+  applied: N_('It is in the plan now. It waited from before plan changes applied at once.'), overtaken: N_('The plan was changed again later.'),
 };
 
 const and = (xs) => { try { return new Intl.ListFormat(dateLocale()).format(xs); } catch { return xs.join(', '); } };
@@ -279,6 +286,14 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
   const none = { people: [], finding: null, change: null };
   const item = (p) => row(`q-p${p.id}`, p.kind, (MAKE[p.kind] || other)(p, views[p.id] || none));
 
+  /** What the cross-check answered: what it was, why it needs no answer, and the way back. */
+  const closedItem = (p) => {
+    const c = p.payload?.crosscheck || {}, was = (MAKE[p.kind] || other)(p, views[p.id] || none);
+    const why = CLOSED[c.rule] ? t(CLOSED[c.rule], { title: plainNames(c.like?.title || '') }) : '';
+    return row(`q-p${p.id}`, p.kind, { ask: was.ask, sub: why, body: html`${who((views[p.id] || none).people)}<p class="q-line muted">${t('Taken off the list {when}.', { when: when(p.decided_at) })}</p>
+      ${answers(button('reopen', p.id, t('Put it back on the list'), p.state === 'approved' ? t('The plan goes back to what it was, and you answer it yourself.') : t('It stays there until you answer it.')))}` });
+  };
+
   const by = Object.fromEntries(ORDER.map((k) => [k, []]));
   for (const p of arr(o.proposals)) by[MAKE[p.kind] ? p.kind : 'other'].push(p);
   by.human = leads.filter((l) => l.state === 'needs-human');
@@ -292,11 +307,16 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
     for (const p of ps) { const k = p.payload?.area || ''; if (!m.has(k)) m.set(k, []); m.get(k).push(p); }
     return [...m].sort((a, b) => b[1].length - a[1].length).map(([id, list]) => html`<h3 class="q-area">${areaById[id]?.title || id || t('Other')} <span class="muted small">${plural(list.length, 'suggestion')}</span></h3><ul class="q-list">${list.map(item)}</ul>`);
   };
+  const closed = arr(o.crosschecked);
   const content = html`<div class="q-said" role="status" hidden></div>
     ${count ? '' : html`<p class="muted">${t('Nothing waits for you.')}</p>`}
     ${todo.length > 1 ? html`<p class="rs-jump">${todo.map(([k, label, n]) => html`<a class="chip" href="#q-${k}" data-to="q-${k}">${t(label)} <span class="muted">${n}</span></a>`)}</p>` : ''}
+    ${arr(o.proposals).length ? html`<div class="q-tidy"><div class="q-answers">${button('crosscheck', '', t('Take off what is answered already'),
+      html`${t('What the tree, the plan or a second reading has answered. The tree does not change, and you can put each item back.')}${o.mode === 'autonomous' ? html` ${t('Older suggestions and plan changes go into the plan.')}` : ''}`)}</div></div>` : ''}
     ${todo.map(([k, label, n]) => html`<section class="rs-qgroup" id="q-${k}"><h2>${t(label)} <span class="muted small">${n}</span></h2>
-      ${k === 'new-lead' ? byArea(by[k]) : html`<ul class="q-list">${by[k].map((x) => (k === 'human' ? row(`q-l-${x.id}`, k, human(x)) : k === 'agent' ? row(`q-p${x.id}`, k, byAgent(x, views[x.id] || none)) : item(x)))}</ul>`}</section>`)}`;
+      ${k === 'new-lead' ? byArea(by[k]) : html`<ul class="q-list">${by[k].map((x) => (k === 'human' ? row(`q-l-${x.id}`, k, human(x)) : k === 'agent' ? row(`q-p${x.id}`, k, byAgent(x, views[x.id] || none)) : item(x)))}</ul>`}</section>`)}
+    ${closed.length ? html`<details class="q-closed" id="q-closed"><summary>${t('Answered without you ({n})', { n: closed.length })}</summary>
+      <p class="muted small">${t('In the last 30 days. After each round, plain rules take off what is answered already.')}</p><ul class="q-list">${closed.map(closedItem)}</ul></details>` : ''}`;
   return { html: content, todo, count };
 }
 
@@ -321,7 +341,7 @@ export function bindQueue(root, act) {
     const b = e.target.closest('.q-answers button[data-act]');
     if (!b) return;
     const { act: a, id, family } = b.dataset;
-    const card = b.closest('.q-card'), box = card.querySelector('.q-ta');
+    const card = b.closest('.q-card, .q-tidy'), box = card.querySelector('.q-ta');
     const text = box?.value.trim() || '';
     if (a === 'answer' && !text) { box.focus(); box.placeholder = t('Write your answer here first'); return; }
     card.querySelectorAll('.q-answers button').forEach((x) => { x.disabled = true; });
@@ -331,6 +351,7 @@ export function bindQueue(root, act) {
     else if (a === 'accept-only') go(() => decide(id, 'approve', { apply: false }), said);
     else if (a === 'answer') go(() => decide(id, 'approve', { note: text }), t('Thank you. The next research round gets your answer.'));
     else if (a === 'confirm') go(() => decide(id, 'confirm'), t('Confirmed.'));
+    else if (a === 'crosscheck') go(() => api('/api/admin/research/crosscheck', { method: 'POST', body: {} }), (r) => (r.items.length ? tn(r.items.length, 'One item is off the list. You find it at the bottom.', '{n} items are off the list. You find them at the bottom.') : t('Nothing on the list is answered already.')));
     else if (a === 'reopen') go(() => post(id, 'reopen'), t('It is back on the list, for you to answer.'));
     else if (a === 'lead-done') go(() => lead(id, { state: 'ready', ...(text ? { answer: text } : {}) }), t('Saved. A later round carries on with it.'));
     else if (a === 'lead-drop') go(() => lead(id, { state: 'dropped' }), t('Dropped. The plan no longer includes it.'));

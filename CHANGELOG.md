@@ -4,6 +4,15 @@
 
 No database change.
 
+- **What waits for you gets shorter by itself.** After each round, and with a button under **Needs you** or `familykeeper
+  research crosscheck` (`--dry-run` to look first), plain rules take off the list what the tree, the plan or a second
+  reading has answered: a plan change the plan has already, a suggested lead like another, a tree fix the tree already
+  has, and a check of a finding that is gone or that a second reading backs up.
+- In autonomous mode, suggested leads and plan changes left from before it was turned on go into the plan too.
+- Each one is listed with its reason under **Answered without you**, is in the change log, and can be put back
+  (`research crosscheck --undo <id>`). The tree is never changed this way: tree fixes are still yours to decide.
+- A check of a finding used to wait for you even when the second reading agreed. Now it does so only when the reading
+  agreed on nothing but the name, which the reader had been told.
 - **The tree goes as far as the family does.** *Generations up* and *down* offer as many as the tree has, instead of
   at most 8 and 6, and you can zoom out far enough to see them.
 - **All ancestors, in every generation, on the full tree.** Point at someone and all their ancestors light up with the lines

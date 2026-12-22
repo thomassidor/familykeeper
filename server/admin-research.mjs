@@ -8,11 +8,14 @@
 //   POST   tasks/:id/stop                 stop one task
 //   POST   proposals/:id/approve|reject   the needs-you queue   {note, apply?: false (a tree fix: only record it), family?: 'new' | id (where its spouse goes)}
 //   POST   proposals/:id/confirm|reopen   what an agent decided: it stands, or it goes back to the queue
+//                                         (or the cross-check answered: back to the queue)
+//   POST   crosscheck      {dryRun?}      take off the queue what is answered already (crosscheck.mjs)
 //   PUT    sources/:id     {state, access, policy, canary, notes}
 //   PUT    leads/:id       {state, note?, answer? (what the owner tells the research about it)}
 
 import * as O from '../core/research/orchestrator.mjs';
 import * as S from '../core/research/store.mjs';
+import { crossCheck, undoCrossCheck, isCrossChecked } from '../core/research/crosscheck.mjs';
 import { policy, MODES } from '../core/research/policy.mjs';
 
 const BUDGET_KEYS = ['tasksPerRound', 'requestsPerRound', 'requestsPerDay', 'usdPerTask', 'usdPerRound', 'usdPerDay'];
@@ -75,12 +78,13 @@ export function createResearchApi({ svc, json, readJson }) {
       db.audit(actor, 'research.task.stop', 'research_task', b);
       return json(res, 200, { ok: true });
     }
+    if (a === 'crosscheck' && m === 'POST') return json(res, 200, crossCheck(db, { by: actor, dryRun: body.dryRun === true }));
     if (a === 'proposals' && b && c === 'confirm' && m === 'POST') {
       try { return json(res, 200, O.confirmDecision(db, Number(b), { by: actor, note: body.note || null })); }
       catch (e) { return json(res, 409, { error: e.message }); }
     }
     if (a === 'proposals' && b && c === 'reopen' && m === 'POST') {
-      try { return json(res, 200, O.reopenDecision(db, Number(b), { by: actor })); }
+      try { return json(res, 200, (isCrossChecked(S.getProposal(db, Number(b))) ? undoCrossCheck : O.reopenDecision)(db, Number(b), { by: actor })); }
       catch (e) { return json(res, 409, { error: e.message }); }
     }
     if (a === 'proposals' && b && (c === 'approve' || c === 'reject') && m === 'POST') {

@@ -59,7 +59,7 @@ export function researchOverview({ db, vfs, people = {}, families = {}, merged =
   const proposalPeople = orchestrator.proposals.flatMap((p) => [p.payload?.person, ...(p.payload?.people || [])]).filter(Boolean);
   for (const id of new Set([...(log.treeFixes || []), ...(log.lines || [])].flatMap((x) => x.people || []).concat(planPeople, proposalPeople))) names[id] = nameOf(id) || tree?.people[id]?.name?.full || id;
   // what each item that waits for the owner is about; the people of the leads that need them too
-  const { views, cards, card } = queueViews(db, { vfs, people, families, merged, proposals: [...orchestrator.proposals, ...orchestrator.unconfirmed] });
+  const { views, cards, card } = queueViews(db, { vfs, people, families, merged, proposals: [...orchestrator.proposals, ...orchestrator.unconfirmed, ...orchestrator.crosschecked] });
   const waiting = new Set([...orchestrator.proposals.flatMap((p) => p.payload?.lead || []), ...(plan?.areas || []).flatMap((a) => a.leads || []).filter((l) => l.state === 'needs-human').map((l) => l.id)]);
   for (const l of (plan?.areas || []).flatMap((a) => a.leads || [])) if (waiting.has(l.id)) (l.people || []).forEach(card);
   return { log, plan, groups, names, gaps, orchestrator, queue: { views, cards } };

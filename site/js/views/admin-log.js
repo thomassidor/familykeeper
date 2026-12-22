@@ -15,6 +15,7 @@ const ACTIONS = {
   'tree.store': N_('moved the tree into the database'), 'tree.store.file': N_('kept a research file'), 'tree.export': N_('exported the tree as GEDCOM'),
   'files.upload': N_('uploaded a file'), 'files.remove': N_('removed a file'), 'files.put': N_('stored a file'), 'import.gedcom': N_('imported a GEDCOM'), 'media.link': N_('put photos on their people'), 'setup.done': N_('hid the setup list'), 'research.import': N_('stored research'),
   'research.lead.add': N_('wrote a research lead'), 'research.lead.edit': N_('changed a research lead'), 'research.lead.state': N_('changed the state of a research lead'),
+  'research.crosscheck': N_('took off the research list, as answered already'), 'research.crosscheck.undo': N_('put back on the research list'),
   'backup.scheduled': N_('made a scheduled backup'), 'backup.failed': N_('could not make a scheduled backup'), 'backup': N_('made a backup'),
   'settings.set': N_('changed a setting'), 'settings.unset': N_('removed a setting'), 'auth.code.change': N_('changed a shared code'), 'auth.code.off': N_('turned off a shared code'),
   'auth.signin': N_('signed in'), 'backup.download': N_('downloaded a backup'), 'photo.tag.add': N_('placed a person in a photo'), 'photo.tag.update': N_('changed a photo tag'),
@@ -34,7 +35,7 @@ const FIELD = { name: N_('name'), login: N_('user name'), role: N_('role'), note
 const roleName = (r) => (ROLE_LABEL[r] ? t(ROLE_LABEL[r]) : r);
 // who made a change, when it was not a user (the server names these in English); the shared codes
 // are gone, but older log entries were made with them
-const ACTOR = { viewer: N_('Shared viewer code'), admin: N_('Shared admin code'), cli: N_('Command line'), server: N_('The server') };
+const ACTOR = { crosscheck: N_('The cross-check'), viewer: N_('Shared viewer code'), admin: N_('Shared admin code'), cli: N_('Command line'), server: N_('The server') };
 const actorName = (actor, name) => (ACTOR[actor] ? t(ACTOR[actor]) : name);
 
 function describe(r) {
@@ -87,6 +88,7 @@ function describe(r) {
   if (r.action === 'place.geocode.done') {
     return html`${what}: ${t('{looked} looked for, {found} found, {missing} not found', { looked: d.looked, found: d.found, missing: d.missing })}${d.errors ? html` <span class="muted">(${tn(d.errors, '{n} error', '{n} errors')})</span>` : ''}`;
   }
+  if (r.action.startsWith('research.crosscheck')) return html`${r.action === 'research.crosscheck' && d.state === 'approved' ? t('applied to the research plan') : what}: “${d.title}”`;
   if (r.entity === 'lead' && d.title) {
     const st = d.changes?.state;
     return html`${what}: “${d.title}” <span class="muted"><code>${r.entity_id}</code>${st ? ` (${st.from} → ${st.to})` : ''}</span>`;

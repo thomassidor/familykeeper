@@ -12,6 +12,7 @@
 //   unconfirmed(db)       tree fixes and findings an agent decided, until the owner confirms them
 //                         (confirmDecision): an agent's yes is recorded as one, never as the owner's
 //                         or puts them back in the queue (reopenDecision)
+//                         (what needs no decision any more, crosscheck.mjs takes off the queue)
 //   reapStale(db)         end tasks whose agent stopped calling tools, so their round can close
 
 import { dbVfs } from '../vfs.mjs';
@@ -26,6 +27,7 @@ import { runCanary, requestUse, utc } from './fetcher.mjs';
 import * as S from './store.mjs';
 import { daySpend } from './usage.mjs';
 import { isAgentActor } from './agents.mjs';
+import { afterRound, crossChecked } from './crosscheck.mjs';
 
 const now = () => new Date().toISOString();
 const today = () => now().slice(0, 10);
@@ -552,17 +554,21 @@ export function closeRound(db, roundId, { reason = null } = {}) {
     '', `Requests: ${req.map((r) => `${r.source_id} ${r.n}`).join(', ') || 'none'}.`].join('\n');
   db.raw.prepare("UPDATE research_rounds SET status = 'done', ended_at = ?, usage = ?, report_md = ? WHERE id = ?").run(now(), JSON.stringify({ requests: req }), md, roundId);
   S.logEvent(db, 'round', `Round ${roundId} ended: ${tasks.filter((t) => t.status === 'done').length} of ${tasks.length} task(s) done.`, { roundId });
+  afterRound(db, roundId);
   return md;
 }
 
 // ---------- the needs-you queue ----------
 
-function applyProposal(db, p, by) {
+/** The id of the lead an approved new-lead becomes. */
+export const leadIdOf = (p) => `${p.payload?.from || 'lead'}-q${p.id}`;
+
+/** What approving a proposal does to the plan. */
+export function applyProposal(db, p, by) {
   const x = p.payload || {};
   if (p.kind === 'lead-state' && x.lead && S.getLead(db, x.lead)) S.setLeadState(db, x.lead, x.state, { waitUntil: x.waitUntil || null, note: `approved by ${by}` });
   if (p.kind === 'new-lead' && x.area && S.getArea(db, x.area)) {
-    const base = `${x.from || 'lead'}-q${p.id}`;
-    S.upsertLead(db, x.area, { id: base, title: x.title, state: 'ready', priority: 3, why: x.why, from: x.from, people: x.people || [], ...(x.where ? { where: x.where } : {}) }, 999);
+    S.upsertLead(db, x.area, { id: leadIdOf(p), title: x.title, state: 'ready', priority: 3, why: x.why, from: x.from, people: x.people || [], ...(x.where ? { where: x.where } : {}) }, 999);
   }
   // tree-fix: decide() makes its change in the tree (applyTreeFix)
 }
@@ -713,6 +719,7 @@ export function overview(db) {
   return {
     paused: pol.paused, mode: pol.mode, budget: pol.budget, requests: budget, spend: daySpend(db),
     unconfirmed: unconfirmed(db).map((p) => ({ id: p.id, kind: p.kind, title: p.title, state: p.state, decided_by: p.decided_by, decided_at: p.decided_at, payload: p.payload })),
+    crosschecked: crossChecked(db),
     drift: S.packDrift(db),
     leads: counts,
     next: take.map(({ lead, sources }) => ({ id: lead.id, title: lead.title, priority: lead.priority, sources: sources.map((s) => s.id) })),

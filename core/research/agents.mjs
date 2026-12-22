@@ -103,7 +103,7 @@ export function agentProblems(dir = agentsDir()) {
 }
 
 /** Was this decision or change made by an agent (a researcher, the planner, Claude Code), not a person? */
-export const isAgentActor = (by) => /^(agent|autonomous|planner|verifier)\b|^cli:claude\b/i.test(String(by || ''));
+export const isAgentActor = (by) => /^(agent|autonomous|planner|verifier|crosscheck)\b|^cli:claude\b/i.test(String(by || ''));
 
 /**
  * Who the change log names for a command run here: "cli", or "cli:<name>" with --by <name>. A command
