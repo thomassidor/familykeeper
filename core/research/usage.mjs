@@ -14,11 +14,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { DEFAULT_MODEL, addUsage, costOf } from 'keeperkit/llm';
+import { DEFAULT_MODEL, addUsage, costByModel, costOf } from 'keeperkit/llm';
 
 // models and their list prices (web searches too) are keeperkit's, kept up to date there for every app
 export const MODEL = DEFAULT_MODEL;
-/** USD at list prices; a usage as the API gives it (server_tool_use) or as addUsage sums it. Unknown models cost as Opus. */
+/** USD at list prices for one request's usage as the API gives it (server_tool_use); sums go through costByModel, since Haiku costs more for a long prompt. */
 export { costOf, addUsage };
 
 // tasks, and the planner after a round (research_rounds.usage.planner.cost)
@@ -102,7 +102,7 @@ export function readTranscript(file) {
   const models = Object.keys(byModel);
   if (task == null || !models.length) return null;
   const usage = models.reduce((a, k) => addUsage(a, byModel[k]), {});
-  const cost = models.reduce((s, k) => s + costOf(byModel[k], k), 0);
+  const cost = costByModel(byModel);
   // the model that wrote the most
   const model = models.sort((a, b) => (byModel[b].output_tokens || 0) - (byModel[a].output_tokens || 0))[0];
   return { file, task, model, models, usage, cost, first, last };

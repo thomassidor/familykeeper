@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.1 (2026-12-22)
+## 0.6.2 (2026-12-22)
 
 No database change.
 
@@ -8,6 +8,19 @@ No database change.
   archive's limits, which can take many minutes, and the answer was lost when the connection gave up first.
   The check now runs on in the server: each call answers within half a minute, with how far it is or the
   result, and calling again never starts it over (`again` checks a round once more).
+
+## 0.6.1 (2026-12-22)
+
+No database change: a 0.6.0 database opens as it is, and 0.6.0 can open it again.
+
+- **keeperkit 0.9.0**, with fixes from a review of it:
+  - Someone signing in with the old password at the moment it is changed no longer gets in, and a new setup
+    code ends a session that began with the one before. Someone halfway through choosing a password when the
+    site is updated uses their code again.
+  - Connecting an app: a flood of sign-ins or registrations keeps nobody out, and a connected app keeps
+    working while claude.ai can't be reached for its metadata.
+- **What research costs is counted closer:** Claude Haiku's higher price for long prompts, and a model that
+  declined before another one answered, when that is billed.
 
 ## 0.6.0 (2026-12-22)
 
