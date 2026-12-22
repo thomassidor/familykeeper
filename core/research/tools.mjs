@@ -435,6 +435,7 @@ export const researcherTools = [
 
 const PLANNER_PROMPT = (round) => `Call the familykeeper tool plan_round with round_id ${round} and follow it: answer with propose_plan.`;
 const READER_PROMPT = (id) => `Call the familykeeper tool get_reading with reading_id ${id}, read the image it shows, and answer with record_reading.`;
+const earlierText = (readings) => { const n = readings.filter((x) => x.earlier).length; return n ? ` (${n} of them from earlier rounds, behind tree fixes that wait for the owner)` : ''; };
 const researcherAgent = (browser) => (browser ? 'familykeeper-researcher-browser' : 'familykeeper-researcher');
 const roundOf = (db, id) => (id ? db.raw.prepare('SELECT * FROM research_rounds WHERE id = ?').get(id) : db.raw.prepare("SELECT * FROM research_rounds WHERE status = 'done' ORDER BY id DESC LIMIT 1").get());
 
@@ -543,12 +544,12 @@ export const driverTools = [
       // without sub-agents, a second reading and the plan each need a conversation that has not seen the round
       if (!subAgents(ctx)) {
         return { text: [...head, '',
-          ...(readings.length ? [`${readings.length} finding(s) keep a record image for a second reading, which must be done by someone who has not seen the finding: not in this conversation. Give the owner these prompts, one per new conversation:`, '',
+          ...(readings.length ? [`${readings.length} finding(s) keep a record image for a second reading${earlierText(readings)}, which must be done by someone who has not seen the finding: not in this conversation. Give the owner these prompts, one per new conversation:`, '',
             ...readings.map((x) => `- reading ${x.id} (${x.finding}): "${READER_PROMPT(x.id)}"`), ''] : []),
           `The plan after the round is also for a new conversation: "${PLANNER_PROMPT(r.id)}". Do not read the images, plan or decide anything yourself.`].join('\n') };
       }
       return { text: [...head,
-        ...(readings.length ? ['', `${readings.length} finding(s) keep a record image for a second reading. Start one sub-agent per reading, in parallel, as subagent_type "familykeeper-reader" (model: opus, effort: high), with these prompts. Do not read the images yourself, and do not tell the readers what the findings say:${ctx.remote ? ` ${NEEDS_AGENTS}` : ''}`, '',
+        ...(readings.length ? ['', `${readings.length} finding(s) keep a record image for a second reading${earlierText(readings)}. Start one sub-agent per reading, in parallel, as subagent_type "familykeeper-reader" (model: opus, effort: high), with these prompts. Do not read the images yourself, and do not tell the readers what the findings say:${ctx.remote ? ` ${NEEDS_AGENTS}` : ''}`, '',
           ...readings.map((x) => `- reading ${x.id} (${x.finding}): "${READER_PROMPT(x.id)}"`)] : [])].join('\n') };
     },
   },

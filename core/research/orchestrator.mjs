@@ -13,6 +13,7 @@
 //                         (confirmDecision): an agent's yes is recorded as one, never as the owner's
 //                         or puts them back in the queue (reopenDecision)
 //                         (what needs no decision any more, crosscheck.mjs takes off the queue)
+//                         (each tree fix keeps the plain rules' opinion on it, opinion.mjs, which decides nothing)
 //   reapStale(db)         end tasks whose agent stopped calling tools, so their round can close
 
 import { dbVfs } from '../vfs.mjs';
@@ -28,6 +29,7 @@ import * as S from './store.mjs';
 import { daySpend } from './usage.mjs';
 import { isAgentActor } from './agents.mjs';
 import { afterRound, crossChecked } from './crosscheck.mjs';
+import { refreshOpinions } from './opinion.mjs';
 
 const now = () => new Date().toISOString();
 const today = () => now().slice(0, 10);
@@ -496,6 +498,7 @@ export function finishTask(db, taskId, { summary = '', openQuestions = [], repor
   for (const { payload: { person, finding } } of findings) {
     if (finding.conflictsWith || finding.change) S.addProposal(db, { kind: 'tree-fix', title: `${finding.title}: differs from the tree`, payload: { person, finding: finding.id, group, conflict: finding.conflictsWith || null, confidence: finding.confidence, ...(finding.change ? { change: finding.change } : {}) }, fromTask: taskId });
   }
+  refreshOpinions(db);
   // a task that made no request and recorded no finding (a limit stopped it at once) read nothing: its
   // lead stays as it is, ready for a later round, and its notes (which only restate the lead) propose nothing
   const researched = findings.length > 0 || Boolean(db.raw.prepare('SELECT 1 FROM source_requests WHERE task_id = ? LIMIT 1').get(taskId));
@@ -584,6 +587,7 @@ const DRY = Symbol('dry run');
  * Returns the proposal, with { applied: { lines, family?, spouse? } } or { hint } for a tree fix.
  */
 export function decide(db, proposalId, approve, { by = 'admin', note = null, change = null, family = null, apply = true, dryRun = false } = {}) {
+  if (!dryRun) refreshOpinions(db, { id: proposalId });   // the opinion a decision is compared with is the one of that moment
   const p = S.getProposal(db, proposalId);
   if (!p) throw new OrchestratorError(`There is no proposal ${proposalId}.`);
   if (p.state !== 'open') throw new OrchestratorError(`Proposal ${proposalId} is ${p.state} already.`);
@@ -617,6 +621,7 @@ export function decide(db, proposalId, approve, { by = 'admin', note = null, cha
   if (approve) applyProposal(db, p, by);
   S.decideProposal(db, proposalId, approve ? 'approved' : 'rejected', by, note);
   db.audit(by, approve ? 'research.proposal.approve' : 'research.proposal.reject', 'proposal', proposalId, { kind: p.kind, title: p.title });
+  if (p.kind === 'check-finding') refreshOpinions(db);
   const hint = effect || hintFor(p, approve, apply);
   return { ...S.getProposal(db, proposalId), ...(hint ? { hint } : {}) };
 }
@@ -674,6 +679,7 @@ export function confirmDecision(db, proposalId, { by, note = null }) {
   if (p.kind === 'check-finding' && p.state === 'rejected') markFindingWrong(db, p.payload || {}, by, note);
   S.setProposalPayload(db, p.id, { ...p.payload, confirmed: { at: now(), by, ...(note ? { note } : {}) } });
   db.audit(by, 'research.proposal.confirm', 'proposal', p.id, { kind: p.kind, title: p.title, decidedBy: p.decided_by, state: p.state });
+  if (p.kind === 'check-finding') refreshOpinions(db);
   return S.getProposal(db, p.id);
 }
 
@@ -711,6 +717,7 @@ export { describeChange };
 
 export function overview(db) {
   reapStale(db);
+  refreshOpinions(db);   // the tree may have been edited by hand since
   const pol = policy(db);
   const leads = S.listLeads(db);
   const counts = leads.reduce((m, l) => ((m[l.state] = (m[l.state] || 0) + 1), m), {});

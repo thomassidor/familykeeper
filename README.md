@@ -336,6 +336,13 @@ mode, suggestions and plan changes left from before go into the plan, as new one
 is in the change log, and can be put back, under **Answered without you** or with `research crosscheck --undo 12`; the
 cross-check then leaves it to you. It never changes the tree. `--dry-run` shows what it would do.
 
+A tree fix that waits also shows what plain rules think of it, field by field: **certain** or not, and why. Certain
+takes two independent records (a scan and an index of one baptism are one) that agree, a second reading of the image
+that gives the same value, no other finding that says otherwise, a person recorded as dead, and an empty field or
+the same date made more precise. A partner, a marriage, someone who may be living, or another value than the
+tree's is never certain. The opinion decides nothing. It is kept with the fix, and `research opinions` shows how
+often it agreed with what you decided or confirmed (`--past` also works it out for fixes decided earlier).
+
 After a round, two checks run (setting `research.review`, on by default):
 
 - **The verifier** re-opens every page a finding cites, through the same rate-limited fetcher, and
@@ -343,9 +350,9 @@ After a round, two checks run (setting `research.review`, on by default):
   back up waits for you as a *check-finding* item. A scan has no text to compare, so a finding that
   cites one is left to the second reading. It is plain code, so it cannot be talked into agreeing. That shows the words are on the page, not that the record was read right, so:
 - **A second reading**: after a Claude Code round, `verify_round` also asks for a reader sub-agent per
-  finding that keeps a record image (up to 12 a round, tree fixes first). The reader sees the image and
+  finding that keeps a record image (up to 12 a round, first the findings behind tree fixes that wait for you, also from earlier rounds). The reader sees the image and
   the person's name, not the finding, and transcribes the entry; code compares its date, name and place
-  with the finding's, and a difference waits for you as a *check-finding* item with both readings.
+  with the finding's (and its dates with those the finding would correct), and a difference waits for you as a *check-finding* item with both readings.
   A page behind your own sign-in cannot be re-opened by the verifier, so for a record read in your
   browser this is the only check. The researcher gives the scan's own address, and if that archive is on
   its pause after a round, the scan is noted and `verify_round` fetches it once the pause is over.
@@ -383,6 +390,7 @@ familykeeper research pack dk                # the archives of a region pack (pa
 familykeeper research status                 # what the next round takes, what waits and why
 familykeeper research round --runner api     # run a round here with the Claude API (needs credentials)
 familykeeper research queue                  # what waits for you;  research approve 12 / reject 12
+familykeeper research opinions                # what plain rules think of the tree fixes, and how often you agreed
 familykeeper research crosscheck --dry-run    # which items in the queue are answered already
 familykeeper research verify 7               # re-open the pages round 7's findings cite;  --group <g> for one group
 familykeeper research review 7               # verify, then let the planner propose the next steps
