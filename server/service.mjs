@@ -61,14 +61,31 @@ export function createService(dbFile) {
     };
   }
 
-  function dating(key) {
+  /** The tags, hand-set dates and AI runs of every photo, read at once: for the pages that show them all. */
+  function allRows() {
+    let tags = null, dates = null, runs = null;   // each read when first asked for: often the dates are all in the cache
+    const byPhoto = () => {
+      const m = new Map();
+      for (const t of db.allTags()) (m.get(t.media_key) || m.set(t.media_key, []).get(t.media_key)).push(t);
+      return m;
+    };
+    return {
+      tags: (key) => (tags ||= byPhoto()).get(key) || [],
+      date: (key) => (dates ||= new Map(db.allDates().map((d) => [d.media_key, d]))).get(key) || null,
+      run: (key) => (runs ||= db.latestRuns()).get(key) || null,
+    };
+  }
+  const rowsOf = { tags: (key) => db.tagsFor(key), date: (key) => db.dateFor(key), run: (key) => db.latestRun(key) };
+
+  /** `rows`: where the photo's tags, date and AI run are read from (allRows() when every photo is asked for). */
+  function dating(key, rows = rowsOf) {
     const v = catalog.version();
     if (v !== cacheVersion) { cache.clear(); cacheVersion = v; }
     if (cache.has(key)) return cache.get(key);
     const photo = catalog.get(key);
     if (!photo) return null;
     const r = datePhoto({
-      photo, exif: catalog.exifOf(photo), tags: db.tagsFor(key), manual: db.dateFor(key), run: db.latestRun(key),
+      photo, exif: catalog.exifOf(photo), tags: rows.tags(key), manual: rows.date(key), run: rows.run(key),
       life: catalog.life, familiesAsParent: catalog.familiesAsParent,
     });
     cache.set(key, r);
@@ -86,8 +103,9 @@ export function createService(dbFile) {
       (tags[t.media_key] ||= []).push({ id: t.id, person: t.person_id, label: t.label, x: t.x, y: t.y, w: t.w, h: t.h });
     }
     const dates = {};
+    const rows = allRows();
     for (const p of catalog.list()) {
-      const r = dating(p.key);
+      const r = dating(p.key, rows);
       if (!r) continue;
       if (r.status === 'not-a-photo') { dates[p.key] = { notAPhoto: true }; continue; }
       dates[p.key] = r.estimate
@@ -99,16 +117,16 @@ export function createService(dbFile) {
 
   /** Admin overview: every photo with its date, span and limits. */
   function photoList() {
-    const runs = db.latestRuns();
+    const rows = allRows();
     return catalog.list().map((p) => {
-      const r = dating(p.key);
-      const tags = db.tagsFor(p.key);
+      const r = dating(p.key, rows);
+      const tags = rows.tags(p.key), run = rows.run(p.key);
       return {
         key: p.key, title: p.title, local: p.local, thumb: p.thumb, album: p.album,
         people: p.sourceTagged.map((id) => ({ id, name: name(id), birth: catalog.life(id)?.birth })),
         sourceDate: p.sourceDate, sourceLabel: p.sourceLabel, uploadedYear: p.uploadedYear,
         status: r.status, estimate: r.estimate, hard: r.hard, conflicts: r.conflicts || 0, split: Boolean(r.split), sourceDatePlausible: r.sourceDatePlausible ?? null,
-        ai: runs.has(p.key) ? { at: runs.get(p.key).created_at, model: runs.get(p.key).model } : null,
+        ai: run ? { at: run.created_at, model: run.model } : null,
         tags: { placed: tags.filter((t) => t.status === 'confirmed' && t.x != null).length, suggested: tags.filter((t) => t.status === 'suggested').length },
       };
     });
