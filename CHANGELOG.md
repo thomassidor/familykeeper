@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.0 (2026-12-22)
+
+No database change.
+
+- **A person's round picture is their face.** The tree, the search, their page, the home page, the family book and the
+  image cloud showed the middle of a person's first photo, so everyone in a group photo had the same picture. Where
+  someone marked the face and it is confirmed, they now show that face. A photo of only that person stays their
+  picture; among photos with others in them, the one with their biggest face is used. Without a marked face nothing
+  changes. **Enlarge photo** still opens the whole photo.
+- The server cuts the faces out and keeps them in the cache folder with the thumbnails; a built site has them as files.
+
 ## 0.9.1 (2026-12-22)
 
 No database change.
