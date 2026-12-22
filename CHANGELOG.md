@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+No database change.
+
+- **The research tools can be kept off a copy of the database.** With `"liveSite"` in `familykeeper.json`,
+  `familykeeper mcp` refuses to run on the database that file names and says where to connect instead. An app
+  still set up for the local server could otherwise do its research on an outdated copy without anyone noticing.
+
 ## 0.6.3 (2026-12-22)
 
 No database change.

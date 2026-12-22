@@ -101,7 +101,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveConfig } from '../core/config.mjs';
+import { resolveConfig, liveSiteOf } from '../core/config.mjs';
 import { cliActor as actorFor } from '../core/research/agents.mjs';
 
 const argv = process.argv.slice(2);
@@ -469,6 +469,8 @@ switch (cmd) {
   }
 
   case 'mcp': {
+    const live = liveSiteOf(config.db);
+    if (live) throw new Error(`${config.db} is a copy of the database at ${live} ("liveSite" in familykeeper.json), so the research tools do not run on it. Connect to ${live}/mcp instead.`);
     const { serveMcp } = await import('../core/research/mcp.mjs');
     const pkg = JSON.parse(fs.readFileSync(path.join(config.appRoot, 'package.json'), 'utf8'));
     await serveMcp(await db(), { version: pkg.version });

@@ -392,6 +392,10 @@ who allowed it. It stops working when that admin is no longer an admin, is turne
 password or a reset sign-in. **Admin → Users** lists the connected apps; Disconnect ends one at once.
 Every change an app makes is logged as an agent's (`agent:claude-ai`, `agent:claude-code`).
 
+If you keep a copy of the site's database on your computer, add `"liveSite": "https://family.example.org"`
+to the `familykeeper.json` that names it. `familykeeper mcp` then refuses to run on the copy, so no research
+ends up there by mistake.
+
 How a round runs depends on the app:
 
 - **Claude Code** works as it does locally: one sub-agent per task, in parallel. Install the agents in
