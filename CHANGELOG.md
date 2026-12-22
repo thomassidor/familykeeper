@@ -15,6 +15,16 @@ No database change.
 - **What Claude decided can be taken back**: "No, let me decide" puts the item back in the list. A change made in
   the tree is undone in the change log, as before.
 - Researchers and the planner are told to write to you in plain sentences, with names instead of ids and codes.
+- **Guessing at one account is slowed, wherever the guesses come from** (keeperkit 0.10.0).
+  - An account takes 20 wrong passwords, then one more every 30 seconds. It is never locked, and a browser that has
+    signed in to it before is not held up by others' guesses. For that, signing in sets a second cookie,
+    `ft_known`, which lasts a year and signs nobody in.
+  - After a wrong try an address waits a second, then two, four and so on, and the sign-in page says how long. Ten
+    wrong tries in 15 minutes still make it wait for those to be over. A right sign-in forgets only the wrong tries
+    at that same account.
+- **Passwords are stored with three times the work** (scrypt with p=3). Everyone's password keeps working and is stored
+  again the next time they sign in; nobody is signed out. A sign-in takes about half a second on a small home
+  server, and no more memory than before.
 
 ## 0.6.4 (2026-12-22)
 

@@ -13,7 +13,13 @@ details, research notes. Treat a running instance like any other private web app
   so a change of role or a turned-off account takes effect at once. A new password, a reset or a
   turned-off account signs its sessions out; changing your own password needs the current one. There are
   no shared accounts: every sign-in is one person. `backup --no-secrets` leaves every hash out.
-  Sign-in attempts (and wrong current passwords) are rate limited.
+  Passwords are checked with scrypt (N=2^15, r=8, p=3); one stored by an older version keeps working and is
+  stored again with more work the next time its owner signs in.
+- **Guessing is slowed**, by address and by account. After a wrong try an address waits 1 second, then 2, 4 and
+  so on, and after 10 in 15 minutes until those are over. One account takes 20 wrong passwords, wherever they
+  come from, then one more every 30 seconds; it is never locked. A browser that has signed in to the account
+  before (a signed cookie, `ft_known`, which signs nobody in) is counted apart, so guesses by others do not hold
+  its owner up. Wrong current passwords, when changing yours, are limited by address.
 - **Roles are checked on the server**: viewers only read; contributors may add and change people and
   their family links (and remove only people they added themselves); only admins reach the admin API.
   A removed person is kept in the change log, so a mistake can be put right by hand.
