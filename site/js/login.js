@@ -1,10 +1,11 @@
 // The sign-in page (login.html): a separate file so the Content-Security-Policy allows no inline scripts.
 // Three forms: the user name and password; a code (a setup code, or a personal code from before); and,
 // after a setup code, choosing the password.
-import { setLanguage, startLanguage, translatePage, t, N_ } from './i18n.js';
+import { setLanguage, startLanguage, translatePage, t, tn, N_ } from './i18n.js';
 
 // what the server may answer, so they are translated too
 N_('That user name and password do not match.'); N_('That code is not right.'); N_('Too many wrong tries. Wait 15 minutes and try again.');
+N_('Too many sign-ins at once. Try again in a moment.');
 N_('That setup code has expired.'); N_('A password needs at least 10 characters.');
 
 let title = null;
@@ -39,6 +40,10 @@ document.addEventListener('click', async (e) => {
   if (e.target.closest('[data-signout]')) { await fetch('/api/logout', { method: 'POST' }).catch(() => {}); show('pw'); }
 });
 
+/** How long to wait after wrong tries, from the seconds the server gives. */
+const waitText = (s) => (s < 100
+  ? tn(s, 'Too many wrong tries. Try again in {n} second.', 'Too many wrong tries. Try again in {n} seconds.')
+  : t('Too many wrong tries. Try again in {n} minutes.', { n: Math.ceil(s / 60) }));
 async function send(form, url, method, body) {
   const err = form.querySelector('.error'), btn = form.querySelector('button[type=submit]');
   err.textContent = ''; btn.disabled = true;
@@ -46,7 +51,7 @@ async function send(form, url, method, body) {
     const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const data = await res.json().catch(() => ({}));
     if (res.ok) return data;
-    err.textContent = data.error ? t(data.error) : t('Could not sign in.');
+    err.textContent = data.retryAfter ? waitText(data.retryAfter) : data.error ? t(data.error) : t('Could not sign in.');
   } catch { err.textContent = t('The server could not be reached.'); }
   finally { btn.disabled = false; }
   return null;

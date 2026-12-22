@@ -24,7 +24,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { createService } from './service.mjs';
 import { createAuth, createLimiter, atLeast } from './auth.mjs';
-import { clientAddress, limitKey, proxyTrust } from 'keeperkit/http';
+import { limitKey, proxyTrust } from 'keeperkit/http';
 import { createPeopleApi } from './people.mjs';
 import { isStored } from '../core/tree-store.mjs';
 import { createUsersApi } from './admin-users.mjs';
@@ -298,14 +298,16 @@ function readJson(req) {
 }
 
 // The reverse proxies whose X-Forwarded-For is believed. Behind a proxy every request comes from the
-// proxy's address, so without this the sign-in limit would count everyone's wrong codes together.
+// proxy's address, so without this the sign-in limit would count everyone's wrong tries together.
 const trustProxy = (() => {
   // "none" in a list counts for nothing, as it always did
   const list = TRUST_PROXY.split(',').map((s) => s.trim()).filter((s) => s && s.toLowerCase() !== 'none').join(',');
   try { return proxyTrust(list || false); } catch { throw new Error(`--trust-proxy: ${TRUST_PROXY} is not loopback, private, none or addresses`); }
 })();
-/** The address a request came from: the socket's, or behind a trusted proxy the nearest address it forwarded for. */
-const clientIp = (req) => clientAddress(req, { trustProxy }) || 'unknown';
+/** Where a request came from, for the limits: the socket's address, or behind a trusted proxy the nearest one it forwarded for (IPv6: its /64). */
+const callerKey = (req) => limitKey(req, { trustProxy }) || 'unknown';
+// guessing at sign-in is slowed by address and by account
+const signIns = auth.limitSignIns({ trustProxy });
 
 // research from Claude anywhere: /mcp, with OAuth (server/connect.mjs); off until research.remote = 1
 const connect = createConnect({ svc, auth, trustProxy, json, readJson,
@@ -340,23 +342,22 @@ async function api(req, res, rawPath, who) {
   const parts = segments(rawPath).slice(2);
   const urlPath = `/api/${parts.join('/')}`;   // for the routes whose names have no slashes in them
   if (urlPath === '/api/login' && m === 'POST') {
-    const ip = clientIp(req);
-    if (limiter.blocked(ip)) return json(res, 429, { error: 'Too many wrong tries. Wait 15 minutes and try again.' });
-    // counted before anything is read and checked, so guesses sent all at once are counted too; a
-    // right one clears the count
-    limiter.fail(ip);
     // { login, password }, or { code }: a setup code or a personal code
     const b = (await readJson(req)) || {};
     const byPassword = b.code == null;
-    // password checks take turns (keeperkit's cap), by the caller's address
-    const key = limitKey(req, { trustProxy });
-    let p;
-    try { p = byPassword ? await auth.signIn({ login: String(b.login || '').trim(), password: String(b.password || '') }, { key }) : await auth.signIn({ code: String(b.code || '').trim() }); }
+    const login = byPassword ? String(b.login || '').trim() : null;   // a code names no account
+    // the wait after wrong tries, at this account or from this address; password checks also take turns, by address (key)
+    let r;
+    try { r = await signIns.run(req, login, (key) => auth.signIn(byPassword ? { login, password: String(b.password || '') } : { code: String(b.code || '').trim() }, { key })); }
     catch (e) { if (e.code === 'busy') return json(res, 503, { error: e.message }); throw e; }
+    if (r.wait) {
+      const s = Math.ceil(r.wait / 1000);   // the sign-in page words it itself, from retryAfter
+      return json(res, 429, { error: `Too many wrong tries. Try again in ${s} second${s === 1 ? '' : 's'}.`, retryAfter: s }, { 'Retry-After': s });
+    }
+    const p = r.who;
     if (!p) { await new Promise((ok) => setTimeout(ok, 400)); return json(res, 401, { error: byPassword ? 'That user name and password do not match.' : 'That code is not right.' }); }
-    limiter.ok(ip);
     svc.db.audit(p.actor, p.setup ? 'auth.setup' : 'auth.signin', 'user', p.userId);
-    return json(res, 200, { role: p.role, name: p.name, setup: p.setup, hasPassword: p.hasPassword }, { 'Set-Cookie': auth.cookieFor(req, p) });
+    return json(res, 200, { role: p.role, name: p.name, setup: p.setup, hasPassword: p.hasPassword }, { 'Set-Cookie': [auth.cookieFor(req, p), ...r.cookies] });
   }
   if (urlPath === '/api/logout' && m === 'POST') return json(res, 200, { ok: true }, { 'Set-Cookie': auth.clearCookie(req) });
   if (urlPath === '/api/me') {
@@ -375,11 +376,11 @@ async function api(req, res, rawPath, who) {
   // signed in again.
   if (urlPath === '/api/me/sign-in' && m === 'PUT') {
     if (!who || (!who.setup && !role)) return json(res, 401, { error: 'Sign in first.' });
-    const ip = clientIp(req);
+    const ip = callerKey(req);
     if (limiter.blocked(ip)) return json(res, 429, { error: 'Too many wrong tries. Wait 15 minutes and try again.' });
     const b = (await readJson(req)) || {};
     let p;
-    try { p = await auth.setOwnSignIn(who.userId, { login: b.login, password: b.password, current: b.current, setup: who.setup, key: limitKey(req, { trustProxy }) }); }
+    try { p = await auth.setOwnSignIn(who.userId, { login: b.login, password: b.password, current: b.current, setup: who.setup, key: ip }); }
     catch (e) {
       if (e.wrongPassword) { limiter.fail(ip); await new Promise((ok) => setTimeout(ok, 400)); }
       return json(res, e.status || 400, { error: e.message, min: e.min });
@@ -387,7 +388,7 @@ async function api(req, res, rawPath, who) {
     svc.db.audit(who.actor, 'user.sign-in', 'user', String(who.userId), { name: who.name, login: p.login, password: Boolean(b.password), setup: who.setup || undefined });   // never the password
     // a new password ends the other sessions, and the apps connected with the old one
     if (b.password) connect.disconnectAll(who.userId, 'new password', who.actor);
-    return json(res, 200, { login: p.login, hasPassword: p.hasPassword, role: p.role }, { 'Set-Cookie': auth.cookieFor(req, p) });
+    return json(res, 200, { login: p.login, hasPassword: p.hasPassword, role: p.role }, { 'Set-Cookie': [auth.cookieFor(req, p), ...signIns.remember(req, p.login)] });
   }
   // the sign-in page shows the site's name (only when the owner set one: site.title)
   if (urlPath === '/api/title') return json(res, 200, { title: svc.db.setting('site.title') || null, locale: svc.db.setting('site.locale') || null });
