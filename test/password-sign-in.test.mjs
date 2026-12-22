@@ -38,13 +38,16 @@ before(async () => {
 });
 after(() => server?.kill());
 
-const req = (p, { cookie, method = 'GET', body } = {}) => fetch(base + p, {
+const req = (p, { cookie, method = 'GET', body, headers = {} } = {}) => fetch(base + p, {
   method, redirect: 'manual', body: body === undefined ? undefined : JSON.stringify(body),
-  headers: { ...(cookie ? { Cookie: cookie } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+  headers: { ...(cookie ? { Cookie: cookie } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
 });
 const cookieOf = (r) => (r.headers.get('set-cookie') || '').split(';')[0];
+// each try from an address of its own (127.0.0.1 is a trusted proxy): a wrong one makes its address wait, which
+// test/sign-in-limit.test.mjs is about
+let from = 0;
 async function login(body) {
-  const r = await req('/api/login', { method: 'POST', body });
+  const r = await req('/api/login', { method: 'POST', body, headers: { 'X-Forwarded-For': `198.51.100.${++from}` } });
   return { status: r.status, body: await r.json(), cookie: cookieOf(r) };
 }
 

@@ -42,10 +42,13 @@ before(async () => {
 });
 after(() => server?.kill());
 
-const req = (p, { cookie, method = 'GET', body } = {}) => fetch(base + p, {
+const req = (p, { cookie, method = 'GET', body, headers = {} } = {}) => fetch(base + p, {
   method, redirect: 'manual', body: body === undefined ? undefined : JSON.stringify(body),
-  headers: { ...(cookie ? { Cookie: cookie } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+  headers: { ...(cookie ? { Cookie: cookie } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
 });
+// a wrong code makes its address wait, so each of those comes from one of its own (127.0.0.1 is a trusted proxy)
+let away = 0;
+const elsewhere = () => ({ 'X-Forwarded-For': `198.51.100.${++away}` });
 async function signIn(code) {
   const r = await req('/api/login', { method: 'POST', body: { code } });
   assert.equal(r.status, 200, 'signs in');
@@ -108,7 +111,7 @@ test('a personal code signs in as that person, typed in any case and with or wit
   assert.equal(me.role, 'contributor');
   // one character off (a code may end in any letter, so pick one it does not end in)
   const wrong = codes.Carl.slice(0, -1) + (codes.Carl.endsWith('x') ? 'y' : 'x');
-  assert.equal((await req('/api/login', { method: 'POST', body: { code: wrong } })).status, 401);
+  assert.equal((await req('/api/login', { method: 'POST', body: { code: wrong }, headers: elsewhere() })).status, 401);
 });
 
 test('what each role may do', async () => {
@@ -206,7 +209,7 @@ test('managing users: codes shown once, roles take effect at once, turning off s
   assert.equal((await req('/api/admin/log', { cookie: nils })).status, 200, 'the new role, without signing in again');
   assert.equal((await req(`/api/admin/users/${made.body.user.id}/disable`, { cookie: ada, method: 'POST', body: {} })).status, 200);
   assert.equal((await req('/data/tree.json', { cookie: nils })).status, 401, 'signed out');
-  assert.equal((await req('/api/login', { method: 'POST', body: { code: made.body.code } })).status, 401, 'the code no longer works');
+  assert.equal((await req('/api/login', { method: 'POST', body: { code: made.body.code }, headers: elsewhere() })).status, 401, 'the code no longer works');
   const adaId = (await (await req('/api/me', { cookie: ada })).json()).userId;
   assert.equal((await req(`/api/admin/users/${adaId}`, { cookie: ada, method: 'PATCH', body: { role: 'viewer' } })).status, 400, 'not your own role');
   assert.equal((await req(`/api/admin/users/${adaId}/disable`, { cookie: ada, method: 'POST', body: {} })).status, 400, 'not your own account');
@@ -223,7 +226,7 @@ test('a reset code signs the old sessions out', async () => {
   const id = users.find((u) => u.name === 'Vera').id;
   const r = await (await req(`/api/admin/users/${id}/reset-code`, { cookie: ada, method: 'POST', body: {} })).json();
   assert.equal((await req('/data/tree.json', { cookie: vera })).status, 401);
-  assert.equal((await req('/api/login', { method: 'POST', body: { code: codes.Vera } })).status, 401);
+  assert.equal((await req('/api/login', { method: 'POST', body: { code: codes.Vera }, headers: elsewhere() })).status, 401);
   codes.Vera = r.code;
   await signIn(codes.Vera);
 });

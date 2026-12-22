@@ -14,7 +14,7 @@
 // e-mail digest and calendar link, the shape the API and the CLI use, and the audit-log names.
 
 import crypto from 'node:crypto';
-import { createLimiter as keeperLimiter, createUsers } from 'keeperkit/auth';
+import { createLimiter as keeperLimiter, createSignInLimit, createUsers } from 'keeperkit/auth';
 
 export const ROLES = ['viewer', 'contributor', 'admin'];
 const RANK = { viewer: 1, contributor: 2, admin: 3 };
@@ -23,6 +23,8 @@ export const atLeast = (role, need) => (RANK[role] || 0) >= (RANK[need] || 99);
 export const ROLE_LABEL = { viewer: 'Viewer', contributor: 'Contributor', admin: 'Admin' };
 
 const COOKIE = 'ft_session';
+// marks a browser that has signed in to an account before (limitSignIns); it signs nobody in
+const KNOWN_COOKIE = 'ft_known';
 const DAYS = { viewer: 90, contributor: 60, admin: 30 };
 // how the change log names entries made with the shared codes older versions had
 const OLD_SHARED_ACTOR = { viewer: 'Shared viewer code', admin: 'Shared admin code' };
@@ -207,6 +209,11 @@ export function createAuth(db) {
   /** The Set-Cookie value that signs `who` in on this browser (Secure over HTTPS); a setup session for setup: true. */
   const cookieFor = (req, who) => users.cookieFor(req, { id: who.userId, mustSetPassword: Boolean(who.setup) });
   const clearCookie = (req) => users.clearCookie(req);
+  /**
+   * The limit on guessing at sign-in, by address and by account (keeperkit's createSignInLimit). It counts in
+   * memory: make one, for as long as the server runs. trustProxy: whose X-Forwarded-For says who the visitor is.
+   */
+  const limitSignIns = ({ trustProxy = false } = {}) => createSignInLimit({ secret, trustProxy, cookieName: KNOWN_COOKIE });
 
   /** Who sent the request: { role, userId, name, actor, person, claim }, or null when not signed in. */
   function principalFromRequest(req) {
@@ -216,14 +223,15 @@ export function createAuth(db) {
   const roleFromRequest = (req) => principalFromRequest(req)?.role || null;
 
   return {
-    hasAdmin, signIn, cookieFor, clearCookie, principalFromRequest, roleFromRequest,
+    hasAdmin, signIn, limitSignIns, cookieFor, clearCookie, principalFromRequest, roleFromRequest,
     addUser, resetCode, resetSignIn, setOwnSignIn, updateUser, setDisabled, setPerson, setClaim, mailOf, setMail, digestUsers, calendarPath, userForCalendar, listUsers, getUser, actorName,
   };
 }
 
-// Slows down guessing: at most `max` failed attempts per address in `windowMs` (keeperkit's limiter,
-// without its growing wait: the sign-in route counts a try before it checks the code).
+// Slows down guessing at the current password, where someone signed in changes theirs: at most `max` wrong
+// ones per address in `windowMs` (keeperkit's limiter, without its growing wait). Signing in has a limit of
+// its own (limitSignIns).
 export function createLimiter(max = 10, windowMs = 15 * 60e3) {
   const l = keeperLimiter({ max, windowMs, backoffMs: 0, maxDelayMs: 0 });
-  return { blocked: (ip) => l.wait(ip) > 0, fail: (ip) => l.fail(ip), ok: (ip) => l.ok(ip) };
+  return { blocked: (ip) => l.wait(ip) > 0, fail: (ip) => l.fail(ip) };
 }

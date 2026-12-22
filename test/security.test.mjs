@@ -218,11 +218,14 @@ test('wrong codes sent all at once are counted; behind a proxy each address has 
   const codes = answers.map((r) => r.status);
   assert.ok(codes.filter((c) => c === 401).length <= 10, `at most 10 guesses checked (${codes.filter((c) => c === 401).length})`);
   assert.equal(codes.filter((c) => c === 429).length, 30 - codes.filter((c) => c === 401).length);
+  // another wrong one once its wait is over: now it waits two seconds, well past the tries below
+  await new Promise((ok) => setTimeout(ok, 1100));
+  assert.equal((await req('/api/login', { method: 'POST', body: JSON.stringify({ code: 'wrong' }), headers: from('203.0.113.5') })).status, 401);
+  assert.equal((await req('/api/login', { method: 'POST', body: JSON.stringify({ code: VIEWER }), headers: from('203.0.113.5') })).status, 429);
   // the server is on 127.0.0.1, which counts as a trusted proxy by default: another forwarded address,
   // and the proxy itself, are not blocked
   assert.equal((await req('/api/login', { method: 'POST', body: JSON.stringify({ code: VIEWER }), headers: from('203.0.113.6') })).status, 200);
   assert.equal((await req('/api/login', { method: 'POST', body: JSON.stringify({ code: VIEWER }) })).status, 200);
-  assert.equal((await req('/api/login', { method: 'POST', body: JSON.stringify({ code: VIEWER }), headers: from('203.0.113.5') })).status, 429);
 });
 
 test('wrong codes are rate limited', async () => {
