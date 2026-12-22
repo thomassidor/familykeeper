@@ -5,6 +5,10 @@
 //   familykeeper status                          the database in numbers
 //   familykeeper serve [--static] [--port N] [--host H]   the web server (server/server.mjs): the site live from
 //                                                the database; --static serves a build (dist/) instead
+//                                                (--base /family: the site is under a path of its domain)
+//   familykeeper demo [--port N] [--host H] [--base /demo]   the made-up demo family as a public demo: anyone looks
+//                                                around as a guest, nothing can be changed, nobody can sign in.
+//                                                Uses no database of yours: it makes a new one each time it starts
 //   familykeeper build [--public] [--out dir]    a static site from the database (scripts/build-site.mjs)
 //   familykeeper materialize                     rebuild the tree now and show the pipeline log
 //   familykeeper tree store [--check]            keep the tree in the database from now on: it is then changed
@@ -106,7 +110,7 @@ import { cliActor as actorFor } from '../core/research/agents.mjs';
 
 const argv = process.argv.slice(2);
 const flags = new Set(argv.filter((a) => a.startsWith('--')));
-const VALUE_FLAGS = ['--user', '--take', '--db', '--port', '--host', '--out', '--born-before', '--limit', '--key', '--people', '--note', '--group', '--into',
+const VALUE_FLAGS = ['--base', '--trust-proxy', '--user', '--take', '--db', '--port', '--host', '--out', '--born-before', '--limit', '--key', '--people', '--note', '--group', '--into',
   '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--login', '--as', '--of', '--by', '--family', '--scope', '--kind', '--to-dir', '--keep'];
 const words = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && VALUE_FLAGS.includes(argv[i - 1])));
 const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : null; };
@@ -152,6 +156,11 @@ async function change(fn, what) {
 
 switch (cmd) {
   case 'serve': await import('../server/server.mjs'); break;
+  case 'demo': {
+    (await import('../core/demo.mjs')).startPublicDemo();
+    await import('../server/server.mjs');
+    break;
+  }
 
   case 'init': {
     // a new database; --demo fills it with the made-up demo family. The sign-in codes are shown
@@ -162,8 +171,9 @@ switch (cmd) {
     const d = await db();
     d.audit('cli', 'init', 'file', config.db, { demo: flags.has('--demo') });
     if (flags.has('--demo')) {
-      const { loadDemo } = await import('../core/demo.mjs');
+      const { loadDemo, addDemoLife } = await import('../core/demo.mjs');
       const r = loadDemo(d);
+      addDemoLife(d);
       console.log(`demo family: ${r.info.people} people from a GEDCOM, plus photos, a film, an enrichment file, an external tree and research (${r.files} files)`);
     } else {
       // start from nothing: an empty tree in the database; the first person is added on the site

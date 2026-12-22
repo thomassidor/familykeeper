@@ -322,7 +322,7 @@ function languageSwitch() {
   const first = page(parseHash());
   if (first.view) VIEWS[first.view].load().catch(() => {});   // its errors show when the page is drawn
   const withServer = await connected;
-  if (withServer && !API.currentRole()) { location.href = '/login.html'; return; }
+  if (withServer && !API.currentRole()) { location.href = API.at('/login.html'); return; }
   D.setLiveThumbs(withServer && API.isLive());
   D.setLive(withServer && API.isLive());
   try {
@@ -344,6 +344,8 @@ function languageSwitch() {
   const mode = D.buildMode();
   if (mode === 'dev') {   // the live site and the private build are the normal site: no banner
     Header.showBuildBadge(t('Dev preview'), t('Dev preview: unfiltered data'));
+  } else if (API.isGuest()) {
+    Header.showBuildBadge(t('Demo'), t('A made-up family. Look around: nothing can be changed.'));
   } else Header.hideBuildBadge();
   footerMeta();
   document.getElementById('footer-source').textContent = ` · ${t('Built with familykeeper')}`;

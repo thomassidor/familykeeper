@@ -4,7 +4,7 @@
 // previewed first ("what it does to the tree"), then stored. Data: /api/admin/data/…
 import { html, raw, plural, t, tn, th } from '../util.js';
 import { N_, dateLocale } from '../i18n.js';
-import { api } from '../api.js';
+import { api, at } from '../api.js';
 
 const mb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : t('{n} bytes', { n }));
 const when = (iso) => (iso ? new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
@@ -26,9 +26,9 @@ const ACTOR = { viewer: N_('Shared viewer code'), admin: N_('Shared admin code')
 
 /** fetch with a raw body (uploads); same error handling as api(). */
 async function send(url, { method = 'PUT', body } = {}) {
-  const res = await fetch(url, { method, body, credentials: 'same-origin' });
+  const res = await fetch(at(url), { method, body, credentials: 'same-origin' });
   let data = null; try { data = await res.json(); } catch { /* not JSON */ }
-  if (res.status === 401) { location.href = '/login.html'; throw new Error(t('Signed out')); }
+  if (res.status === 401) { location.href = at('/login.html'); throw new Error(t('Signed out')); }
   if (!res.ok) throw Object.assign(new Error(data?.error || `HTTP ${res.status}`), { status: res.status, data });
   return data;
 }
@@ -82,8 +82,8 @@ export async function renderAdminData(app, params = {}) {
       <section class="panel" aria-labelledby="dt-b"><h2 id="dt-b">${t('Backup')}</h2>
         <p>${t('A consistent copy of the whole database, made while the site keeps running. Keep copies on another disk or in the cloud.')}</p>
         ${backupsHtml(status.backups)}
-        <p class="dt-row"><a class="btn btn-primary" href="/api/admin/data/backup" download>${t('Download backup')}</a>
-          <a class="btn" href="/api/admin/data/backup?secrets=0" download>${t('Without sign-in secrets')}</a></p>
+        <p class="dt-row"><a class="btn btn-primary" href="api/admin/data/backup" download>${t('Download backup')}</a>
+          <a class="btn" href="api/admin/data/backup?secrets=0" download>${t('Without sign-in secrets')}</a></p>
         ${status.media?.outside?.n ? html`<p class="dt-bad">${th(status.media.outside.n === 1
           ? N_('{n} media file ({size}) is kept outside the database file (storage.media = {mode}), so it is not in this download. Back it up on the server with {backup}{withMedia}.')
           : N_('{n} media files ({size}) are kept outside the database file (storage.media = {mode}), so they are not in this download. Back them up on the server with {backup}{withMedia}.'), {
@@ -95,13 +95,13 @@ export async function renderAdminData(app, params = {}) {
       </section>
       ${status.stored ? html`<section class="panel" aria-labelledby="dt-g"><h2 id="dt-g">GEDCOM</h2>
         <p>${th('The tree is kept in the database since {when}: people are added and changed on their own pages, and every change is in the {log}. The imported files stay in the data folder as the record of where the tree came from; a new GEDCOM import would no longer change it.', { when: when(status.stored.at), log: html`<a href="#/admin/log?action=person.">${t('change log')}</a>` })}</p>
-        <p class="dt-row"><a class="btn" href="/api/admin/data/export.ged" download>${t('Download the tree as GEDCOM')}</a></p>
+        <p class="dt-row"><a class="btn" href="api/admin/data/export.ged" download>${t('Download the tree as GEDCOM')}</a></p>
         <p class="muted small">${t('For another genealogy program: people, names, events, notes, photo references and families. Research findings stay here.')}</p>
       </section>` : html`<section class="panel" aria-labelledby="dt-g"><h2 id="dt-g">${t('Import a new GEDCOM export')}</h2>
         <p>${t('Replaces the imported tree. Corrections, people added by research, research findings, photo tags and dates stay; the preview shows anything that no longer attaches.')}</p>
         <p class="dt-row"><input type="file" accept=".ged" class="dt-ged" aria-label="${t('GEDCOM file')}"></p>
         <div class="dt-ged-out" aria-live="polite"></div>
-        <p class="muted small">${th('To add and change people on the site, keep the tree in the database: {cmd}. {download}.', { cmd: html`<code>familykeeper tree store</code>`, download: html`<a href="/api/admin/data/export.ged" download>${t('Download the tree as GEDCOM')}</a>` })}</p>
+        <p class="muted small">${th('To add and change people on the site, keep the tree in the database: {cmd}. {download}.', { cmd: html`<code>familykeeper tree store</code>`, download: html`<a href="api/admin/data/export.ged" download>${t('Download the tree as GEDCOM')}</a>` })}</p>
       </section>`}
       <section class="panel dt-settings" aria-labelledby="dt-set"><h2 id="dt-set">${t('Settings')}</h2><div class="dt-settings-body"></div></section>
       <section class="panel" aria-labelledby="dt-c"><h2 id="dt-c">${t('Sign-in')}</h2>
@@ -202,7 +202,7 @@ export async function renderAdminData(app, params = {}) {
     $('.dt-files-body').innerHTML = String(html`<nav class="dt-crumbs" aria-label="${t('Folder')}"><button class="btn-link" data-dir="">data</button>${parts.map((p, i) => html` / <button class="btn-link" data-dir="${parts.slice(0, i + 1).join('/')}">${p}</button>`)}</nav>
       <ul class="dt-list">${items.filter((i) => i.folder).map((i) => html`<li><button class="btn-link dt-folder" data-dir="${i.path}">📁 ${i.name}/</button></li>`)}
       ${shown.map((i) => html`<li data-p="${i.path}"><span class="dt-name">${i.name}</span><span class="muted small">${mb(i.size)} · ${when(i.updated)}</span>
-        <span class="dt-actions"><a class="btn btn-small btn-quiet" href="/api/admin/data/file?path=${encodeURIComponent(i.path)}" download>${t('Download')}</a>
+        <span class="dt-actions"><a class="btn btn-small btn-quiet" href="api/admin/data/file?path=${encodeURIComponent(i.path)}" download>${t('Download')}</a>
         <label class="btn btn-small btn-quiet">${t('Replace')}<input type="file" class="dt-replace" hidden></label>
         <button class="btn btn-small btn-quiet dt-rm">${t('Remove')}</button></span></li>`)}</ul>
       ${files.length > shown.length ? html`<p class="muted small">${t('Showing {shown} of {n} files.', { shown: shown.length, n: files.length })}</p>` : ''}

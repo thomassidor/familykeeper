@@ -912,6 +912,7 @@ export default {
   'That app is not connected.': 'Den app er ikke forbundet.',
   'Research from Claude is off. Turn it on with the setting research.remote = 1 on Admin → Data.': 'Forskning fra Claude er slået fra. Slå den til med indstillingen research.remote = 1 under Administration → Data.',
   'Research from Claude is on, but site.url is not set: set it on Admin → Data to the address the site is opened at.': 'Forskning fra Claude er slået til, men site.url er ikke sat: sæt den under Administration → Data til den adresse, siden åbnes på.',
+  'Research from Claude is on, but it needs the site at the root of its own domain, not under a path.': 'Forskning fra Claude er slået til, men den kræver, at siden ligger i roden af sit eget domæne og ikke under en sti.',
   'Research from Claude is on, but site.url is not an address.': 'Forskning fra Claude er slået til, men site.url er ikke en adresse.',
   'Research from Claude is on, but site.url does not start with https://.': 'Forskning fra Claude er slået til, men site.url begynder ikke med https://.',
   'Connected apps': 'Forbundne apps',

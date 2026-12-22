@@ -48,6 +48,8 @@ export default {
   'User name': 'Brugernavn',
   'Password': 'Adgangskode',
   'I have a code': 'Jeg har en kode',
+  'This is a demo of familykeeper with a made-up family. Look around as much as you like: you see the whole site, and nothing can be changed.': 'Dette er en demo af familykeeper med en opdigtet familie. Se dig omkring, så meget du vil: Du ser hele siden, og intet kan ændres.',
+  'Look around as a guest': 'Se dig omkring som gæst',
   'Enter the code you were given. A setup code lets you choose your password.': 'Skriv den kode, du har fået. Med en opsætningskode vælger du din adgangskode.',
   'Sign in with your user name': 'Log ind med dit brugernavn',
   'Choose your password. From now on you sign in with it and your user name:': 'Vælg din adgangskode. Fremover logger du ind med den og dit brugernavn:',
@@ -113,6 +115,10 @@ export default {
   '{surname} family tree': 'Slægten {surname}',
   'Dev preview': 'Udviklingsvisning',
   'Dev preview: unfiltered data': 'Udviklingsvisning: ufiltrerede data',
+  'Demo': 'Demo',
+  'A made-up family. Look around: nothing can be changed.': 'En opdigtet familie. Se dig omkring: Intet kan ændres.',
+  'Guest': 'Gæst',
+  'Leave the demo': 'Forlad demoen',
 
   // header.js
   'Account: {name}': 'Konto: {name}',
@@ -195,6 +201,7 @@ export default {
   'edited': 'redigeret',
   'Change': 'Ret',
   'Remove': 'Fjern',
+  'No memories yet.': 'Ingen minder endnu.',
   'No memories yet. Do you remember them, or a story about them? Write it here for the family.': 'Ingen minder endnu. Har du et minde eller en historie om personen? Skriv det her til familien.',
   'Add a comment': 'Skriv en kommentar',
   'Add a memory': 'Skriv et minde',

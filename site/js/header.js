@@ -130,7 +130,7 @@ export function setTitle(title) {
 }
 { const t = localStorage.getItem('site.title'); if (t) header.querySelector('.brand-name').textContent = t; }
 
-/** The yellow "dev preview" chip beside the title. */
+/** The yellow "dev preview" or "demo" chip beside the title. */
 export function showBuildBadge(text, title = text) {
   const b = document.getElementById('build-badge');
   b.textContent = text;
@@ -161,7 +161,7 @@ function initials(name) {
 export function initAccount() {
   const me = API.whoAmI();
   const role = API.ROLE_LABEL[me.role] ? t(API.ROLE_LABEL[me.role]) : me.role;
-  const name = me.name || role;
+  const name = API.isGuest() ? t('Guest') : me.name || role;
   const detail = role;
   account = document.createElement('div');
   account.className = 'hd-menu account';
@@ -174,7 +174,7 @@ export function initAccount() {
       ${me.userId ? html`<a class="acct-admin acct-me" href="#/account">${ICON.me}${t('Your account')}</a>` : ''}
       <a class="acct-new" href="#/whats-new">${ICON.news}${t("What's new")}</a>
       <div class="acct-theme"></div>
-      <button class="acct-out" type="button">${ICON.out}${t('Sign out')}</button>
+      <button class="acct-out" type="button">${ICON.out}${API.isGuest() ? t('Leave the demo') : t('Sign out')}</button>
     </div>`);
   account.querySelector('.acct-theme').append(themeBtn);
   themeBtn.classList.remove('btn', 'btn-icon');
