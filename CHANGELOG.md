@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.6.1 (2026-12-22)
+
+No database change.
 
 - **Checking a round's findings no longer times out.** `verify_round` opens every cited page again within each
   archive's limits, which can take many minutes, and the answer was lost when the connection gave up first.
