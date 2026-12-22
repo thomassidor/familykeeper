@@ -1,24 +1,38 @@
 {
   "group": "demo-hartwell",
   "researchedAt": "2026-12-19",
-  "summary": "Records about the first Hartwells (all invented for the demo).",
+  "summary": "The first Hartwells in the records of Bristol and Clifton: the census of 1881, and a daughter nobody had heard of (all invented for the demo).",
   "people": {
     "I1": {
-      "narrative": "Thomas appears in every census from 1851 to 1901, always as a carpenter.",
+      "narrative": "Thomas appears in every census from 1851 to 1911. He is a scholar, then an apprentice, then a carpenter, and from 1891 a master carpenter who employs two men.\n\nThe baptism register gave the family back a daughter: Rose, born in 1872, who died before she was two.",
       "findings": [
         {
           "id": "demo-hartwell-1",
-          "title": "Census 1881: carpenter in Bristol",
+          "title": "Census 1881: carpenter at 4 Albion Terrace",
           "kind": "fact",
           "confidence": "confirmed",
           "date": {
-            "raw": "1881",
-            "iso": "1881"
+            "raw": "3 April 1881",
+            "iso": "1881-04-03"
           },
+          "place": "Clifton, Bristol, England",
+          "quote": "Thomas Hartwell, Head, Mar, 39, Carpenter, Bristol",
+          "description": "The whole household is at home: Thomas, Mary Ellen and four children. George is five; Mary is one.",
+          "images": [
+            {
+              "file": "images/census-1881.jpg",
+              "caption": "The Hartwells in the census of 1881",
+              "date": "1881",
+              "showsLivingPeople": false,
+              "kind": "record",
+              "rights": "Drawn for the demo"
+            }
+          ],
           "sources": [
             {
               "title": "Census of England and Wales, 1881 (demo)",
-              "url": "https://example.org/census/1881/bristol/2461/12"
+              "citation": "Clifton, piece 2461, folio 12",
+              "url": "https://example.org/census/1881/clifton/2461/12"
             }
           ],
           "facts": [
@@ -27,28 +41,134 @@
               "person": "I1",
               "name": "Thomas Hartwell",
               "title": "carpenter",
-              "place": "Bristol",
+              "place": "Clifton, Bristol, England",
+              "date": "1881"
+            },
+            {
+              "type": "residence",
+              "person": "I1",
+              "name": "Thomas Hartwell",
+              "place": "Clifton, Bristol, England",
+              "address": "4 Albion Terrace",
               "date": "1881"
             }
           ]
         },
         {
           "id": "demo-hartwell-2",
-          "title": "Baptism of Rose Hartwell, 1870",
+          "title": "Baptism of Rose Hartwell",
           "kind": "event",
-          "confidence": "probable",
+          "eventType": "event",
+          "confidence": "confirmed",
           "date": {
-            "raw": "1870",
-            "iso": "1870"
+            "raw": "25 August 1872",
+            "iso": "1872-08-25"
           },
+          "place": "Clifton, Bristol, England",
+          "quote": "Aug. 25th, Rose, Thomas & Mary Ellen Hartwell, Redcliffe, Carpenter",
+          "description": "A child no tree had. A burial of \"Rose Hartwell, 17 months\" follows in January 1874.",
+          "images": [
+            {
+              "file": "images/baptism-1872.jpg",
+              "caption": "Rose in the baptism register",
+              "date": "1872",
+              "showsLivingPeople": false,
+              "kind": "record",
+              "rights": "Drawn for the demo"
+            }
+          ],
           "sources": [
             {
-              "title": "Parish register (demo)",
-              "citation": "Baptisms 1870, no. 112"
+              "title": "Parish register of Clifton (demo)",
+              "citation": "Baptisms 1872, no. 112"
+            },
+            {
+              "title": "Parish register of Clifton (demo)",
+              "citation": "Burials 1874, no. 9"
+            }
+          ]
+        },
+        {
+          "id": "demo-hartwell-3",
+          "title": "A brother, Edwin, apprenticed in Bath?",
+          "kind": "relative",
+          "confidence": "possible",
+          "date": {
+            "raw": "1858",
+            "iso": "1858"
+          },
+          "relative": {
+            "name": "Edwin Hartwell",
+            "relation": "brother",
+            "birth": "about 1844",
+            "death": null
+          },
+          "description": "An Edwin Hartwell of Bristol, \"son of the late Jas. Hartwell, joiner\", is bound to a cabinet maker in Bath. The father's name and trade fit. Nothing else ties him to Thomas yet.",
+          "sources": [
+            {
+              "title": "Register of apprentices, Bath (demo)",
+              "citation": "vol. 14, p. 207"
+            }
+          ]
+        }
+      ]
+    },
+    "I8": {
+      "narrative": "Alice is named in a newspaper's list of teachers who marched in June 1911.",
+      "findings": [
+        {
+          "id": "demo-hartwell-4",
+          "title": "\"Miss A. Hartwell, of Clifton\" among the marchers",
+          "kind": "fact",
+          "confidence": "probable",
+          "date": {
+            "raw": "19 June 1911",
+            "iso": "1911-06-19"
+          },
+          "place": "London, England",
+          "quote": "the teachers of the West Country, among them Miss A. Hartwell, of Clifton, with a banner of her own work",
+          "sources": [
+            {
+              "title": "The Western Observer, 19 June 1911 (demo)",
+              "citation": "p. 5, col. 2",
+              "url": "https://example.org/newspapers/western-observer/1911-06-19/5"
             }
           ]
         }
       ]
     }
-  }
+  },
+  "places": [
+    {
+      "name": "Albion Terrace, Clifton",
+      "note": "A row of eleven houses built between 1868 and 1884. Thomas made the staircases in eight of them, and lived in number 4 from 1874.",
+      "appliesTo": [
+        "I1",
+        "I2",
+        "I7",
+        "I8",
+        "I9",
+        "I10",
+        "I52"
+      ],
+      "lat": 51.4655,
+      "lon": -2.6172,
+      "sources": [
+        {
+          "title": "Clifton rate books, 1870–1890 (demo)"
+        }
+      ]
+    }
+  ],
+  "openQuestions": [
+    "Where is the second volume of Thomas's diary (1889–1897)?",
+    "Is Edwin Hartwell, apprenticed in Bath in 1858, a brother of Thomas?"
+  ],
+  "searchedWithoutResult": [
+    {
+      "source": "Wills proved at Bristol (demo)",
+      "query": "Hartwell 1914–1920",
+      "note": "No will of Thomas or Mary Ellen."
+    }
+  ]
 }

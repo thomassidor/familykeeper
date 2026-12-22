@@ -64,17 +64,19 @@ export function addDemoLife(db, { dir = DEMO_DIR, now = new Date() } = {}) {
     const at = now.toISOString(), ids = {};
     for (const [name, person] of Object.entries(life.relatives)) ids[name] = Number(user.run(name, at, at, person).lastInsertRowid);
     const actorOf = (name) => `user:${ids[name]}`;
-    // the oldest first, as they would have been written
-    for (const m of [...life.memories].sort((a, b) => b.daysAgo - a.daysAgo)) {
+    const write = (m) => {
       const [kind, subject] = m.person ? ['person', m.person] : ['photo', m.photo];
       const id = memory.run(kind, subject, m.body, actorOf(m.by), m.by, at).lastInsertRowid;
       db.audit(actorOf(m.by), 'memory.add', 'memory', String(id), { kind, subject, label: m.label, body: m.body, author: m.by });
-    }
-    for (const f of life.faces) {
+    };
+    const mark = (f) => {
       const [x, y, w, h] = f.box;
       const id = db.addTag(f.photo, { person_id: f.person || null, label: f.label || null, x, y, w, h, source: 'manual', status: 'confirmed' });
       if (f.by) db.audit(actorOf(f.by), 'photo.tag.add', 'photo_tag', id, { after: { media: f.photo, person: f.person, status: 'confirmed' } });
-    }
+    };
+    for (const f of life.faces.filter((x) => !x.by)) mark(f);
+    // then what is in the log, the oldest first: "What's new" lists it in the order it was written
+    for (const x of [...life.memories, ...life.faces.filter((f) => f.by)].sort((p, q) => q.daysAgo - p.daysAgo)) (x.box ? mark : write)(x);
   });
   freshenDemo(db, { dir, now });
   return { memories: life.memories.length, faces: life.faces.length };

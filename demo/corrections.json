@@ -1,17 +1,19 @@
 {
   "corrections": [
     {
-      "id": "demo-birth-year",
-      "title": "Mark's birth year",
+      "id": "demo-walter-birth",
+      "title": "Walter's birth year",
       "ops": [
         {
           "op": "date",
           "person": "I27",
           "event": "birth",
           "date": {
-            "raw": "1904",
+            "raw": "26 APR 1904",
             "year": 1904,
-            "iso": "1904"
+            "month": 4,
+            "day": 26,
+            "iso": "1904-04-26"
           }
         }
       ],

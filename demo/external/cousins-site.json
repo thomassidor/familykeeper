@@ -14,7 +14,7 @@
     {
       "id": "C2",
       "sameAs": "I15",
-      "url": "https://example.org/lindqvist-cousins/p2"
+      "url": "https://example.org/lindqvist-cousins/olof"
     },
     {
       "id": "C3",
@@ -27,21 +27,28 @@
       "death": {
         "date": "1950",
         "place": "Gävle, Sweden"
-      }
+      },
+      "events": [
+        {
+          "type": "occupation",
+          "value": "shopkeeper",
+          "date": "1901"
+        }
+      ]
     },
     {
       "id": "C4",
       "name": "Nils Lindqvist",
       "sex": "M",
       "birth": {
-        "date": "1899",
+        "date": "1902",
         "place": "Gävle, Sweden"
       },
       "death": {
         "date": "1971"
       },
       "notes": [
-        "Ran the family shop."
+        "Ran the family shop after Olof, and closed it in 1965."
       ]
     },
     {
@@ -49,7 +56,7 @@
       "name": "Greta Lindqvist",
       "sex": "F",
       "birth": {
-        "date": "1902",
+        "date": "1905",
         "place": "Gävle, Sweden"
       },
       "death": {
@@ -67,7 +74,7 @@
         "C5"
       ],
       "marriage": {
-        "date": "1898",
+        "date": "1900",
         "place": "Gävle, Sweden"
       }
     }
@@ -82,7 +89,7 @@
     {
       "id": "CM1",
       "file": "media/external/cousins/shop-1910.jpg",
-      "caption": "The shop, about 1910",
+      "caption": "Olof, Ebba and Nils outside the shop",
       "date": "ca. 1910",
       "album": "shop",
       "tagged": [

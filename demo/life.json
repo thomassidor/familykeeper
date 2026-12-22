@@ -1,1 +1,1079 @@
-{"relatives":{"Ruth":"I35"},"memories":[{"by":"Ruth","daysAgo":3,"person":"I1","label":"Thomas Hartwell","body":"x"}],"faces":[]}
+{
+  "note": "What the demo's made-up relatives wrote on the site, and who is where in the photos (box: x, y, width, height, as parts of the photo). core/demo.mjs puts it in the database.",
+  "relatives": {
+    "Maya": "I51",
+    "Jim": "I39",
+    "Robert": "I31",
+    "Claire": "I52",
+    "Emma": "I54",
+    "Sophie": "I55"
+  },
+  "memories": [
+    {
+      "by": "Maya",
+      "daysAgo": 1,
+      "person": "I1",
+      "label": "Thomas Hartwell",
+      "body": "The first page of the diary, 1 January 1880: \"Frost. Finished the stair at No. 7. George has said a word and it was hammer.\""
+    },
+    {
+      "by": "Robert",
+      "daysAgo": 2,
+      "photo": "media/photos/maple-street-1938.jpg",
+      "label": "Maple Street: George, Sigrid, James, Joan and Bobby",
+      "body": "I am the one squinting. Mother had told me there was a bird in the camera, and I was going to see it come out."
+    },
+    {
+      "by": "Claire",
+      "daysAgo": 4,
+      "person": "I2",
+      "label": "Mary Ellen Price",
+      "body": "I had one of her dresses copied from the 1880 photo for Iris's school day. The sleeves are harder than they look."
+    },
+    {
+      "by": "Jim",
+      "daysAgo": 5,
+      "person": "I25",
+      "label": "George Hartwell",
+      "body": "Grandpa measured everything twice except that boat. We took the door off with a crowbar on a Sunday morning so the neighbours would be at church."
+    },
+    {
+      "by": "Emma",
+      "daysAgo": 6,
+      "photo": "media/photos/frank-lakeside-six-1934.jpg",
+      "label": "Frank and two of the Lakeside Six",
+      "body": "The trumpet has a dent just under the first valve. It is in this picture already!"
+    },
+    {
+      "by": "Jim",
+      "daysAgo": 8,
+      "person": "I29",
+      "label": "James Hartwell",
+      "body": "Dad unrolled the wallpaper on the kitchen floor every Thanksgiving, and somebody always had to be moved because a cousin had been born."
+    },
+    {
+      "by": "Robert",
+      "daysAgo": 9,
+      "person": "I23",
+      "label": "Sigrid Lindqvist",
+      "body": "She counted in Swedish when she took your pulse, and in English when she gave you your allowance."
+    },
+    {
+      "by": "Sophie",
+      "daysAgo": 11,
+      "person": "I12",
+      "label": "Anna Varga",
+      "body": "I have baked the poppy-seed roll 40 times now. \"Flour, enough\" is about 480 grams."
+    },
+    {
+      "by": "Maya",
+      "daysAgo": 13,
+      "photo": "media/photos/picnic-1962.jpg",
+      "label": "Lake Erie, the hottest day",
+      "body": "We went back to the same beach in 2023. The water is cleaner and the hot dogs are worse."
+    },
+    {
+      "by": "Robert",
+      "daysAgo": 16,
+      "person": "I36",
+      "label": "Daniel Hartwell",
+      "body": "Danny taught me to ride a bicycle by letting go and not telling me. I was seventeen when the telegram came. I still ride."
+    },
+    {
+      "by": "Claire",
+      "daysAgo": 19,
+      "photo": "media/photos/thomas-workshop-1895.jpg",
+      "label": "Thomas in the workshop, the week William left",
+      "body": "The window is still there. It is a coffee shop now, and I have not told them why I always want that table."
+    },
+    {
+      "by": "Jim",
+      "daysAgo": 23,
+      "person": "I28",
+      "label": "Frank Hartwell",
+      "body": "Uncle Frank played at our wedding, seventy-four years old, and the band could not keep up."
+    },
+    {
+      "by": "Emma",
+      "daysAgo": 40,
+      "person": "I54",
+      "label": "Emma Hartwell",
+      "body": "If anyone finds a recording of the Lakeside Six, I will trade a kidney."
+    },
+    {
+      "by": "Robert",
+      "daysAgo": 55,
+      "photo": "media/photos/christmas-1969.jpg",
+      "label": "Christmas in Toledo",
+      "body": "The poppy-seed roll was on a plate just outside the picture. The plate is empty. That was me."
+    }
+  ],
+  "faces": [
+    {
+      "photo": "media/photos/portraits/thomas-hartwell-1885.jpg",
+      "box": [
+        0.29,
+        0.071,
+        0.418,
+        0.426
+      ],
+      "person": "I1"
+    },
+    {
+      "photo": "media/photos/portraits/mary-ellen-price-1885.jpg",
+      "box": [
+        0.29,
+        0.071,
+        0.418,
+        0.426
+      ],
+      "person": "I2"
+    },
+    {
+      "photo": "media/photos/portraits/ferenc-varga-1890.jpg",
+      "box": [
+        0.29,
+        0.071,
+        0.418,
+        0.426
+      ],
+      "person": "I3"
+    },
+    {
+      "photo": "media/photos/portraits/erzsebet-kovacs-1890.jpg",
+      "box": [
+        0.29,
+        0.071,
+        0.418,
+        0.426
+      ],
+      "person": "I4"
+    },
+    {
+      "photo": "media/photos/portraits/karin-berg-1895.jpg",
+      "box": [
+        0.29,
+        0.071,
+        0.418,
+        0.426
+      ],
+      "person": "I6"
+    },
+    {
+      "photo": "media/photos/portraits/william-hartwell-1905.jpg",
+      "box": [
+        0.29,
+        0.071,
+        0.418,
+        0.426
+      ],
+      "person": "I7"
+    },
+    {
+      "photo": "media/photos/portraits/anna-varga-1905.jpg",
+      "box": [
+        0.29,
+        0.071,
+        0.418,
+        0.426
+      ],
+      "person": "I12"
+    },
+    {
+      "photo": "media/photos/portraits/alice-hartwell-1905.jpg",
+      "box": [
+        0.29,
+        0.071,
+        0.418,
+        0.426
+      ],
+      "person": "I8"
+    },
+    {
+      "photo": "media/photos/portraits/george-hartwell-1912.jpg",
+      "box": [
+        0.29,
+        0.071,
+        0.418,
+        0.426
+      ],
+      "person": "I9"
+    },
+    {
+      "photo": "media/photos/portraits/astrid-lindqvist-1909.jpg",
+      "box": [
+        0.29,
+        0.071,
+        0.418,
+        0.426
+      ],
+      "person": "I18"
+    },
+    {
+      "photo": "media/photos/portraits/sigrid-lindqvist-1925.jpg",
+      "box": [
+        0.29,
+        0.071,
+        0.418,
+        0.426
+      ],
+      "person": "I23"
+    },
+    {
+      "photo": "media/photos/portraits/james-hartwell-1950.jpg",
+      "box": [
+        0.29,
+        0.071,
+        0.418,
+        0.426
+      ],
+      "person": "I29"
+    },
+    {
+      "photo": "media/photos/portraits/dorothy-brooks-1950.jpg",
+      "box": [
+        0.29,
+        0.071,
+        0.418,
+        0.426
+      ],
+      "person": "I38"
+    },
+    {
+      "photo": "media/photos/portraits/joan-hartwell-1951.jpg",
+      "box": [
+        0.29,
+        0.071,
+        0.418,
+        0.426
+      ],
+      "person": "I30"
+    },
+    {
+      "photo": "media/photos/portraits/robert-hartwell-1978.jpg",
+      "box": [
+        0.29,
+        0.071,
+        0.418,
+        0.426
+      ],
+      "person": "I31"
+    },
+    {
+      "photo": "media/photos/portraits/james-hartwell-1985.jpg",
+      "box": [
+        0.29,
+        0.071,
+        0.418,
+        0.426
+      ],
+      "person": "I39"
+    },
+    {
+      "photo": "media/photos/portraits/ellen-price-1985.jpg",
+      "box": [
+        0.29,
+        0.071,
+        0.418,
+        0.426
+      ],
+      "person": "I50"
+    },
+    {
+      "photo": "media/photos/portraits/daniel-hartwell-1988.jpg",
+      "box": [
+        0.29,
+        0.071,
+        0.418,
+        0.426
+      ],
+      "person": "I40"
+    },
+    {
+      "photo": "media/photos/portraits/maya-hartwell-2020.jpg",
+      "box": [
+        0.29,
+        0.071,
+        0.418,
+        0.426
+      ],
+      "person": "I51"
+    },
+    {
+      "photo": "media/photos/portraits/claire-hartwell-2020.jpg",
+      "box": [
+        0.29,
+        0.071,
+        0.418,
+        0.426
+      ],
+      "person": "I52"
+    },
+    {
+      "photo": "media/photos/hartwell-family-1880.jpg",
+      "box": [
+        0.323,
+        0.355,
+        0.084,
+        0.132
+      ],
+      "person": "I1"
+    },
+    {
+      "photo": "media/photos/hartwell-family-1880.jpg",
+      "box": [
+        0.529,
+        0.408,
+        0.076,
+        0.12
+      ],
+      "person": "I2"
+    },
+    {
+      "photo": "media/photos/hartwell-family-1880.jpg",
+      "box": [
+        0.686,
+        0.496,
+        0.087,
+        0.136
+      ],
+      "person": "I7"
+    },
+    {
+      "photo": "media/photos/hartwell-family-1880.jpg",
+      "box": [
+        0.186,
+        0.554,
+        0.075,
+        0.117
+      ],
+      "person": "I8"
+    },
+    {
+      "photo": "media/photos/hartwell-family-1880.jpg",
+      "box": [
+        0.439,
+        0.686,
+        0.056,
+        0.087
+      ],
+      "person": "I9"
+    },
+    {
+      "photo": "media/photos/varga-wedding-1872.jpg",
+      "box": [
+        0.352,
+        0.217,
+        0.109,
+        0.171
+      ],
+      "person": "I3"
+    },
+    {
+      "photo": "media/photos/varga-wedding-1872.jpg",
+      "box": [
+        0.549,
+        0.273,
+        0.101,
+        0.158
+      ],
+      "person": "I4"
+    },
+    {
+      "photo": "media/photos/lars-boat-1890.jpg",
+      "box": [
+        0.297,
+        0.316,
+        0.094,
+        0.147
+      ],
+      "person": "I5"
+    },
+    {
+      "photo": "media/photos/lars-boat-1890.jpg",
+      "box": [
+        0.438,
+        0.437,
+        0.103,
+        0.161
+      ],
+      "person": "I17"
+    },
+    {
+      "photo": "media/photos/thomas-workshop-1895.jpg",
+      "box": [
+        0.531,
+        0.276,
+        0.105,
+        0.164
+      ],
+      "person": "I1"
+    },
+    {
+      "photo": "media/photos/william-and-anna-1898.jpg",
+      "box": [
+        0.351,
+        0.209,
+        0.11,
+        0.173
+      ],
+      "person": "I7"
+    },
+    {
+      "photo": "media/photos/william-and-anna-1898.jpg",
+      "box": [
+        0.544,
+        0.281,
+        0.099,
+        0.155
+      ],
+      "person": "I12"
+    },
+    {
+      "photo": "media/photos/varga-mill-1905.jpg",
+      "box": [
+        0.238,
+        0.359,
+        0.087,
+        0.137
+      ],
+      "person": "I11"
+    },
+    {
+      "photo": "media/photos/varga-mill-1905.jpg",
+      "box": [
+        0.398,
+        0.418,
+        0.079,
+        0.124
+      ],
+      "person": "I73"
+    },
+    {
+      "photo": "media/photos/varga-mill-1905.jpg",
+      "box": [
+        0.533,
+        0.713,
+        0.049,
+        0.076
+      ],
+      "person": "I74"
+    },
+    {
+      "photo": "media/photos/three-girls-1908.jpg",
+      "box": [
+        0.269,
+        0.353,
+        0.087,
+        0.137
+      ],
+      "label": "The tall girl on the left"
+    },
+    {
+      "photo": "media/photos/three-girls-1908.jpg",
+      "box": [
+        0.449,
+        0.433,
+        0.102,
+        0.159
+      ],
+      "label": "The girl in the apron"
+    },
+    {
+      "photo": "media/photos/three-girls-1908.jpg",
+      "box": [
+        0.633,
+        0.495,
+        0.088,
+        0.138
+      ],
+      "label": "The youngest, in a sailor dress"
+    },
+    {
+      "photo": "media/photos/istvan-camera-1910.jpg",
+      "box": [
+        0.362,
+        0.228,
+        0.109,
+        0.171
+      ],
+      "person": "I14"
+    },
+    {
+      "photo": "media/photos/alice-march-1911.jpg",
+      "box": [
+        0.158,
+        0.363,
+        0.081,
+        0.126
+      ],
+      "label": "The friend beside Alice"
+    },
+    {
+      "photo": "media/photos/alice-march-1911.jpg",
+      "box": [
+        0.367,
+        0.321,
+        0.096,
+        0.15
+      ],
+      "person": "I8"
+    },
+    {
+      "photo": "media/photos/ohio-children-1912.jpg",
+      "box": [
+        0.193,
+        0.408,
+        0.103,
+        0.161
+      ],
+      "person": "I25"
+    },
+    {
+      "photo": "media/photos/ohio-children-1912.jpg",
+      "box": [
+        0.37,
+        0.461,
+        0.094,
+        0.146
+      ],
+      "person": "I26"
+    },
+    {
+      "photo": "media/photos/ohio-children-1912.jpg",
+      "box": [
+        0.534,
+        0.489,
+        0.088,
+        0.138
+      ],
+      "person": "I27"
+    },
+    {
+      "photo": "media/photos/ohio-children-1912.jpg",
+      "box": [
+        0.701,
+        0.605,
+        0.066,
+        0.104
+      ],
+      "person": "I28"
+    },
+    {
+      "photo": "media/photos/mary-etaples-1916.jpg",
+      "box": [
+        0.387,
+        0.089,
+        0.226,
+        0.353
+      ],
+      "person": "I10"
+    },
+    {
+      "photo": "media/photos/george-1918.jpg",
+      "box": [
+        0.384,
+        0.039,
+        0.232,
+        0.363
+      ],
+      "person": "I25"
+    },
+    {
+      "photo": "media/photos/sigrid-1921.jpg",
+      "box": [
+        0.391,
+        0.233,
+        0.114,
+        0.178
+      ],
+      "person": "I23"
+    },
+    {
+      "photo": "media/photos/robert-lucille-1928.jpg",
+      "box": [
+        0.429,
+        0.386,
+        0.09,
+        0.14
+      ],
+      "person": "I26"
+    },
+    {
+      "photo": "media/photos/robert-lucille-1928.jpg",
+      "box": [
+        0.574,
+        0.443,
+        0.081,
+        0.127
+      ],
+      "person": "I32"
+    },
+    {
+      "photo": "media/photos/frank-lakeside-six-1934.jpg",
+      "box": [
+        0.225,
+        0.319,
+        0.092,
+        0.143
+      ],
+      "label": "The drummer"
+    },
+    {
+      "photo": "media/photos/frank-lakeside-six-1934.jpg",
+      "box": [
+        0.442,
+        0.302,
+        0.096,
+        0.15
+      ],
+      "person": "I28"
+    },
+    {
+      "photo": "media/photos/frank-lakeside-six-1934.jpg",
+      "box": [
+        0.818,
+        0.315,
+        0.093,
+        0.145
+      ],
+      "label": "The man with the bass"
+    },
+    {
+      "photo": "media/photos/maple-street-1938.jpg",
+      "box": [
+        0.238,
+        0.355,
+        0.086,
+        0.135
+      ],
+      "person": "I25"
+    },
+    {
+      "photo": "media/photos/maple-street-1938.jpg",
+      "box": [
+        0.398,
+        0.4,
+        0.08,
+        0.125
+      ],
+      "person": "I23"
+    },
+    {
+      "photo": "media/photos/maple-street-1938.jpg",
+      "box": [
+        0.539,
+        0.498,
+        0.088,
+        0.138
+      ],
+      "person": "I29"
+    },
+    {
+      "photo": "media/photos/maple-street-1938.jpg",
+      "box": [
+        0.674,
+        0.596,
+        0.069,
+        0.108
+      ],
+      "person": "I30"
+    },
+    {
+      "photo": "media/photos/maple-street-1938.jpg",
+      "box": [
+        0.788,
+        0.708,
+        0.049,
+        0.076
+      ],
+      "person": "I31"
+    },
+    {
+      "photo": "media/photos/daniel-1950.jpg",
+      "box": [
+        0.384,
+        0.039,
+        0.232,
+        0.363
+      ],
+      "person": "I36"
+    },
+    {
+      "photo": "media/photos/novak-bakery-1955.jpg",
+      "box": [
+        0.3,
+        0.389,
+        0.087,
+        0.137
+      ],
+      "person": "I41"
+    },
+    {
+      "photo": "media/photos/novak-bakery-1955.jpg",
+      "box": [
+        0.626,
+        0.435,
+        0.08,
+        0.126
+      ],
+      "person": "I30",
+      "by": "Robert",
+      "daysAgo": 18
+    },
+    {
+      "photo": "media/photos/james-classroom-1958.jpg",
+      "box": [
+        0.356,
+        0.289,
+        0.105,
+        0.164
+      ],
+      "person": "I29"
+    },
+    {
+      "photo": "media/photos/picnic-1962.jpg",
+      "box": [
+        0.206,
+        0.391,
+        0.078,
+        0.121
+      ],
+      "person": "I29"
+    },
+    {
+      "photo": "media/photos/picnic-1962.jpg",
+      "box": [
+        0.365,
+        0.433,
+        0.072,
+        0.113
+      ],
+      "person": "I38"
+    },
+    {
+      "photo": "media/photos/picnic-1962.jpg",
+      "box": [
+        0.63,
+        0.419,
+        0.073,
+        0.114
+      ],
+      "person": "I30"
+    },
+    {
+      "photo": "media/photos/picnic-1962.jpg",
+      "box": [
+        0.77,
+        0.601,
+        0.063,
+        0.099
+      ],
+      "person": "I39"
+    },
+    {
+      "photo": "media/photos/picnic-1962.jpg",
+      "box": [
+        0.875,
+        0.668,
+        0.052,
+        0.081
+      ],
+      "person": "I40"
+    },
+    {
+      "photo": "media/photos/george-and-grandchildren-1966.jpg",
+      "box": [
+        0.415,
+        0.362,
+        0.087,
+        0.137
+      ],
+      "person": "I25"
+    },
+    {
+      "photo": "media/photos/george-and-grandchildren-1966.jpg",
+      "box": [
+        0.258,
+        0.503,
+        0.088,
+        0.138
+      ],
+      "person": "I39"
+    },
+    {
+      "photo": "media/photos/george-and-grandchildren-1966.jpg",
+      "box": [
+        0.577,
+        0.57,
+        0.075,
+        0.117
+      ],
+      "person": "I40"
+    },
+    {
+      "photo": "media/photos/christmas-1969.jpg",
+      "box": [
+        0.139,
+        0.348,
+        0.087,
+        0.137
+      ],
+      "person": "I29"
+    },
+    {
+      "photo": "media/photos/christmas-1969.jpg",
+      "box": [
+        0.278,
+        0.396,
+        0.08,
+        0.126
+      ],
+      "person": "I38"
+    },
+    {
+      "photo": "media/photos/christmas-1969.jpg",
+      "box": [
+        0.417,
+        0.451,
+        0.073,
+        0.114
+      ],
+      "person": "I23"
+    },
+    {
+      "photo": "media/photos/christmas-1969.jpg",
+      "box": [
+        0.529,
+        0.453,
+        0.099,
+        0.154
+      ],
+      "person": "I39"
+    },
+    {
+      "photo": "media/photos/christmas-1969.jpg",
+      "box": [
+        0.637,
+        0.564,
+        0.081,
+        0.127
+      ],
+      "person": "I40"
+    },
+    {
+      "photo": "media/photos/michael-grace-1973.jpg",
+      "box": [
+        0.372,
+        0.357,
+        0.088,
+        0.138
+      ],
+      "person": "I37"
+    },
+    {
+      "photo": "media/photos/michael-grace-1973.jpg",
+      "box": [
+        0.527,
+        0.404,
+        0.081,
+        0.127
+      ],
+      "person": "I57"
+    },
+    {
+      "photo": "media/photos/michael-grace-1973.jpg",
+      "box": [
+        0.223,
+        0.473,
+        0.096,
+        0.15
+      ],
+      "person": "I58"
+    },
+    {
+      "photo": "media/photos/michael-grace-1973.jpg",
+      "box": [
+        0.651,
+        0.536,
+        0.084,
+        0.131
+      ],
+      "person": "I59"
+    },
+    {
+      "photo": "media/photos/michael-grace-1973.jpg",
+      "box": [
+        0.756,
+        0.55,
+        0.081,
+        0.127
+      ],
+      "person": "I60",
+      "by": "Robert",
+      "daysAgo": 12
+    },
+    {
+      "photo": "media/photos/jim-ellen-1981.jpg",
+      "box": [
+        0.37,
+        0.334,
+        0.093,
+        0.145
+      ],
+      "person": "I39"
+    },
+    {
+      "photo": "media/photos/jim-ellen-1981.jpg",
+      "box": [
+        0.551,
+        0.384,
+        0.085,
+        0.133
+      ],
+      "person": "I50"
+    },
+    {
+      "photo": "media/photos/maya-lucas-2012.jpg",
+      "box": [
+        0.114,
+        0.362,
+        0.084,
+        0.132
+      ],
+      "person": "I39"
+    },
+    {
+      "photo": "media/photos/maya-lucas-2012.jpg",
+      "box": [
+        0.238,
+        0.416,
+        0.076,
+        0.12
+      ],
+      "person": "I50"
+    },
+    {
+      "photo": "media/photos/maya-lucas-2012.jpg",
+      "box": [
+        0.353,
+        0.474,
+        0.069,
+        0.108
+      ],
+      "person": "I38"
+    },
+    {
+      "photo": "media/photos/maya-lucas-2012.jpg",
+      "box": [
+        0.461,
+        0.359,
+        0.089,
+        0.139
+      ],
+      "person": "I61"
+    },
+    {
+      "photo": "media/photos/maya-lucas-2012.jpg",
+      "box": [
+        0.594,
+        0.405,
+        0.082,
+        0.128
+      ],
+      "person": "I51"
+    },
+    {
+      "photo": "media/photos/maya-lucas-2012.jpg",
+      "box": [
+        0.727,
+        0.424,
+        0.076,
+        0.12
+      ],
+      "person": "I52"
+    },
+    {
+      "photo": "media/photos/maya-lucas-2012.jpg",
+      "box": [
+        0.844,
+        0.373,
+        0.083,
+        0.13
+      ],
+      "person": "I40",
+      "by": "Claire",
+      "daysAgo": 7
+    },
+    {
+      "photo": "media/photos/clifton-bridge-2022.jpg",
+      "box": [
+        0.362,
+        0.382,
+        0.088,
+        0.138
+      ],
+      "person": "I64"
+    },
+    {
+      "photo": "media/photos/clifton-bridge-2022.jpg",
+      "box": [
+        0.527,
+        0.425,
+        0.082,
+        0.128
+      ],
+      "person": "I52"
+    },
+    {
+      "photo": "media/photos/clifton-bridge-2022.jpg",
+      "box": [
+        0.66,
+        0.697,
+        0.056,
+        0.087
+      ],
+      "person": "I65"
+    },
+    {
+      "photo": "media/photos/lake-erie-2023.jpg",
+      "box": [
+        0.337,
+        0.426,
+        0.075,
+        0.118
+      ],
+      "person": "I51"
+    },
+    {
+      "photo": "media/photos/lake-erie-2023.jpg",
+      "box": [
+        0.503,
+        0.555,
+        0.077,
+        0.12
+      ],
+      "person": "I62"
+    },
+    {
+      "photo": "media/photos/lake-erie-2023.jpg",
+      "box": [
+        0.636,
+        0.642,
+        0.06,
+        0.094
+      ],
+      "person": "I63"
+    },
+    {
+      "photo": "media/external/cousins/shop-1910.jpg",
+      "box": [
+        0.3,
+        0.389,
+        0.087,
+        0.137
+      ],
+      "person": "I15"
+    }
+  ]
+}
