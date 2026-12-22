@@ -136,7 +136,9 @@ comments under a photo in the photo viewer. The writer changes or removes their 
 drag a box around a face and say who it is, and confirm or correct the AI's suggestions; dating a
 photo stays on the admin pages. **Who is this?** (in the menu) lists the faces nobody has named yet.
 Anyone signed in can answer. A contributor's answer names the face; a viewer's answer is a
-suggestion that waits under *Names to check* for a contributor to confirm.
+suggestion that waits under *Names to check* for a contributor to confirm. A person's round picture, in
+the tree, the search and on their page, is their face when it is marked and confirmed. A photo of only
+that person stays their picture; among photos with others in them, the one with the biggest face is used.
 
 **Several sets of parents**: a child's link to each family says how they belong to it: by birth,
 adopted, step or foster (**Edit details** → Parents, or **Add relative** → kind; from GEDCOM's `PEDI`

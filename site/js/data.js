@@ -158,9 +158,41 @@ export function lifeYears(p) {
 export function photos(p) {
   return arr(p?.media).filter((m) => m && m.local && (m.kind === 'photo' || !m.kind));
 }
+/**
+ * The photo a person is shown with: the one the source calls their main photo, else their first. When others
+ * are in it too, one where their face is marked is better (the biggest face), as portraitUrl() shows only that.
+ */
 export function primaryPhoto(p) {
   const ph = photos(p);
-  return ph.find((m) => m.primary) || ph[0] || null;
+  const first = ph.find((m) => m.primary) || ph[0] || null;
+  if (!first || (first.primary && faceIn(first, p)) || isAlone(first, p)) return first;
+  let best = null, size = 0;
+  for (const m of ph) {
+    const f = m.notAPhoto ? null : faceIn(m, p);
+    if (f && f.size > size) { best = m; size = f.size; }
+  }
+  return best || first;
+}
+/** Nobody else is known to be in this photo of `p`: not on their page, not tagged, no other face marked. */
+function isAlone(m, p) {
+  const other = (id) => id && id !== p.id;
+  return !arr(m.tagged).some(other) && !arr(m.tagBoxes).some((b) => b.x != null && b.person !== p.id)
+    && !(photosByKey().get(mediaKey(m))?.on || []).some(other);
+}
+/**
+ * The face of `p` marked in the photo and confirmed: { size, url(size) }, or null. The live server cuts it
+ * out (`?face=`, server/thumbs.mjs); a built site has it as a file (m.face, scripts/build-site.mjs).
+ */
+function faceIn(m, p) {
+  if (m?.face) return { size: m.face.size, url: () => DATA_BASE + m.face.thumb };
+  if (!liveThumbs || !m?.local || !THUMBABLE.test(m.local)) return null;
+  const b = arr(m.tagBoxes).find((x) => x.person === p?.id && x.x != null && x.w > 0 && x.h > 0);
+  // `at` makes a new address when the box is moved: browsers keep a photo for an hour
+  return b ? { size: b.w * b.h, url: (size) => `${mediaUrl(m)}?thumb=${size}&face=${b.id}&at=${[b.x, b.y, b.w, b.h].map((v) => Math.round(v * 1000)).join('-')}` } : null;
+}
+/** The picture of a person from their photo `m`: their face when it is marked there, else the whole photo. Sizes as thumbUrl(). */
+export function portraitUrl(p, m, size = 'md') {
+  return faceIn(m, p)?.url(size) || thumbUrl(m, size);
 }
 export const mediaUrl = (m) => (m?.local ? DATA_BASE + m.local : null);
 // The live server makes small copies of photos on request (server/thumbs.mjs): sm is 160 px on
@@ -458,7 +490,7 @@ export function albumSets() {
   return Object.entries(T.albums && typeof T.albums === 'object' ? T.albums : {}).map(([id, a]) => ({ id, ...a, albums: arr(a?.albums) }));
 }
 
-let photoIdx = null, photoIdxVersion = -1;
+let photoIdx = null, photoIdxKeys = null, photoIdxVersion = -1;
 /**
  * Every photo in the tree once, from people's pages and from the photo albums (photos nobody is
  * tagged in are only there): { m, key, album } in the order they came, `album` { set, id, title } when
@@ -480,9 +512,13 @@ export function allPhotos() {
   for (const p of Object.values(T.people)) if (!isPrivate(p)) for (const m of photos(p)) add(m, null, p.id);
   for (const s of albumSets()) for (const a of s.albums) for (const m of arr(a.photos)) add(m, { set: s.id, id: a.id, title: a.title || a.id }, null);
   photoIdx = [...map.values()];
+  photoIdxKeys = map;
   photoIdxVersion = dataVersion;
   return photoIdx;
 }
+
+/** allPhotos() by key. */
+function photosByKey() { allPhotos(); return photoIdxKeys; }
 
 export function applyOverlay(ov) {
   if (!ov) return;

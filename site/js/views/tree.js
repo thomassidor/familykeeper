@@ -149,7 +149,7 @@ function layout(centerId) {
 function card(n) {
   const p = n.p;
   const ph = D.isPrivate(p) ? null : D.primaryPhoto(p);
-  const img = ph ? D.thumbUrl(ph, 'sm') : D.silhouette(p);
+  const img = ph ? D.portraitUrl(p, ph, 'sm') : D.silhouette(p);
   const sex = p.sex === 'M' ? 'm' : p.sex === 'F' ? 'f' : 'u';
   const name = `${D.displayName(p)}${D.lifeYears(p) ? ', ' + D.lifeYears(p) : ''}`;
   const label = n.role === 'center' ? t('{name} (selected — open profile)', { name }) : name;

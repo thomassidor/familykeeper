@@ -219,7 +219,7 @@ function clusterHtml(n, i) {
       : html`<a class="cl-event cat-${it.e.cat}${it.e.research ? ' res' : ''}" href="${it.e.href}" style="left:${Math.round(it.x - it.s / 2)}px;top:${Math.round(it.y - it.s / 2)}px;width:${it.s}px;height:${it.s}px;font-size:${(it.s / 64).toFixed(2)}rem" title="${Hs.eventText(it.e)}">
           <span class="cl-ev-icon" aria-hidden="true">${it.e.icon}</span><span class="cl-ev-label">${t(it.e.label)}</span><span class="cl-ev-year">${it.e.date.year}</span></a>`)}
     <a class="cl-person sex-${sex}" href="#/person/${encodeURIComponent(p.id)}" style="width:${c.portrait}px;height:${c.portrait}px;left:${-c.portrait / 2}px;top:${-c.portrait / 2}px">
-      ${ph ? html`<img src="${small(ph)}" data-s="${c.portrait}" alt="" loading="lazy" decoding="async">` : html`<img src="${D.silhouette(p)}" alt="" loading="lazy" decoding="async">`}
+      ${ph ? html`<img src="${D.portraitUrl(p, ph, 'sm')}" data-s="${c.portrait}" alt="" loading="lazy" decoding="async">` : html`<img src="${D.silhouette(p)}" alt="" loading="lazy" decoding="async">`}
       <span class="cl-name">${D.displayName(p)}<span>${D.lifeYears(p)}</span></span></a>
   </div>`;
 }
@@ -277,12 +277,14 @@ export function renderCloud(app) {
   const smallImgs = [...app.querySelectorAll('.cl-clusters img[data-s]')].map((img) => {
     const cl = nodes[+img.closest('.cl-cluster').dataset.i].c;
     const b = img.closest('.cl-photo');
-    return { img, s: Number(img.dataset.s), m: b ? photoOf.get(cl.items[+b.dataset.j]) : photoOf.get(cl) };
-  }).filter((x) => x.m && D.thumbUrl(x.m, 'md') !== small(x.m)).sort((a, b) => b.s - a.s);
+    const m = b ? photoOf.get(cl.items[+b.dataset.j]) : photoOf.get(cl);
+    const url = (size) => (b ? D.thumbUrl(m, size) : D.portraitUrl(cl.p, m, size));
+    return { img, s: Number(img.dataset.s), m, url };
+  }).filter((x) => x.m && x.url('md') !== x.url('sm')).sort((a, b) => b.s - a.s);
   const grow = (k) => {
     while (smallImgs.length && D.thumbSize(smallImgs[0].s * k) === 'md') {
-      const { img, m } = smallImgs.shift();
-      img.src = D.thumbUrl(m, 'md');
+      const { img, url } = smallImgs.shift();
+      img.src = url('md');
     }
   };
   let wasFar = null, wasMid = null;

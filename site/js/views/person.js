@@ -61,7 +61,7 @@ export function personCard(p, extra = '') {
   const sex = p.sex === 'M' ? 'm' : p.sex === 'F' ? 'f' : 'u';
   const meta = [D.lifeYears(p), extra].filter((x) => x && String(x).trim());
   return html`<a class="pcard sex-${sex}" href="#/person/${encodeURIComponent(p.id)}">
-    <img src="${ph ? D.thumbUrl(ph, 'sm') : D.silhouette(p)}" alt="" loading="lazy" decoding="async" width="56" height="56">
+    <img src="${ph ? D.portraitUrl(p, ph, 'sm') : D.silhouette(p)}" alt="" loading="lazy" decoding="async" width="56" height="56">
     <span class="pcard-text"><span class="pcard-name">${D.displayName(p)}</span>
     ${meta.length ? html`<span class="pcard-meta">${meta.map((x, i) => html`${i ? ' · ' : ''}${x}`)}</span>` : ''}</span></a>`;
 }
@@ -428,7 +428,7 @@ export function renderPerson(app, id) {
   app.innerHTML = String(html`
   <article class="person">
     <header class="person-head sex-${p.sex === 'M' ? 'm' : p.sex === 'F' ? 'f' : 'u'}">
-      ${ph ? html`<button type="button" class="person-photo" data-open-photo aria-label="${t('Enlarge photo')}"><img src="${D.thumbUrl(ph)}" alt="${t('Photo of {name}', { name: D.displayName(p) })}"></button>`
+      ${ph ? html`<button type="button" class="person-photo" data-open-photo aria-label="${t('Enlarge photo')}"><img src="${D.portraitUrl(p, ph)}" alt="${t('Photo of {name}', { name: D.displayName(p) })}"></button>`
         : html`<div class="person-photo"><img src="${D.silhouette(p)}" alt=""></div>`}
       <div class="person-title">
         <h1 tabindex="-1">${D.displayName(p)}</h1>

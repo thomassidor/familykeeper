@@ -57,7 +57,7 @@ export function renderBook(app, id, params) {
       ${i === 0 || list[i - 1].gen !== gen ? html`<p class="bk-gen">${GEN_WORD(gen, of) || D.displayName(root)}</p>` : ''}
       <header class="bk-head">
         <div><h2><span class="bk-num">${n}</span> ${D.displayName(p)}</h2><p class="bk-life">${D.lifeYears(p)}</p></div>
-        ${ph ? html`<img src="${D.thumbUrl(ph)}" alt="">` : ''}
+        ${ph ? html`<img src="${D.portraitUrl(p, ph)}" alt="">` : ''}
       </header>
       <dl class="bk-facts">
         ${father || mother ? html`<dt>${t('Parents')}</dt><dd>${father ? ref(father) : ''}${father && mother ? html`<br>` : ''}${mother ? ref(mother) : ''}</dd>` : ''}
