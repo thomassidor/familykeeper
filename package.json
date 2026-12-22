@@ -1,12 +1,16 @@
 {
   "name": "familykeeper",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "A private family history website and research workbench. Everything lives in one SQLite file.",
   "type": "module",
   "private": true,
   "license": "MIT",
-  "bin": { "familykeeper": "bin/familykeeper.mjs" },
-  "engines": { "node": ">=22.13" },
+  "bin": {
+    "familykeeper": "bin/familykeeper.mjs"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "test": "node --test \"test/*.test.mjs\"",
     "start": "node bin/familykeeper.mjs serve",
