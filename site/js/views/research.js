@@ -12,7 +12,7 @@ const arr = (x) => (Array.isArray(x) ? x : []);
 /** Free text with person ids ("I12", "R-anna", "P-1234567") turned into links to those people. */
 export function linkIds(text) {
   // research notes compare with the data file ("Not in tree.json."): readers know it as the family tree
-  const parts = String(text ?? '').replace(/\btree\.json\b/g, t('the family tree')).split(/\b([A-Z]{0,3}-?[A-Z]?\d{2,19})\b/);
+  const parts = String(text ?? '').replace(/\btree\.json\b/g, t('the family tree')).split(/\b([A-Z]{0,3}-?[A-Z]?\d{1,19})\b/);
   return html`${parts.map((part, i) => {
     if (i % 2 === 0) return part;
     const o = D.person(part);
@@ -97,10 +97,11 @@ export function bindFindingImages(root) {
 
 function findingItem(f) {
   const d = findingDate(f.date);
-  return html`<li class="finding" id="finding-${f.id}">
+  return html`<li class="finding${f.rejected ? ' is-rejected' : ''}" id="finding-${f.id}">
     <div class="finding-head">${confidenceBadge(f.confidence)}
       <strong>${f.title || (f.eventType || f.kind ? t(humanize(f.eventType || f.kind)) : t('Finding'))}</strong>
       ${d ? html`<span class="muted finding-date">${formatDate(d)}</span>` : ''}</div>
+    ${f.rejected ? html`<p class="finding-rejected rs-warn">${t('Marked as wrong: the record does not show this.')}</p>` : ''}
     ${f.place ? html`<div class="finding-place">${tidy(f.place)}</div>` : ''}
     ${f.description ? html`<p>${linkIds(f.description)}</p>` : ''}
     ${f.quote ? html`<blockquote class="finding-quote" lang="und">${f.quote}</blockquote>` : ''}

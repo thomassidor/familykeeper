@@ -1,0 +1,338 @@
+// The needs-you queue of Admin → Research: a short list where each item is a plain question, and opens
+// to who it is about, the evidence, and answers that say what each does. The sentences are made here
+// from the item's data and the tree as it is now (core/research/queue.mjs), so items read the same
+// whatever words an agent stored; the agent's own words are kept behind "The researcher's own notes".
+//
+//   queueParts(data)         { html, todo: [[key, heading, count]], count } from /api/admin/research
+//   bindQueue(root, act)     the answers; act(fn, message) makes the request and draws the page again
+//   keepTyped(root)          what is open and typed, to put back after the page is drawn again: () => {}
+
+import { html, formatDate, tidy, plural, t, th } from '../util.js';
+import { N_, dateLocale, language } from '../i18n.js';
+import { api } from '../api.js';
+import * as D from '../data.js';
+import { loadTree } from '../data.js';
+import { refreshOverlay } from '../app.js';
+import { linkIds, findingDate, sourcesList, bindFindingImages, imageCaption } from './research.js';
+
+const arr = (x) => (Array.isArray(x) ? x : []);
+const HEADINGS = {
+  'tree-fix': N_('Correct the tree'), question: N_('Questions for you'), human: N_('Things only you can do'), 'check-finding': N_('Look at a record'),
+  'source-review': N_('Websites'), 'lead-state': N_('Changes to the plan'), 'new-lead': N_('Suggested research'), other: N_('Other'), agent: N_('Decided by Claude'),
+};
+const ORDER = ['tree-fix', 'question', 'human', 'check-finding', 'source-review', 'lead-state', 'new-lead', 'other', 'agent'];
+// the parts of a person a fix can change: [in a question, on its own]
+const FIELD = {
+  given: [N_('the given names'), N_('Given names')], surname: [N_('the surname'), N_('Surname')], marriedSurname: [N_('the married surname'), N_('Married surname')],
+  nickname: [N_('the nickname'), N_('Nickname')], sex: [N_('the sex'), N_('Sex')], birthDate: [N_('the birth date'), N_('Birth date')], birthPlace: [N_('the birthplace'), N_('Birthplace')],
+  deathDate: [N_('the death date'), N_('Death date')], deathPlace: [N_('the place of death'), N_('Place of death')], deceased: [N_('whether they have died'), N_('Has died')],
+  occupation: [N_('the occupation'), N_('Occupation')], about: [N_('the text about them'), N_('About')],
+};
+const SURE = {
+  confirmed: [N_('sure match'), N_('Sure match: name, date, place and a relative all fit.')],
+  probable: [N_('strong match'), N_('Strong match, but one detail is missing or unclear.')],
+  possible: [N_('unsure'), N_('Unsure: this may be about someone else.')],
+};
+const MISSING = { quote: N_('the words it quotes'), name: N_('the name'), year: N_('the year') };
+const EVENT_ASK = {
+  birth: N_('Was {name} born on {a} or {b}?'), baptism: N_('Was {name} baptised on {a} or {b}?'), marriage: N_('Did {name} marry on {a} or {b}?'),
+  death: N_('Did {name} die on {a} or {b}?'), burial: N_('Was {name} buried on {a} or {b}?'),
+};
+const LEAD_ASK = {
+  done: N_('Finished with “{lead}”?'), dropped: N_('Give up “{lead}”?'), waiting: N_('Let “{lead}” wait?'), ready: N_('Keep looking into “{lead}”?'),
+  'needs-human': N_('Take over “{lead}” yourself?'), blocked: N_('Put “{lead}” on hold?'),
+};
+const LEAD_YES = {
+  done: [N_('Yes, it is finished'), N_('No later round looks into it.')], dropped: [N_('Yes, give it up'), N_('No later round looks into it.')],
+  waiting: [N_('Yes, wait'), N_('No round looks into it until then.')], ready: [N_('Yes, keep looking'), N_('A later round looks into it again.')],
+  'needs-human': [N_('Yes, I will'), N_('It moves to “Things only you can do”.')], blocked: [N_('Yes, put it on hold'), N_('No round looks into it.')],
+};
+const LEAD_NO = {
+  ready: N_('It stays ready: a later round looks into it.'), waiting: N_('It keeps waiting, as now.'), 'needs-human': N_('It stays with you, under “Things only you can do”.'),
+  blocked: N_('It stays on hold.'), done: N_('It stays finished.'), dropped: N_('It stays given up.'),
+};
+const OUTCOME = {
+  answered: N_('The research says its question is answered.'), partial: N_('The research answered part of it, and there is more to read.'),
+  'not-found': N_('The research searched and found nothing.'), blocked: N_('What is left needs you: a sign-in, a payment or something only the family knows.'),
+};
+
+const and = (xs) => { try { return new Intl.ListFormat(dateLocale()).format(xs); } catch { return xs.join(', '); } };
+/** Free text shortened at a word for a heading. */
+const brief = (s, max = 110) => { const x = String(s || '').replace(/\s+/g, ' ').trim(); if (x.length <= max) return x; const cut = x.slice(0, max); return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), max / 2)).replace(/[\s,;:(–—-]+$/u, '')}…`; };
+/** An agent's text with people by name (as links) and addresses that can be tapped. */
+const rich = (s) => String(s ?? '').split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:)\]])/).map((x, i) => (i % 2 ? html`<a href="${x}" target="_blank" rel="noopener noreferrer">${brief(x.replace(/^https?:\/\/(www\.)?/, ''), 60)}</a>` : linkIds(x)));
+/** The same without links, for headings. */
+const plainNames = (s) => String(s ?? '').replace(/\b([A-Z]{0,3}-?[A-Z]?\d{1,19})\b/g, (m) => { const p = D.person(m); return p ? D.displayName(p) : m; });
+const button = (act, id, label, does, main = false) => html`<button type="button" class="q-answer${main ? ' main' : ''}" data-act="${act}" data-id="${id}"><span>${label}</span><small>${does}</small></button>`;
+const line = (label, text) => (text ? html`<p class="q-line"><strong>${label}</strong> ${text}</p>` : '');
+const when = (iso) => (iso ? new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '');
+
+export function queueParts({ plan, groups, orchestrator: o, queue }) {
+  const { views = {}, cards = {} } = queue || {};
+  const areas = arr(plan?.areas);
+  const areaById = Object.fromEntries(areas.map((a) => [a.id, a]));
+  const leads = areas.flatMap((a) => arr(a.leads).map((l) => ({ ...l, area: a })));
+  const leadById = Object.fromEntries(leads.map((l) => [l.id, l]));
+  const groupById = Object.fromEntries(arr(groups).map((g) => [g.group, g]));
+  const sourceById = Object.fromEntries(arr(o.sources).map((s) => [s.id, s]));
+  const nameOf = (id) => cards[id]?.name || id || '';
+
+  // ---------- the pieces of a card ----------
+  const life = (c) => (c.born || c.died ? `${c.born || '?'}–${c.died || (c.deceased ? '?' : '')}` : '');
+  /** Who someone is: years, and the partner and children, or else the parents, that tell them apart. */
+  const who = (ids) => arr(ids).filter((id) => cards[id]).slice(0, 6).map((id, i, all) => {
+    const c = cards[id], kids = c.children;
+    const kin = [
+      c.partners.length ? t(c.partners.every((x) => x.married) ? N_('married to {names}') : N_('partner of {names}'), { names: and(c.partners.map((x) => x.name)) }) : '',
+      kids.length ? t('parent of {names}', { names: and(kids.length > 5 ? [...kids.slice(0, 4), t('{n} more', { n: kids.length - 4 })] : kids) }) : '',
+      c.parents.length && (!c.partners.length || !kids.length) ? t('child of {names}', { names: and(c.parents) }) : '',
+    ].filter(Boolean);
+    return html`<p class="q-who"><a href="#/person/${encodeURIComponent(c.id)}">${c.name}</a>${life(c) ? `, ${life(c)}` : ''}${all.length < 3 && kin.length ? ` · ${kin.join(', ')}` : ''}</p>`;
+  });
+  const value = (x, side) => {
+    const v = x[side];
+    if (x.date) return v ? formatDate(v) : '';
+    if (x.field === 'sex') return v === 'M' ? t('male') : v === 'F' ? t('female') : t('unknown');
+    if (x.field === 'deceased') return v ? t('yes') : t('no');
+    return x.field === 'birthPlace' || x.field === 'deathPlace' ? tidy(v) : v || '';
+  };
+  const compare = (rows, [left, right], sure = true) => (rows.length ? html`<dl class="q-compare${sure ? '' : ' even'}">${rows.map(([label, a, b]) => html`${label ? html`<dt>${label}</dt>` : ''}<dd><small>${left}</small><strong>${a || t('nothing')}</strong></dd><dd><small>${right}</small><strong>${b || t('nothing')}</strong></dd>`)}</dl>` : '');
+  const marriageText = (m) => [m?.date ? formatDate(m.date) : '', m?.place ? tidy(m.place) : ''].filter(Boolean).join(', ');
+  const spouseText = (s) => `${s.name}${s.born?.year ? ` (${t('b. {date}', { date: formatDate(s.born) })})` : ''}`;
+  /** A change without the parts the tree has already; one it has whole stays as it is, to say so. */
+  const news = (c) => (!c || c.same ? c : { ...c, fields: c.fields.filter((x) => !x.same), spouse: c.spouse?.same ? null : c.spouse, marriage: c.marriage?.same ? null : c.marriage });
+  const changeRows = (c, person) => {
+    const n = c.fields.length + (c.spouse ? 1 : 0) + (c.marriage ? 1 : 0);
+    return [
+      ...c.fields.map((x) => [n > 1 ? t(FIELD[x.field][1]) : '', value(x, 'from'), value(x, 'to')]),
+      ...(c.spouse ? [[n > 1 ? t('Partner') : '', c.spouse.same ? c.spouse.name : and(arr(cards[person]?.partners).map((x) => x.name)) || t('no partner'), spouseText(c.spouse)]] : []),
+      ...(c.marriage ? [[n > 1 ? t('Marriage') : '', marriageText(c.marriage.from), marriageText(c.marriage.to)]] : []),
+    ];
+  };
+  /** The record: its picture, its words, where it is, and how sure the match is. */
+  const evidence = (f, { confidence = f?.confidence, urls = [] } = {}) => {
+    const links = arr(f?.sources).length ? sourcesList(f.sources) : urls.length ? html`<ul class="finding-sources">${urls.map((u) => html`<li>${rich(u)}</li>`)}</ul>` : '';
+    return html`<div class="q-evidence">
+      ${arr(f?.images).slice(0, 4).map((im) => html`<button type="button" class="finding-image" data-full="${D.mediaUrl(im)}" data-title="${im.caption || f.title || ''}" data-caption="${String(imageCaption(im, f))}"><img src="${D.thumbUrl(im, 'lg')}" alt="${im.caption || f.title || ''}" loading="lazy" decoding="async"><span>${t('Tap to enlarge')}</span></button>`)}
+      ${f?.quote ? html`<blockquote class="finding-quote" lang="und">${f.quote}</blockquote>` : ''}
+      ${links}
+      ${SURE[confidence] ? html`<p>${t(SURE[confidence][1])}</p>` : ''}
+      ${f?.secondaryOnly ? html`<p>${t('It rests only on other people’s family trees, not on a record.')}</p>` : ''}
+      ${f?.notOpened ? html`<p class="rs-warn">${t('The research did not open every page it names here, so check the link.')}</p>` : ''}</div>`;
+  };
+  const notes = (...parts) => { const ps = [...new Set(parts.filter(Boolean).map((x) => String(x).trim()))]; return ps.length ? html`<details class="q-notes"><summary>${t('The researcher’s own notes')}</summary>${ps.map((x) => html`<p>${rich(x)}</p>`)}</details>` : ''; };
+  const answers = (...bs) => html`<div class="q-answers">${bs}</div>`;
+  const textBox = (id, label) => html`<label class="q-text">${label}<textarea class="q-ta" id="q-ta-${id}" rows="3" maxlength="4000"></textarea></label>`;
+
+  // ---------- one kind at a time: { ask, sub, body } ----------
+  const treeFix = (p, v) => {
+    const x = p.payload || {}, c = news(v.change), f = v.finding, name = nameOf(x.person);
+    // a marriage to a partner the tree has: say which one
+    const about = v.change?.spouse?.same ? [...v.people, x.change.spouse] : v.people;
+    const conflict = x.conflict || f?.conflictsWith;
+    const sure = SURE[x.confidence || f?.confidence]?.[0];
+    const sub = (...xs) => [...xs, sure ? t(sure) : ''].filter(Boolean).join(' · ');
+    const personPage = `#/person/${encodeURIComponent(cards[x.person]?.id || x.person || '')}`;
+    if (!c) {
+      // no correction worked out: the researcher's words are all there is, so they are shown
+      return { ask: x.person && cards[x.person] ? t('Is something wrong in the tree about {name}?', { name }) : plainNames(p.title), sub: sub(x.person ? f?.title || '' : and(v.people.map(nameOf))),
+        body: html`${who(v.people)}${conflict ? html`<p>${rich(conflict)}</p>` : f?.description ? html`<p>${rich(f.description)}</p>` : ''}${evidence(f, x)}${notes(conflict && f?.description, x.note, x.reason, x.why)}
+          ${answers(button('approve', p.id, t('Yes, I’ll correct it myself'), x.person ? t('It leaves this list. Nothing changes until you edit the person’s page.') : t('It leaves this list. Nothing changes until you edit the people yourself.'), true), button('reject', p.id, t('No, keep the tree as it is'), t('Nothing in the tree changes.')))}` };
+    }
+    const n = c.fields.length, one = n === 1 && !c.spouse && !c.marriage ? c.fields[0] : null;
+    const rows = changeRows(c, x.person);
+    const ask = c.spouse && !c.spouse.same
+      ? t(c.spouse.sex === 'M' ? N_('Add {spouse} as the husband of {name}?') : c.spouse.sex === 'F' ? N_('Add {spouse} as the wife of {name}?') : N_('Add {spouse} as the partner of {name}?'), { spouse: c.spouse.name, name })
+      : one ? t(value(one, 'from') ? N_('Correct {what} of {name}?') : N_('Add {what} of {name}?'), { what: t(FIELD[one.field][0]), name })
+        : c.marriage && !n ? t(c.marriage.from ? N_('Correct the marriage of {name}?') : N_('Add the marriage of {name}?'), { name })
+          : t('Correct {n} details about {name}?', { n: rows.length, name });
+    const subLine = c.same ? t('The tree says this already') : c.spouse && !c.spouse.same ? (c.marriage ? t('Married {when}', { when: marriageText(c.marriage.to) }) : '') : one ? `${value(one, 'from') || t('nothing')} → ${value(one, 'to') || t('nothing')}` : '';
+    const undo = t('The tree is corrected now. You can undo it in the change log.');
+    let yes;
+    if (c.same) yes = [button('accept-only', p.id, t('OK, take it off the list'), t('The tree says this already, so nothing changes.'), true)];
+    else if (c.families.length) {
+      // the only parent of children in the tree: the answer says whose parent the new partner is
+      yes = [...c.families.map((fam, i) => html`<button type="button" class="q-answer${i ? '' : ' main'}" data-act="approve" data-id="${p.id}" data-family="${fam.id}"><span>${t('Yes, and {spouse} is the other parent of {children}', { spouse: c.spouse.name, children: and(fam.children) })}</span><small>${undo}</small></button>`),
+        html`<button type="button" class="q-answer" data-act="approve" data-id="${p.id}" data-family="new"><span>${t('Yes, but not the parent of these children')}</span><small>${t('{spouse} is added as a partner, in a family of their own.', { spouse: c.spouse.name })} ${undo}</small></button>`];
+    } else yes = [button('approve', p.id, one && value(one, 'to') && !['deceased', 'about'].includes(one.field) ? t(value(one, 'from') ? N_('Yes, change it to {value}') : N_('Yes, add {value}'), { value: value(one, 'to') }) : c.spouse && !c.spouse.same ? t('Yes, add {spouse}', { spouse: c.spouse.name }) : t('Yes, correct the tree'), undo, true)];
+    const from = one ? value(one, 'from') : '';
+    return { ask, sub: sub(subLine), body: html`${who(about)}${compare(rows, [t('In the tree now'), t('The record says')])}
+      ${c.families.length ? html`<p>${t('{name} is the only parent of {children} in the tree. Say whether {spouse} is their other parent.', { name, children: and(c.families.flatMap((fam) => fam.children)), spouse: c.spouse.name })}</p>` : ''}
+      ${evidence(f, x)}${notes(conflict, f?.description)}
+      ${answers(yes, c.same ? '' : button('reject', p.id, from && !['deceased', 'about'].includes(one.field) ? t('No, keep {value}', { value: from }) : t('No, keep the tree as it is'), t('Nothing in the tree changes.')), c.same ? '' : button('accept-only', p.id, t('Yes, but I’ll correct it myself'), t('It leaves this list. Nothing changes until you edit the person’s page.')))}
+      <p class="q-line"><a href="${personPage}">${t('Open {name}’s page', { name })}</a></p>` };
+  };
+
+  const checkFinding = (p, v) => {
+    const x = p.payload || {}, f = v.finding, r = x.secondReading ? x.reading || {} : null;
+    const name = nameOf(x.person), title = f?.title || x.title || p.title;
+    const read = findingDate(r?.date), said = findingDate(f?.date);
+    const differs = r && !x.readingAgrees;
+    const found = r && r.found !== false;
+    const dates = differs && found && read?.day && said?.day && formatDate(read) !== formatDate(said);
+    const ask = dates && f.kind === 'event' && EVENT_ASK[f.eventType] ? t(EVENT_ASK[f.eventType], { name, a: said.year === read.year && said.month === read.month ? `${said.day}${language() === 'da' ? '.' : ''}` : formatDate(said), b: formatDate(read) }) : t('Is this right: “{title}”?', { title });
+    const missing = arr(x.missing).filter((k) => MISSING[k]).map((k) => t(MISSING[k]));
+    const rows = [];
+    if (differs && found) {
+      if (said && read && formatDate(said) !== formatDate(read)) rows.push([t('Date'), formatDate(said), formatDate(read)]);
+      if (arr(x.differs).some((d) => /^the name/.test(d))) rows.push([t('Name'), name, r.name]);
+      if (arr(x.differs).some((d) => /^the place/.test(d))) rows.push([t('Place'), f?.place, r.place || r.residence]);
+    }
+    const oneDate = rows.length === 1 && rows[0][0] === t('Date');
+    const said2 = [r?.name, r?.date?.raw || r?.date?.iso, r?.place].filter(Boolean).join(', ');
+    return { ask, sub: differs ? (found ? t('Two readings of the record disagree') : t('A second reading did not find it in the picture')) : missing.length ? t('Not on the web page: {what}', { what: and(missing) }) : '',
+      body: html`${who(x.person ? [x.person] : [])}
+        ${missing.length ? html`<p>${t('The research opened the web page again and did not find {what} on it. The page may only show a picture, or it may be the wrong page.', { what: and(missing) })}</p>` : ''}
+        ${differs ? html`<p>${found ? t('Claude read the picture twice, the second time without knowing the first answer, and the two disagree. Look at the picture and say if the first is right.') : t('Claude looked at the picture a second time, without knowing the first answer, and did not find this person in it.')}</p>` : ''}
+        ${r && x.readingAgrees ? html`<p>${t('A second reading of the picture says the same: {text}.', { text: said2 })}</p>` : ''}
+        ${rows.length ? compare(oneDate ? [['', rows[0][1], rows[0][2]]] : rows, [t('First reading'), t('Second reading')], false) : ''}
+        ${evidence(f, { urls: arr(x.urls) })}${notes(f?.description, r?.transcription, r?.notes)}
+        ${answers(button('approve', p.id, dates ? t('{value} is right', { value: formatDate(said) }) : t('Yes, it is right'), x.person ? t('The finding stays on {name}’s page. The tree does not change.', { name }) : t('The finding stays. The tree does not change.'), true),
+          button('reject', p.id, t('No, it is wrong'), x.person ? t('The finding is marked as wrong on {name}’s page. The tree does not change.', { name }) : t('The finding is marked as wrong. The tree does not change.')))}` };
+  };
+
+  const question = (p) => {
+    const x = p.payload || {}, q = plainNames(x.question || p.title), l = leadById[x.lead];
+    const short = brief(q, 130);
+    return { ask: short, opened: short === q ? null : t('Can you help with this?'), sub: l ? t('About: {what}', { what: l.title }) : '',
+      body: html`${short === q ? '' : html`<p>${rich(x.question)}</p>`}${x.why ? line(t('Why it matters:'), rich(x.why)) : ''}${x.where ? line(t('Where:'), rich(x.where)) : ''}${l ? who(l.people) : ''}
+        ${textBox(p.id, t('Your answer'))}
+        ${answers(button('answer', p.id, t('Send my answer'), t('The next research round gets to read it. The tree does not change.'), true), button('reject', p.id, t('I can’t help with this'), t('It leaves this list and is not asked again.')))}` };
+  };
+
+  const leadState = (p) => {
+    const x = p.payload || {}, l = leadById[x.lead], to = LEAD_ASK[x.state] ? x.state : null;
+    const title = l?.title || p.title;
+    const until = x.waitUntil ? formatDate(findingDate({ iso: x.waitUntil })) : '';
+    const summary = groupById[x.group]?.summary;
+    const why = x.why ? rich(x.why) : OUTCOME[x.outcome] ? t(OUTCOME[x.outcome]) : '';
+    return { ask: to === 'waiting' && until ? t('Let “{lead}” wait until {date}?', { lead: title, date: until }) : to ? t(LEAD_ASK[to], { lead: title }) : plainNames(p.title), sub: l?.area?.title || '',
+      body: html`${why ? html`<p>${why}</p>` : ''}${summary ? line(t('What was found:'), rich(summary)) : ''}${l?.why ? line(t('Why it was looked into:'), rich(l.why)) : ''}${l ? who(l.people) : ''}
+        ${answers(button('approve', p.id, to ? t(LEAD_YES[to][0]) : t('Yes'), to ? t(LEAD_YES[to][1]) : t('The plan is changed.'), true), button('reject', p.id, t('No, leave it as it is'), LEAD_NO[l?.state] ? t(LEAD_NO[l.state]) : t('The plan does not change.')))}` };
+  };
+
+  const newLead = (p) => {
+    const x = p.payload || {}, title = plainNames(x.title || String(p.title).replace(/^New lead:\s*/i, ''));
+    // "Open question from <group>" says only where it came from; a title cut short is whole in why
+    const why = String(x.why || '').replace(/\s*\(open question from [^)]*\)\s*$/i, '').replace(/^Open question from \S+$/i, '').trim();
+    const area = areaById[x.area], summary = groupById[x.from]?.summary;
+    const cut = /…$/.test(title) && why.startsWith(String(x.title).replace(/[\s…]+$/, ''));
+    return { ask: title, opened: cut ? t('Should the research look into this?') : null, sub: '',
+      body: html`${why ? html`<p>${rich(why)}</p>` : ''}${x.where ? line(t('Where:'), rich(x.where)) : ''}${who(x.people)}${area?.question ? line(t('Part of:'), html`${area.title}. ${rich(area.question)}`) : ''}${summary ? notes(summary) : ''}
+        ${answers(button('approve', p.id, t('Yes, look into it'), t('It joins the plan, last in line; a later round takes it up. The tree does not change.'), true), button('reject', p.id, t('No, leave it out'), t('It is not added to the plan.')))}` };
+  };
+
+  const sourceReview = (p) => {
+    const x = p.payload || {}, s = sourceById[x.source], name = s?.name || x.source || p.title;
+    const refused = Boolean(x.reason || x.until), off = s?.access === 'forbidden';
+    const until = s?.blocked_until || x.until;
+    const blocked = s?.state === 'blocked';
+    return { ask: refused ? t('{site} turned the research away. Try again later?', { site: name }) : t('May the research keep using {site}?', { site: name }), sub: refused ? (blocked && until ? t('Paused until {when}', { when: when(until) }) : t('No longer paused')) : t('Used for the first time'),
+      body: html`<p>${refused ? t('The website refused to answer ({reason}), often because it was asked too much too fast. The research stopped at once.', { reason: x.reason || t('no reason given') }) : t('The research opened this website for the first time. Until you answer, it goes slowly there: few pages, with a pause between them.')}</p>
+        ${s?.url ? html`<p class="q-line"><a href="${s.url}" target="_blank" rel="noopener noreferrer">${t('Open the website')}</a> · <a href="#src-${s.id}" data-src="${s.id}">${t('Its limits')}</a></p>` : ''}
+        ${answers(button('approve', p.id, refused ? t('Yes, try again later') : t('Yes, keep using it'), refused ? (blocked ? t('The research leaves it alone until the pause is over.') : t('The research may use it again.')) : t('With the same careful limits. You can change them under Sources.'), !off),
+          button('reject', p.id, t('No, stop using it'), t('No round opens it again. You can change this under Sources.')))}` };
+  };
+
+  const other = (p, v) => {
+    const x = p.payload || {};
+    return { ask: plainNames(p.title), sub: and(v.people.map(nameOf)),
+      body: html`${who(v.people)}${[x.conflict, x.reason, x.why, x.note, x.text].filter(Boolean).map((s) => html`<p>${rich(s)}</p>`)}${x.where ? line(t('Where:'), rich(x.where)) : ''}
+        ${answers(button('approve', p.id, t('Yes'), t('Your answer is noted and it leaves this list. Nothing else changes.'), true), button('reject', p.id, t('No'), t('Your answer is noted and it leaves this list. Nothing else changes.')))}` };
+  };
+
+  const byAgent = (p, v) => {
+    const x = p.payload || {}, f = v.finding, name = nameOf(x.person), yes = p.state === 'approved';
+    const done = v.changed;
+    const back = button('reopen', p.id, t('No, let me decide'), t('It goes back to the list above, for you to answer.'));
+    const at = html`<p class="q-line muted">${t('Decided {when}.', { when: when(p.decided_at) })}${p.note ? html` ${rich(p.note)}` : ''}</p>`;
+    if (p.kind === 'check-finding') {
+      const title = f?.title || x.title || p.title;
+      return { ask: yes ? t('Claude says this is right: “{title}”. Agree?', { title }) : t('Claude says this is wrong: “{title}”. Agree?', { title }), sub: name,
+        body: html`${who(v.people)}${at}${evidence(f, { urls: arr(x.urls) })}${notes(f?.description, x.reading?.transcription, x.reading?.notes)}
+          ${answers(button('confirm', p.id, t('Yes, I agree'), yes ? t('The finding stays on {name}’s page. The tree does not change.', { name }) : t('The finding is marked as wrong on {name}’s page. The tree does not change.', { name }), true), back)}` };
+    }
+    if (done?.undone) {
+      return { ask: t('You undid what Claude changed about {name}', { name }), sub: '', body: html`${who(v.people)}${at}${answers(button('confirm', p.id, t('OK, take it off the list'), t('Nothing in the tree changes, and this leaves the list.'), true))}` };
+    }
+    if (done) {
+      const rows = done.fields.filter((r) => FIELD[r.field]).map((r) => [t(FIELD[r.field][1]), value(r, 'from'), value(r, 'to')]);
+      return { ask: done.spouse ? t('Claude added {spouse} to the family of {name}. Is that right?', { spouse: done.spouse, name }) : t('Claude corrected the tree about {name}. Is that right?', { name }), sub: rows.length === 1 ? `${rows[0][0]}: ${rows[0][1] || t('nothing')} → ${rows[0][2] || t('nothing')}` : '',
+        body: html`${who(v.people)}${at}${compare(rows, [t('Before'), t('In the tree now')])}${rows.length && !done.spouse && !done.marriage ? '' : html`<p>${arr(x.applied?.lines).map((l) => html`${plainNames(l)}<br>`)}</p>`}
+          ${evidence(f, x)}${notes(x.conflict, f?.description)}
+          ${answers(button('confirm', p.id, t('Yes, that is right'), t('The tree stays as Claude left it, and this leaves the list.'), true),
+            html`<a class="q-answer" href="#/admin/log?person=${encodeURIComponent(cards[x.person]?.id || x.person || '')}"><span>${t('No, undo it')}</span><small>${t('Opens the change log, where you press Undo.')}</small></a>`)}` };
+    }
+    return { ask: yes ? t('Claude agreed that the tree is wrong about {name}. Do you?', { name }) : t('Claude kept the tree as it is for {name}. Agree?', { name }), sub: f?.title || '',
+      body: html`${who(v.people)}${at}${v.change ? compare(changeRows(news(v.change), x.person), [t('In the tree now'), t('The record says')]) : x.conflict ? html`<p>${rich(x.conflict)}</p>` : ''}${evidence(f, x)}${notes(v.change && x.conflict, f?.description)}
+        ${answers(button('confirm', p.id, t('Yes, I agree'), t('Nothing in the tree changes, and this leaves the list.'), true), back)}` };
+  };
+
+  const human = (l) => ({ ask: t('Can you do this: {what}?', { what: plainNames(l.title).replace(/[.?!]+$/, '') }), sub: l.area?.title || '',
+    body: html`<p>${t('The research cannot do this itself: it may take a sign-in, a payment, a letter or a visit.')}</p>${l.how ? line(t('What to do:'), rich(l.how)) : ''}${l.where ? line(t('Where:'), rich(l.where)) : ''}${l.why ? line(t('Why it matters:'), rich(l.why)) : ''}${who(l.people)}${notes(l.plannerNote, l.stateNote)}
+      ${textBox(`l-${l.id}`, t('What you found, if anything'))}
+      ${answers(button('lead-done', l.id, t('Done, carry on'), t('A later round looks into it again and reads what you wrote.'), true), button('lead-drop', l.id, t('Drop it'), t('No later round looks into it. The tree does not change.')))}` });
+
+  // ---------- the list ----------
+  const MAKE = { 'tree-fix': treeFix, 'check-finding': checkFinding, question, 'lead-state': leadState, 'new-lead': newLead, 'source-review': sourceReview };
+  const row = (id, kind, { ask, opened = null, sub, body }) => html`<li><details class="q-card k-${kind}" id="${id}"><summary><span class="q-ask${opened ? ' q-short' : ''}">${ask}</span>${opened ? html`<span class="q-ask q-opened">${opened}</span>` : ''}${sub ? html`<span class="q-sub">${sub}</span>` : ''}</summary><div class="q-body">${body}</div></details></li>`;
+  const none = { people: [], finding: null, change: null };
+  const item = (p) => row(`q-p${p.id}`, p.kind, (MAKE[p.kind] || other)(p, views[p.id] || none));
+
+  const by = Object.fromEntries(ORDER.map((k) => [k, []]));
+  for (const p of arr(o.proposals)) by[MAKE[p.kind] ? p.kind : 'other'].push(p);
+  by.human = leads.filter((l) => l.state === 'needs-human');
+  by.agent = arr(o.unconfirmed);
+  const todo = ORDER.filter((k) => by[k].length).map((k) => [k, HEADINGS[k], by[k].length]);
+  const count = todo.reduce((n, x) => n + x[2], 0);
+
+  // suggested research, by the area it would join
+  const byArea = (ps) => {
+    const m = new Map();
+    for (const p of ps) { const k = p.payload?.area || ''; if (!m.has(k)) m.set(k, []); m.get(k).push(p); }
+    return [...m].sort((a, b) => b[1].length - a[1].length).map(([id, list]) => html`<h3 class="q-area">${areaById[id]?.title || id || t('Other')} <span class="muted small">${plural(list.length, 'suggestion')}</span></h3><ul class="q-list">${list.map(item)}</ul>`);
+  };
+  const content = html`<div class="q-said" role="status" hidden></div>
+    ${count ? '' : html`<p class="muted">${t('Nothing waits for you.')}</p>`}
+    ${todo.length > 1 ? html`<p class="rs-jump">${todo.map(([k, label, n]) => html`<a class="chip" href="#q-${k}" data-to="q-${k}">${t(label)} <span class="muted">${n}</span></a>`)}</p>` : ''}
+    ${todo.map(([k, label, n]) => html`<section class="rs-qgroup" id="q-${k}"><h2>${t(label)} <span class="muted small">${n}</span></h2>
+      ${k === 'new-lead' ? byArea(by[k]) : html`<ul class="q-list">${by[k].map((x) => (k === 'human' ? row(`q-l-${x.id}`, k, human(x)) : k === 'agent' ? row(`q-p${x.id}`, k, byAgent(x, views[x.id] || none)) : item(x)))}</ul>`}</section>`)}`;
+  return { html: content, todo, count };
+}
+
+/** What is open and typed in the page, by id; call the result once it is drawn again. */
+export function keepTyped(root) {
+  const open = [...root.querySelectorAll('details[open][id]')].map((d) => d.id);
+  const typed = [...root.querySelectorAll('textarea.q-ta')].filter((x) => x.value).map((x) => [x.id, x.value]);
+  return () => {
+    root.querySelectorAll('details[id]').forEach((d) => { if (open.includes(d.id)) d.open = true; });
+    for (const [id, v] of typed) { const x = root.querySelector(`#${CSS.escape(id)}`); if (x) x.value = v; }
+  };
+}
+
+export function bindQueue(root, act) {
+  bindFindingImages(root);
+  const post = (id, what, body = {}) => api(`/api/admin/research/proposals/${encodeURIComponent(id)}/${what}`, { method: 'POST', body });
+  const lead = (id, body) => api(`/api/admin/research/leads/${encodeURIComponent(id)}`, { method: 'PUT', body });
+  // a tree fix that corrected the tree: load the tree again, so the person pages show it
+  const decide = async (id, what, body) => { const r = await post(id, what, body); if (r?.applied?.lines?.length || r?.kind === 'check-finding') { await loadTree(); await refreshOverlay(); } return r; };
+  const said = (r) => (r?.applied?.lines?.length ? t('The tree is corrected. You can undo it in the change log.') : t('Saved. The tree is unchanged.'));
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('.q-answers button[data-act]');
+    if (!b) return;
+    const { act: a, id, family } = b.dataset;
+    const card = b.closest('.q-card'), box = card.querySelector('.q-ta');
+    const text = box?.value.trim() || '';
+    if (a === 'answer' && !text) { box.focus(); box.placeholder = t('Write your answer here first'); return; }
+    card.querySelectorAll('.q-answers button').forEach((x) => { x.disabled = true; });
+    const go = (fn, msg) => act(fn, msg, card);
+    if (a === 'approve') go(() => decide(id, 'approve', family ? { family } : {}), said);
+    else if (a === 'reject') go(() => decide(id, 'reject', text ? { note: text } : {}), said);
+    else if (a === 'accept-only') go(() => decide(id, 'approve', { apply: false }), said);
+    else if (a === 'answer') go(() => decide(id, 'approve', { note: text }), t('Thank you. The next research round gets your answer.'));
+    else if (a === 'confirm') go(() => decide(id, 'confirm'), t('Confirmed.'));
+    else if (a === 'reopen') go(() => post(id, 'reopen'), t('It is back on the list, for you to answer.'));
+    else if (a === 'lead-done') go(() => lead(id, { state: 'ready', ...(text ? { answer: text } : {}) }), t('Saved. A later round carries on with it.'));
+    else if (a === 'lead-drop') go(() => lead(id, { state: 'dropped' }), t('Dropped. The plan no longer includes it.'));
+  });
+}
