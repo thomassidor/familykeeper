@@ -1,7 +1,8 @@
 name: Image
 # The container image, published to ghcr.io/thomassidor/familykeeper for every version tag (v1.2.3 gives
 # the tags 1.2.3, 1.2 and latest), for amd64 and arm64. A hosting platform pulls it by tag; the CI
-# workflow's docker job is what tests it.
+# workflow's docker job is what tests it, on the push to main. A tag gets no CI run of its own, so tag a
+# commit of main.
 on:
   push:
     tags: ['v*']
