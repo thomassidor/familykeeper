@@ -10,7 +10,7 @@ import * as S from '../core/research/store.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import { fetchForTask } from '../core/research/fetcher.mjs';
 import { callTool } from '../core/research/tools.mjs';
-import { verifyFindings, planAfterRound, missingIn, norm, planParts, PLAN_PART_CHARS } from '../core/research/review.mjs';
+import { verifyFindings, checkRound, planAfterRound, missingIn, norm, planParts, PLAN_PART_CHARS } from '../core/research/review.mjs';
 import { installAgents } from '../core/research/agents.mjs';
 import { tmpdir, apiClient } from './helpers.mjs';
 
@@ -101,6 +101,56 @@ test('the verifier re-opens cited pages within the limits and flags findings the
   const out = await callTool(db, 'verify_round', {});
   assert.match(out.text, /2 finding\(s\) checked against their pages, 1 backed up, 1 to check/);
   assert.ok(db.auditLog(20).some((a) => a.action === 'research.verify'));
+  db.close();
+});
+
+test('verify_round answers while a long check goes on; calling again waits for the same check and opens nothing twice', async () => {
+  const db = demo();
+  const r = await O.startRound(db, { max: 1 });
+  const id = r.tasks[0].id;
+  await fetchForTask(db, { taskId: id, url: `${base}/record/12` });
+  await fetchForTask(db, { taskId: id, url: `${base}/record/13` });
+  await callTool(db, 'record_finding', { task_id: id, person_id: 'I3', title: 'Baptised 1875', kind: 'event', date: { iso: '1875-05-02' }, quote: 'Carl, son of Bo Example and Anna', confidence: 'confirmed', sources: [{ title: 'Parish book', url: `${base}/record/12` }] });
+  await callTool(db, 'record_finding', { task_id: id, person_id: 'I1', title: 'Buried 1901', kind: 'event', date: { iso: '1901' }, quote: 'Anna Example, aged 51', confidence: 'probable', sources: [{ title: 'Burials', url: `${base}/record/13` }] });
+  await callTool(db, 'finish_task', { task_id: id, summary: 'Found the baptism.' });
+  // an archive slow enough that the check outlasts the first calls
+  S.upsertSource(db, { ...S.getSource(db, 'demo-archive'), policy: { ...S.getSource(db, 'demo-archive').policy, minIntervalSec: 1 } });
+  const before = hits.length;
+  const verify = (args = {}, verifyWaitMs = 20) => callTool(db, 'verify_round', args, { verifyWaitMs });
+
+  const started = Date.now();
+  const first = await verify();
+  assert.equal(first.isError, undefined, first.text);
+  assert.match(first.text, new RegExp(`^Still checking round ${r.round}: 0 of 2 finding\\(s\\) done, up to about 1 min left`));
+  assert.match(first.text, new RegExp(`Call verify_round with round_id ${r.round} again`));
+  // two at once, as after a lost connection, and one that asks for a new check, all get the running one
+  for (const x of await Promise.all([verify(), verify(), verify({ again: true })])) assert.match(x.text, /^Still checking/);
+  assert.ok(Date.now() - started < 900, 'the calls did not wait for the check');
+  assert.equal(db.auditLog(50).filter((a) => a.action === 'research.verify').length, 0);
+
+  const done = await verify({ round_id: r.round }, 15000);
+  assert.match(done.text, /2 finding\(s\) checked against their pages, 1 backed up, 1 to check/);
+  assert.equal(hits.length - before, 2, 'each page is opened once, however many calls');
+  // the answer can be had again, if it was lost
+  assert.equal((await verify()).text, done.text);
+  assert.equal(hits.length - before, 2);
+  assert.equal(db.auditLog(50).filter((a) => a.action === 'research.verify').length, 1);
+  // once more, when asked
+  assert.match((await verify({ again: true }, 15000)).text, /2 finding\(s\) checked/);
+  assert.equal(hits.length - before, 4);
+  db.close();
+});
+
+test('a check that failed says so, and the next call starts it afresh', async () => {
+  const db = demo();
+  const r = await O.startRound(db, { max: 1 });
+  await callTool(db, 'finish_task', { task_id: r.tasks[0].id, summary: 'Nothing.' });
+  const real = db.audit;
+  db.audit = () => { throw new Error('disk full'); };
+  await assert.rejects(checkRound(db, r.round), /disk full/);
+  db.audit = real;
+  assert.deepEqual((await checkRound(db, r.round)).result.checked, 0);
+  await assert.rejects(checkRound(demo(), null), /which round/);
   db.close();
 });
 
