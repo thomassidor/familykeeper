@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.1 (2026-12-22)
+
+No database change.
+
+- **A second reading looks for the right entry.** A finding can rest on somebody else's entry, as when a child's
+  baptism names the grandfather. The reader was asked for the person the finding is about, did not find them, and a
+  good finding looked doubtful. A researcher can now say whose entry the image shows (`entry` in `record_finding`),
+  and the reader is asked for that one. If it is not said, the reader may take an entry that only names the person.
+- A relative given as a first name and a surname counts as named. Before, only a whole name did, and the reader was
+  asked for the wrong person.
+- Readings done earlier keep their result.
+
 ## 0.10.0 (2026-12-22)
 
 No database change.

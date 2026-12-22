@@ -286,17 +286,23 @@ export function queueReadings(db, { round, max = READINGS_PER_ROUND }) {
   return db.raw.prepare("SELECT id, finding FROM research_readings WHERE round_id = ? AND status = 'open' ORDER BY id").all(round);
 }
 
+/** A relative's name as a finding gives it: whole (name), or in parts (given and surname). */
+export const relativeName = (rel) => String(rel?.name || '').trim() || [rel?.given, rel?.surname].map((x) => String(x || '').trim()).filter(Boolean).join(' ');
+
 /**
- * Whose entry a reading looks for: the person the finding is filed on, or, for a finding about a relative
- * (kind "relative"), that relative: the one in the tree when the finding names their id, else a person
- * made from the name the finding gives. Shaped like a tree person ({ name: { full, given, surname }, otherNames }).
+ * Whose entry a reading looks for. When the finding says whose entry its image shows (entry), that one:
+ * a finding can rest on somebody else's entry, as when a child's baptism names the grandfather. Else the
+ * person the finding is filed on, or, for a finding about a relative (kind "relative"), that relative: the
+ * one in the tree when the finding names their id, else a person made from the name the finding gives.
+ * Shaped like a tree person ({ name: { full, given, surname }, otherNames }).
  */
 export function subjectOf(finding, person, tree = null) {
+  const entry = String(finding?.entry || '').trim();
   const rel = finding?.kind === 'relative' ? finding.relative : null;
-  if (!rel) return person;
-  const inTree = rel.inTreeId && tree?.people?.[rel.inTreeId];
+  if (!entry && !rel) return person;
+  const inTree = !entry && rel.inTreeId && tree?.people?.[rel.inTreeId];
   if (inTree) return inTree;
-  const full = String(rel.name || '').trim();
+  const full = entry || relativeName(rel);
   if (!full) return person;
   const words = full.split(/\s+/);
   return { name: { full, given: words.slice(0, -1).join(' ') || words[0], surname: words.length > 1 ? words.at(-1) : '' } };
@@ -324,12 +330,14 @@ export async function readingJob(db, id, { crop = null } = {}) {
 
 This image is a record kept by a family history project. Find the entry about **${name}**${p?.otherNames?.length ? ` (also written ${p.otherNames.map((o) => o.full || o).slice(0, 3).join(', ')})` : ''}, and transcribe it.
 Names in old records are often spelled differently, in another language or abbreviated. If several
-entries could be theirs, take the one that fits best and say why in notes.
+entries could be theirs, take the one that fits best and say why in notes. If no entry is about them but
+one names them (as a parent, spouse or godparent, say), take that one: name is then whose entry it is, and
+they go in relatives.
 To read small writing, call get_reading again with crop (fractions of the image).${area ? `
 The entry may be near left ${area.left}, top ${area.top}, width ${area.width}, height ${area.height}; look elsewhere too if it is not.` : ''}
 
 Answer with record_reading (reading_id ${r.id}):
-- found: whether you found an entry that could be theirs
+- found: whether you found an entry that could be theirs, or one that names them
 - name: the name as written; event: what the entry records (baptism, birth, marriage, death, burial, census, …)
 - date: the date of that event, as written (raw) and as YYYY-MM-DD, YYYY-MM or YYYY (iso)
 - otherDates: every other date the entry gives, each with what it is (a birth with a baptism, a burial
@@ -344,7 +352,8 @@ Write only what the image shows. Leave out what you cannot read rather than gues
 /**
  * Compare a reading with its finding. Returns { agree: bool, differs: [what], unreadable: bool }.
  * Date: the years must match, and the full dates where both have them; name: a given name or surname
- * of the person (accents and case aside) must be in the name read; place: the places must share a word.
+ * of the person (accents and case aside) must be in the name read, or, for a fact or a relative whose
+ * finding does not say whose entry it is, in the name of somebody the entry names; place: the places must share a word.
  */
 export function compareReading(finding, person, reading) {
   if (!reading?.found) return { agree: false, differs: ['not found on the image'], unreadable: true };
@@ -361,7 +370,8 @@ export function compareReading(finding, person, reading) {
       if (ff.length && rf.length && !ff.some((a) => rf.some((b) => a.iso === b.iso))) differs.push(`the date (${rf[0].iso} on the image, ${ff[0].iso} in the finding)`);
     }
   }
-  const read = ` ${fold(reading.name)} `;
+  const named = !finding.entry && ['fact', 'relative'].includes(finding.kind) ? (reading.relatives || []).map((x) => x?.name) : [];
+  const read = ` ${[reading.name, ...named].filter(Boolean).map(fold).join(' ')} `;
   const names = [person?.name?.given?.split(/\s+/)[0], person?.name?.surname, ...(person?.name?.marriedSurnames || []), ...(person?.otherNames || []).map((o) => o.full || o)]
     .filter(Boolean).flatMap((n) => fold(n).split(' ')).filter((w) => w.length >= 3);
   if (reading.name && names.length && !names.some((w) => read.includes(` ${w} `) || (w.length >= 5 && read.includes(w.slice(0, 5))))) differs.push(`the name ("${reading.name}" on the image)`);

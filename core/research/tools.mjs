@@ -11,7 +11,7 @@ import { policy, personBlocked, agentModel } from './policy.mjs';
 import * as O from './orchestrator.mjs';
 import * as S from './store.mjs';
 import { checkChange } from '../tree-edit.mjs';
-import { PLAN_INPUT } from './review.mjs';
+import { PLAN_INPUT, relativeName } from './review.mjs';
 import { agentProblems } from './agents.mjs';
 import { SET_STATES, planText, leadText, saveLead, whenTaken } from './leads.mjs';
 
@@ -294,7 +294,8 @@ export const researcherTools = [
       title: { type: 'string' }, kind: { type: 'string', enum: ['event', 'fact', 'relative', 'context', 'image'] },
       eventType: { type: 'string' }, date: { type: 'object', properties: { raw: { type: 'string' }, iso: { type: 'string' } } }, place: { type: 'string' },
       description: { type: 'string' }, quote: { type: 'string' },
-      relative: { type: 'object' }, confidence: { type: 'string', enum: CONF }, conflictsWith: { type: 'string', description: 'How the record differs from the tree, for the owner: two or three plain sentences with what the tree says, what the record says and why you trust it. People by name, no ids or field names.' },
+      relative: { type: 'object', description: 'For kind relative: { name, relation, birth, death, inTreeId }; inTreeId when they are in the tree.' },
+      entry: { type: 'string', description: 'Whose entry the first image shows, as the record writes the name, when it is not the entry of the person (or, for kind relative, of the relative): the child whose baptism names a grandfather, the bride whose marriage names a sponsor. A second reader is asked for this entry.' }, confidence: { type: 'string', enum: CONF }, conflictsWith: { type: 'string', description: 'How the record differs from the tree, for the owner: two or three plain sentences with what the tree says, what the record says and why you trust it. People by name, no ids or field names.' },
       change: { type: 'object', description: 'With conflictsWith: the correction this record supports, for the owner to approve in one step. { fields: { birthDate, birthPlace, deathDate, deathPlace, given, surname, marriedSurname, sex, occupation, … }, spouse: "<id in the tree>" or { given, surname, sex, birthDate }, marriage: { date, place }, family: "new" when the spouse is not the parent of the person\'s children already in the tree (a later marriage) }. Dates as 1871-03-02, 1871 or "about 1870". Only what the record shows.' },
       privateDetails: { type: 'boolean' },
       facts: { type: 'array', items: { type: 'object' } }, images: { type: 'array', items: { type: 'string' } },
@@ -341,6 +342,8 @@ export const researcherTools = [
       // a relative who may be living: the finding is marked as having private details
       const pol = policy(db);
       const rel = a.relative || {};
+      if (a.relative && !String(rel.name || '').trim() && relativeName(rel)) finding.relative = { ...rel, name: relativeName(rel) };
+      if (a.kind === 'relative' && images.length && !a.entry && !rel.inTreeId && !relativeName(rel)) notes.push(`it names no relative, so a second reader will be asked for the entry of ${person.name?.full || person_id}; if the image shows somebody else's, record it again with replaces and entry`);
       const relPerson = rel.inTreeId ? tr.people[rel.inTreeId] : null;
       const relBorn = Number(String(rel.birth?.raw ?? rel.birth?.iso ?? rel.birth ?? '').match(/\b(1[5-9]\d\d|20\d\d)\b/)?.[1]) || null;
       const relLiving = (relPerson && personBlocked(pol, relPerson, tr)) || (!rel.death && relBorn && relBorn >= pol.livingCutoffYear && !(relPerson && pol.exceptions.some((e) => e.person === relPerson.id)));
@@ -650,7 +653,7 @@ export const readerTools = [
     name: 'record_reading',
     description: 'Your transcription of the entry (second reading). Only what the image shows; leave out what you cannot read.',
     input: { type: 'object', properties: {
-      reading_id: { type: 'integer' }, found: { type: 'boolean', description: 'Whether you found an entry that could be theirs.' },
+      reading_id: { type: 'integer' }, found: { type: 'boolean', description: 'Whether you found an entry that could be theirs, or one that names them.' },
       name: { type: 'string' }, event: { type: 'string' }, date: { type: 'object', description: 'The date of the event the entry records.', properties: { raw: { type: 'string' }, iso: { type: 'string', description: 'YYYY-MM-DD, YYYY-MM or YYYY' } } },
       otherDates: { type: 'array', description: 'Every other date in the entry (a birth with a baptism, a burial with a death, …).', items: { type: 'object', properties: { what: { type: 'string' }, raw: { type: 'string' }, iso: { type: 'string' } } } },
       place: { type: 'string', description: 'Where the event took place (church or parish), as written.' }, residence: { type: 'string', description: 'Where they lived, as written.' }, relatives: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, relation: { type: 'string' } } } },

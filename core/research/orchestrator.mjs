@@ -276,6 +276,8 @@ ${x.dropped}
 title, kind (event | fact | relative | context | image), eventType (birth, baptism, confirmation, marriage,
 death, burial, emigration, immigration, residence, census, occupation, naturalization, military, religion,
 other), date {raw, iso}, place, description, quote, relative {name, relation, birth, death, inTreeId},
+entry (whose entry the first image shows, as the record writes the name, when it is not the person's or that
+relative's own: the child whose baptism names a grandfather, say; a second reader is asked for that entry),
 confidence, conflictsWith, change (the correction, see rule 4), privateDetails (true if it mentions details of a possibly living relative),
 facts [{type: occupation|residence, person, name, title, original, place, date}], images [names from
 fetch_image], sources [{title, url, repository, citation, accessed}].

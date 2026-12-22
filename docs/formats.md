@@ -171,6 +171,8 @@ Research results go in the database. These files are how they are written and re
 - **`research/<group>.json`**: a research group. Findings per person, each with sources, a
   confidence (`confirmed`, `probable`, `possible`) and optional facts (occupations, homes). The
   research orchestrator writes these. `familykeeper research import` stores one from a file.
+  `entry` says whose entry the first image shows when it is not the person's own (a child whose
+  baptism names a grandfather); a second reading looks for that entry.
   A finding that differs from the tree says how in `conflictsWith`, and may carry the correction the
   record supports in `change`; it becomes a tree fix in the research queue, and approving it makes
   the change in the tree kept in the database:
