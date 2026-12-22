@@ -24,13 +24,13 @@ export async function freePort() {
 }
 
 /**
- * Start `familykeeper serve` on `dbFile` with extra arguments, in `cwd` (where familykeeper.json is looked for). Returns { base, proc, output(), stop() };
+ * Start `familykeeper serve` (or another `command` that serves) on `dbFile` with extra arguments, in `cwd` (where familykeeper.json is looked for). Returns { base, proc, output(), stop() };
  * rejects when the server stops before it listens (with what it printed).
  */
-export async function startServer(dbFile, args = [], { cwd = ROOT, env = {} } = {}) {
+export async function startServer(dbFile, args = [], { cwd = ROOT, env = {}, command = 'serve' } = {}) {
   const { spawn } = await import('node:child_process');
   const port = await freePort();
-  const proc = spawn(process.execPath, [path.join(ROOT, 'bin/familykeeper.mjs'), 'serve', '--db', dbFile, '--port', String(port), ...args], { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const proc = spawn(process.execPath, [path.join(ROOT, 'bin/familykeeper.mjs'), command, '--db', dbFile, '--port', String(port), ...args], { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
   proc.stdout.on('data', (d) => { out += d; });
   proc.stderr.on('data', (d) => { out += d; });

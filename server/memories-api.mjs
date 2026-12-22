@@ -27,7 +27,7 @@ export function createMemoriesApi({ svc, json, readJson }) {
       const person = query.get('person'), photo = query.get('photo');
       if (!person && !photo) return json(res, 400, { error: 'Say whose memories: ?person=<id> or ?photo=<key>.' });
       const rows = person ? memoriesFor(db, 'person', aliasesOf(person)) : memoriesFor(db, 'photo', [photo]);
-      return json(res, 200, { items: rows.map((r) => shownMemory(db, r, who)), canWrite: true });
+      return json(res, 200, { items: rows.map((r) => shownMemory(db, r, who)), canWrite: !who.guest });
     }
     if (parts.length === 1 && m === 'POST') {
       const b = (await readJson(req)) || {};

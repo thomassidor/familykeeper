@@ -1,19 +1,150 @@
 {
   "note": "Where the demo family's places are on the map, so the map works without looking them up (familykeeper places geocode). [lat, lon, kind]",
   "places": {
-    "Bristol, Gloucestershire, England": [51.4545, -2.5879, "town"],
-    "Clifton, Bristol, England": [51.4637, -2.6196, "town"],
-    "Bath, Somerset, England": [51.3811, -2.359, "town"],
-    "Kecskemét, Hungary": [46.9062, 19.6913, "town"],
-    "Szeged, Csongrád, Hungary": [46.253, 20.1414, "town"],
-    "Uppsala, Sweden": [59.8586, 17.6389, "town"],
-    "Sigtuna, Sweden": [59.6173, 17.7236, "town"],
-    "Gävle, Sweden": [60.6749, 17.1413, "town"],
-    "New York, USA": [40.7128, -74.006, "town"],
-    "Cleveland, Ohio, USA": [41.4993, -81.6944, "town"],
-    "Akron, Ohio, USA": [41.0814, -81.519, "town"],
-    "Toledo, Ohio, USA": [41.6528, -83.5379, "town"],
-    "Columbus, Ohio, USA": [39.9612, -82.9988, "town"],
-    "Europe": [50.0, 10.0, "country"]
+    "Bristol, Gloucestershire, England": [
+      51.4545,
+      -2.5879,
+      "town"
+    ],
+    "Clifton, Bristol, England": [
+      51.4637,
+      -2.6196,
+      "town"
+    ],
+    "Bath, Somerset, England": [
+      51.3811,
+      -2.359,
+      "town"
+    ],
+    "Liverpool, Lancashire, England": [
+      53.4084,
+      -2.9916,
+      "town"
+    ],
+    "London, England": [
+      51.5074,
+      -0.1278,
+      "town"
+    ],
+    "Kecskemét, Hungary": [
+      46.9062,
+      19.6913,
+      "town"
+    ],
+    "Szeged, Csongrád, Hungary": [
+      46.253,
+      20.1414,
+      "town"
+    ],
+    "Budapest, Hungary": [
+      47.4979,
+      19.0402,
+      "town"
+    ],
+    "Hamburg, Germany": [
+      53.5511,
+      9.9937,
+      "town"
+    ],
+    "Uppsala, Sweden": [
+      59.8586,
+      17.6389,
+      "town"
+    ],
+    "Sigtuna, Sweden": [
+      59.6173,
+      17.7236,
+      "town"
+    ],
+    "Gävle, Sweden": [
+      60.6749,
+      17.1413,
+      "town"
+    ],
+    "Gothenburg, Sweden": [
+      57.7089,
+      11.9746,
+      "town"
+    ],
+    "Stockholm, Sweden": [
+      59.3293,
+      18.0686,
+      "town"
+    ],
+    "New York, USA": [
+      40.7128,
+      -74.006,
+      "town"
+    ],
+    "Cleveland, Ohio, USA": [
+      41.4993,
+      -81.6944,
+      "town"
+    ],
+    "Akron, Ohio, USA": [
+      41.0814,
+      -81.519,
+      "town"
+    ],
+    "Toledo, Ohio, USA": [
+      41.6528,
+      -83.5379,
+      "town"
+    ],
+    "Columbus, Ohio, USA": [
+      39.9612,
+      -82.9988,
+      "town"
+    ],
+    "Sandusky, Ohio, USA": [
+      41.4489,
+      -82.708,
+      "town"
+    ],
+    "Detroit, Michigan, USA": [
+      42.3314,
+      -83.0458,
+      "town"
+    ],
+    "Chicago, Illinois, USA": [
+      41.8781,
+      -87.6298,
+      "town"
+    ],
+    "Seattle, Washington, USA": [
+      47.6062,
+      -122.3321,
+      "town"
+    ],
+    "Boston, Massachusetts, USA": [
+      42.3601,
+      -71.0589,
+      "town"
+    ],
+    "Europe": [
+      50,
+      15,
+      "country"
+    ],
+    "Étaples, France": [
+      50.5146,
+      1.6405,
+      "town"
+    ],
+    "Normandy, France": [
+      49.18,
+      -0.37,
+      "area"
+    ],
+    "Korea": [
+      37.5,
+      127.5,
+      "country"
+    ],
+    "France": [
+      46.6,
+      2.4,
+      "country"
+    ]
   }
 }

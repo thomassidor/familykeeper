@@ -4,7 +4,7 @@
 // where people are marked in it.
 import { html, debounce, t, th } from '../util.js';
 import * as D from '../data.js';
-import { api, canEdit } from '../api.js';
+import { api, canEdit, isGuest } from '../api.js';
 import { openLightbox } from '../lightbox.js';
 
 /**
@@ -31,22 +31,22 @@ function lazyCrops(root, faceOf) {
   return io;
 }
 
-const card = (f, check) => html`<li class="fc-card" data-id="${f.id}" data-key="${f.key}">
+const card = (f, check, answers = true) => html`<li class="fc-card" data-id="${f.id}" data-key="${f.key}">
   <button type="button" class="fc-face" aria-label="${f.photo.title ? t('Show the whole photo: {title}', { title: f.photo.title }) : t('Show the whole photo')}"></button>
   <div class="fc-body">
     ${check ? html`<p>${th('Suggested: {name}', { name: html`<a href="#/person/${encodeURIComponent(f.person)}"><strong>${f.name}</strong></a>` })}</p>${f.note ? html`<p class="muted small">${f.note}</p>` : ''}
       <p class="fc-actions"><button type="button" class="btn btn-small btn-primary" data-yes>${t('Yes, that is right')}</button> <button type="button" class="btn btn-small" data-no>${t('No')}</button></p>`
     : html`${f.label ? html`<p class="muted small">${t('Marked as: {label}', { label: f.label })}</p>` : ''}
       ${f.photo.people.length ? html`<p class="small">${t('In a photo with {names}', { names: f.photo.people.map((p) => p.name).join(', ') })}</p>` : ''}
-      <div class="fc-quick">${f.photo.people.slice(0, 8).map((p) => html`<button type="button" class="chip" data-pick="${p.id}">${p.name}</button>`)}</div>
+      ${answers ? html`<div class="fc-quick">${f.photo.people.slice(0, 8).map((p) => html`<button type="button" class="chip" data-pick="${p.id}">${p.name}</button>`)}</div>
       <label class="fc-search">${t('Someone else:')} <input type="search" autocomplete="off" placeholder="${t('Type a name')}"></label>
-      <ul class="pe-found fc-found" role="listbox" aria-label="${t('Matching people')}"></ul>`}
+      <ul class="pe-found fc-found" role="listbox" aria-label="${t('Matching people')}"></ul>` : ''}`}
     <p class="fc-out small" aria-live="polite"></p>
   </div></li>`;
 
 export async function renderFaces(app) {
   app.innerHTML = String(html`<section class="panel fc-page" aria-labelledby="fc-h"><h1 id="fc-h" tabindex="-1">${t('Who is this?')}</h1>
-    <p class="muted">${canEdit() ? t("Faces marked on the family's photos that nobody has named yet. If you know who it is, say so.") : t("Faces marked on the family's photos that nobody has named yet. If you know who it is, say so. Your answer goes to the family's editors to check.")}</p>
+    <p class="muted">${isGuest() ? t("Faces marked on the family's photos that nobody has named yet. In a real family, everyone who signs in can say who it is.") : canEdit() ? t("Faces marked on the family's photos that nobody has named yet. If you know who it is, say so.") : t("Faces marked on the family's photos that nobody has named yet. If you know who it is, say so. Your answer goes to the family's editors to check.")}</p>
     <div class="fc-check"></div><div class="fc-list"><p class="muted">${t('Looking…')}</p></div></section>`);
   const $ = (s) => app.querySelector(s);
   const root = $('.fc-page');   // listeners on the page, not on #app (which outlives it)
@@ -59,7 +59,7 @@ export async function renderFaces(app) {
   function draw() {
     $('.fc-check').innerHTML = String(state.canName && state.toCheck.length ? html`<h2>${t('Names to check ({n})', { n: state.toCheck.length })}</h2>
       <p class="muted small">${t('Suggested by the AI or by someone on this page. Is it right?')}</p><ol class="fc-grid">${state.toCheck.map((f) => card(f, true))}</ol>` : '');
-    $('.fc-list').innerHTML = String(state.unnamed.length ? html`<h2>${t('Not named yet ({n})', { n: state.unnamed.length })}</h2><ol class="fc-grid">${state.unnamed.map((f) => card(f, false))}</ol>`
+    $('.fc-list').innerHTML = String(state.unnamed.length ? html`<h2>${t('Not named yet ({n})', { n: state.unnamed.length })}</h2><ol class="fc-grid">${state.unnamed.map((f) => card(f, false, state.canAnswer))}</ol>`
       : html`<p>${t('Every face marked on a photo has a name.')} ${canEdit() ? th('Mark more from a photo: open it and choose {action}.', { action: html`<em>${t('Mark who is in this photo')}</em>` }) : ''}</p>`);
     io?.disconnect();
     io = lazyCrops(root, faceOf);

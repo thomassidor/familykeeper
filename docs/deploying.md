@@ -130,6 +130,46 @@ built for amd64 and arm64 from every version tag.
 If the platform backs up the SQLite file itself, turn familykeeper's own scheduled backups off
 (`familykeeper config unset backup.dir`), so the photos aren't on the disk more times than needed.
 
+### Under a path of a domain
+
+The site can live under a path, next to something else on the same domain: `https://example.org/family/`. Start it
+with `--base /family`, or set `BASE_PATH=/family`, and let the proxy **pass the path on as it is**:
+
+```
+example.org {
+    redir /family /family/
+    reverse_proxy /family/* 127.0.0.1:5175
+    root * /srv/website
+    file_server
+}
+```
+
+- Set `site.url` to the whole address, path included.
+- The cookies are sent to that path only, and `/healthz` also answers without the path.
+- What else runs on the same domain shares its origin with the site, so put only pages you trust there.
+- Research from Claude (`research.remote`) needs the site at the root of its own domain.
+
+### A public demo
+
+`familykeeper demo` shows the made-up demo family to anyone. The start page has one button, *Look around as a
+guest*, and no codes or passwords.
+
+```sh
+node bin/familykeeper.mjs demo --host 0.0.0.0 --base /demo      # http://localhost:5175/demo/
+docker run --rm --read-only --tmpfs /tmp --cap-drop ALL -p 127.0.0.1:5175:5175 \
+  ghcr.io/thomassidor/familykeeper:<version> node bin/familykeeper.mjs demo --host 0.0.0.0 --base /demo
+```
+
+- **A guest only looks.** Every request that could change something is refused before anything else looks at it.
+  There is no admin and no account that can sign in, so there is no password to change, no admin page and nothing
+  that calls Claude.
+- **It keeps nothing.** Each start makes a new database in the temporary folder (a few megabytes)
+  and removes it at the end. It needs no volume, backup or secrets. It never opens the database that `--db`,
+  `FAMILYKEEPER_DB` or `familykeeper.json` names.
+- It is ready after a few seconds; `/healthz` says when.
+- `TRUST_PROXY` works as for a family's site.
+- The dates of what the relatives wrote follow the calendar, so *What's new* always has something in it.
+
 ## Settings for a site online
 
 ```sh
@@ -139,7 +179,7 @@ familykeeper config set site.locale da                          # the interface 
 familykeeper config set research.remote 1                       # research from claude.ai and Claude Code anywhere, at <site.url>/mcp
 ```
 
-With `research.remote` on, the proxy must pass `/mcp`, `/oauth/…` and `/.well-known/oauth-…` through
+With `research.remote` on (not for a site under a path), the proxy must pass `/mcp`, `/oauth/…` and `/.well-known/oauth-…` through
 like the rest of the site. Claude reaches them from Anthropic's servers, so they must be reachable from
 the internet, not only from a VPN. A research tool call can take a minute or two, waiting for an archive's
 next free slot.

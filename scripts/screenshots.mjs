@@ -64,6 +64,7 @@ try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1.5 });
     const page = await ctx.newPage();
     await page.goto(base + '/login.html');
+    await page.click('button[data-to=code]');
     await page.fill('input[name=code]', code);
     await Promise.all([page.waitForNavigation(), page.press('input[name=code]', 'Enter')]);
     await page.evaluate((t) => localStorage.setItem('theme', t), theme);

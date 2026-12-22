@@ -5,15 +5,284 @@
   "label": "the family album",
   "people": {
     "I1": {
-      "about": "Thomas Hartwell was a carpenter who built most of the houses on his street."
+      "about": "Thomas Hartwell learned his trade from his uncle and was his own master at forty-six. He built most of the staircases on Albion Terrace, and it was said in Clifton that a Hartwell stair never creaked.\n\nHe kept a diary from 1880 on: the weather, the price of oak, and what the children said at dinner. William, the eldest, left for America in 1895. Thomas wrote to him on the first Sunday of every month until the week he died."
+    },
+    "I2": {
+      "about": "Mary Ellen came from a family of Bath hatters. She sewed for half of Clifton, and cut her daughters' dresses from what was left over."
+    },
+    "I3": {
+      "about": "Ferenc never knew his birthday: the church book of his parish was lost in a flood. He celebrated on the day the first new flour came off the stones."
+    },
+    "I5": {
+      "about": "Lars worked at the sawmill until he had put aside enough planks to build a boat, then built boats for other people."
+    },
+    "I7": {
+      "about": "William left Bristol at twenty-seven with his father's second-best planes and an address in Cleveland that turned out to be a bakery. The baker rented him the room upstairs.\n\nA year later a young woman from Hungary came to ask for work at the counter. They had about forty words in common. They married the day after Christmas in 1898."
+    },
+    "I8": {
+      "about": "Alice taught at the same school for thirty-eight years. In June 1911 she took the train to London with a banner she had sewn herself, and her mother pretended not to know."
+    },
+    "I10": {
+      "about": "Mary nursed at Étaples for four winters and never spoke of it. When she died, eleven letters from soldiers' mothers were found in her sewing box, answered and tied with tape."
+    },
+    "I12": {
+      "about": "Anna crossed from Hamburg alone, the day after her twentieth birthday, with a feather quilt and her mother's recipe for poppy-seed roll. She went to the first bakery she could smell.\n\nThe roll has been on the table every Christmas since. The recipe says \"flour, enough\"."
+    },
+    "I14": {
+      "about": "István bought a camera with his share of the mill and travelled the villages with it on a cart. The Hungarian pictures in this album are his."
+    },
+    "I18": {
+      "about": "Astrid did not stop when she reached America. She took the train until there was sea again, and opened a boarding house in Seattle for people who had done the same."
+    },
+    "I23": {
+      "about": "Sigrid lost her mother before she was four and grew up with her grandmother Karin, who taught her to weave and to answer back. She was a ward sister at twenty-five, and an American at thirty-four.\n\nShe lived to ninety-three and wrote to Uppsala every week. The letters she got back filled a trunk; the one she wrote on the boat was returned to her by her brother in 1960."
+    },
+    "I25": {
+      "about": "George built tyre moulds in Akron for forty-four years and a sailing boat in the garage for eleven. When it was finished it was a hand's breadth wider than the door.\n\nThe door is still missing. The boat is in the film from Lake Erie."
+    },
+    "I28": {
+      "about": "Frank left home with a trumpet at nineteen, and led the Lakeside Six from 1931 until the war. He never married; he said he had been asked twice, but never during a slow number."
+    },
+    "I29": {
+      "about": "James taught history in Toledo for thirty-five years and began every first lesson with the same question: \"Where did they come from?\" The family tree on this site started as his answer, on the back of a roll of wallpaper."
+    },
+    "I40": {
+      "about": "Daniel works with a jack plane that Thomas Hartwell bought in Bristol in 1863."
+    },
+    "I51": {
+      "about": "Maya keeps this site. She found her great-great-great-grandfather's diary in a box marked \"Christmas lights\"."
+    },
+    "I52": {
+      "about": "Claire moved to Bristol for a year in 2015 and stayed. It took her two years to notice that her street crosses Albion Terrace."
     }
   },
   "media": [
     {
+      "match": "photos/portraits/thomas-hartwell-1885.jpg",
+      "caption": "Thomas Hartwell",
+      "date": "ca. 1885",
+      "album": "Portraits",
+      "location": "Bristol",
+      "tagged": [
+        "I1"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/portraits/mary-ellen-price-1885.jpg",
+      "caption": "Mary Ellen Price",
+      "date": "ca. 1885",
+      "album": "Portraits",
+      "location": "Bristol",
+      "tagged": [
+        "I2"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/portraits/ferenc-varga-1890.jpg",
+      "caption": "Ferenc Varga",
+      "date": "ca. 1890",
+      "album": "Portraits",
+      "location": "Kecskemét",
+      "tagged": [
+        "I3"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/portraits/erzsebet-kovacs-1890.jpg",
+      "caption": "Erzsébet Kovács",
+      "date": "ca. 1890",
+      "album": "Portraits",
+      "location": "Kecskemét",
+      "tagged": [
+        "I4"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/portraits/karin-berg-1895.jpg",
+      "caption": "Karin Berg",
+      "date": "ca. 1895",
+      "album": "Portraits",
+      "location": "Uppsala",
+      "tagged": [
+        "I6"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/portraits/william-hartwell-1905.jpg",
+      "caption": "William Hartwell",
+      "date": "1905",
+      "album": "Portraits",
+      "location": "Cleveland",
+      "tagged": [
+        "I7"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/portraits/anna-varga-1905.jpg",
+      "caption": "Anna Varga",
+      "date": "1905",
+      "album": "Portraits",
+      "location": "Cleveland",
+      "tagged": [
+        "I12"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/portraits/alice-hartwell-1905.jpg",
+      "caption": "Alice Hartwell",
+      "date": "1905",
+      "album": "Portraits",
+      "location": "Bristol",
+      "tagged": [
+        "I8"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/portraits/george-hartwell-1912.jpg",
+      "caption": "George Hartwell",
+      "date": "1912",
+      "album": "Portraits",
+      "location": "Bristol",
+      "tagged": [
+        "I9"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/portraits/astrid-lindqvist-1909.jpg",
+      "caption": "Astrid Lindqvist",
+      "date": "1909",
+      "album": "Portraits",
+      "location": "Seattle",
+      "tagged": [
+        "I18"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/portraits/sigrid-lindqvist-1925.jpg",
+      "caption": "Sigrid Lindqvist",
+      "date": "1925",
+      "album": "Portraits",
+      "location": "Akron",
+      "tagged": [
+        "I23"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/portraits/james-hartwell-1950.jpg",
+      "caption": "James Hartwell",
+      "date": "1950",
+      "album": "Portraits",
+      "location": "Columbus",
+      "tagged": [
+        "I29"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/portraits/dorothy-brooks-1950.jpg",
+      "caption": "Dorothy Brooks",
+      "date": "1950",
+      "album": "Portraits",
+      "location": "Toledo",
+      "tagged": [
+        "I38"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/portraits/joan-hartwell-1951.jpg",
+      "caption": "Joan Hartwell",
+      "date": "1951",
+      "album": "Portraits",
+      "location": "Columbus",
+      "tagged": [
+        "I30"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/portraits/robert-hartwell-1978.jpg",
+      "caption": "Robert Hartwell",
+      "date": "1978",
+      "album": "Portraits",
+      "location": "Akron",
+      "tagged": [
+        "I31"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/portraits/james-hartwell-1985.jpg",
+      "caption": "James Hartwell",
+      "date": "1985",
+      "album": "Portraits",
+      "location": "Toledo",
+      "tagged": [
+        "I39"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/portraits/ellen-price-1985.jpg",
+      "caption": "Ellen Price",
+      "date": "1985",
+      "album": "Portraits",
+      "location": "Toledo",
+      "tagged": [
+        "I50"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/portraits/daniel-hartwell-1988.jpg",
+      "caption": "Daniel Hartwell",
+      "date": "1988",
+      "album": "Portraits",
+      "location": "Columbus",
+      "tagged": [
+        "I40"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/portraits/maya-hartwell-2020.jpg",
+      "caption": "Maya Hartwell",
+      "date": "2020",
+      "album": "Portraits",
+      "location": "Columbus",
+      "tagged": [
+        "I51"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/portraits/claire-hartwell-2020.jpg",
+      "caption": "Claire Hartwell",
+      "date": "2020",
+      "album": "Portraits",
+      "location": "Clifton",
+      "tagged": [
+        "I52"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
       "match": "photos/hartwell-family-1880.jpg",
-      "caption": "The Hartwells outside the house in Clifton",
+      "caption": "The Hartwells outside 4 Albion Terrace",
       "date": "ca. 1880",
       "album": "Old prints",
+      "location": "Clifton",
       "tagged": [
         "I1",
         "I2",
@@ -21,76 +290,330 @@
         "I8",
         "I9"
       ],
-      "uploadedBy": "Ruth (demo)"
+      "uploadedBy": "Maya (demo)"
     },
     {
       "match": "photos/varga-wedding-1872.jpg",
       "caption": "Ferenc and Erzsébet on their wedding day",
-      "date": "1872",
+      "date": "15 July 1872",
       "album": "Old prints",
+      "location": "Szeged",
       "tagged": [
         "I3",
         "I4"
       ],
-      "uploadedBy": "Ruth (demo)"
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/lars-boat-1890.jpg",
+      "caption": "Lars and young Gustav with the first boat",
+      "date": "ca. 1890",
+      "album": "Old prints",
+      "location": "Uppsala",
+      "tagged": [
+        "I5",
+        "I17"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/thomas-workshop-1895.jpg",
+      "caption": "Thomas in the workshop, the week William left",
+      "date": "March 1895",
+      "album": "Old prints",
+      "location": "Bristol",
+      "tagged": [
+        "I1"
+      ],
+      "uploadedBy": "Maya (demo)"
     },
     {
       "match": "photos/william-and-anna-1898.jpg",
-      "caption": "William and Anna, Cleveland",
-      "date": "1898",
+      "caption": "William and Anna, the day after Christmas",
+      "date": "26 December 1898",
       "album": "Ohio",
+      "location": "Cleveland",
       "tagged": [
         "I7",
         "I12"
       ],
-      "uploadedBy": "Ruth (demo)"
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/varga-mill-1905.jpg",
+      "caption": "Gábor, Katalin and little Ferenc at the mill",
+      "date": "1905",
+      "album": "Kecskemét",
+      "location": "Kecskemét",
+      "tagged": [
+        "I11",
+        "I73",
+        "I74"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/three-girls-1908.jpg",
+      "caption": "From a box Erzsébet kept. Who are they?",
+      "date": "ca. 1908",
+      "album": "Kecskemét",
+      "location": "Kecskemét",
+      "tagged": [],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/istvan-camera-1910.jpg",
+      "caption": "István and his camera, by himself",
+      "date": "1910",
+      "album": "Kecskemét",
+      "location": "Szeged",
+      "tagged": [
+        "I14"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/alice-march-1911.jpg",
+      "caption": "Alice with her banner",
+      "date": "17 June 1911",
+      "album": "Old prints",
+      "location": "London",
+      "tagged": [
+        "I8"
+      ],
+      "uploadedBy": "Maya (demo)"
     },
     {
       "match": "photos/ohio-children-1912.jpg",
-      "caption": "The four Hartwell children",
+      "caption": "The four Hartwell boys on the porch",
       "date": "1912",
       "album": "Ohio",
+      "location": "Cleveland",
       "tagged": [
         "I25",
         "I26",
         "I27",
         "I28"
       ],
-      "uploadedBy": "Ruth (demo)"
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/mary-etaples-1916.jpg",
+      "caption": "Mary at Étaples",
+      "date": "1916",
+      "album": "Old prints",
+      "location": "Étaples",
+      "tagged": [
+        "I10"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/george-1918.jpg",
+      "caption": "George, eighteen, before the troopship",
+      "date": "July 1918",
+      "album": "Ohio",
+      "location": "Cleveland",
+      "tagged": [
+        "I25"
+      ],
+      "uploadedBy": "Maya (demo)"
     },
     {
       "match": "photos/sigrid-1921.jpg",
-      "caption": "Sigrid before she sailed",
+      "caption": "Sigrid on the boat",
       "date": "May 1921",
       "album": "Ohio",
+      "location": "Gothenburg",
       "tagged": [
         "I23"
       ],
-      "uploadedBy": "Ruth (demo)"
+      "uploadedBy": "Maya (demo)"
     },
     {
-      "match": "photos/picnic-1962.jpg",
-      "caption": "Lake Erie picnic",
-      "date": "1962",
-      "album": "Summers",
+      "match": "photos/robert-lucille-1928.jpg",
+      "caption": "Robert, Lucille and the car they left in",
+      "date": "25 July 1928",
+      "album": "Ohio",
+      "location": "Cleveland",
       "tagged": [
+        "I26",
+        "I32"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/frank-lakeside-six-1934.jpg",
+      "caption": "Frank and two of the Lakeside Six",
+      "date": "1934",
+      "album": "Ohio",
+      "location": "Chicago",
+      "tagged": [
+        "I28"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/maple-street-1938.jpg",
+      "caption": "Maple Street: George, Sigrid, James, Joan and Bobby",
+      "date": "1938",
+      "album": "Ohio",
+      "location": "Akron",
+      "tagged": [
+        "I25",
+        "I23",
         "I29",
         "I30",
         "I31"
       ],
-      "uploadedBy": "Ruth (demo)"
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/daniel-1950.jpg",
+      "caption": "Daniel, home on leave",
+      "date": "August 1950",
+      "album": "Ohio",
+      "location": "Toledo",
+      "tagged": [
+        "I36"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/novak-bakery-1955.jpg",
+      "caption": "Paul and Joan open the bakery",
+      "date": "1955",
+      "album": "Ohio",
+      "location": "Columbus",
+      "tagged": [
+        "I41",
+        "I30"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/james-classroom-1958.jpg",
+      "caption": "\"Where did they come from?\"",
+      "date": "1958",
+      "album": "Ohio",
+      "location": "Toledo",
+      "tagged": [
+        "I29"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/picnic-1962.jpg",
+      "caption": "Lake Erie, the hottest day",
+      "date": "August 1962",
+      "album": "Summers",
+      "location": "Sandusky",
+      "tagged": [
+        "I29",
+        "I38",
+        "I30",
+        "I39",
+        "I40"
+      ],
+      "uploadedBy": "Maya (demo)"
     },
     {
       "match": "photos/george-and-grandchildren-1966.jpg",
-      "caption": "George with two of his grandchildren",
+      "caption": "George with Jim and Daniel on Maple Street",
       "date": "1966",
       "album": "Summers",
+      "location": "Akron",
       "tagged": [
         "I25",
         "I39",
         "I40"
       ],
-      "uploadedBy": "Ruth (demo)"
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/christmas-1969.jpg",
+      "caption": "Christmas in Toledo",
+      "date": "25 December 1969",
+      "album": "Summers",
+      "location": "Toledo",
+      "tagged": [
+        "I29",
+        "I38",
+        "I23",
+        "I39",
+        "I40"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/michael-grace-1973.jpg",
+      "caption": "Michael and Grace, with Naomi, Samuel and Teresa",
+      "date": "19 August 1973",
+      "album": "Summers",
+      "location": "Chicago",
+      "tagged": [
+        "I37",
+        "I57",
+        "I58",
+        "I59",
+        "I60"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/jim-ellen-1981.jpg",
+      "caption": "Jim and Ellen",
+      "date": "25 June 1981",
+      "album": "Weddings",
+      "location": "Toledo",
+      "tagged": [
+        "I39",
+        "I50"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/maya-lucas-2012.jpg",
+      "caption": "Maya and Lucas, with Maya's parents, grandmother, sister and uncle",
+      "date": "8 September 2012",
+      "album": "Weddings",
+      "location": "Columbus",
+      "tagged": [
+        "I39",
+        "I50",
+        "I38",
+        "I61",
+        "I51",
+        "I52",
+        "I40"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/clifton-bridge-2022.jpg",
+      "caption": "Claire, Tom and Iris, five minutes from Albion Terrace",
+      "date": "May 2022",
+      "album": "Summers",
+      "location": "Clifton",
+      "tagged": [
+        "I64",
+        "I52",
+        "I65"
+      ],
+      "uploadedBy": "Maya (demo)"
+    },
+    {
+      "match": "photos/lake-erie-2023.jpg",
+      "caption": "The same beach, sixty-one years later",
+      "date": "August 2023",
+      "album": "Summers",
+      "location": "Sandusky",
+      "tagged": [
+        "I51",
+        "I62",
+        "I63"
+      ],
+      "uploadedBy": "Maya (demo)"
     }
   ]
 }

@@ -1,0 +1,204 @@
+{
+  "group": "crossings",
+  "researchedAt": "2026-12-20",
+  "summary": "How the family came to America: William in 1895, Anna in 1896, Astrid in 1904 and Sigrid in 1921 (all invented for the demo).",
+  "people": {
+    "I12": {
+      "narrative": "Anna is on the passenger list of the Augusta Marie, which left Hamburg on 2 May 1896. She was going to \"Cleveland, O.\" and had eleven dollars.",
+      "findings": [
+        {
+          "id": "demo-crossings-1",
+          "title": "Arrival in New York on the Augusta Marie",
+          "kind": "event",
+          "eventType": "immigration",
+          "confidence": "confirmed",
+          "date": {
+            "raw": "16 May 1896",
+            "iso": "1896-05-16"
+          },
+          "place": "New York, USA",
+          "quote": "413, Varga, Anna, 20, f, seamstress, Cleveland, O.",
+          "images": [
+            {
+              "file": "images/passengers-1896.jpg",
+              "caption": "Anna on the passenger list",
+              "date": "1896",
+              "showsLivingPeople": false,
+              "kind": "record",
+              "rights": "Drawn for the demo"
+            }
+          ],
+          "sources": [
+            {
+              "title": "Passenger lists, New York, 1896 (demo)",
+              "citation": "Augusta Marie, list 9, no. 413",
+              "url": "https://example.org/ships/augusta-marie/1896-05-16"
+            }
+          ]
+        },
+        {
+          "id": "demo-crossings-2",
+          "title": "Wages book: \"A. Varga, counter\"",
+          "kind": "fact",
+          "confidence": "probable",
+          "date": {
+            "raw": "June 1896",
+            "iso": "1896-06"
+          },
+          "place": "Cleveland, Ohio, USA",
+          "description": "The bakery on Detroit Avenue where William rented the room upstairs.",
+          "sources": [
+            {
+              "title": "Wages book of Miller's Bakery, Cleveland (demo)",
+              "citation": "1896, f. 31"
+            }
+          ],
+          "facts": [
+            {
+              "type": "occupation",
+              "person": "I12",
+              "name": "A. Varga",
+              "title": "shop assistant",
+              "place": "Cleveland",
+              "date": "1896"
+            }
+          ]
+        }
+      ]
+    },
+    "I7": {
+      "narrative": "William sailed from Liverpool in March 1895.",
+      "findings": [
+        {
+          "id": "demo-crossings-3",
+          "title": "Departure from Liverpool",
+          "kind": "event",
+          "eventType": "emigration",
+          "confidence": "confirmed",
+          "date": {
+            "raw": "14 March 1895",
+            "iso": "1895-03-14"
+          },
+          "place": "Liverpool, Lancashire, England",
+          "quote": "Wm. Hartwell, 27, joiner, 1 chest of tools",
+          "sources": [
+            {
+              "title": "Outward passenger lists, Liverpool, 1895 (demo)",
+              "citation": "March, sheet 40"
+            }
+          ]
+        },
+        {
+          "id": "demo-crossings-4",
+          "title": "Citizen on the same day as Anna",
+          "kind": "event",
+          "eventType": "naturalization",
+          "confidence": "confirmed",
+          "date": {
+            "raw": "6 October 1902",
+            "iso": "1902-10-06"
+          },
+          "place": "Cleveland, Ohio, USA",
+          "sources": [
+            {
+              "title": "Naturalization records, Cuyahoga County (demo)",
+              "citation": "vol. 22, p. 118"
+            }
+          ]
+        }
+      ]
+    },
+    "I23": {
+      "narrative": "The letter Sigrid wrote on her fourth day at sea came back to her from her brother Gustav in 1960. The family still has it.",
+      "findings": [
+        {
+          "id": "demo-crossings-5",
+          "title": "A letter from the boat",
+          "kind": "fact",
+          "confidence": "confirmed",
+          "date": {
+            "raw": "24 May 1921",
+            "iso": "1921-05-24"
+          },
+          "quote": "She said it would hold as far as America and then I must learn to weave my own.",
+          "images": [
+            {
+              "file": "images/sigrid-letter-1921.jpg",
+              "caption": "Sigrid's letter to Gustav",
+              "date": "1921",
+              "showsLivingPeople": false,
+              "kind": "letter",
+              "rights": "Drawn for the demo"
+            }
+          ],
+          "sources": [
+            {
+              "title": "Letter in the family's keeping (demo)",
+              "citation": "Sigrid Lindqvist to Gustav Lindqvist, 24 May 1921"
+            }
+          ]
+        },
+        {
+          "id": "demo-crossings-6",
+          "title": "The hospital says she was born in 1895",
+          "kind": "fact",
+          "confidence": "possible",
+          "date": {
+            "raw": "1922",
+            "iso": "1922"
+          },
+          "conflictsWith": "born 13 March 1894 in the tree. The hospital's staff list gives 1895. The church book has 1894, so the tree is left as it is.",
+          "sources": [
+            {
+              "title": "Staff register, Akron City Hospital (demo)",
+              "citation": "1922, no. 61"
+            }
+          ]
+        }
+      ]
+    },
+    "I18": {
+      "narrative": null,
+      "findings": [
+        {
+          "id": "demo-crossings-7",
+          "title": "By train to Seattle",
+          "kind": "event",
+          "eventType": "residence",
+          "confidence": "probable",
+          "date": {
+            "raw": "October 1904",
+            "iso": "1904-10"
+          },
+          "place": "Seattle, Washington, USA",
+          "description": "A Miss A. Lindquist takes a room in October 1904. By 1909 she owns the house.",
+          "sources": [
+            {
+              "title": "City directory of Seattle, 1905 (demo)",
+              "citation": "p. 633"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "context": [
+    {
+      "title": "Crossing the Atlantic in the 1890s",
+      "text": "A steamer took eight to twelve days. Most emigrants travelled in steerage, in rooms for dozens of people below the water line, and brought their own bedding.\n\nNew York examined arriving passengers at Ellis Island from 1892. They were asked where they were going, who had paid for the ticket, and how much money they had.",
+      "appliesTo": [
+        "I7",
+        "I12",
+        "I18"
+      ],
+      "sources": [
+        {
+          "title": "Written for the demo"
+        }
+      ]
+    }
+  ],
+  "openQuestions": [
+    "Did William and Anna travel to Ohio by the same railway?"
+  ]
+}

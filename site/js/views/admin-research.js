@@ -327,7 +327,7 @@ export async function renderAdminResearch(app, tab) {
     if (!box.dataset.loaded) {
       b.disabled = true;
       try {
-        const r = await fetch(`/api/admin/research/report/${encodeURIComponent(b.dataset.report)}`, { credentials: 'same-origin' });
+        const r = await fetch(`api/admin/research/report/${encodeURIComponent(b.dataset.report)}`, { credentials: 'same-origin' });
         box.innerHTML = r.ok ? String(markdown(await r.text())) : String(html`<p>${t('Could not load the report.')}</p>`);
         box.dataset.loaded = '1';
       } finally { b.disabled = false; }

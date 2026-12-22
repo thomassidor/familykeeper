@@ -23,7 +23,7 @@ const SCOPES = { [SCOPE]: 'Read the whole tree, living people included, and run 
 const CLAUDE_CODE = 'https://claude.ai/oauth/claude-code-client-metadata';
 const ours = (p) => p === '/mcp' || p.startsWith('/oauth/') || p.startsWith('/.well-known/oauth-');
 
-export function createConnect({ svc, auth, trustProxy, version, json, readJson }) {
+export function createConnect({ svc, auth, trustProxy, version, json, readJson, base = '' }) {
   const { db } = svc;
   const mcp = researchMcp(db, { version });
   let made = { issuer: null, oauth: null };
@@ -31,6 +31,8 @@ export function createConnect({ svc, auth, trustProxy, version, json, readJson }
   /** { issuer } when remote research is on, else { problem } saying why not. */
   function state() {
     if (db.setting('research.remote') !== '1') return { problem: 'off' };
+    // Claude looks for the sign-in's metadata at the root of the domain, which is someone else's under a path
+    if (base) return { problem: 'under-path' };
     const url = db.setting('site.url');
     if (!url) return { problem: 'no-url' };
     let u;

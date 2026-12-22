@@ -1,3 +1,3 @@
 # demo-hartwell
 
-Records about the first Hartwells, invented for the demo.
+The first Hartwells in the records of Bristol and Clifton, invented for the demo.

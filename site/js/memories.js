@@ -1,5 +1,5 @@
 // Memories about a person (on the person page) and comments on a photo (in the photo viewer), from
-// /api/memories. Everyone signed in can write. The author (or an admin) changes or removes their own.
+// /api/memories. Everyone signed in can write, but not a guest of the public demo (canWrite). The author (or an admin) changes or removes their own.
 import { html, t } from './util.js';
 import { dateLocale } from './i18n.js';
 import { api } from './api.js';
@@ -28,12 +28,12 @@ export async function mountMemories(el, subject, { compact = false } = {}) {
     const n = state.items.length;
     el.innerHTML = String(html`
       ${n ? html`<ol class="mem-list ${compact ? 'compact' : ''}">${state.items.map(item)}</ol>`
-        : compact ? '' : html`<p class="muted">${t('No memories yet. Do you remember them, or a story about them? Write it here for the family.')}</p>`}
-      <form class="mem-add">
+        : compact ? '' : html`<p class="muted">${state.canWrite ? t('No memories yet. Do you remember them, or a story about them? Write it here for the family.') : t('No memories yet.')}</p>`}
+      ${state.canWrite ? html`<form class="mem-add">
         <label for="mem-new-${subject.person || 'photo'}" class="${compact ? 'sr-only' : ''}">${compact ? t('Add a comment') : t('Add a memory')}</label>
         <textarea id="mem-new-${subject.person || 'photo'}" name="body" rows="${compact ? 2 : 3}" maxlength="5000" placeholder="${compact ? t('Who, where, when? Add a comment…') : t('A memory, a story, something they said…')}" required></textarea>
         <p class="mem-actions"><button class="btn btn-small btn-primary">${compact ? t('Add comment') : t('Add memory')}</button> <span class="mem-out small" aria-live="polite"></span></p>
-      </form>`);
+      </form>` : ''}`);
     if (focus) el.querySelector(focus)?.focus();
   }
 

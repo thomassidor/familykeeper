@@ -33,12 +33,19 @@ details, research notes. Treat a running instance like any other private web app
 - **Research agents** reach the web only through familykeeper's own tools, which refuse local
   addresses, logins and sites marked off limits, and keep to each archive's rate limits.
 
+- **The public demo** (`familykeeper demo`) lets anyone in as a guest, who is not an account: a cookie that only that
+  command accepts. The server then refuses every request but GET and HEAD, except coming and going as a guest. Its
+  database is a new one with the made-up family, without an admin or anyone who can sign in. No setting turns this on
+  for another database, so a family's site can't be opened to guests by mistake.
+
 ## Running it
 
 - Serve it behind HTTPS (for example Caddy as a reverse proxy). By default it listens on 127.0.0.1.
 - Behind a proxy that is not on the same machine, set `--trust-proxy` (or `TRUST_PROXY`) to its address,
   so wrong sign-in attempts are counted per visitor rather than for everyone together. Only trust addresses
   that nothing but your proxy can connect from: a trusted address can claim to be anyone.
+- Under a path of a shared domain (`--base`), the other pages of that domain have the same origin as the site. Put
+  only pages you trust there.
 - A downloaded backup (Admin → Data) is the database file only. With media in a sidecar or a folder
   (`storage.media`), back the media up on the server with `familykeeper backup`.
 - Keep backups (`familykeeper backup`) somewhere other than the server.

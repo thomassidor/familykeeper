@@ -25,7 +25,7 @@ export async function renderAccount(app) {
     : html`<p>${th('The site does not know which person you are yet. Find yourself (the search at the top) and press {button} on your page.', { button: html`<strong>${t('This is me')}</strong>` })}</p>`);
 
   function drawCal() {
-    const base = (st.siteUrl || location.origin).replace(/\/$/, '');
+    const base = (st.siteUrl || new URL('.', document.baseURI).href).replace(/\/$/, '');
     const url = `${base}${st.calendar}`;
     $('.ac-cal').innerHTML = String(html`<p>${th('Subscribe to this link in your calendar app (Google Calendar: {google}; Apple Calendar: {apple}; Outlook: {outlook}). It has the birthdays of everyone living in the tree and the wedding anniversaries of living couples, and it keeps itself up to date.', { google: html`<em>${t('Other calendars → From URL')}</em>`, apple: html`<em>${t('File → New Calendar Subscription')}</em>`, outlook: html`<em>${t('Add calendar → Subscribe from web')}</em>` })}</p>
       <p class="ac-url"><input readonly value="${url}" aria-label="${t('Your calendar link')}"> <button type="button" class="btn btn-small" data-copy>${t('Copy')}</button> <a class="btn btn-small" href="${url.replace(/^https?:/, 'webcal:')}">${t('Open in calendar app')}</a></p>

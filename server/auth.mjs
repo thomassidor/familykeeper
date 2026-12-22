@@ -43,7 +43,8 @@ async function inWords(fn) {
   try { return await fn(); } catch (e) { if (e && WORDS[e.code]) e.message = WORDS[e.code](e); throw e; }
 }
 
-export function createAuth(db) {
+/** cookiePath: the path the site is under ("/demo/"), which its cookies are kept to. */
+export function createAuth(db, { cookiePath = '/' } = {}) {
   let secret = db.setting('session_secret');
   if (!secret) { secret = crypto.randomBytes(32).toString('hex'); db.setSetting('session_secret', secret); }
   const users = createUsers(db.raw, {
@@ -206,14 +207,19 @@ export function createAuth(db) {
     else if (c.login != null && c.password != null) u = await users.signInWithPassword(String(c.login), String(c.password), { key });
     return u ? principalOf(u) : null;
   }
+  // keeperkit's cookies are for the whole domain; under a path they are kept to that path
+  const here = (c) => c.replace('; Path=/;', `; Path=${cookiePath};`);
   /** The Set-Cookie value that signs `who` in on this browser (Secure over HTTPS); a setup session for setup: true. */
-  const cookieFor = (req, who) => users.cookieFor(req, { id: who.userId, mustSetPassword: Boolean(who.setup) });
-  const clearCookie = (req) => users.clearCookie(req);
+  const cookieFor = (req, who) => here(users.cookieFor(req, { id: who.userId, mustSetPassword: Boolean(who.setup) }));
+  const clearCookie = (req) => here(users.clearCookie(req));
   /**
    * The limit on guessing at sign-in, by address and by account (keeperkit's createSignInLimit). It counts in
    * memory: make one, for as long as the server runs. trustProxy: whose X-Forwarded-For says who the visitor is.
    */
-  const limitSignIns = ({ trustProxy = false } = {}) => createSignInLimit({ secret, trustProxy, cookieName: KNOWN_COOKIE });
+  const limitSignIns = ({ trustProxy = false } = {}) => {
+    const l = createSignInLimit({ secret, trustProxy, cookieName: KNOWN_COOKIE });
+    return { ...l, run: async (...a) => { const r = await l.run(...a); return { ...r, cookies: r.cookies.map(here) }; }, remember: (...a) => l.remember(...a).map(here) };
+  };
 
   /** Who sent the request: { role, userId, name, actor, person, claim }, or null when not signed in. */
   function principalFromRequest(req) {

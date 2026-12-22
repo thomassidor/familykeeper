@@ -185,6 +185,7 @@ export default {
   'Marked as: {label}': 'Markeret som: {label}',
   'In a photo with {names}': 'På et billede med {names}',
   'Someone else:': 'En anden:',
+  "Faces marked on the family's photos that nobody has named yet. In a real family, everyone who signs in can say who it is.": 'Ansigter markeret på familiens fotos, som ingen har sat navn på endnu. I en rigtig familie kan alle, der logger ind, sige, hvem det er.',
   "Faces marked on the family's photos that nobody has named yet. If you know who it is, say so.": 'Ansigter markeret på familiens billeder, som ingen har navngivet endnu. Hvis du ved, hvem det er, så sig det.',
   "Faces marked on the family's photos that nobody has named yet. If you know who it is, say so. Your answer goes to the family's editors to check.": 'Ansigter markeret på familiens billeder, som ingen har navngivet endnu. Hvis du ved, hvem det er, så sig det. Dit svar bliver tjekket af familiens redaktører.',
   'Names to check ({n})': 'Navne til gennemsyn ({n})',

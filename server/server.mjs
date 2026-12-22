@@ -11,10 +11,17 @@
 //            devices; put it behind HTTPS before exposing it to the internet)
 //            --trust-proxy loopback|private|none|<addresses>   which reverse proxies may say, in
 //            X-Forwarded-For, where a request came from (default loopback; also TRUST_PROXY)
+//            --base /demo   the path the site is under, when it is not at the root of its domain (also
+//            BASE_PATH). The proxy passes the path on as it is.
 //
 // The database is found as described in core/config.mjs. Everything under /data/ (the tree, photos,
 // research files) comes from it. Add people who sign in with: familykeeper user add <name> --role admin,
 // or on Admin → Users.
+//
+// `familykeeper demo` starts this server as a public demo (core/demo.mjs, publicDemo): on a new database
+// with the made-up family, where anyone looks around as a guest. A guest is nobody's account: a cookie
+// that says "guest", with a viewer's rights to read. Nothing but reading is answered, and nobody can
+// sign in, so there is no admin, no password to change and nothing that costs money to start.
 
 import http from 'node:http';
 import fs from 'node:fs';
@@ -24,7 +31,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { createService } from './service.mjs';
 import { createAuth, createLimiter, atLeast } from './auth.mjs';
-import { limitKey, proxyTrust } from 'keeperkit/http';
+import { cookie, isSecure, limitKey, parseCookies, proxyTrust } from 'keeperkit/http';
 import { createPeopleApi } from './people.mjs';
 import { isStored } from '../core/tree-store.mjs';
 import { createUsersApi } from './admin-users.mjs';
@@ -36,31 +43,34 @@ import { placesJson } from '../core/places.mjs';
 import { createThumbs, THUMBABLE } from './thumbs.mjs';
 import { backupState } from '../core/backup-schedule.mjs';
 import { createConnect } from './connect.mjs';
+import { publicDemo, freshenDemo } from '../core/demo.mjs';
 import { spawn } from 'node:child_process';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : d; };
-const CONFIG = resolveConfig();
+const DEMO = publicDemo.on;
+const CONFIG = DEMO ? publicDemo.config : resolveConfig();
 // live (the default): the site from site/ and the data from the database, so every change shows at
 // once. --static: a site built with `familykeeper build` (dist/), which shows changes after the next build.
-const LIVE = !args.includes('--static');
+const LIVE = DEMO || !args.includes('--static');
 if (!LIVE && !fs.existsSync(path.join(CONFIG.distDir, 'index.html'))) {
   console.error(`--static: there is no built site in ${CONFIG.distDir}. Run "familykeeper build" first, or serve without --static.`);
   process.exit(1);
 }
 const PORT = Number(opt('port', process.env.PORT || 5175));
 const HOST = opt('host', process.env.HOST || '127.0.0.1');
+const BASE = basePath(opt('base', process.env.BASE_PATH || ''));
 const TRUST_PROXY = opt('trust-proxy', process.env.TRUST_PROXY || 'loopback');
 
 const svc = createService(CONFIG.db);
-const auth = createAuth(svc.db);
+const auth = createAuth(svc.db, { cookiePath: `${BASE}/` });
 const limiter = createLimiter();
 const thumbs = createThumbs({ vfs: svc.vfs, cacheDir: CONFIG.cacheDir });
 
 // No one can sign in as admin (a new database): make an admin account and write its code to a
-// private file (never printed). The admin then adds the family on Admin → Users.
-if (!auth.hasAdmin()) {
+// private file (never printed). The admin then adds the family on Admin → Users. A public demo has none.
+if (!DEMO && !auth.hasAdmin()) {
   const { user, code } = await auth.addUser({ name: 'Admin', role: 'admin', note: 'Made on first start. Rename it to yourself.' }, 'server');
   svc.db.audit('server', 'user.add', 'user', user.id, { name: user.name, role: user.role });   // never the code
   const file = path.join(CONFIG.cacheDir, 'sign-in-code.txt');
@@ -252,7 +262,7 @@ async function sendIndex(req, res, file) {
   let html;
   try { html = await fs.promises.readFile(file, 'utf8'); } catch { return send(res, 404, 'Not found'); }
   const v = siteVersion();
-  const body = Buffer.from(html.replace(/((?:src|href)=")(?=(?:js|css|fonts|img)\/)/g, `$1/_v/${v}/`), 'utf8');
+  const body = Buffer.from(html.replace(/((?:src|href)=")(?=(?:js|css|fonts|img)\/)/g, `$1${BASE}/_v/${v}/`), 'utf8');
   return sendBytes(req, res, { etag: hashOf(body), type: TYPES['.html'], size: body.length, body: () => body, key: `index:${file}` });
 }
 
@@ -310,8 +320,42 @@ const callerKey = (req) => limitKey(req, { trustProxy }) || 'unknown';
 const signIns = auth.limitSignIns({ trustProxy });
 
 // research from Claude anywhere: /mcp, with OAuth (server/connect.mjs); off until research.remote = 1
-const connect = createConnect({ svc, auth, trustProxy, json, readJson,
+const connect = createConnect({ svc, auth, trustProxy, json, readJson, base: BASE,
   version: JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version });
+
+/** The path the site is under, from --base or BASE_PATH: "" at the root of the domain, else "/demo". */
+function basePath(given) {
+  const p = String(given).trim().replace(/^\/+|\/+$/g, '');
+  if (!p) return '';
+  if (!/^[A-Za-z0-9_~-][A-Za-z0-9._~-]*(\/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*$/.test(p)) {
+    console.error(`--base: ${given} is not a path like /demo`);
+    process.exit(1);
+  }
+  return `/${p}`;
+}
+
+// ---------- the public demo's guest ----------
+const GUEST_COOKIE = 'ft_guest';
+const GUEST = Object.freeze({ role: 'viewer', guest: true, setup: false, userId: null, name: 'Guest', actor: 'guest', person: null, claim: null });
+/** Who sent the request. In the demo only ever the guest or nobody: no account signs in there. */
+function principal(req) {
+  if (!DEMO) return auth.principalFromRequest(req);
+  return parseCookies(req)[GUEST_COOKIE] === '1' ? GUEST : null;
+}
+const guestCookie = (req, on) => cookie(GUEST_COOKIE, on ? '1' : '', { maxAge: on ? 30 * 86400 : 0, path: `${BASE}/`, secure: isSecure(req) });
+/**
+ * The demo's rule, before anything else looks at the request: it is only read. The two requests that are not
+ * GET or HEAD come and go as a guest. True when answered here.
+ */
+function demoAnswers(req, res, rawPath) {
+  if (req.method === 'GET' || req.method === 'HEAD') return false;
+  if (!sameSite(req)) { send(res, 403, 'Cross-site request refused'); return true; }
+  if (req.method === 'POST' && (rawPath === '/api/guest' || rawPath === '/api/logout')) {
+    const on = rawPath === '/api/guest';
+    json(res, 200, on ? { role: GUEST.role, name: GUEST.name, guest: true } : { ok: true }, { 'Set-Cookie': guestCookie(req, on) });
+  } else json(res, 403, { error: 'This is a demo: you can look at everything, but nothing can be changed.' });
+  return true;
+}
 
 /** The decoded segments of a raw path, decoded one at a time so a key with an encoded "/" stays whole. */
 function segments(rawPath) {
@@ -368,7 +412,7 @@ async function api(req, res, rawPath, who) {
     // tree from the database, so a change shows at once (not in a built dist/)
     // person: the user's own person in the tree (followed through merges); claim: the one they said is
     // them, waiting for an admin
-    return json(res, 200, { role, name: who.name, userId: who.userId, canEdit: atLeast(role, 'contributor') && isStored(svc.db), live: LIVE,
+    return json(res, 200, { role, name: who.name, userId: who.userId, ...(who.guest ? { guest: true } : {}), canEdit: atLeast(role, 'contributor') && isStored(svc.db), live: LIVE,
       person: livePerson(who.person), claim: livePerson(who.claim) });
   }
   // Your user name and password: from a setup code's session, or signed in (with the current password
@@ -391,7 +435,7 @@ async function api(req, res, rawPath, who) {
     return json(res, 200, { login: p.login, hasPassword: p.hasPassword, role: p.role }, { 'Set-Cookie': [auth.cookieFor(req, p), ...signIns.remember(req, p.login)] });
   }
   // the sign-in page shows the site's name (only when the owner set one: site.title)
-  if (urlPath === '/api/title') return json(res, 200, { title: svc.db.setting('site.title') || null, locale: svc.db.setting('site.locale') || null });
+  if (urlPath === '/api/title') return json(res, 200, { title: svc.db.setting('site.title') || null, locale: svc.db.setting('site.locale') || null, ...(DEMO ? { guest: true } : {}) });
   if (!role) return json(res, 401, { error: 'Sign in first.' });
 
   // the to-do page: checks on the tree and what waits elsewhere (contributors and admins)
@@ -433,6 +477,7 @@ async function api(req, res, rawPath, who) {
 
   // Your account: the calendar link and the weekly e-mail
   if (urlPath === '/api/me/account') {
+    if (who.guest) return json(res, 404, { error: 'A guest has no account.' });
     const me = () => auth.getUser(who.userId);
     const view = (renew = false) => ({ ...auth.mailOf(who.userId), calendar: auth.calendarPath(who.userId, { renew }), mailOn: Boolean(svc.db.setting('mail.host')), siteUrl: svc.db.setting('site.url') || null,
       login: me()?.login || null, hasPassword: Boolean(me()?.hasPassword), hasCode: Boolean(me()?.hasCode) });
@@ -518,7 +563,7 @@ async function api(req, res, rawPath, who) {
   // "Who is this?": faces nobody has named. Anyone signed in may answer; a viewer's answer is a
   // suggestion a contributor checks.
   if (parts[0] === 'faces') {
-    if (parts.length === 1 && m === 'GET') return json(res, 200, { ...svc.faces(), canName: atLeast(role, 'contributor') });
+    if (parts.length === 1 && m === 'GET') return json(res, 200, { ...svc.faces(), canName: atLeast(role, 'contributor'), canAnswer: !who.guest });
     if (parts[2] === 'answer' && m === 'POST') {
       const id = Number(parts[1]);
       const t = svc.db.tag(id);
@@ -656,10 +701,18 @@ function aiError(e) {
 
 const server = http.createServer(async (req, res) => {
   let rawPath, urlPath, query;
+  if (BASE) {
+    // under a path: /demo goes to /demo/ (the pages' own addresses are relative), /demo/x is /x here. What comes
+    // without the path is answered too: the health check, and a proxy that took the path off
+    const [p, q] = [req.url.split('?', 1)[0], req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''];
+    if (p === BASE) return send(res, 302, '', { Location: `${BASE}/${q}` });
+    if (p.startsWith(`${BASE}/`)) req.url = req.url.slice(BASE.length);
+  }
   try { const u = new URL(req.url, 'http://x'); rawPath = u.pathname; query = u.searchParams; urlPath = decodeURIComponent(rawPath); } catch { return send(res, 400, 'Bad request'); }
   // everything below is inside the try: a throw out of this async handler would go unhandled and
   // stop the server
   try {
+    if (DEMO && demoAnswers(req, res, rawPath)) return;
     // /mcp and OAuth answer other sites and programs (a token or a code, never the cookie, says who it is)
     if (await connect.handle(req, res, rawPath)) return;
     // refuse cross-site requests that change things
@@ -671,7 +724,7 @@ const server = http.createServer(async (req, res) => {
       try { ok = svc.db.schemaVersion() > 0; } catch {}
       return send(res, ok ? 200 : 503, ok ? 'ok\n' : 'database unavailable\n', { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
     }
-    const who = auth.principalFromRequest(req);
+    const who = principal(req);
     const role = who?.role || null;
     if (rawPath.startsWith('/api/')) return await api(req, res, rawPath, who);
     // a user's private calendar link: no sign-in (a calendar app fetches it), the key in the link
@@ -686,10 +739,10 @@ const server = http.createServer(async (req, res) => {
     }
     if (PUBLIC.has(urlPath) || PUBLIC_FONT.test(urlPath)) return sendFile(req, res, urlPath);
     if (!role) {
-      if (urlPath === '/' || urlPath === '/index.html') return send(res, 302, '', { Location: '/login.html' });
+      if (urlPath === '/' || urlPath === '/index.html') return send(res, 302, '', { Location: `${BASE}/login.html` });
       return send(res, 401, 'Sign in first.');
     }
-    if (urlPath === '/login.html') return send(res, 302, '', { Location: '/' });
+    if (urlPath === '/login.html') return send(res, 302, '', { Location: `${BASE}/` });
     if (LIVE && urlPath.startsWith('/data/')) return await sendData(req, res, urlPath, query.get('thumb'));
     return sendFile(req, res, urlPath);
   } catch (e) {
@@ -712,8 +765,12 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`familykeeper at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}/  (${LIVE ? 'live: site and data from the database' : `built site in ${CONFIG.distDir}, --static`}; database ${CONFIG.db})`);
+  console.log(`familykeeper at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}${BASE}/  (${DEMO ? 'public demo: guests look around, nothing can be changed; ' : ''}${LIVE ? 'live: site and data from the database' : `built site in ${CONFIG.distDir}, --static`}; database ${CONFIG.db})`);
   if (LIVE) setTimeout(warmThumbs, 3000).unref();
+  if (DEMO) {   // nothing to back up and nobody to write to; what the relatives wrote stays recent
+    setInterval(() => { try { freshenDemo(svc.db); } catch (e) { console.warn(`demo: ${e.message}`); } }, 6 * 3600_000).unref();
+    return;
+  }
   setTimeout(backupWhenDue, 60_000).unref();
   setInterval(backupWhenDue, 10 * 60_000).unref();
   setInterval(digestWhenDue, 15 * 60_000).unref();

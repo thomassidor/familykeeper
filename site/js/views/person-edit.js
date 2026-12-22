@@ -590,7 +590,7 @@ export function openAddMedia(p, opener) {
         r.state.textContent = t('adding…');
         const q = new URLSearchParams({ name: f.name, people: people.join(','), caption: r.caption, date: r.date });
         try {
-          const res = await fetch(`/api/media?${q}`, { method: 'PUT', body: f, credentials: 'same-origin' });
+          const res = await fetch(`api/media?${q}`, { method: 'PUT', body: f, credentials: 'same-origin' });
           const data = await res.json().catch(() => null);
           if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
           r.state.textContent = t('✓ added'); ok++;

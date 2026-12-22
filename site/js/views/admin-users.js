@@ -3,7 +3,7 @@
 import { html, debounce, t, th } from '../util.js';
 import { N_, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
-import { api, ROLE_LABEL } from '../api.js';
+import { api, at, ROLE_LABEL } from '../api.js';
 
 const when = (iso) => (iso ? new Date(iso).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 const until = (iso) => new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -129,7 +129,7 @@ export async function renderAdminUsers(app) {
         if (!login) { login = prompt(t('Which user name should {name} have?', { name: u.name }))?.trim(); if (!login) return; }
         try {
           const r = await api(`/api/admin/users/${id}/reset-sign-in`, { method: 'POST', body: { login } });
-          if (r.signedOut) { location.href = '/login.html'; return; }
+          if (r.signedOut) { location.href = at('/login.html'); return; }
           reveal(r.user, r.setupCode, r.expiresAt); await refresh();
         } catch (err) { alert(err.message); }
       });
@@ -150,6 +150,7 @@ export async function renderAdminUsers(app) {
     off: N_('Research from Claude is off. Turn it on with the setting research.remote = 1 on Admin → Data.'),
     'no-url': N_('Research from Claude is on, but site.url is not set: set it on Admin → Data to the address the site is opened at.'),
     'bad-url': N_('Research from Claude is on, but site.url is not an address.'),
+    'under-path': N_('Research from Claude is on, but it needs the site at the root of its own domain, not under a path.'),
     'not-https': N_('Research from Claude is on, but site.url does not start with https://.'),
   };
   async function renderApps() {

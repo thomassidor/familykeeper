@@ -1,0 +1,93 @@
+{
+  "group": "the-mill",
+  "researchedAt": "2026-12-12",
+  "summary": "The mill at Kecskemét, and the brother who did not come home (all invented for the demo).",
+  "people": {
+    "I3": {
+      "narrative": "Ferenc rented the mill in 1875 and owned it by 1889.",
+      "findings": [
+        {
+          "id": "demo-varga-1",
+          "title": "Buys the mill",
+          "kind": "fact",
+          "confidence": "confirmed",
+          "date": {
+            "raw": "4 May 1889",
+            "iso": "1889-05-04"
+          },
+          "place": "Kecskemét, Hungary",
+          "sources": [
+            {
+              "title": "Land register of Kecskemét (demo)",
+              "citation": "sheet 2207"
+            }
+          ],
+          "facts": [
+            {
+              "type": "occupation",
+              "person": "I3",
+              "name": "Ferenc Varga",
+              "title": "mill owner",
+              "place": "Kecskemét",
+              "date": "1889"
+            }
+          ]
+        },
+        {
+          "id": "demo-varga-2",
+          "title": "Married at Szeged: the bride's father is a potter",
+          "kind": "relative",
+          "confidence": "probable",
+          "date": {
+            "raw": "15 July 1872",
+            "iso": "1872-07-15"
+          },
+          "place": "Szeged, Csongrád, Hungary",
+          "relative": {
+            "name": "Mihály Kovács",
+            "relation": "father-in-law",
+            "birth": "about 1820",
+            "death": null
+          },
+          "sources": [
+            {
+              "title": "Marriage register, Szeged (demo)",
+              "citation": "1872, no. 88"
+            }
+          ]
+        }
+      ]
+    },
+    "I13": {
+      "narrative": "János is on a list of the missing from the summer of 1916.",
+      "findings": [
+        {
+          "id": "demo-varga-3",
+          "title": "Missing since July 1916",
+          "kind": "fact",
+          "confidence": "probable",
+          "date": {
+            "raw": "July 1916",
+            "iso": "1916-07"
+          },
+          "sources": [
+            {
+              "title": "Lists of losses, 1916 (demo)",
+              "citation": "no. 512, p. 40"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "openQuestions": [
+    "Who are the three girls in the photo Erzsébet kept?"
+  ],
+  "searchedWithoutResult": [
+    {
+      "source": "Baptisms, Szeged (demo)",
+      "query": "Varga 1846–1850",
+      "note": "The registers before 1851 were lost in a flood."
+    }
+  ]
+}

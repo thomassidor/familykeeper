@@ -5,8 +5,14 @@ import { t, N_ } from './i18n.js';
 
 let me = { role: null }, server = false;
 
+/**
+ * An address on this server ("/api/me") as the browser must ask for it: relative to the page, which is always
+ * in the site's own folder. So the site works at the root of a domain and under a path like /demo alike.
+ */
+export const at = (path) => path.replace(/^\/+/, '') || './';
+
 export async function api(path, { method = 'GET', body } = {}) {
-  const res = await fetch(path, {
+  const res = await fetch(at(path), {
     method,
     headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
     body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -14,7 +20,7 @@ export async function api(path, { method = 'GET', body } = {}) {
   });
   let data = null;
   try { data = await res.json(); } catch { /* not JSON */ }
-  if (res.status === 401 && path !== '/api/login') { location.href = '/login.html'; throw new Error('Signed out'); }
+  if (res.status === 401 && path !== '/api/login') { location.href = at('/login.html'); throw new Error('Signed out'); }
   // the server's messages are in English; the ones da.js knows are shown in Danish
   if (!res.ok) throw Object.assign(new Error(data?.error ? t(data.error) : `HTTP ${res.status}`), { status: res.status, data });
   return data;
@@ -26,7 +32,7 @@ export async function api(path, { method = 'GET', body } = {}) {
  * is not a good one, so errors (and a sign-in that ran out) are handled exactly as api() does.
  */
 export function early(path) {
-  const res = fetch(path, { credentials: 'same-origin' }).catch(() => null);
+  const res = fetch(at(path), { credentials: 'same-origin' }).catch(() => null);
   return async () => {
     const r = await res;
     if (r?.ok && (r.headers.get('content-type') || '').includes('json')) { try { return await r.json(); } catch { /* below */ } }
@@ -37,7 +43,7 @@ export function early(path) {
 /** Ask the server who we are. Returns false when there is no server (static preview). */
 export async function connect() {
   try {
-    const res = await fetch('/api/me', { credentials: 'same-origin', cache: 'no-store' });
+    const res = await fetch(at('/api/me'), { credentials: 'same-origin', cache: 'no-store' });
     if (!res.ok || !(res.headers.get('content-type') || '').includes('json')) return false;
     me = await res.json();
     server = true;
@@ -49,9 +55,11 @@ export async function connect() {
 export const ROLE_LABEL = { viewer: N_('Viewer'), contributor: N_('Contributor'), admin: N_('Administrator') };
 export const hasServer = () => server;
 export const currentRole = () => me.role;
-/** { role, name, userId, canEdit, live, person, claim } from /api/me. */
+/** { role, name, userId, guest, canEdit, live, person, claim } from /api/me. */
 export const whoAmI = () => me;
 export const isAdmin = () => me.role === 'admin';
+/** Looking around the public demo (familykeeper demo): sees the whole site and writes nothing. */
+export const isGuest = () => Boolean(me.guest);
 /** Contributors and admins add people and change details. */
 export const canEdit = () => me.role === 'contributor' || me.role === 'admin';
 /** Whether an edit shows at once (the server reads the tree from the database) or after the next build. */
@@ -59,6 +67,6 @@ export const isLive = () => Boolean(me.live);
 /** Whether the signed-in person may change or remove a file: an admin, or whoever added it (as in person-edit.js). */
 export const mayChangeFile = (m) => isAdmin() || (m?.origin === 'upload' && Boolean(m.uploadedByActor) && m.uploadedByActor === `user:${me.userId}`);
 export async function signOut() {
-  await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
-  location.href = '/login.html';
+  await fetch(at('/api/logout'), { method: 'POST', credentials: 'same-origin' });
+  location.href = at('/login.html');
 }
