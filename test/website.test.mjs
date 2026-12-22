@@ -24,7 +24,7 @@ test('every file the website names is in website/', () => {
   const refs = [
     ...[...html.matchAll(/\s(?:src|href|srcset)="([^"]+)"/g)].map((m) => m[1]),
     ...[...css.matchAll(/url\(([^)]+)\)/g)].map((m) => m[1].replace(/["']/g, '')),
-  ].filter((r) => !/^(https?:|mailto:|#|data:|\/_tk\/)/.test(r));   // /_tk/ is served by the host
+  ].filter((r) => !/^(https?:|mailto:|#|data:|\/_tk\/|demo\/$)/.test(r));   // /_tk/ and demo/ (the public demo) are served by the host
   assert.ok(refs.length > 10);
   for (const r of refs) assert.ok(fs.existsSync(path.join(WEB, r)), `${r} is missing`);
 });

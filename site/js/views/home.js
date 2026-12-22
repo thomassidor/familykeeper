@@ -102,13 +102,7 @@ export function renderHome(app) {
   const photoCount = D.allPhotos().length;
   const famCount = D.familyCount();
 
-  // generations: depth of ancestors above root
-  const depth = (p, seen = new Set()) => {
-    if (!p || seen.has(p.id) || seen.size > 2000) return 0;
-    seen.add(p.id);
-    return 1 + Math.max(0, ...D.allParents(p).map((x) => depth(x, seen)));
-  };
-  const gens = depth(root);
+  const gens = D.generations();
 
   const oldest = visible.filter((p) => D.birthEvent(p)?.date?.year)
     .sort((a, b) => D.birthEvent(a).date.year - D.birthEvent(b).date.year).slice(0, 8);

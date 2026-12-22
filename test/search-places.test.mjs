@@ -34,6 +34,8 @@ test('search by place and occupation; the places index', async () => {
     assert.ok(b && b.people.length && b.country === 'England');
     assert.equal(D.placeByKey(b.key), b);
     assert.ok(b.people.some((x) => x.kinds.has('marriage')), 'marriages count for the place');
+    // the front page's count: from the oldest ancestor to the youngest child, not only up from the first person
+    assert.equal(D.generations(), 7);
   } finally { globalThis.fetch = realFetch; }
 });
 

@@ -214,6 +214,18 @@ export function allParents(p) {
   for (const f of parentFamilies(p)) for (const id of [f.husband, f.wife]) { const x = person(id); if (x && !out.includes(x)) out.push(x); }
   return out;
 }
+/** How many generations the tree spans: the longest line from a parent to a child, anywhere in it. */
+export function generations() {
+  const depth = new Map();
+  const of = (p) => {
+    if (depth.has(p.id)) return depth.get(p.id);
+    depth.set(p.id, 0);   // someone recorded as their own ancestor ends the line
+    const d = 1 + Math.max(0, ...allParents(p).map(of));
+    depth.set(p.id, d);
+    return d;
+  };
+  return Math.max(0, ...allPeople().map(of));
+}
 export function spouseIn(f, p) {
   if (!f) return null;
   return person(f.husband === p?.id ? f.wife : f.husband);

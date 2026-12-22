@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.1 (2026-12-22)
+
+No database change.
+
+- **The front page counts every generation.** It counted only the ancestors of the person the tree starts from, so
+  their children and grandchildren were left out: the demo family said 6 and has 7. It is now the longest line from
+  parent to child anywhere in the tree, so the number can go up on your site too.
+- The website and the README link to the [live demo](https://familykeeper.thomassidor.com/demo/).
+
 ## 0.9.0 (2026-12-22)
 
 No database change.
