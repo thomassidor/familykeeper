@@ -2,7 +2,7 @@
 // The tree is generated from the files in the database (core/materialize.mjs), so it is
 // read-only here and re-read when its inputs change. Photo bytes come from the data folder (vfs).
 
-import { exif } from './exif.mjs';
+import { exif, exifFromHead, EXIF_HEAD } from './exif.mjs';
 import { mediaId } from '../core/tree-shape.mjs';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -16,7 +16,7 @@ export const mediaKey = (m) => mediaId(m);
  * data by content hash ({ has, get, set }, server/service.mjs), optional.
  */
 export function createCatalog({ tree, vfs, exifStore = null }) {
-  let version = null, T = null, photos = null, exifCache = new Map();
+  let version = null, T = null, photos = null, photoByKey = null, exifCache = new Map();
 
   // Whether the tree changed is asked of the database at most once per turn of the event loop: a
   // page (the overlay dates every photo) asks for people thousands of times in one go.
@@ -89,6 +89,7 @@ export function createCatalog({ tree, vfs, exifStore = null }) {
       local: m.local,
       thumb: m.thumb || null,
       bytes: () => vfs.read(m.local),
+      head: (n) => vfs.head?.(m.local, n) ?? null,
       title: m.title || m.caption || null,
       album: m.album || null,
       uploadedBy: m.uploadedBy || null,
@@ -103,10 +104,11 @@ export function createCatalog({ tree, vfs, exifStore = null }) {
       sourceTagged: [...new Set([...arr(m.tagged), ...owners])].filter((id) => T.people[id]),
       legacyEstimate: m.dateEstimate || null,
     }));
+    photoByKey = new Map(photos.map((p) => [p.key, p]));
     return photos;
   }
 
-  const get = (key) => list().find((p) => p.key === key) || null;
+  const get = (key) => { list(); return photoByKey.get(key) || null; };
 
   // Camera data depends only on the photo's bytes: kept by content hash, so a change to the tree
   // does not read every photo again.
@@ -116,15 +118,34 @@ export function createCatalog({ tree, vfs, exifStore = null }) {
     let e;
     if (sha && exifStore.has(sha)) e = exifStore.get(sha);
     else {
-      e = exif(photo.bytes());
+      const head = photo.head?.(EXIF_HEAD);
+      e = head ? exifFromHead(head) : undefined;
+      if (e === undefined) e = exif(photo.bytes());
       if (sha) exifStore.set(sha, e);
     }
     exifCache.set(photo.key, e);
     return e;
   }
 
+  /**
+   * Read the camera data of every photo it is not known for yet, a few at a time with a pause in
+   * between, so the server goes on answering while it works through a newly imported collection.
+   */
+  let readingExif = null;
+  function readExif() {
+    readingExif ||= (async () => {
+      let since = performance.now();
+      for (const p of list()) {
+        if (exifCache.has(p.key)) continue;
+        exifOf(p);
+        if (performance.now() - since > 25) { await new Promise((r) => setImmediate(r)); since = performance.now(); }
+      }
+    })().finally(() => { readingExif = null; });
+    return readingExif;
+  }
+
   /** Look at the tree again on the next read (after a change in this same turn). */
   const refresh = () => { checked = false; };
 
-  return { list, get, life, familiesAsParent, exifOf, people, families, merged, systemLabel, refresh, version: () => { load(); return version; } };
+  return { list, get, life, familiesAsParent, exifOf, readExif, people, families, merged, systemLabel, refresh, version: () => { load(); return version; } };
 }

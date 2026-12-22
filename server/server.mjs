@@ -298,9 +298,21 @@ function send(res, code, text, headers = {}) {
   res.end(text);
 }
 function json(res, code, body, headers = {}) {
-  res.writeHead(code, { ...BASE_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
-  res.end(JSON.stringify(body));
+  const text = JSON.stringify(body);
+  const h = { ...BASE_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers };
+  // a long answer (every photo, the to-do list, the change log) is compressed, off the main thread
+  const enc = text.length > JSON_COMPRESS_FROM ? encodingFor(res.req) : null;
+  if (!enc) { res.writeHead(code, h); res.end(text); return; }
+  const done = (e, out) => {
+    if (res.destroyed || res.headersSent) return;
+    if (e) { res.writeHead(code, h); res.end(text); return; }
+    res.writeHead(code, { ...h, Vary: 'Accept-Encoding', 'Content-Encoding': enc, 'Content-Length': out.length });
+    res.end(out);
+  };
+  if (enc === 'br') zlib.brotliCompress(text, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } }, done);
+  else zlib.gzip(text, done);
 }
+const JSON_COMPRESS_FROM = 4096;
 function readJson(req) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
@@ -525,6 +537,7 @@ async function api(req, res, rawPath, who) {
 
   if (urlPath === '/api/overlay' && m === 'GET') {
     // asked for on every page load: an ETag, so an unchanged one is a 304, and compressed
+    await svc.catalog.readExif();
     const body = Buffer.from(JSON.stringify(svc.overlay()), 'utf8');
     return sendBytes(req, res, { etag: hashOf(body), type: TYPES['.json'], size: body.length, body: () => body, key: 'overlay' });
   }
@@ -664,7 +677,7 @@ async function api(req, res, rawPath, who) {
     }
     if (seg[1] === 'report' && seg[2]) { const md = R.researchReport(svc.vfs, seg[2]); return md == null ? json(res, 404, { error: 'No report' }) : send(res, 200, md, { 'Content-Type': 'text/markdown; charset=utf-8' }); }
   }
-  if (seg[0] === 'photos' && seg.length === 1 && m === 'GET') return json(res, 200, svc.photoList());
+  if (seg[0] === 'photos' && seg.length === 1 && m === 'GET') { await svc.catalog.readExif(); return json(res, 200, svc.photoList()); }
   if (seg[0] === 'photos' && seg[1]) {
     const key = seg[1];
     if (seg.length === 2 && m === 'GET') {
@@ -769,7 +782,8 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`familykeeper at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}${BASE}/  (${DEMO ? 'public demo: guests look around, nothing can be changed; ' : ''}${LIVE ? 'live: site and data from the database' : `built site in ${CONFIG.distDir}, --static`}; database ${CONFIG.db})`);
-  if (LIVE) setTimeout(warmThumbs, 3000).unref();
+  // camera data and thumbnails of newly imported photos ahead of the first visit
+  if (LIVE) setTimeout(() => { svc.catalog.readExif().catch((e) => console.warn(`camera data: ${e.message}`)).finally(warmThumbs); }, 3000).unref();
   if (DEMO) {   // nothing to back up and nobody to write to; what the relatives wrote stays recent
     setInterval(() => { try { freshenDemo(svc.db); } catch (e) { console.warn(`demo: ${e.message}`); } }, 6 * 3600_000).unref();
     return;

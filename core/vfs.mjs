@@ -136,6 +136,8 @@ export function dbVfs(db) {
     size: (rel) => st.meta.get(cleanRel(rel) ?? '')?.size ?? -1,
     meta: (rel) => st.meta.get(cleanRel(rel) ?? '') || null,
     read: (rel) => { const m = st.meta.get(cleanRel(rel) ?? ''); return m ? store.get(m.sha256) : null; },
+    /** The first `n` bytes of a file (all of a shorter one). */
+    head: (rel, n) => { const m = st.meta.get(cleanRel(rel) ?? ''); return m ? store.read(m.sha256, 0, n - 1) : null; },
     /** A stream of the file's bytes start..end (inclusive), a chunk at a time (for media). */
     stream: (rel, range = {}) => { const m = st.meta.get(cleanRel(rel) ?? ''); return m ? store.stream(m.sha256, range) : null; },
     store,
