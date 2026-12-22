@@ -3,7 +3,8 @@
 // print type, setting). The rules engine (rules.mjs) turns those into a date.
 //
 // Two ways to run it, with the same prompt and the same answer format:
-//   - through the Claude API (analyzePhoto), from the admin page or `node server/cli.mjs ai-date`
+//   - by the server (analyzePhoto), on the Claude API or Claude Code (../llm.mjs), from the admin page or
+//     `node server/cli.mjs ai-date`
 //   - as task files for Claude Code agents (writeTasks / readObservationFile), no API key needed
 
 import { openImage } from '../image.mjs';
@@ -12,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import * as z from 'zod/v4';
-import { createLlm, defaultClient } from 'keeperkit/llm';
+import { askSiteAi } from '../llm.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATE = fs.readFileSync(path.join(HERE, 'prompt.md'), 'utf8');
@@ -152,20 +153,16 @@ export function normalizeObservations(obs, refs, size) {
   return obs;
 }
 
-// ---------- through the Claude API ----------
-// keeperkit's llm: one streamed request, adaptive thinking, the answer held to the schema, and the API's
-// fallback model if this one declines
-let client = null;
+// ---------- by the server ----------
+// one request, the answer held to the schema; on the API, its fallback model if this one declines
 let observationsSchema = null;
 export async function analyzePhoto(photo, ctx) {
-  client ||= await defaultClient();
   observationsSchema ||= z.toJSONSchema(Observations);
   const img = await prepareImage(photo.bytes());
   const { refs, text } = buildCase(photo, ctx, img);
-  const llm = createLlm({ backend: 'api', client, model: ctx.model || MODEL, effort: 'high', maxTokens: 16000 });
   let r;
   try {
-    r = await llm.ask({ system: systemPrompt(ctx), prompt: text, images: [{ mediaType: 'image/jpeg', buffer: img.buffer }], schema: observationsSchema });
+    r = await askSiteAi({ backend: ctx.backend, model: ctx.model || MODEL, effort: 'high', maxTokens: 16000 }, { system: systemPrompt(ctx), prompt: text, images: [{ mediaType: 'image/jpeg', buffer: img.buffer }], schema: observationsSchema });
   } catch (e) {
     if (e.code === 'refused') throw new Error(`${e.message.replace(/^The model declined/, 'The model declined to analyse this photo').replace(/\.$/, '')}.`);
     if (e.code === 'cut_off') throw new Error('The answer was cut off (max_tokens); try again.');

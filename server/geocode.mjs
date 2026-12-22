@@ -15,7 +15,7 @@
 
 import { collectPlaces, placeRows, setPlace } from '../core/places.mjs';
 import * as z from 'zod/v4';
-import { createLlm, defaultClient } from 'keeperkit/llm';
+import { aiError, askSiteAi } from './llm.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -87,14 +87,11 @@ export const caseText = (cases) => cases.map((c) => `${c.n}. ${c.name}${c.spelli
   + ` — used for: ${c.used.join('; ') || 'unknown'}${c.others.length ? ` — the same people also: ${c.others.join('; ')}` : ''}`).join('\n');
 
 const ANSWER_SCHEMA = z.toJSONSchema(Answer);
-let client = null;
-/** Ask Claude about one batch of cases (keeperkit's llm on the Claude API); returns the answers by number. */
-export async function askClaude(cases, { model = DEFAULT_MODEL, familyContext = '' } = {}) {
-  client ||= await defaultClient();
-  const llm = createLlm({ backend: 'api', client, model, effort: 'medium', maxTokens: 32000 });
+/** Ask Claude about one batch of cases (llm.mjs: the Claude API or Claude Code); returns the answers by number. */
+export async function askClaude(cases, { model = DEFAULT_MODEL, familyContext = '', backend = 'auto' } = {}) {
   let r;
   try {
-    r = await llm.ask({
+    r = await askSiteAi({ backend, model, effort: 'medium', maxTokens: 32000 }, {
       system: SYSTEM.replace('{{familyContext}}', familyContext ? `About this family: ${familyContext.trim()}` : '').trim(),
       prompt: `Place names (${cases.length}):\n${caseText(cases)}`,
       schema: ANSWER_SCHEMA,
@@ -171,7 +168,7 @@ export async function geocodePlaces(db, tree, {
   const out = { looked: todo.length, found: 0, byAi: 0, missing: 0, notAPlace: 0, errors: [] };
   if (!todo.length) { onProgress({ phase: 'done', done: 0, total: 0 }); return out; }
 
-  const ask = ai || ((cases) => askClaude(cases, { model: db.setting('places.model') || db.setting('ai.model') || DEFAULT_MODEL, familyContext: db.setting('ai.familyContext') || '' }));
+  const ask = ai || ((cases) => askClaude(cases, { model: db.setting('places.model') || db.setting('ai.model') || DEFAULT_MODEL, familyContext: db.setting('ai.familyContext') || '', backend: db.setting('ai.backend') || 'auto' }));
   // the other places of the same people help tell same-named places apart: give Claude the whole tree's
   const cases = buildCases(all);
   const caseOf = new Map(all.map((p, i) => [p.key, cases[i]]));
@@ -181,7 +178,7 @@ export async function geocodePlaces(db, tree, {
     const batch = todo.slice(i, i + BATCH).map((p, j) => ({ ...caseOf.get(p.key), n: j + 1, key: p.key }));
     let got;
     try { got = await ask(batch.map(({ key, ...c }) => c)); }
-    catch (e) { out.errors.push(String(e?.message || e)); break; }
+    catch (e) { out.errors.push(aiError(e)); break; }
     for (const a of got || []) { const c = batch[a.n - 1]; if (c) answers.set(c.key, a); }
   }
 

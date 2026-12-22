@@ -36,7 +36,8 @@ const MIGRATIONS = [
      created_at TEXT NOT NULL,
      updated_at TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS photo_tags_media ON photo_tags(media_key)`,
-  // A date decided by a person: typed in, or an estimate accepted as it was.
+  // A date decided by a person: typed in (source 'manual'), an estimate accepted as it was ('accepted'), or one
+  // turned down ('rejected': then the years are those of the estimate not to use).
   `CREATE TABLE IF NOT EXISTS photo_dates (
      media_key TEXT PRIMARY KEY,
      year INTEGER, from_year INTEGER, to_year INTEGER,

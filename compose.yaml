@@ -12,6 +12,8 @@
 #   BACKUP_DIR=/mnt/disk2/familykeeper    where backups go, on another disk (default: the folder backups here)
 #   LISTEN=0.0.0.0               let the whole home network open it, without HTTPS (default: only this machine)
 #   SITE_PORT=5180               when another program has port 5175
+#   CLAUDE_CODE_OAUTH_TOKEN=…    lets the site ask Claude about place names and photos, on your Claude plan (made with
+#                                `claude setup-token`), or ANTHROPIC_API_KEY=… for the paid Claude API
 services:
   familykeeper:
     image: ghcr.io/thomassidor/familykeeper:latest
@@ -25,6 +27,8 @@ services:
       TRUST_PROXY: ${LISTEN:-private}
       # for the link that sets a new site up, and its site.url
       SITE_URL: ${DOMAIN:+https://}${DOMAIN:-http://localhost:${SITE_PORT:-5175}}
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes:
       - familykeeper-data:/data
       # photos to bring in: familykeeper import photos /import

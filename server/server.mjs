@@ -45,6 +45,7 @@ import { placesJson } from '../core/places.mjs';
 import { createThumbs, THUMBABLE } from './thumbs.mjs';
 import { backupState } from '../core/backup-schedule.mjs';
 import { createConnect } from './connect.mjs';
+import { aiError, aiState } from './llm.mjs';
 import { publicDemo, freshenDemo } from '../core/demo.mjs';
 import { spawn } from 'node:child_process';
 
@@ -677,15 +678,16 @@ async function api(req, res, rawPath, who) {
     return json(res, 404, { error: 'Not found' });
   }
   if (seg[0] === 'places') {
-    placesApi ||= (await import('./admin-places.mjs')).createPlacesApi({ svc, json, readJson, aiError });
+    placesApi ||= (await import('./admin-places.mjs')).createPlacesApi({ svc, json, readJson });
     const handled = await placesApi(req, res, seg, who);
     if (handled !== null) return handled;
     return json(res, 404, { error: 'Not found' });
   }
   if (seg[0] === 'status' && m === 'GET') {
-    const home = process.env.USERPROFILE || process.env.HOME || '';
+    const ai = await aiState(svc.db.setting('ai.backend'));
     return json(res, 200, {
-      aiCredentials: Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || fs.existsSync(path.join(home, '.config', 'anthropic'))),
+      aiCredentials: !ai.problem,   // whether Claude can be asked, either way
+      ai,
       model: svc.db.setting('ai.model') || (await import('./dating/analyze.mjs')).MODEL,
       backups: backupState(svc.db),
     });
@@ -706,6 +708,8 @@ async function api(req, res, rawPath, who) {
     if (seg[1] === 'report' && seg[2]) { const md = R.researchReport(svc.vfs, seg[2]); return md == null ? json(res, 404, { error: 'No report' }) : send(res, 200, md, { 'Content-Type': 'text/markdown; charset=utf-8' }); }
   }
   if (seg[0] === 'photos' && seg.length === 1 && m === 'GET') { await svc.catalog.readExif(); return json(res, 200, svc.photoList()); }
+  // several photos' estimates accepted or rejected in one go
+  if (seg[0] === 'photo-dates' && seg.length === 1 && m === 'POST') return json(res, 200, svc.decideDates(await readJson(req), who.actor));
   if (seg[0] === 'photos' && seg[1]) {
     const key = seg[1];
     if (seg.length === 2 && m === 'GET') {
@@ -720,7 +724,7 @@ async function api(req, res, rawPath, who) {
       if (running.size >= 3) return json(res, 429, { error: 'Three photos are being analysed; try again in a moment.' });
       running.add(key);
       try { await svc.analyze(key); return json(res, 200, svc.photoDetail(key)); }
-      catch (e) { return json(res, 502, { error: aiError(e), detail: svc.photoDetail(key) }); }
+      catch (e) { return json(res, 502, { error: aiError(e), setup: Boolean(e?.setup), detail: svc.photoDetail(key) }); }
       finally { running.delete(key); }
     }
   }
@@ -732,15 +736,6 @@ async function api(req, res, rawPath, who) {
     if (m === 'DELETE') { svc.deleteTag(id, who.actor); return json(res, 200, svc.photoDetail(key)); }
   }
   return json(res, 404, { error: 'Not found' });
-}
-
-function aiError(e) {
-  const n = e?.constructor?.name || '';
-  if (/Authentication/.test(n) || /credentials|api key|apiKey|authToken/i.test(e?.message || '')) {
-    return 'No working Claude API credentials on the server. Sign in with `ant auth login` or set ANTHROPIC_API_KEY, then restart the server.';
-  }
-  if (/RateLimit/.test(n)) return 'The Claude API is rate-limiting; wait a minute and try again.';
-  return String(e?.message || e);
 }
 
 const server = http.createServer(async (req, res) => {

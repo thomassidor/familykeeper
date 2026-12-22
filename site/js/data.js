@@ -248,7 +248,12 @@ export function allParents(p) {
   return out;
 }
 /** How many generations the tree spans: the longest line from a parent to a child, anywhere in it. */
+let gensCache = null;
 export function generations() {
+  if (gensCache?.version !== dataVersion) gensCache = { version: dataVersion, n: countGenerations() };
+  return gensCache.n;
+}
+function countGenerations() {
   const depth = new Map();
   const of = (p) => {
     if (depth.has(p.id)) return depth.get(p.id);

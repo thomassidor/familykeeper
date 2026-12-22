@@ -660,7 +660,11 @@ details.context[id] { scroll-margin-top: 7rem; }
 @keyframes ft-flash { 0%, 40% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--focus) 45%, transparent); } 100% { box-shadow: var(--shadow); } }
 .ft-lines path { stroke-width: 1.6; transition: opacity .15s; }
 .ft-lines path.hl { stroke: var(--accent); stroke-width: 3.2; }
-.fulltree.hovering .ft-lines path:not(.hl) { opacity: .35; }
+.ft-lines .ft-line { stroke-width: 3.2; transition: none; }
+.ft-lines .ft-direct { stroke: var(--gold); display: none; }
+.fulltree.show-direct .ft-direct { display: inline; }
+.ft-lines .ft-lit { stroke: var(--accent); }
+.fulltree.hovering .ft-lines path:not(.hl, .ft-lit) { opacity: .35; }
 .fulltree.hovering .ftcard:not(.hl) { opacity: .55; }
 .ftcard.hl { box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
 .ft-rows { position: absolute; left: 0; top: 0; }
@@ -675,6 +679,9 @@ details.context[id] { scroll-margin-top: 7rem; }
 .ft-gens .ft-label.tiny span { display: none; }
 .ft-gens .ft-label.tiny { padding: .05rem .45rem; }
 .fulltree.far .ftcard { box-shadow: none; }
+/* far out a thin gold edge does not show: the whole card does */
+.fulltree.far.show-direct .ftcard.direct { background: color-mix(in srgb, var(--surface) 35%, var(--gold)); }
+.fulltree.far .ftcard.hl { box-shadow: 0 0 0 7px var(--accent); }
 .ft-find { display: inline-flex; gap: .3rem; }
 .ft-find input { padding-top: .25rem; padding-bottom: .25rem; width: 12rem; }
 
@@ -853,7 +860,7 @@ button.chip { font: inherit; cursor: pointer; }
 .badge.b-possible { background: var(--possible); color: #fff; }
 .badge.b-undated { background: var(--bg-2); color: var(--muted); }
 
-.adm-tl { --label: 17rem; overflow: auto; height: calc(100vh - 16.5rem); min-height: 20rem; border-top: 1px solid var(--border); position: relative; }
+.adm-tl { --label: 19.2rem; --pick: 2.2rem; overflow: auto; height: calc(100vh - 19rem); min-height: 20rem; border-top: 1px solid var(--border); position: relative; }
 .adm-axis { position: sticky; top: 0; z-index: 3; padding-left: var(--label); background: var(--bg); border-bottom: 1px solid var(--border); height: 1.8rem; width: max-content; min-width: 100%; }
 .adm-axis-track { position: relative; height: 100%; }
 .adm-axis-track span { position: absolute; top: .3rem; transform: translateX(-50%); font-size: .75rem; color: var(--muted); white-space: nowrap; }
@@ -862,7 +869,13 @@ button.chip { font: inherit; cursor: pointer; }
 /* rows by the fifty: the browser leaves out the work for those off the screen, and takes them to be this wide and high */
 .adm-chunk { content-visibility: auto; contain-intrinsic-size: calc(var(--label) + var(--w)) auto calc(var(--n) * 3.315rem); }
 .adm-row:hover { background: color-mix(in srgb, var(--bg-2) 60%, transparent); }
-.adm-label { position: sticky; left: 0; z-index: 2; width: var(--label); flex: none; display: grid; grid-template-columns: 2.6rem 1fr; grid-template-rows: auto auto; column-gap: .55rem;
+.adm-pick { position: sticky; left: 0; z-index: 2; width: var(--pick); flex: none; display: grid; place-items: center; background: var(--bg); }
+label.adm-pick { cursor: pointer; }
+.adm-pick input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.adm-row:hover .adm-pick { background: var(--bg-2); }
+.adm-row.picked, .adm-row.picked .adm-pick, .adm-row.picked .adm-label { background: color-mix(in srgb, var(--bg) 86%, var(--accent)); }
+.adm-bulk { display: flex; flex-wrap: wrap; gap: .4rem .9rem; align-items: center; padding: .35rem clamp(.75rem, 3vw, 2rem) .5rem; font-size: .88rem; }
+.adm-label { position: sticky; left: var(--pick); z-index: 2; width: calc(var(--label) - var(--pick)); flex: none; display: grid; grid-template-columns: 2.6rem 1fr; grid-template-rows: auto auto; column-gap: .55rem;
   align-items: center; padding: .3rem .6rem; background: var(--bg); border-right: 1px solid var(--border); text-decoration: none; color: var(--text); }
 .adm-row:hover .adm-label { background: var(--bg-2); }
 .adm-label img { grid-row: 1 / 3; width: 2.6rem; height: 2.6rem; object-fit: cover; border-radius: var(--radius-sm); background: var(--bg-2); }

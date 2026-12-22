@@ -498,11 +498,13 @@ Sign in with the admin code and open **Admin**.
 - **Photo dating** shows every photo on one timeline: a faint band for the years that are possible at all
   (the tagged people alive, before the upload), a bar for the span the photo was probably taken in
   (green confirmed, amber probable, purple possible), a dot for the best year, ◆ the source's date (hollow
-  when it is a scan date) and │ the upload. Filter by confidence, sort by uncertainty, zoom.
+  when it is a scan date) and │ the upload. Filter by confidence, sort by uncertainty, zoom. Tick several
+  photos (Shift-click ticks a range, *Select all* the whole list) to approve or reject their dates in one
+  go. A rejected estimate is not used again unless new evidence gives another one.
 - **A photo's page**: drag a box around a face and say who it is; move or resize boxes; review the AI's
   suggested boxes; mark tags from the source that are wrong as "not in photo". On the right: the date,
   every piece of evidence with its span and whether it was used, and what the AI saw. Set a date by hand
-  or accept the estimate. Family members see the boxes as names in the photo viewer.
+  or accept or reject the estimate. Family members see the boxes as names in the photo viewer.
 
 How a date is worked out (`server/dating/`):
 
@@ -517,13 +519,22 @@ How a date is worked out (`server/dating/`):
 3. **A date set by hand** always wins.
 
 ```sh
-familykeeper ai-date --undated        # through the Claude API; also a button on the admin page
-familykeeper make-tasks --undated     # or: task files for Claude Code agents, no API key needed
+familykeeper ai-date --undated        # Claude reads them; also a button on the admin page
+familykeeper make-tasks --undated     # or: task files for Claude Code agents, nothing to set up
 familykeeper import-answers           #     then store their answers
 ```
 
-The API needs credentials on the server: `ant auth login` (or `ANTHROPIC_API_KEY`). Expect roughly
-$0.05–0.20 per photo.
+### How the site asks Claude
+
+Photo dating and place lookup ask Claude in one of two ways:
+
+- **On a Claude plan, through Claude Code.** Install it on the server (the container image has it; on Windows take
+  the native installer, not npm) and sign in with
+  `claude auth login`, or set `CLAUDE_CODE_OAUTH_TOKEN` to a token from `claude setup-token` (with Docker: in `.env`).
+  It counts towards the plan's limits. `FAMILYKEEPER_CLAUDE` is the path to `claude` when it is not on the PATH.
+- **On the Claude API:** `ant auth login` or `ANTHROPIC_API_KEY`. Expect roughly $0.05–0.20 per photo.
+
+With both, the API is used; the setting `ai.backend` (`auto`, `api`, `claude-code`) chooses.
 
 ## The map
 

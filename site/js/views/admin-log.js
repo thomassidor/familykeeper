@@ -19,7 +19,7 @@ const ACTIONS = {
   'backup.scheduled': N_('made a scheduled backup'), 'backup.failed': N_('could not make a scheduled backup'), 'backup': N_('made a backup'),
   'settings.set': N_('changed a setting'), 'settings.unset': N_('removed a setting'), 'auth.code.change': N_('changed a shared code'), 'auth.code.off': N_('turned off a shared code'),
   'auth.signin': N_('signed in'), 'backup.download': N_('downloaded a backup'), 'photo.tag.add': N_('placed a person in a photo'), 'photo.tag.update': N_('changed a photo tag'),
-  'photo.tag.delete': N_('removed a photo tag'), 'photo.date.set': N_('set a photo date'), 'photo.date.clear': N_('cleared a photo date'),
+  'photo.tag.delete': N_('removed a photo tag'), 'photo.date.set': N_('set a photo date'), 'photo.date.clear': N_('cleared a photo date'), 'photo.date.reject': N_('rejected an estimated photo date'),
   'place.set': N_('placed on the map'), 'place.reset': N_('took off the map, to be looked up again'), 'place.geocode.done': N_('looked up places'),
   'duplicates.dismiss': N_('marked two people as not the same person'), 'checks.ok': N_('marked a check as right'),
   'media.add': N_('added a file'), 'media.update': N_('changed a file'), 'media.delete': N_('removed a file'),
