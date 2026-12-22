@@ -1,16 +1,43 @@
 name: CI
+# Each commit is tested once: in its pull request, and again as part of main. Macs are only in the nightly
+# run (nightly.yml calls this one with `full`), as GitHub can take a quarter of an hour to find one.
 on:
-  push:
   pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+    inputs:
+      full:
+        description: Every system with every Node version, macOS included
+        type: boolean
+        default: false
 permissions:
   contents: read
+# a new commit in a pull request stops the run of the one before; every other run has a group of its own
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 jobs:
   test:
+    name: test (${{ matrix.os }}, ${{ matrix.node }}${{ matrix.shard && format(', part {0}', matrix.shard) }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        node: ['22.13', '24']
+        # Windows is slow, so its tests are split in two; demo: also build the demo family's site
+        include: >-
+          ${{ fromJSON(inputs.full && '[
+            {"os": "ubuntu-latest", "node": "22.13", "demo": true},
+            {"os": "ubuntu-latest", "node": "24", "demo": true},
+            {"os": "windows-latest", "node": "22.13", "demo": true},
+            {"os": "windows-latest", "node": "24", "demo": true},
+            {"os": "macos-latest", "node": "22.13", "demo": true},
+            {"os": "macos-latest", "node": "24", "demo": true}
+          ]' || '[
+            {"os": "ubuntu-latest", "node": "22.13"},
+            {"os": "ubuntu-latest", "node": "24", "demo": true},
+            {"os": "windows-latest", "node": "24", "shard": "1/2", "demo": true},
+            {"os": "windows-latest", "node": "24", "shard": "2/2"}
+          ]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -20,7 +47,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+        if: ${{ !matrix.shard }}
+      - run: node --test --test-shard=${{ matrix.shard }} "test/*.test.mjs"
+        if: matrix.shard
       - name: A new database with the demo family builds a site
+        if: matrix.demo
         shell: bash
         run: |
           node bin/familykeeper.mjs init --demo --db "$RUNNER_TEMP/demo.fkdb" > /dev/null
