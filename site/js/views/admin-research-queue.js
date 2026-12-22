@@ -63,6 +63,13 @@ const CLOSED = {
   applied: N_('It is in the plan now. It waited from before plan changes applied at once.'), overtaken: N_('The plan was changed again later.'),
 };
 
+// what plain rules think of a tree fix, and what keeps them from being certain (core/research/opinion.mjs)
+const DOUBT = {
+  family: N_('who belongs together is always for you to decide'), living: N_('the person may be living'), replaces: N_('the tree says something else now'),
+  'no-record': N_('no record that counts says it'), 'one-record': N_('only one record says it'), conflict: N_('another finding says something else'),
+  'no-reading': N_('the picture has not been read a second time'), 'reading-silent': N_('the second reading does not give it'), 'reading-differs': N_('the second reading says something else'),
+};
+
 const and = (xs) => { try { return new Intl.ListFormat(dateLocale()).format(xs); } catch { return xs.join(', '); } };
 /** Free text shortened at a word for a heading. */
 const brief = (s, max = 110) => { const x = String(s || '').replace(/\s+/g, ' ').trim(); if (x.length <= max) return x; const cut = x.slice(0, max); return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), max / 2)).replace(/[\s,;:(–—-]+$/u, '')}…`; };
@@ -128,6 +135,11 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
       ${f?.notOpened ? html`<p class="rs-warn">${t('The research did not open every page it names here, so check the link.')}</p>` : ''}</div>`;
   };
   const notes = (...parts) => { const ps = [...new Set(parts.filter(Boolean).map((x) => String(x).trim()))]; return ps.length ? html`<details class="q-notes"><summary>${t('The researcher’s own notes')}</summary>${ps.map((x) => html`<p>${rich(x)}</p>`)}</details>` : ''; };
+  /** What the plain rules think of a tree fix, part by part. They decide nothing. */
+  const PART = { spouse: N_('Partner'), marriage: N_('Marriage') };
+  const opinion = (o) => (arr(o?.parts).length ? html`<div class="q-opinion"><p><strong>${o.sure ? t('The rules are certain') : t('The rules are not certain')}</strong></p>
+    <ul>${o.parts.map((x) => html`<li>${t(PART[x.part] || FIELD[x.part]?.[1] || N_('Other'))}: ${x.sure ? t('certain. {n} separate records and a second reading of the picture say so, and nothing speaks against it.', { n: x.records }) : `${t('not certain')}: ${arr(x.reasons).filter((r) => DOUBT[r]).map((r) => t(DOUBT[r])).join('; ')}.`}</li>`)}</ul>
+    <p class="muted small">${t('Fixed rules worked this out, not a person. It is only an opinion: you decide.')}</p></div>` : '');
   const answers = (...bs) => html`<div class="q-answers">${bs}</div>`;
   const textBox = (id, label) => html`<label class="q-text">${label}<textarea class="q-ta" id="q-ta-${id}" rows="3" maxlength="4000"></textarea></label>`;
 
@@ -165,7 +177,7 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
     const from = one ? value(one, 'from') : '';
     return { ask, sub: sub(subLine), body: html`${who(about)}${compare(rows, [t('In the tree now'), t('The record says')])}
       ${c.families.length ? html`<p>${t('{name} is the only parent of {children} in the tree. Say whether {spouse} is their other parent.', { name, children: and(c.families.flatMap((fam) => fam.children)), spouse: c.spouse.name })}</p>` : ''}
-      ${evidence(f, x)}${notes(conflict, f?.description)}
+      ${evidence(f, x)}${c.same ? '' : opinion(x.opinion)}${notes(conflict, f?.description)}
       ${answers(yes, c.same ? '' : button('reject', p.id, from && !['deceased', 'about'].includes(one.field) ? t('No, keep {value}', { value: from }) : t('No, keep the tree as it is'), t('Nothing in the tree changes.')), c.same ? '' : button('accept-only', p.id, t('Yes, but I’ll correct it myself'), t('It leaves this list. Nothing changes until you edit the person’s page.')))}
       <p class="q-line"><a href="${personPage}">${t('Open {name}’s page', { name })}</a></p>` };
   };
@@ -266,12 +278,12 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
       const rows = done.fields.filter((r) => FIELD[r.field]).map((r) => [t(FIELD[r.field][1]), value(r, 'from'), value(r, 'to')]);
       return { ask: done.spouse ? t('Claude added {spouse} to the family of {name}. Is that right?', { spouse: done.spouse, name }) : t('Claude corrected the tree about {name}. Is that right?', { name }), sub: rows.length === 1 ? `${rows[0][0]}: ${rows[0][1] || t('nothing')} → ${rows[0][2] || t('nothing')}` : '',
         body: html`${who(v.people)}${at}${compare(rows, [t('Before'), t('In the tree now')])}${rows.length && !done.spouse && !done.marriage ? '' : html`<p>${arr(x.applied?.lines).map((l) => html`${plainNames(l)}<br>`)}</p>`}
-          ${evidence(f, x)}${notes(x.conflict, f?.description)}
+          ${evidence(f, x)}${opinion(x.opinion)}${notes(x.conflict, f?.description)}
           ${answers(button('confirm', p.id, t('Yes, that is right'), t('The tree stays as Claude left it, and this leaves the list.'), true),
             html`<a class="q-answer" href="#/admin/log?person=${encodeURIComponent(cards[x.person]?.id || x.person || '')}"><span>${t('No, undo it')}</span><small>${t('Opens the change log, where you press Undo.')}</small></a>`)}` };
     }
     return { ask: yes ? t('Claude agreed that the tree is wrong about {name}. Do you?', { name }) : t('Claude kept the tree as it is for {name}. Agree?', { name }), sub: f?.title || '',
-      body: html`${who(v.people)}${at}${v.change ? compare(changeRows(news(v.change), x.person), [t('In the tree now'), t('The record says')]) : x.conflict ? html`<p>${rich(x.conflict)}</p>` : ''}${evidence(f, x)}${notes(v.change && x.conflict, f?.description)}
+      body: html`${who(v.people)}${at}${v.change ? compare(changeRows(news(v.change), x.person), [t('In the tree now'), t('The record says')]) : x.conflict ? html`<p>${rich(x.conflict)}</p>` : ''}${evidence(f, x)}${opinion(x.opinion)}${notes(v.change && x.conflict, f?.description)}
         ${answers(button('confirm', p.id, t('Yes, I agree'), t('Nothing in the tree changes, and this leaves the list.'), true), back)}` };
   };
 

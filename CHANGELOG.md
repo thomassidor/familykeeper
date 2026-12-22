@@ -13,6 +13,13 @@ No database change.
   (`research crosscheck --undo <id>`). The tree is never changed this way: tree fixes are still yours to decide.
 - A check of a finding used to wait for you even when the second reading agreed. Now it does so only when the reading
   agreed on nothing but the name, which the reader had been told.
+- **An opinion on each tree fix.** Plain rules say, field by field, whether a fix is certain, and what is missing when it is
+  not: two separate records, a second reading of the picture, nothing that says otherwise, a person recorded as dead,
+  and an empty field or the same date made more precise. It shows on the item under **Needs you** and decides nothing.
+  `familykeeper research opinions` shows how often the opinions agreed with what you decided or confirmed (`--past`: also
+  for fixes decided earlier).
+- Second readings go first to the findings behind tree fixes that wait for you, also from earlier rounds. They count for
+  what a finding would correct, too: a baptism entry that gives the birth date backs a birth date.
 - **The tree goes as far as the family does.** *Generations up* and *down* offer as many as the tree has, instead of
   at most 8 and 6, and you can zoom out far enough to see them.
 - **All ancestors, in every generation, on the full tree.** Point at someone and all their ancestors light up with the lines

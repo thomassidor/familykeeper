@@ -5,6 +5,7 @@
 // (site/js/views/admin-research-queue.js).
 //
 //   queueViews(db, { vfs, people, families, merged, proposals })
+//   fixRows(db, id)          what an approved tree fix wrote in the change log
 //     -> { views: { <proposal id>: { person, finding?, change?, changed? } }, cards: { <person id>: {…} } }
 
 import { fieldsOf, parseDate, dateInput, FIELD_LABEL } from '../person-fields.mjs';
@@ -19,6 +20,15 @@ const dateOf = (s) => { try { return parseDate(s); } catch { return { raw: Strin
 const typed = (s) => { try { return dateInput(parseDate(s)); } catch { return String(s ?? '').trim(); } };
 const same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
 const marriageOf = (f) => arr(f?.events).find((e) => e?.type === 'marriage') || null;
+
+/** The change-log rows of what approving tree fix `id` did, and whether all of it was undone since. */
+export function fixRows(db, id) {
+  const why = `research queue #${id}`;
+  const rows = db.raw.prepare("SELECT id, action, detail FROM audit_log WHERE (action LIKE 'person.%' OR action = 'family.update') AND json_extract(detail, '$.why') LIKE ? ORDER BY id").all(`${why}%`)
+    .map((r) => ({ ...r, detail: JSON.parse(r.detail) })).filter((r) => r.detail.why === why || r.detail.why.startsWith(`${why} `));
+  const undone = undoneBy(db, rows.map((r) => r.id));
+  return { rows, undone: rows.length > 0 && rows.every((r) => undone.has(r.id)) };
+}
 
 export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, proposals = [] }) {
   const alias = (id) => (people[id] ? id : merged[id] || id);
@@ -93,14 +103,11 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
 
   /** What an approved tree fix changed, with the values from before (from the change log). */
   const changedBy = (p) => {
-    const why = `research queue #${p.id}`;
-    const rows = db.raw.prepare("SELECT id, action, detail FROM audit_log WHERE (action LIKE 'person.%' OR action = 'family.update') AND json_extract(detail, '$.why') LIKE ? ORDER BY id").all(`${why}%`)
-      .map((r) => ({ ...r, detail: JSON.parse(r.detail) })).filter((r) => r.detail.why === why || r.detail.why.startsWith(`${why} `));
-    const undone = undoneBy(db, rows.map((r) => r.id));
+    const { rows, undone } = fixRows(db, p.id);
     const fields = rows.filter((r) => r.action === 'person.update').flatMap((r) => Object.entries(r.detail.changes || {}))
       .map(([field, c]) => (DATES.has(field) ? { field, date: true, from: c.from ? dateOf(c.from) : null, to: c.to ? dateOf(c.to) : null } : { field, date: false, from: c.from, to: c.to }));
     const spouse = p.payload?.change?.spouse;
-    return { undone: rows.length > 0 && rows.every((r) => undone.has(r.id)), fields, spouse: spouse ? (typeof spouse === 'string' ? nameOf(people[alias(spouse)], spouse) : [spouse.given, spouse.surname].filter(Boolean).join(' ')) : null, marriage: rows.some((r) => r.action === 'family.update') || Boolean(p.payload?.change?.marriage) };
+    return { undone, fields, spouse: spouse ? (typeof spouse === 'string' ? nameOf(people[alias(spouse)], spouse) : [spouse.given, spouse.surname].filter(Boolean).join(' ')) : null, marriage: rows.some((r) => r.action === 'family.update') || Boolean(p.payload?.change?.marriage) };
   };
 
   const views = {};

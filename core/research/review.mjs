@@ -10,6 +10,7 @@
 //       that sees the image and the person's name but not the finding (readingJob, the get_reading tool),
 //       answers with what it reads (recordReading, record_reading), and code compares the two: the date,
 //       the name, the place. A reading that differs becomes a "check-finding" proposal with both.
+//       Findings behind tree fixes that wait for the owner are read first, whatever round they are from.
 //   planAfterRound(db, round, { client })   an LLM planner reads the round (summaries, open questions,
 //       searches without result) and the plan (areas, leads, and the leads already waiting for the
 //       owner), and proposes: a state for each lead it worked on, new leads, and questions for the owner.
@@ -30,6 +31,7 @@ import * as O from './orchestrator.mjs';
 import { isAgentActor } from './agents.mjs';
 import { recordPlannerUsage } from './usage.mjs';
 import { afterRound } from './crosscheck.mjs';
+import { refreshOpinions } from './opinion.mjs';
 import { createLlm } from 'keeperkit/llm';
 
 export const PLANNER_MODEL = 'claude-opus-5-5';
@@ -223,6 +225,7 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
   }
   S.logEvent(db, 'verify', `Verified ${out.checked} finding(s)${round != null ? ` of round ${round}` : ` in ${group}`}: ${out.ok} backed up by their pages, ${out.scans.length} on scans, ${out.flagged.length} to check, ${out.unreachable.length} not reachable, ${out.signIn.length} behind the owner's sign-in${out.scansSaved ? `; ${out.scansSaved} noted scan(s) fetched` : ''}${out.scansWaiting.length ? `; ${out.scansWaiting.length} scan(s) still to fetch` : ''}${out.withdrawn ? `; ${out.withdrawn} earlier check(s) withdrawn` : ''}.`, { roundId: round });
   db.audit(by, 'research.verify', 'research', round != null ? `round-${round}` : group, { checked: out.checked, ok: out.ok, scans: out.scans.length, flagged: out.flagged.length, unreachable: out.unreachable.length, signIn: out.signIn.length, scansSaved: out.scansSaved, scansWaiting: out.scansWaiting.length, withdrawn: out.withdrawn });
+  refreshOpinions(db);
   return out;
 }
 
@@ -262,29 +265,39 @@ const yearOf = (d) => String(d?.iso || d?.raw || d || '').match(/\b(1[0-9]{3}|20
 const isoOf = (d) => String(d?.iso || d || '').match(/^\d{4}(-\d{2}(-\d{2})?)?/)?.[0] || null;
 
 /**
- * Queue a second reading for the findings of a round that keep a record image: those with a proposed
- * correction or a conflict first, then the confirmed and probable ones, at most READINGS_PER_ROUND, each
- * once. Returns the open readings of the round: [{ id, finding, title }].
+ * Queue second readings of record images in a round, at most READINGS_PER_ROUND, each finding once. First the
+ * findings behind tree fixes that wait for the owner, of any round (one queued in an earlier round and never read
+ * moves to this one); then the round's own: those with a proposed correction or a conflict, then the confirmed
+ * and probable ones. Returns the open readings of the round: [{ id, finding, earlier (from another round) }].
  */
 export function queueReadings(db, { round, max = READINGS_PER_ROUND }) {
   const vfs = dbVfs(db);
-  const have = new Set(db.raw.prepare('SELECT finding FROM research_readings').all().map((r) => r.finding));
-  const items = [];
-  for (const g of groupsOf(db, { round })) {
+  const have = new Map(db.raw.prepare('SELECT id, finding, status, round_id FROM research_readings ORDER BY id').all().map((r) => [r.finding, r]));
+  // the fixes with a worked-out change first, the oldest of each kind before newer ones
+  const fixes = S.listProposals(db, 'open').filter((p) => p.kind === 'tree-fix' && p.payload?.finding && /^[a-z0-9-]+$/i.test(p.payload.group || '')).reverse();
+  const waits = new Map(fixes.map((p) => [p.payload.finding, p.payload.change ? -2 : -1]));
+  const own = groupsOf(db, { round });
+  const items = [], again = [];
+  for (const g of new Set([...own, ...fixes.map((p) => p.payload.group)])) {
     const doc = vfs.exists(`research/${g}.json`) ? vfs.json(`research/${g}.json`) : null;
     for (const [pid, { findings = [] }] of Object.entries(doc?.people || {})) {
       for (const f of findings) {
         const im = (f.images || []).find((x) => x?.file && vfs.exists(`research/${x.file}`));
-        if (!im || have.has(f.id) || !READ_KINDS.has(f.kind)) continue;
-        const rank = f.change || f.conflictsWith ? 0 : f.confidence === 'confirmed' ? 1 : f.confidence === 'probable' ? 2 : 3;
+        const before = have.get(f.id);
+        if (!im || !READ_KINDS.has(f.kind) || !(own.includes(g) || waits.has(f.id))) continue;
+        if (before) { if (before.status === 'open' && before.round_id !== round && waits.has(f.id)) again.push({ id: before.id, rank: waits.get(f.id) }); continue; }
+        const rank = waits.get(f.id) ?? (f.change || f.conflictsWith ? 0 : f.confidence === 'confirmed' ? 1 : f.confidence === 'probable' ? 2 : 3);
         items.push({ rank, g, pid, f, image: im.file });
       }
     }
   }
-  items.sort((a, b) => a.rank - b.rank);
+  const queued = [...again, ...items].sort((a, b) => a.rank - b.rank);
+  const left = Math.max(0, max - db.raw.prepare('SELECT COUNT(*) n FROM research_readings WHERE round_id = ?').get(round).n);
   const ins = db.raw.prepare('INSERT INTO research_readings (round_id, group_id, finding, person, image, created_at) VALUES (?, ?, ?, ?, ?, ?)');
-  for (const x of items.slice(0, max)) ins.run(round, x.g, x.f.id, x.pid, x.image, new Date().toISOString());
-  return db.raw.prepare("SELECT id, finding FROM research_readings WHERE round_id = ? AND status = 'open' ORDER BY id").all(round);
+  const move = db.raw.prepare('UPDATE research_readings SET round_id = ? WHERE id = ?');
+  for (const x of queued.slice(0, left)) { if (x.id) move.run(round, x.id); else ins.run(round, x.g, x.f.id, x.pid, x.image, new Date().toISOString()); }
+  return db.raw.prepare("SELECT id, finding, group_id FROM research_readings WHERE round_id = ? AND status = 'open' ORDER BY id").all(round)
+    .map(({ group_id: g, ...r }) => ({ ...r, earlier: !own.includes(g) }));
 }
 
 /** A relative's name as a finding gives it: whole (name), or in parts (given and surname). */
@@ -350,10 +363,19 @@ Answer with record_reading (reading_id ${r.id}):
 Write only what the image shows. Leave out what you cannot read rather than guess.`, image };
 }
 
+/** Is a given name or surname of the person (accents and case aside) in this text? null: they have no name to look for. */
+export function sharesName(person, text) {
+  const read = ` ${fold(text)} `;
+  const names = [person?.name?.given?.split(/\s+/)[0], person?.name?.surname, ...(person?.name?.marriedSurnames || []), ...(person?.otherNames || []).map((o) => o.full || o)]
+    .filter(Boolean).flatMap((n) => fold(n).split(' ')).filter((w) => w.length >= 3);
+  return names.length ? names.some((w) => read.includes(` ${w} `) || (w.length >= 5 && read.includes(w.slice(0, 5)))) : null;
+}
+
 /**
  * Compare a reading with its finding. Returns { agree: bool, differs: [what], unreadable: bool, compared:
  * [date | name | place] } (compared: what both of them give, so what an agreement rests on).
- * Date: the years must match, and the full dates where both have them; name: a given name or surname
+ * Date: the years must match, and the full dates where both have them, for the finding's own date or one it proposes
+ * for the tree (a baptism entry that gives the birth date backs a birth date); name: a given name or surname
  * of the person (accents and case aside) must be in the name read, or, for a fact or a relative whose
  * finding does not say whose entry it is, in the name of somebody the entry names; place: the places must share a word.
  */
@@ -361,10 +383,11 @@ export function compareReading(finding, person, reading) {
   if (!reading?.found) return { agree: false, differs: ['not found on the image'], unreadable: true, compared: [] };
   const differs = [], compared = [];
   // an entry gives several dates (birth and baptism, death and burial), and a finding about a relative
-  // has their birth and death too: they agree when one of the entry's dates is one of the finding's
+  // has their birth and death too, as has the correction it proposes: they agree when one of the entry's dates
+  // is one of the finding's
   const rel = finding.kind === 'relative' ? finding.relative || {} : {};
   const dates = (list) => list.filter(Boolean).map((d) => ({ y: yearOf(d), iso: isoOf(d) })).filter((d) => d.y);
-  const fd = dates([finding.date, rel.birth, rel.death]), rd = dates([reading.date, ...(reading.otherDates || [])]);
+  const fd = dates([finding.date, rel.birth, rel.death, finding.change?.fields?.birthDate, finding.change?.fields?.deathDate]), rd = dates([reading.date, ...(reading.otherDates || [])]);
   if (fd.length && rd.length) {
     compared.push('date');
     if (!fd.some((a) => rd.some((b) => a.y === b.y))) differs.push(`the year (${rd[0].y} on the image, ${fd[0].y} in the finding)`);
@@ -374,11 +397,9 @@ export function compareReading(finding, person, reading) {
     }
   }
   const named = !finding.entry && ['fact', 'relative'].includes(finding.kind) ? (reading.relatives || []).map((x) => x?.name) : [];
-  const read = ` ${[reading.name, ...named].filter(Boolean).map(fold).join(' ')} `;
-  const names = [person?.name?.given?.split(/\s+/)[0], person?.name?.surname, ...(person?.name?.marriedSurnames || []), ...(person?.otherNames || []).map((o) => o.full || o)]
-    .filter(Boolean).flatMap((n) => fold(n).split(' ')).filter((w) => w.length >= 3);
-  if (reading.name && names.length) compared.push('name');
-  if (reading.name && names.length && !names.some((w) => read.includes(` ${w} `) || (w.length >= 5 && read.includes(w.slice(0, 5))))) differs.push(`the name ("${reading.name}" on the image)`);
+  const shares = reading.name ? sharesName(person, [reading.name, ...named].filter(Boolean).join(' ')) : null;
+  if (shares != null) compared.push('name');
+  if (shares === false) differs.push(`the name ("${reading.name}" on the image)`);
   const readPlace = [reading.place, reading.residence].filter(Boolean).join(' ');
   if (finding.place && readPlace) {
     const a = new Set(fold(finding.place).split(' ').filter((w) => w.length >= 4)), b = fold(readPlace).split(' ').filter((w) => w.length >= 4);
@@ -424,6 +445,7 @@ export function recordReading(db, id, reading, { by = 'agent:reader' } = {}) {
   S.logEvent(db, 'verify', `Second reading of ${r.finding}: ${result.agree ? 'agrees with the finding' : result.differs.join(', ')}.`, { roundId: r.round_id });
   db.audit(by, 'research.reading', 'research', r.finding, { reading: r.id, agree: result.agree, differs: result.differs });
   if (!readingsOf(db, r.round_id).some((x) => x.status === 'open')) afterRound(db, r.round_id);
+  refreshOpinions(db);
   return result;
 }
 
@@ -442,6 +464,7 @@ export function recompareReadings(db, round, { by = 'cli' } = {}) {
     readingToCheck(db, r, f, r.reading || {}, result);
     out.push({ id: r.id, finding: r.finding, before: Boolean(r.result?.agree), agree: result.agree, differs: result.differs });
   }
+  refreshOpinions(db);
   db.audit(by, 'research.reading.compare', 'research', `round-${round}`, { readings: out.length, agree: out.filter((x) => x.agree).length });
   return out;
 }

@@ -1178,6 +1178,8 @@ label.adm-pick { cursor: pointer; }
 .q-answer.main:hover { background: var(--accent-2); border-color: var(--accent-2); }
 .q-answer.main small { color: inherit; opacity: .88; }
 .q-answer[disabled] { opacity: .5; cursor: wait; }
+.q-opinion { margin: .9rem 0; padding: .1rem .9rem; border-left: 3px solid var(--border); }
+.q-opinion ul { margin: .3rem 0; padding-left: 1.2rem; }
 .q-tidy { margin: 1.25rem 0 0; max-width: 46rem; scroll-margin-top: 6rem; }
 .q-closed { margin: 2rem 0 0; }
 .q-closed > summary { cursor: pointer; padding: .4rem 0; color: var(--muted); }

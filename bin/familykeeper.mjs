@@ -69,6 +69,9 @@
 //   familykeeper research queue                  proposals and questions;  approve <id> | reject <id> [--note]
 //   familykeeper research crosscheck [--dry-run] take off the queue what is answered already (plain rules; also runs
 //                                                after each round);  --undo <id>: put an item back
+//   familykeeper research opinions [--past]      what plain rules think of the tree fixes that wait (they decide
+//                                                nothing), and how often they agreed with your decisions; --past: also
+//                                                for fixes decided before there were opinions, worked out now
 //   familykeeper research readings <round> [--compare]   a round's second readings; --compare: compare them
 //                                                with their findings again and put the results on their checks
 //   familykeeper research confirm [<id>]         decisions an agent made on tree fixes and findings: list them,
@@ -455,7 +458,7 @@ switch (cmd) {
       await change(() => W.researchImport(d, a, { group: opt('group'), dryRun, force }), 'the research group');
     } else if (sub) {
       await researchCommand(d, rest);
-    } else throw new Error('usage: familykeeper research list | brief | import | status | round | tasks | task | stop | close-round | verify | review | plan | lead | sources | source | queue | approve | reject | crosscheck | readings | confirm | pause | resume | mode | requests');
+    } else throw new Error('usage: familykeeper research list | brief | import | status | round | tasks | task | stop | close-round | verify | review | plan | lead | sources | source | queue | approve | reject | crosscheck | opinions | readings | confirm | pause | resume | mode | requests');
     break;
   }
 
@@ -796,6 +799,15 @@ async function researchCommand(d, [sub, a, b, ...more]) {
       const { items } = crossCheck(d, { by: actor, dryRun });
       for (const x of items) console.log(`#${x.id}  ${x.kind.padEnd(13)} ${(x.state === 'approved' ? 'applied' : 'answered').padEnd(8)} ${x.title}\n    ${x.reason}`);
       console.log(items.length ? `${items.length} item(s) ${dryRun ? 'would be taken' : 'taken'} off the queue; ${S.listProposals(d, 'open').length - (dryRun ? items.length : 0)} left.${dryRun ? ' Dry run: nothing stored.' : ' Put one back with: familykeeper research crosscheck --undo <id>'}` : 'Nothing in the queue is answered already.');
+      return;
+    }
+    case 'opinions': {
+      const { refreshOpinions, opinionReport, opinionText, reportText } = await import('../core/research/opinion.mjs');
+      refreshOpinions(d, { strict: true });
+      const open = S.listProposals(d, 'open').filter((p) => p.kind === 'tree-fix' && p.payload?.opinion).reverse();
+      console.log(open.length ? `${open.length} tree fix(es) with an opinion wait for you:` : 'No tree fix with an opinion waits for you.');
+      for (const p of open) console.log(`#${p.id}  ${p.title}\n${opinionText(p.payload.opinion)}`);
+      console.log(`\n${reportText(opinionReport(d, { past: flags.has('--past') }))}`);
       return;
     }
     case 'agents': {
