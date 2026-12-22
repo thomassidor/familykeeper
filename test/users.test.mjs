@@ -279,6 +279,8 @@ test('a downloaded backup leaves no media copies behind, and the page says when 
   mediaStore(db).move('sidecar');
   closeStore(db);
   db.close();
+  // on a slow machine the move takes longer than the server keeps a quiet connection open: let fetch see it closed
+  await new Promise((ok) => setTimeout(ok, 100));
   const status = await (await req('/api/admin/data', { cookie: ada })).json();
   assert.equal(status.media.mode, 'sidecar');
   assert.ok(status.media.outside.n > 0, 'the page knows media is outside the database file');
