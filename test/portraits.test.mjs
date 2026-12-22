@@ -11,7 +11,7 @@ import { loadDemo } from '../core/demo.mjs';
 import { storeTree } from '../core/tree-store.mjs';
 import { APP_ROOT } from '../core/config.mjs';
 import { dbVfs } from '../core/vfs.mjs';
-import { createThumbs, faceSquare, THUMB_SIZES } from '../server/thumbs.mjs';
+import { createThumbs, faceSquare, FACE_ROOM, THUMB_SIZES } from '../server/thumbs.mjs';
 import { tmpdir, startServer, signIn } from './helpers.mjs';
 
 const photo = (id, more = {}) => ({ id, kind: 'photo', local: `media/photos/${id}.jpg`, ...more });
@@ -40,8 +40,8 @@ test('the photo a person is shown with: their own portrait, else the one with th
     wedding: [face(4, 'A', 0.1), face(5, null, 0.4), face(7, 'F', 0.1)],
   });
   const shown = (id) => { const p = D.person(id), m = D.primaryPhoto(p); return [m.id, D.portraitUrl(p, m, 'sm')]; };
-  assert.deepEqual(shown('A'), ['wedding', 'data/media/photos/wedding.jpg?thumb=sm&face=4&at=100-200-100-100']);
-  assert.deepEqual(shown('B'), ['group', 'data/media/photos/group.jpg?thumb=sm&face=2&at=100-200-200-200']);
+  assert.deepEqual(shown('A'), ['wedding', 'data/media/photos/wedding.jpg?thumb=sm&face=4&at=100-200-100-100-' + FACE_ROOM]);
+  assert.deepEqual(shown('B'), ['group', 'data/media/photos/group.jpg?thumb=sm&face=2&at=100-200-200-200-' + FACE_ROOM]);
   assert.deepEqual(shown('C'), ['alone', 'data/media/photos/alone.jpg?thumb=sm'], 'a photo of only them stays their picture');
   assert.deepEqual(shown('E'), ['group', 'data/media/photos/group.jpg?thumb=sm'], 'no face marked: as before');
   assert.equal(shown('F')[0], 'wedding', "the source's main photo, when their face is marked there");
@@ -53,9 +53,9 @@ test('the photo a person is shown with: their own portrait, else the one with th
 });
 
 test('the square around a face is centred on it, with room, and stays inside the photo', () => {
-  assert.deepEqual(faceSquare(1000, 500, { x: 0.45, y: 0.4, w: 0.1, h: 0.2 }), { left: 405, top: 155, width: 190, height: 190 });
-  assert.deepEqual(faceSquare(1000, 500, { x: 0, y: 0, w: 0.1, h: 0.2 }), { left: 0, top: 0, width: 190, height: 190 });
-  assert.deepEqual(faceSquare(1000, 500, { x: 0.9, y: 0.8, w: 0.1, h: 0.2 }), { left: 810, top: 310, width: 190, height: 190 });
+  assert.deepEqual(faceSquare(1000, 500, { x: 0.45, y: 0.4, w: 0.1, h: 0.2 }), { left: 375, top: 125, width: 250, height: 250 });
+  assert.deepEqual(faceSquare(1000, 500, { x: 0, y: 0, w: 0.1, h: 0.2 }), { left: 0, top: 0, width: 250, height: 250 });
+  assert.deepEqual(faceSquare(1000, 500, { x: 0.9, y: 0.8, w: 0.1, h: 0.2 }), { left: 750, top: 250, width: 250, height: 250 });
   assert.deepEqual(faceSquare(300, 500, { x: 0.1, y: 0.1, w: 0.8, h: 0.8 }), { left: 0, top: 100, width: 300, height: 300 });
 });
 
@@ -70,8 +70,8 @@ test('a face is cut out of the photo the way it is shown, also when the camera w
   const box = { x: 0.8, y: 0.04, w: 0.1, h: 0.05 };
   const file = await thumbs.get('media/photos/turned.jpg', THUMB_SIZES.sm, box);
   const { data, info } = await sharp(file).raw().toBuffer({ resolveWithObject: true });
-  assert.deepEqual([info.width, info.height], [38, 38], 'square, and not enlarged');
-  const mid = (19 * 38 + 19) * info.channels;
+  assert.deepEqual([info.width, info.height], [50, 50], 'square, and not enlarged');
+  const mid = (25 * 50 + 25) * info.channels;
   assert.ok(data[mid] > 200 && data[mid + 2] < 60, `red in the middle: ${[...data.subarray(mid, mid + 3)]}`);
   assert.notEqual(await thumbs.get('media/photos/turned.jpg', THUMB_SIZES.sm, { ...box, x: 0.7 }), file, 'a moved box is another picture');
 });
@@ -130,5 +130,5 @@ test('a built site has the faces as files, a public one only of people who are n
   const dead = ['I1', 'media/photos/hartwell-family-1880.jpg'];
   assert.deepEqual(build(), [dead, ['I51', living]]);
   assert.deepEqual(build('--public'), [dead]);
-  assert.ok(!fs.readdirSync(path.join(dir, 'out/data/media/thumbs')).some((f) => f.includes('-face-290-71-')), 'no file of a living face either');
+  assert.ok(!fs.readdirSync(path.join(dir, 'out/data/media/thumbs')).some((f) => /-face[\d.]+-290-71-/.test(f)), 'no file of a living face either');
 });

@@ -183,12 +183,13 @@ function isAlone(m, p) {
  * The face of `p` marked in the photo and confirmed: { size, url(size) }, or null. The live server cuts it
  * out (`?face=`, server/thumbs.mjs); a built site has it as a file (m.face, scripts/build-site.mjs).
  */
+const FACE_ROOM = 2.5;   // how wide the server cuts: the same number as in server/thumbs.mjs
 function faceIn(m, p) {
   if (m?.face) return { size: m.face.size, url: () => DATA_BASE + m.face.thumb };
   if (!liveThumbs || !m?.local || !THUMBABLE.test(m.local)) return null;
   const b = arr(m.tagBoxes).find((x) => x.person === p?.id && x.x != null && x.w > 0 && x.h > 0);
-  // `at` makes a new address when the box is moved: browsers keep a photo for an hour
-  return b ? { size: b.w * b.h, url: (size) => `${mediaUrl(m)}?thumb=${size}&face=${b.id}&at=${[b.x, b.y, b.w, b.h].map((v) => Math.round(v * 1000)).join('-')}` } : null;
+  // `at` makes a new address when the box is moved or cut wider: browsers keep a photo for an hour
+  return b ? { size: b.w * b.h, url: (size) => `${mediaUrl(m)}?thumb=${size}&face=${b.id}&at=${[b.x, b.y, b.w, b.h].map((v) => Math.round(v * 1000)).join('-')}-${FACE_ROOM}` } : null;
 }
 /** The picture of a person from their photo `m`: their face when it is marked there, else the whole photo. Sizes as thumbUrl(). */
 export function portraitUrl(p, m, size = 'md') {
