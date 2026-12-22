@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Research leads from Claude.** Two new research tools, over `familykeeper mcp` and at `<site.url>/mcp`:
+  `list_leads` reads the plan (its areas, their leads, one lead in full), and `save_lead` writes a new lead
+  or changes one, when the owner asks for it.
+  - A lead must have an area of the plan and people of the tree. One like a lead that is there already, about
+    a dropped topic, or only about people who may be living is refused, with the reason.
+  - It applies at once and is in the change log with who made it. What researchers and the planner suggest
+    still waits for the owner, and their agents do not have these tools.
+
 ## 0.5.0 (2026-12-21)
 
 No database change: a 0.4.0 database opens as it is, and 0.4.0 can open it again. Research from Claude
