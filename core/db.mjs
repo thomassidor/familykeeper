@@ -361,6 +361,19 @@ const MIGRATIONS = [
   { version: 17, name: 'extra rights for contributors', sql: [], js(db) {
     if (!db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'rights'").get()) db.exec('ALTER TABLE users ADD COLUMN rights TEXT');
   } },
+  // what people said about a face, by its place in the photo (core/face-answers.mjs)
+  { version: 18, name: 'answers about faces', sql: [
+    `CREATE TABLE IF NOT EXISTS face_answers (
+       id INTEGER PRIMARY KEY,
+       media_key TEXT NOT NULL,
+       x REAL NOT NULL, y REAL NOT NULL, w REAL NOT NULL, h REAL NOT NULL,
+       answer TEXT NOT NULL CHECK (answer IN ('yes', 'no', 'unknown')),
+       person_id TEXT,
+       actor TEXT NOT NULL,
+       name TEXT,
+       at TEXT NOT NULL)`,
+    'CREATE INDEX IF NOT EXISTS face_answers_media ON face_answers (media_key)',
+  ] },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
 
@@ -395,7 +408,6 @@ export function openDb(file) {
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
     updTag: q(`UPDATE photo_tags SET person_id = ?, label = ?, x = ?, y = ?, w = ?, h = ?, status = ?, note = ?, updated_at = ? WHERE id = ?`),
     delTag: q('DELETE FROM photo_tags WHERE id = ?'),
-    delSuggested: q(`DELETE FROM photo_tags WHERE media_key = ? AND status = 'suggested'`),
     dateFor: q('SELECT * FROM photo_dates WHERE media_key = ?'),
     allDates: q('SELECT * FROM photo_dates'),
     setDate: q(`INSERT INTO photo_dates (media_key, year, from_year, to_year, note, source, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -471,7 +483,6 @@ export function openDb(file) {
       return true;
     },
     deleteTag: (id) => st.delTag.run(id).changes > 0,
-    clearSuggestions: (key) => st.delSuggested.run(key),
 
     dateFor: (key) => st.dateFor.get(key) || null,
     allDates: () => st.allDates.all(),

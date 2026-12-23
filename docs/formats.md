@@ -69,6 +69,9 @@ wedding anniversaries); a new one is made on request (`user.calendar.renew`), an
 --no-secrets` leaves it out. Each round of the weekly e-mail is a `digest.sent` row (or
 `digest.failed`, when nothing could be sent) with how many were sent.
 
+**`face_answers`**: what somebody said about a face: `answer` yes, no or unknown, `person_id`, who and when. It is kept by its place in the photo
+(`media_key`, `x`, `y`, `w`, `h`), so it still counts when the AI has made new boxes.
+
 **`offers`**: photos viewers sent (`path` under `media/waiting/`, `caption`, `date`, `people` as a JSON list of ids, who and when, `status` open, added or
 declined). Accepted, the file becomes an ordinary upload; declined, it moves to `media/removed/waiting/`. Audit rows: `offer.add`, `offer.decline`,
 and `media.add` for one that was accepted.

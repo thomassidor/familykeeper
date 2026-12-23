@@ -60,6 +60,14 @@
 - **A public build no longer shows a photo that someone living was marked in on the site.** It went by the names the tree had with a photo, and not by those
   given on *Who is this?* or by drawing a box, so such a photo could be published. If you publish a site made with `build --public`, build it
   again.
+- **What you say about a face is remembered.** A name turned down is not suggested for that face again, by the site or by the AI. What a relative
+  answered on *Who is this?* and boxes drawn by hand stay when the AI looks at the photo again; before, they could be thrown away. When two
+  relatives say different names, both are shown.
+- **Likely names come from the tree, with the reason**: who the photo came with a name for and is not on a face yet, close family of who is in it, who is
+  often in photos with them or in the same album, a name in the caption, and whether the age and the date fit. It does not compare faces.
+- **The AI no longer goes by how much faces look alike**, is not told its own earlier guesses as facts, and is told what the family said about
+  a face.
+- `familykeeper faces` says how often the right name is offered, on the faces that have one. It shows numbers only.
 
 ## 0.17.0 (2026-12-23)
 

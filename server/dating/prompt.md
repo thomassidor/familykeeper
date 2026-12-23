@@ -44,7 +44,7 @@ tie-breaker.
    - adults 20–60: usually a 10-year range; older adults: wider
    - small, blurred, profile or back views: wider still
 5. **Identify people** against the candidates: sex, the order of ages among siblings, who stands
-   with whom (parents usually in the middle or seated), resemblance between faces in the same photo,
+   with whom (parents usually in the middle or seated),
    and that the profile owner is usually the main subject. Say how you decided. Use
    `identification`: `certain` (placed by hand, or no realistic alternative), `likely` (best fit,
    some doubt), `guess` (weak), `unknown` (no candidate fits — then `ref` is null). Never assign

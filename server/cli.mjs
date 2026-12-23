@@ -11,6 +11,7 @@
 //                                                  new setup code, shown once
 //   node server/cli.mjs user reset-code <id>       a new personal code (the older way), shown once
 //   node server/cli.mjs status                     photos, dates, tags and AI runs in numbers
+//   node server/cli.mjs faces [--json]              how often "Who is this?" offers the right name (names are not shown)
 //
 // Photo dating with the AI (same prompt and answer format either way):
 //   node server/cli.mjs ai-date [which] [--limit N] [--yes]
@@ -87,6 +88,17 @@ switch (cmd) {
       svc.db.audit('cli', 'user.code.reset', 'user', a, { name: user.name });   // never the code
       console.log(`A new code for ${user.name} (shown once; the old one no longer works):\n  ${code}`);
     } else throw new Error('usage: familykeeper user list | add <name> --login <user name> [--role viewer|contributor|admin] | role <id> <role> | disable <id> | enable <id> | owner <id> | reset-sign-in <id> [--login <user name>] | reset-code <id>');
+    break;
+  }
+  case 'faces': {   // how often "Who is this?" offers the right name; numbers only, no names
+    const r = svc.measureNames(), g = r.groups;
+    if (rest.includes('--json')) { console.log(JSON.stringify(r, null, 2)); break; }
+    if (!g.alone) { console.log('No faces have a confirmed name yet: nothing to measure.'); break; }
+    const p = (x) => (x == null ? '  –  ' : `${x.toFixed(1)}%`.padStart(6));
+    console.log('Each confirmed name is hidden and guessed again from the tree.\nalone: no name in the photo is known; others: only this one is hidden;\nwhich: the names that came with the photo are known, but not which face is whose.\n');
+    console.log(`${''.padEnd(40)} faces   first  top 3  sure  sure but wrong  nothing offered`);
+    for (const k of Object.keys(g).sort()) console.log(`${k.padEnd(40)} ${String(g[k].n).padStart(5)}  ${p(g[k].firstPct)} ${p(g[k].top3Pct)}  ${String(g[k].strong).padStart(4)}  ${p(g[k].wrongStrongPct).padStart(14)}  ${p(g[k].nonePct).padStart(15)}`);
+    console.log(`\nFaces the AI found: ${r.ai.named} named, ${r.ai.waiting} suggestions waiting. Answers kept: ${r.answers.yes || 0} yes, ${r.answers.no || 0} no, ${r.answers.unknown || 0} don't know.`);
     break;
   }
   case 'status': {

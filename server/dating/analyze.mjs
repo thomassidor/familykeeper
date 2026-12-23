@@ -21,7 +21,7 @@ const TEMPLATE = fs.readFileSync(path.join(HERE, 'prompt.md'), 'utf8');
 const DEFAULT_FAMILY_CONTEXT = 'The photos run from the late 1800s to today.';
 /** The system prompt, with the family context from the setting ai.familyContext. */
 export const systemPrompt = ({ familyContext } = {}) => TEMPLATE.replace('{{familyContext}}', (familyContext || DEFAULT_FAMILY_CONTEXT).trim());
-const PROMPT_VERSION = 'dating-v2';
+const PROMPT_VERSION = 'dating-v3';
 export const MODEL = process.env.DATING_MODEL || DEFAULT_MODEL;
 
 // ---------- answer format ----------
@@ -60,15 +60,18 @@ const Observations = z.object({
 
 // ---------- the case for one photo ----------
 /** Candidates with short references, the facts text, and the placed tags. */
-function buildCase(photo, ctx, imageSize) {
+export function buildCase(photo, ctx, imageSize) {
   const { life, familiesAsParent, people, tags = [], exif } = ctx;
   const ids = [];
   const addId = (id) => { if (id && people()[id] && !ids.includes(id)) ids.push(id); };
   const src = photo.sourceLabel || 'the source';
-  const tagged = new Set([...photo.sourceTagged, ...tags.filter((t) => t.person_id && t.status !== 'rejected').map((t) => t.person_id)]);
+  // a name the AI guessed before, or that only waits for a check, is no fact about the photo
+  const byHand = new Set(tags.filter((t) => t.person_id && t.status === 'confirmed').map((t) => t.person_id));
+  const tagged = new Set([...photo.sourceTagged, ...byHand]);
   for (const t of tags) if (t.status === 'rejected' && t.person_id) tagged.delete(t.person_id);
   [...tagged].sort((a, b) => (life(a)?.birth ?? 9999) - (life(b)?.birth ?? 9999)).forEach(addId);
-  // close family of the tagged people: spouses, children, parents
+  // who the tree makes likely, best first; then close family of the tagged people: spouses, children, parents
+  for (const x of ctx.likely?.() || []) addId(x.id);
   for (const id of [...tagged]) {
     for (const f of familiesAsParent(id)) { f.parents.forEach(addId); f.children.forEach((c) => addId(c.id)); }
     for (const fid of people()[id]?.childOf || []) {
@@ -91,7 +94,7 @@ function buildCase(photo, ctx, imageSize) {
   lines.push('', 'Candidates:');
   for (const [ref, id] of Object.entries(refs)) {
     const L = life(id);
-    lines.push(`${ref} ${L.name} — ${sexWord[L.sex] || 'sex unknown'}, born ${L.birth ?? 'unknown'}${L.death ? `, died ${L.death}` : ''} — ${tagged.has(id) ? `tagged in this photo on ${src}` : 'relative, not tagged'}`);
+    lines.push(`${ref} ${L.name} — ${sexWord[L.sex] || 'sex unknown'}, born ${L.birth ?? 'unknown'}${L.death ? `, died ${L.death}` : ''} — ${photo.sourceTagged.includes(id) ? `tagged in this photo on ${src}` : byHand.has(id) ? 'named in this photo by the family' : 'relative or known from other photos, not tagged'}`);
   }
   const famLines = [];
   const seen = new Set();
@@ -113,6 +116,15 @@ function buildCase(photo, ctx, imageSize) {
       const who = t.person_id ? (refOf[t.person_id] ? `${refOf[t.person_id]} ${life(t.person_id)?.name}` : life(t.person_id)?.name) : `unknown person "${t.label || ''}"`;
       const b = [t.x * imageSize.width, t.y * imageSize.height, t.w * imageSize.width, t.h * imageSize.height].map(Math.round);
       lines.push(`${who}: x ${b[0]}, y ${b[1]}, w ${b[2]}, h ${b[3]}`);
+    }
+  }
+  // what the family said about a face: a hint when it is who they think it is, a fact when it is who it is not
+  const said = imageSize ? (ctx.answers || []).filter((a) => a.answer !== 'unknown' && refOf[a.person]) : [];
+  if (said.length) {
+    lines.push('', 'What the family said about faces (boxes in pixels of the image as sent):');
+    for (const a of said) {
+      const b = [a.x * imageSize.width, a.y * imageSize.height, a.w * imageSize.width, a.h * imageSize.height].map(Math.round);
+      lines.push(`x ${b[0]}, y ${b[1]}, w ${b[2]}, h ${b[3]}: ${a.answer === 'no' ? 'this is not' : 'somebody thinks this is'} ${refOf[a.person]} ${life(a.person)?.name}`);
     }
   }
   return { refs, text: lines.join('\n') };

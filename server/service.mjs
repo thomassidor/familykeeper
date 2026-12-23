@@ -8,6 +8,8 @@ import { treeJson } from '../core/materialize.mjs';
 import { datePhoto } from './dating/rules.mjs';
 import { tagView } from '../core/revert.mjs';
 import { placesJson as buildPlacesJson } from '../core/places.mjs';
+import { allAnswers, answersFor, aboutFace, forgetNo, notThem, overlap, recordAnswer } from '../core/face-answers.mjs';
+import { createLikely, measure } from './likely-names.mjs';
 import crypto from 'node:crypto';
 
 const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
@@ -51,11 +53,17 @@ export function createService(dbFile) {
   const catalog = createCatalog({ tree: () => treeJson(db), vfs, exifStore: exifStore(db) });
   let cache = new Map(), cacheVersion = null;
 
+  // answers about faces; one about someone who was made one with another person (Duplicates) is about who was kept
+  const kept = (a) => { const merged = catalog.merged(); let id = a.person; for (let i = 0; i < 50 && merged[id]; i++) id = merged[id]; return id === a.person ? a : { ...a, person: id }; };
+  const answersOf = (key) => answersFor(db, key).map(kept);
+  const everyAnswer = () => new Map([...allAnswers(db)].map(([k, l]) => [k, l.map(kept)]));
+
   function invalidate(key) { catalog.refresh(); if (key) cache.delete(key); else cache.clear(); }
 
   function ctxFor(photo) {
     return {
       life: catalog.life, familiesAsParent: catalog.familiesAsParent, people: catalog.people, families: catalog.families,
+      likely: () => likelyNames().forPhoto(photo.key).names, answers: answersOf(photo.key),
       tags: db.tagsFor(photo.key), exif: catalog.exifOf(photo),
       model: db.setting('ai.model') || undefined, familyContext: db.setting('ai.familyContext') || undefined,
       backend: db.setting('ai.backend') || 'auto',
@@ -157,6 +165,10 @@ export function createService(dbFile) {
     const cand = new Map();
     const addC = (id, why) => { if (id && catalog.life(id) && !cand.has(id)) cand.set(id, { ...catalog.life(id), why }); };
     p.sourceTagged.forEach((id) => addC(id, 'tagged'));
+    // then who it is likely to be, the same as on "Who is this?"
+    const likely = likelyNames();
+    for (const x of likely.forPhoto(key).names) addC(x.id, ['child', 'parent', 'spouse', 'sibling'].find((w) => x.reasons.some((r) => r.why === w)) || 'likely');
+    for (const t of tags) if (t.x != null && !(t.person_id && t.status === 'confirmed')) t.likely = likely.forFace({ key, face: t }).names;
     for (const id of p.sourceTagged) {
       for (const f of catalog.familiesAsParent(id)) { f.parents.forEach((x) => addC(x, 'spouse')); f.children.forEach((c) => addC(c.id, 'child')); }
       for (const fid of catalog.people()[id]?.childOf || []) {
@@ -197,8 +209,33 @@ export function createService(dbFile) {
     const old = db.tag(id);
     if (!old) throw bad('unknown tag');
     db.updateTag(id, clean(t));
+    const after = db.tag(id);
+    if (after.person_id && after.x != null && after.status === 'confirmed') forgetNo(db, after.media_key, after, after.person_id);
+    // a name taken off a face that stays, or changed: it is not them
+    if (old.person_id && old.x != null && old.status === 'suggested' && after.status === 'confirmed' && after.person_id !== old.person_id) recordAnswer(db, old, { answer: 'no', person: old.person_id, actor });
     db.audit(actor, 'photo.tag.update', 'photo_tag', id, { before: tagView(old), after: tagView(db.tag(id)) });
     invalidate(old.media_key);
+  }
+  /**
+   * What somebody says about a face on "Who is this?": { person }, { person, no: true } (it is not them) or { unknown: true }.
+   * sure: a contributor's answer names it; a viewer's waits as a suggestion. The first suggestion by someone in the
+   * family stays in front, and the others are shown with it. Returns { confirmed }.
+   */
+  function answerFace(id, { person = null, no = false, unknown = false }, who, sure) {
+    const tag = db.tag(id), mine = { actor: who.actor, name: who.name };
+    if (person && !catalog.life(String(person))) throw bad('unknown person');
+    if (unknown) { recordAnswer(db, tag, { answer: 'unknown', ...mine }); return { confirmed: false }; }
+    if (!person) throw bad('Say who it is: { person }.');
+    if (no) {
+      recordAnswer(db, tag, { answer: 'no', person: String(person), ...mine });
+      if (sure && tag.person_id === String(person) && tag.status === 'suggested') updateTag(id, { person_id: null, status: 'confirmed', note: null }, who.actor);
+      return { confirmed: false };
+    }
+    const before = aboutFace(answersOf(tag.media_key), tag).filter((a) => a.answer === 'yes' && a.actor !== who.actor);
+    recordAnswer(db, tag, { answer: 'yes', person: String(person), ...mine });
+    if (sure) updateTag(id, { person_id: String(person), status: 'confirmed', note: null }, who.actor);
+    else if (!before.some((a) => a.person === tag.person_id)) updateTag(id, { person_id: String(person), status: 'suggested', note: `Suggested by ${who.name} on "Who is this?"` }, who.actor);
+    return { confirmed: sure };
   }
   function deleteTag(id, actor = 'admin') {
     const old = db.tag(id);
@@ -268,22 +305,19 @@ export function createService(dbFile) {
     return id;
   }
   function suggestTags(key, obs) {
-    const iou = (a, b) => {
-      const x1 = Math.max(a.x, b.x), y1 = Math.max(a.y, b.y), x2 = Math.min(a.x + a.w, b.x + b.w), y2 = Math.min(a.y + a.h, b.y + b.h);
-      const i = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
-      return i / (a.w * a.h + b.w * b.h - i || 1);
-    };
     db.transaction(() => {
-      db.clearSuggestions(key);
+      const answers = answersOf(key);
+      // the AI's own guesses are made anew; what someone in the family said or drew stays
+      for (const t of db.tagsFor(key)) if (t.status === 'suggested' && t.source === 'ai' && !aboutFace(answers, t).some((a) => a.answer === 'yes' && a.person === t.person_id)) db.deleteTag(t.id);
       const existing = db.tagsFor(key);
       const placed = new Set(existing.filter((t) => t.status === 'confirmed' && t.x != null && t.person_id).map((t) => t.person_id));
       const rejected = new Set(existing.filter((t) => t.status === 'rejected' && t.person_id).map((t) => t.person_id));
       for (const p of obs.people || []) {
         const b = p.boxNorm;
         if (!b || b.w <= 0 || b.h <= 0) continue;
-        if (existing.some((t) => t.x != null && t.status !== 'suggested' && iou(t, b) > 0.3)) continue;
+        if (existing.some((t) => t.x != null && overlap(t, b) > 0.3)) continue;
         let pid = p.ref && p.identification !== 'unknown' ? obs.refs?.[p.ref] || null : null;
-        if (pid && (placed.has(pid) || rejected.has(pid))) pid = null;
+        if (pid && (placed.has(pid) || rejected.has(pid) || notThem(answers, b).has(pid))) pid = null;
         const age = p.ageMin != null ? ` about ${p.ageMin === p.ageMax ? p.ageMin : `${p.ageMin}–${p.ageMax}`}` : '';
         db.addTag(key, {
           person_id: pid, label: pid ? null : `${p.sex === 'M' ? 'Man/boy' : p.sex === 'F' ? 'Woman/girl' : 'Person'}${age}`,
@@ -308,17 +342,39 @@ export function createService(dbFile) {
     }
   }
 
+  /** Who a face most likely is (server/likely-names.mjs), read from the tree and the answers as they are now. */
+  function likelyNames() {
+    const rows = allRows();
+    return createLikely({ catalog, tags: rows.tags, answers: everyAnswer(), dating: (key) => dating(key, rows), contentOf: (p) => vfs.meta(p.local)?.sha256 || p.local });
+  }
+  /** How often that is right, on the faces that have a name (`familykeeper faces measure`). */
+  function measureNames() {
+    const rows = allRows();
+    const all = db.allTags().filter((t) => t.x != null && t.person_id);
+    const said = db.raw.prepare('SELECT answer, COUNT(*) n FROM face_answers GROUP BY answer').all();
+    return { groups: measure({ likely: likelyNames(), catalog, tags: rows.tags, dating: (key) => dating(key, rows) }),
+      ai: { named: all.filter((t) => t.source === 'ai' && t.status === 'confirmed').length, waiting: all.filter((t) => t.source === 'ai' && t.status === 'suggested').length },
+      answers: Object.fromEntries(said.map((x) => [x.answer, x.n])) };
+  }
+
   /**
    * "Who is this?": faces marked on photos that nobody has named yet, and names suggested (by the AI or
    * by a viewer) that wait for a contributor to check. Each: { id, key, box, label, note, person?, name?,
-   * photo: { local, title, people } }.
+   * photo: { local, title, people }, answers: [{ person, name, by }], likely, strong, passed }. likely: the names that fit
+   * best, with why; passed: `actor` said they don't know. count: only for the numbers (the names are left out).
    */
-  function faces() {
+  function faces({ actor = null, count = false } = {}) {
+    const likely = count ? null : likelyNames(), answers = count ? new Map() : everyAnswer();
+    const more = (t) => {
+      const said = aboutFace(answers.get(t.media_key) || [], t);
+      const { names, strong } = likely.forFace({ key: t.media_key, face: t });
+      return { answers: said.filter((a) => a.answer === 'yes').map((a) => ({ person: a.person, name: name(a.person), by: a.name })), likely: names, strong, passed: said.some((a) => a.answer === 'unknown' && a.actor === actor) };
+    };
     const byKey = new Map(catalog.list().map((p) => [p.key, p]));
     const view = (t) => {
       const p = byKey.get(t.media_key);
       return p && { id: t.id, key: t.media_key, box: [t.x, t.y, t.w, t.h], label: t.label || null, note: t.note || null, source: t.source || null,
-        ...(t.person_id ? { person: t.person_id, name: name(t.person_id) } : {}),
+        ...(t.person_id ? { person: t.person_id, name: name(t.person_id) } : {}), ...(count ? {} : more(t)),
         photo: { local: p.local, thumb: p.thumb || null, title: p.title || null, people: p.sourceTagged.map((id) => ({ id, name: name(id) })) } };
     };
     const live = db.allTags().filter((t) => t.x != null && t.status !== 'rejected');
@@ -349,5 +405,5 @@ export function createService(dbFile) {
     return places;
   }
 
-  return { catalog, db, vfs, tree: () => treeJson(db), treeObject, placesJson, dating, overlay, faceBox, confirmedFaces, photoList, photoDetail, addTag, updateTag, deleteTag, setDate, clearDate, decideDates, storeRun, analyze, ctxFor, invalidate, faces };
+  return { catalog, db, vfs, tree: () => treeJson(db), treeObject, placesJson, dating, overlay, faceBox, confirmedFaces, photoList, photoDetail, addTag, updateTag, answerFace, measureNames, likelyNames, deleteTag, setDate, clearDate, decideDates, storeRun, analyze, ctxFor, invalidate, faces };
 }

@@ -48,6 +48,7 @@ Use the button on the page, or the command line:
 ```sh
 familykeeper ai-date --undated        # photos without a date, or that it has not looked at yet
 familykeeper ai-date --uncertain      # also the ones with only a possible date;  --all, --key <photo>, --limit 20
+familykeeper faces                    # how often "Who is this?" offers the right name (numbers only)
 ```
 
 It asks for `--yes` when there are more than five photos. Tell it where the family lived, in a sentence or two, with the setting
