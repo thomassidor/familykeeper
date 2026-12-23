@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.19.0 (2026-12-23)
 
 - **Research runs starts with when research can go on, and what is done so far.** It says whether a round can start now or when, how many requests
   are free, when the used ones come back hour by hour, and which archives rest until when. Beside it stand the findings, record images, finished
