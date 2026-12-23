@@ -279,3 +279,46 @@ test('a downloaded backup leaves no media copies behind, and the page says when 
   for (let i = 0; i < 50 && leftovers().length; i++) await new Promise((ok) => setTimeout(ok, 20));
   assert.deepEqual(leftovers(), [], 'the temporary backup and its sidecar copy are removed');
 });
+
+test('the owner cannot be shut out by another admin, and hands the site on', async () => {
+  const ada = await signIn(codes.Ada);
+  const users = async (c) => (await (await req('/api/admin/users', { cookie: c })).json());
+  const id = (await users(ada)).users.find((u) => u.name === 'Ada').id;
+  assert.deepEqual((await users(ada)).users.filter((u) => u.owner).map((u) => u.name), ['Ada'], 'the first admin');
+  const bo = (await jsonOf(await req('/api/admin/users', { cookie: ada, method: 'POST', body: { name: 'Bo', role: 'admin', login: 'bo' } }))).body;
+  const boCookie = (await req('/api/login', { method: 'POST', body: { code: bo.setupCode } })).headers.get('set-cookie').split(';')[0];
+  const set = await req('/api/me/sign-in', { cookie: boCookie, method: 'PUT', body: { login: 'bo', password: 'a long enough one' } });
+  assert.equal(set.status, 200);
+  const b = set.headers.get('set-cookie').split(';')[0];
+  for (const [p, method, body] of [['', 'PATCH', { role: 'viewer' }], ['', 'PATCH', { login: 'mine' }], ['/disable', 'POST', {}], ['/reset-sign-in', 'POST', { login: 'x' }], ['/reset-code', 'POST', {}], ['/make-owner', 'POST', {}]]) {
+    assert.equal((await req(`/api/admin/users/${id}${p}`, { cookie: b, method, body })).status, 403, `${method} ${p}`);
+  }
+  assert.equal((await req('/api/admin/users/sign-out-everyone', { cookie: b, method: 'POST', body: {} })).status, 403);
+
+  // only the owner takes the sign-in secrets along; without asking for them they are not in the download
+  assert.equal((await req('/api/admin/data/backup?secrets=1', { cookie: b })).status, 403);
+  const plain = await req('/api/admin/data/backup', { cookie: b });
+  assert.match(plain.headers.get('content-disposition'), /no-secrets/);
+  await plain.arrayBuffer();
+
+  // handed on: Bo is the owner, Ada can be turned off
+  assert.equal((await req(`/api/admin/users/${bo.user.id}/make-owner`, { cookie: ada, method: 'POST', body: {} })).status, 200);
+  assert.deepEqual((await users(b)).users.filter((u) => u.owner).map((u) => u.name), ['Bo']);
+  const took = await req('/api/admin/data/backup?secrets=1', { cookie: b });
+  assert.equal(took.status, 200);
+  await took.arrayBuffer();
+
+  // a new key: every other session, personal code and calendar link ends, and the owner stays signed in
+  const vera = await signIn(codes.Vera);
+  const cal = (await (await req('/api/me/account', { cookie: vera })).json()).calendar;
+  assert.equal((await req(cal)).status, 200);
+  const all = await req('/api/admin/users/sign-out-everyone', { cookie: b, method: 'POST', body: {} });
+  assert.equal(all.status, 200);
+  assert.ok((await all.json()).lost.some((u) => u.name === 'Vera'), 'who has no password needs a new invitation');
+  const again = all.headers.get('set-cookie').split(';')[0];
+  assert.equal((await (await req('/api/me', { cookie: again })).json()).name, 'Bo');
+  for (const c of [vera, ada, b]) assert.equal((await (await req('/api/me', { cookie: c })).json()).role, null);
+  assert.equal((await req(cal)).status, 404);
+  assert.equal((await req('/api/login', { method: 'POST', body: { code: codes.Vera }, headers: elsewhere() })).status, 401);
+  assert.equal((await req('/api/login', { method: 'POST', body: { login: 'bo', password: 'a long enough one' }, headers: elsewhere() })).status, 200, 'a password still works');
+});

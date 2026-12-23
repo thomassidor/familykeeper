@@ -55,7 +55,10 @@ details, research notes. Treat a running instance like any other private web app
   that nothing but your proxy can connect from: a trusted address can claim to be anyone.
 - Under a path of a shared domain (`--base`), the other pages of that domain have the same origin as the site. Put
   only pages you trust there.
-- A downloaded backup (Admin → Data) is the database file only. With media in a sidecar or a folder
+- A downloaded backup (Admin → Data) leaves out the sign-in secrets, unless the owner asks for them: with the session key anybody's cookie can be
+  made. **Sign everyone out** (Admin → Users, the owner) makes a new key, so an older copy is worth nothing. Resetting a sign-in and turning an
+  account off also end its calendar link.
+- It is the database file only. With media in a sidecar or a folder
   (`storage.media`), back the media up on the server with `familykeeper backup`.
 - Keep backups (`familykeeper backup`) somewhere other than the server.
 - A `--public` build removes contact details and details of people who may be living; a private

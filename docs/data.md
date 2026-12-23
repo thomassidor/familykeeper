@@ -171,7 +171,8 @@ familykeeper restore family-copy.fkdb         # put it in place (stop the site f
 - A backup from an older version is brought up to date when it is restored.
 - `--no-secrets` leaves out passwords, sign-in codes, the mail password and calendar keys, for a copy you hand to someone.
 - **Media next to the database:** a sidecar is copied along with the backup. A folder is copied, new files only, by scheduled
-  backups (to `<backup.dir>/media`) and with `--with-media <dir>`. The backup you download on Admin → Data holds only the database.
+  backups (to `<backup.dir>/media`) and with `--with-media <dir>`. The backup you download on Admin → Data holds only the database,
+  without passwords and other sign-in secrets: after restoring it, everyone needs a new invitation. The owner can also download one with them.
 - `familykeeper status`, **Admin → Data** and the Admin overview show the last backup, and warn when there is none, when it is older than twice
   the schedule, or when the last try failed.
 

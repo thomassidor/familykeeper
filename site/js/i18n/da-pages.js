@@ -226,7 +226,6 @@ export default {
   'Who is in it': 'Hvem er med',
   'Nothing to change.': 'Intet at ændre.',
   '✓ Saved': '✓ Gemt',
-  'Take "{title}" off the tree, from everyone it is on? It can be undone from the History.': 'Fjern »{title}« fra træet, fra alle den er på? Det kan fortrydes fra historikken.',
   'this file': 'denne fil',
   'Removed “{title}”.': 'Fjernede »{title}«.',
   'the file': 'filen',

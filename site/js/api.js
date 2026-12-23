@@ -61,8 +61,10 @@ export const whoAmI = () => me;
 export const isAdmin = () => me.role === 'admin';
 /** Looking around the public demo (familykeeper demo): sees the whole site and writes nothing. */
 export const isGuest = () => Boolean(me.guest);
-/** Contributors and admins add people and change details. */
-export const canEdit = () => me.role === 'contributor' || me.role === 'admin';
+/** Contributors and admins: they answer what waits, mark people in photos and see the history. */
+export const helps = () => me.role === 'contributor' || me.role === 'admin';
+/** They add people and change details too, once the tree is kept in the database (the server says so). */
+export const canEdit = () => helps() && me.canEdit !== false;
 /** Whether an edit shows at once (the server reads the tree from the database) or after the next build. */
 export const isLive = () => Boolean(me.live);
 /** Whether the signed-in person may change or remove a file: an admin, or whoever added it (as in person-edit.js). */

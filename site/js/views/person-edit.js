@@ -652,7 +652,7 @@ export function openManageMedia(p, opener, { m: one = null } = {}) {
       li.querySelector('.pm-remove').addEventListener('click', async () => {
         // a photo nobody is named in is in nobody's History, only in the change log
         const named = p || (m.tagged || []).length;
-        if (!confirm(named ? t('Take "{title}" off the tree, from everyone it is on? It can be undone from the History.', { title: m.title || t('this file') }) : t('Take "{title}" off the site? An admin can put it back from the change log.', { title: m.title || t('this file') }))) return;
+        if (!confirm(named ? t('Take "{title}" off the tree, from everyone it is on? You can undo it under Your changes.', { title: m.title || t('this file') }) : t('Take "{title}" off the site? An admin can put it back from the change log.', { title: m.title || t('this file') }))) return;
         busy(form, true);
         try { await api(url, { method: 'DELETE' }); li.innerHTML = String(html`<p class="muted">${t('Removed “{title}”.', { title: m.title || t('the file') })}</p>`); changed = true; }
         catch (err) { msg.innerHTML = String(html`<span class="dt-bad">${err.message}</span>`); busy(form, false); }

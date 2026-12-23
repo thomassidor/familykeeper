@@ -9,9 +9,9 @@ const until = (iso) => new Date(iso).toLocaleString(dateLocale(), { day: 'numeri
 // what the server may answer here, so they are translated too
 N_('Someone else has that user name.'); N_('A user name is 2 to 100 letters, digits or . _ @ + -, with no spaces.'); N_('Give them a user name first.');
 const ROLE_HELP = {
-  viewer: N_('sees the whole site'),
-  contributor: N_('also adds people, changes their details and their family links'),
-  admin: N_('also manages users, photos, research and data'),
+  viewer: N_('sees the whole site, writes memories and comments, asks and suggests'),
+  contributor: N_('also adds and changes people, photos, files and albums, answers suggestions, and undoes their own changes'),
+  admin: N_('also manages users, photo dates, places, research and data, and undoes any change'),
 };
 
 export async function renderAdminUsers(app) {
@@ -23,6 +23,9 @@ export async function renderAdminUsers(app) {
         ${Object.entries(ROLE_HELP).map(([r, help], i) => html`${i ? '; ' : ''}<strong>${roleName(r)}</strong> ${t(help)}`)}.</p></header>
     <section class="panel" aria-labelledby="us-l"><h2 id="us-l">${t('People who can sign in')}</h2><div class="us-list"></div></section>
     <section class="panel" aria-labelledby="us-x"><h2 id="us-x">${t('Connected apps')}</h2><div class="us-apps"></div></section>
+    <section class="panel us-everyone" aria-labelledby="us-e" hidden><h2 id="us-e">${t('Sign everyone out')}</h2>
+      <p>${t('Do this when someone who should not be in any more may still have a way in: a lost phone, or a backup with the sign-in secrets in the wrong hands. Everyone, you too on your other devices, signs in again with their password. Personal codes, invitations not used yet and calendar links stop working.')}</p>
+      <p><button type="button" class="btn us-out-all">${t('Sign everyone out')}</button> <span class="us-out-said" aria-live="polite"></span></p></section>
     <section class="panel" aria-labelledby="us-a"><h2 id="us-a">${t('Add someone')}</h2>
         <form class="us-add pe-grid">
           <label class="pe-field" for="us-name"><span>${t('Name')}</span><input id="us-name" name="name" required maxlength="80" autocomplete="off"></label>
@@ -102,22 +105,37 @@ export async function renderAdminUsers(app) {
     return html`${u.person ? html`<a href="#/person/${encodeURIComponent(u.person)}">${pname(u.person)}</a> ` : ''}<button type="button" class="btn btn-small btn-quiet" data-link>${u.person ? t('Change') : t('Link to a person')}</button>`;
   }
 
+  /** Someone who is no admin any more has a copy of the sign-in secrets: say what helps. */
+  const warnBackup = (r, u) => { if (r?.tookBackup) alert(t('{name} has downloaded a backup with the sign-in secrets. With it they could still get in. Let the owner use “Sign everyone out” below: then it is worth nothing.', { name: u.name })); };
+  $('.us-out-all').addEventListener('click', async (e) => {
+    if (!confirm(t('Sign everyone out, on every device?'))) return;
+    e.target.disabled = true;
+    try {
+      const { lost } = await api('/api/admin/users/sign-out-everyone', { method: 'POST', body: {} });
+      $('.us-out-said').textContent = lost.length ? t('Done. These need a new invitation (Reset sign-in): {names}.', { names: lost.map((u) => u.name).join(', ') }) : t('Done. Everyone signs in again with their password.');
+      await refresh();
+    } catch (err) { $('.us-out-said').textContent = err.message; }
+    e.target.disabled = false;
+  });
+
   function renderList() {
     const me = state.me;
+    $('.us-everyone').hidden = !me.owner;
     $('.us-list').innerHTML = String(state.users.length ? html`<table class="dt-table us-table"><thead><tr><th>${t('Name')}</th><th>${t('User name')}</th><th>${t('Role')}</th><th>${t('In the tree')}</th><th>${t('Last seen')}</th><th>${t('Added')}</th><th><span class="sr-only">${t('Actions')}</span></th></tr></thead><tbody>
       ${state.users.map((u) => {
-        const self = me.userId === u.id;
+        const self = me.userId === u.id, shut = u.owner && !self;   // nobody shuts the owner out
         return html`<tr data-id="${u.id}" class="${u.disabledAt ? 'us-off' : ''}">
-          <td><input class="us-login us-name" value="${u.name}" maxlength="80" autocomplete="off" aria-label="${t('Name of {name}', { name: u.name })}">${self ? html` <span class="badge">${t('you')}</span>` : ''}${u.disabledAt ? html` <span class="badge">${t('turned off')}</span>` : ''}${u.note ? html`<div class="muted small">${u.note}</div>` : ''}</td>
-          <td class="us-sign"><input class="us-login" value="${u.login || ''}" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="${t('User name of {name}', { name: u.name })}" ${u.disabledAt ? 'disabled' : ''}>
+          <td><input class="us-login us-name" value="${u.name}" maxlength="80" autocomplete="off" aria-label="${t('Name of {name}', { name: u.name })}">${self ? html` <span class="badge">${t('you')}</span>` : ''}${u.owner ? html` <span class="badge" title="${t('No other admin can turn off this account or change how it signs in.')}">${t('owner')}</span>` : ''}${u.disabledAt ? html` <span class="badge">${t('turned off')}</span>` : ''}${u.note ? html`<div class="muted small">${u.note}</div>` : ''}</td>
+          <td class="us-sign"><input class="us-login" value="${u.login || ''}" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="${t('User name of {name}', { name: u.name })}" ${u.disabledAt || shut ? 'disabled' : ''}>
             <div class="muted small">${u.hasPassword ? t('with a password') : u.setupUntil ? t('invited: the link works until {until}', { until: until(u.setupUntil) }) : u.hasCode ? t('with a personal code') : t('cannot sign in yet')}</div></td>
-          <td><select class="us-role" aria-label="${t('Role of {name}', { name: u.name })}" ${self || u.disabledAt ? 'disabled' : ''}>${state.roles.map((r) => html`<option value="${r}" ${r === u.role ? 'selected' : ''}>${roleName(r)}</option>`)}</select></td>
+          <td><select class="us-role" aria-label="${t('Role of {name}', { name: u.name })}" ${self || shut || u.disabledAt ? 'disabled' : ''}>${state.roles.map((r) => html`<option value="${r}" ${r === u.role ? 'selected' : ''}>${roleName(r)}</option>`)}</select></td>
           <td class="us-person">${personCell(u)}</td>
           <td>${u.lastSeenAt ? shortDay(u.lastSeenAt) : html`<span class="muted">${t('never')}</span>`}</td>
           <td class="small">${shortDay(u.createdAt)}</td>
           <td class="dt-actions">
-            <button type="button" class="btn btn-small btn-quiet us-reset" ${u.disabledAt ? 'disabled' : ''}>${t('Reset sign-in')}</button>
-            ${self ? '' : html`<button type="button" class="btn btn-small btn-quiet us-toggle">${u.disabledAt ? t('Turn on') : t('Turn off')}</button>`}
+            <button type="button" class="btn btn-small btn-quiet us-reset" ${u.disabledAt || shut ? 'disabled' : ''}>${t('Reset sign-in')}</button>
+            ${self || shut ? '' : html`<button type="button" class="btn btn-small btn-quiet us-toggle">${u.disabledAt ? t('Turn on') : t('Turn off')}</button>`}
+            ${me.owner && !self && u.role === 'admin' && !u.disabledAt ? html`<button type="button" class="btn btn-small btn-quiet us-owner">${t('Make owner')}</button>` : ''}
             <a class="btn btn-small btn-quiet" href="#/admin/log?actor=${encodeURIComponent(`user:${u.id}`)}">${t('Changes')}</a></td></tr>`;
       })}</tbody></table>`
       : html`<p class="muted">${t('No personal accounts yet. Add yourself first as an admin, then the family.')}</p>`);
@@ -133,7 +151,7 @@ export async function renderAdminUsers(app) {
         catch (err) { alert(err.message); await refresh(); }
       });
       tr.querySelector('.us-role').addEventListener('change', async (e) => {
-        try { await api(`/api/admin/users/${id}`, { method: 'PATCH', body: { role: e.target.value } }); await refresh(); }
+        try { warnBackup(await api(`/api/admin/users/${id}`, { method: 'PATCH', body: { role: e.target.value } }), u); await refresh(); }
         catch (err) { alert(err.message); await refresh(); }
       });
       const setPerson = async (person) => {
@@ -178,7 +196,12 @@ export async function renderAdminUsers(app) {
       tr.querySelector('.us-toggle')?.addEventListener('click', async () => {
         const off = !u.disabledAt;
         if (off && !confirm(t('Turn off the account of {name}? They are signed out and can no longer sign in. Their changes stay in the log.', { name: u.name }))) return;
-        try { await api(`/api/admin/users/${id}/${off ? 'disable' : 'enable'}`, { method: 'POST', body: {} }); await refresh(); }
+        try { warnBackup(await api(`/api/admin/users/${id}/${off ? 'disable' : 'enable'}`, { method: 'POST', body: {} }), u); await refresh(); }
+        catch (err) { alert(err.message); }
+      });
+      tr.querySelector('.us-owner')?.addEventListener('click', async () => {
+        if (!confirm(t('Make {name} the owner of the site? You stay an admin, but only they can hand it on, sign everyone out or download a backup with the sign-in secrets.', { name: u.name }))) return;
+        try { await api(`/api/admin/users/${id}/make-owner`, { method: 'POST', body: {} }); await refresh(); }
         catch (err) { alert(err.message); }
       });
     });
@@ -188,6 +211,7 @@ export async function renderAdminUsers(app) {
 
   // Claude (or another app) an admin connected to run research here: /mcp, server/connect.mjs
   N_('That app is not connected.');
+  N_("This is the site's owner. Only they can change how they sign in."); N_("Only the site's owner can do that."); N_('Choose a password first (Your account): your personal code would stop working too.'); N_('Only an admin who can sign in can be the owner.');
   const WHY_OFF = {
     off: N_('Research from Claude is off. Turn it on with the setting research.remote = 1 on Admin → Data.'),
     'no-url': N_('Research from Claude is on, but site.url is not set: set it on Admin → Data to the address the site is opened at.'),

@@ -39,7 +39,7 @@ function editedLine(p) {
     else bits.push(p.edited.by ? t('Changed on the site by {name}, {date}', v) : t('Changed on the site, {date}', v));
   }
   if (!bits.length) return '';
-  return html`<p class="muted small edited-line">${bits.join(' · ')}${API.canEdit() ? html` · <button type="button" class="btn-link" data-history>${t('History')}</button>` : ''}</p>`;
+  return html`<p class="muted small edited-line">${bits.join(' · ')}${API.helps() ? html` · <button type="button" class="btn-link" data-history>${t('History')}</button>` : ''}</p>`;
 }
 
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -240,9 +240,9 @@ export function photoCaption(m, p, { page = false } = {}) {
     lines.push(html`<span class="lb-tagged">${th('In this photo: {names}', { names: html`${tagged.map((x, i) => html`${i ? ', ' : ''}<a href="#/person/${encodeURIComponent(x.id)}" data-person="${x.id}">${D.displayName(x)}</a>`)}` })}${m.taggedOutsideTree ? html` <span class="muted">${t('+{n} not in this tree', { n: m.taggedOutsideTree })}</span>` : ''}</span>`);
   }
   // why the tags were changed is a note for the people who edit, not for every reader
-  if (m.tagNote && API.canEdit()) lines.push(html`<span class="lb-meta muted">${t('Tags corrected: {note}', { note: m.tagNote })}</span>`);
+  if (m.tagNote && API.helps()) lines.push(html`<span class="lb-meta muted">${t('Tags corrected: {note}', { note: m.tagNote })}</span>`);
   // contributors mark who is in it (server: /api/photos/…)
-  const key = D.mediaKey(m), canMark = API.canEdit() && API.hasServer() && key;
+  const key = D.mediaKey(m), canMark = API.helps() && API.hasServer() && key;
   if (key && !page) lines.push(html`<span class="lb-meta"><a href="${D.photoHref(key)}">${t('Page of this photo')}</a>${canMark ? html` · <a href="${D.photoHref(key)}/who">${t('Mark who is in this photo')}</a>` : ''}</span>`);
   if (API.hasServer() && API.currentRole() && D.mediaKey(m)) lines.push(html`<div class="lb-talk" data-photo="${D.mediaKey(m)}"></div>`);
   if (m.uploadedBy || m.attribution) lines.push(html`<span class="lb-credit muted">${m.attribution ? `© ${m.attribution}` : m.origin === 'upload' || D.systemHidden(m.origin) ? t('Added by {name}', { name: m.uploadedBy }) : t('Shared on {system} by {name}', { system: D.systemLabel(m.origin), name: m.uploadedBy })}${m.sourceUrl ? html` · <a href="${m.sourceUrl}" target="_blank" rel="noopener noreferrer">${m.album || t('source')} ↗</a>` : ''}</span>`);
@@ -553,11 +553,11 @@ export function renderPerson(app, id) {
   const about = { person: p.id, name: D.displayName(p) };
   app.querySelector('[data-ask]')?.addEventListener('click', async (e) => { const b = e.currentTarget; (await import('./talk.js')).openAsk(about, b); });
   for (const b of app.querySelectorAll('[data-suggest]')) b.addEventListener('click', async () => (await import('./talk.js')).openSuggest(about, b));
+  const load = () => import('./person-edit.js');
+  app.querySelector('[data-history]')?.addEventListener('click', async (e) => { const b = e.currentTarget; (await load()).openHistory(p, b); });
   if (API.canEdit()) {
-    const load = () => import('./person-edit.js');
     app.querySelector('[data-edit]')?.addEventListener('click', async (e) => (await load()).openEditPerson(p, e.currentTarget));
     app.querySelector('[data-add-relative]')?.addEventListener('click', async (e) => (await load()).openAddRelative(p, e.currentTarget));
-    app.querySelector('[data-history]')?.addEventListener('click', async (e) => (await load()).openHistory(p, e.currentTarget));
     app.querySelector('[data-add-media]')?.addEventListener('click', async (e) => (await load()).openAddMedia(p, e.currentTarget));
     app.querySelector('[data-manage-media]')?.addEventListener('click', async (e) => (await load()).openManageMedia(p, e.currentTarget));
   }

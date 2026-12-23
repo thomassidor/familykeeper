@@ -18,7 +18,7 @@ export function renderPhoto(app, key) {
   }
   const { m } = ph;
   const tagged = [...new Set([...(m.tagged || []), ...ph.on])].map((id) => D.person(id)).filter((p) => p && !D.isPrivate(p));
-  const edit = API.canEdit() && API.hasServer();
+  const edit = API.canEdit() && API.hasServer(), mark = API.helps() && API.hasServer();
   const talkTo = API.hasServer() && API.currentRole() && !API.isGuest();
   const title = m.caption || m.title || t('Photo');
   const own = D.ownAlbums(), inOwn = ph.albums.filter((a) => a.set === 'site');
@@ -28,11 +28,11 @@ export function renderPhoto(app, key) {
     <button type="button" class="pp-open" aria-label="${t('Open the photo large')}"><img src="${D.thumbUrl(m, 'md')}" alt="${title}" decoding="async"></button>
     <h1 tabindex="-1">${title}</h1>
     <div class="pp-about">${photoCaption(m, tagged[0] || null, { page: true })}</div>
-    ${tagged.length ? '' : html`<p>${edit ? th('Nobody is named in this photo yet. {link}', { link: html`<a href="${D.photoHref(key)}/who">${t('Say who it is')}</a>` }) : t('Nobody is named in this photo yet. Do you know who it is? Write it in a comment.')}</p>`}
+    ${tagged.length ? '' : html`<p>${mark ? th('Nobody is named in this photo yet. {link}', { link: html`<a href="${D.photoHref(key)}/who">${t('Say who it is')}</a>` }) : t('Nobody is named in this photo yet. Do you know who it is? Write it in a comment.')}</p>`}
     ${ph.albums.length ? html`<p>${t('In the album:')} ${ph.albums.map((a, i) => html`${i ? ', ' : ''}<a href="${albumHref(a)}">${a.title}</a>`)}</p>` : ''}
     <div class="pp-actions">
       <button type="button" class="btn" data-share>${t('Send or copy the link')}</button>
-      ${edit ? html`<a class="btn" href="${D.photoHref(key)}/who">${t('Mark who is in this photo')}</a>` : ''}
+      ${mark ? html`<a class="btn" href="${D.photoHref(key)}/who">${t('Mark who is in this photo')}</a>` : ''}
       ${talkTo ? html`<button type="button" class="btn" data-ask>${t('Ask someone about it')}</button>` : ''}
       ${talkTo && !API.isAdmin() ? html`<button type="button" class="btn" data-suggest>${t('Something wrong?')}</button>` : ''}
       <button type="button" class="btn" data-change hidden>${t('Change or remove')}</button>

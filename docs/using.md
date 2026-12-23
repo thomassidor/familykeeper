@@ -46,10 +46,15 @@ any page. The sign-in page, the weekly e-mail and the calendar come in Danish to
 | role | may |
 |---|---|
 | **Viewer** | see the whole site, write memories and comments, ask someone in the family, suggest a change, answer *Who is this?* |
-| **Contributor** | also add and change people and family links, add photos and files, make albums, say who is in a photo, and answer suggestions |
-| **Admin** | also manage users, photo dates, research, data and settings |
+| **Contributor** | also add and change people and family links, add photos and files, make albums, say who is in a photo, answer suggestions, and undo their own changes |
+| **Admin** | also manage users, photo dates, places, research, data and settings, remove any memory or comment, and undo any change |
+| **Owner** | the admin the other admins cannot shut out: see below |
 
 Everyone has an account of their own, so every change in the log has a name.
+
+**The owner** is the first admin, and is marked on **Admin → Users**. No other admin can turn off that account, take its role or change how it
+signs in. Only the owner can download a backup with the sign-in secrets, sign everyone out, and hand the site to another admin with
+**Make owner** (or `familykeeper user owner <id>`).
 
 ## Adding people who sign in
 
@@ -59,8 +64,10 @@ it to them in a private message: it opens the site, where they choose a password
 
 - **A forgotten password:** **Reset sign-in** stops the old one and makes a new link.
 - **Another role** takes effect at once.
-- **Someone who should no longer get in:** turn the account off, which signs them out. Accounts are never deleted, so the log
-  can always say who did what.
+- **Someone who should no longer get in:** turn the account off, which signs them out and ends their calendar link. Accounts are never
+  deleted, so the log can always say who did what.
+- **Sign everyone out:** makes a new key for the sign-ins, for when a phone is lost or a backup with the sign-in secrets is in the wrong hands.
+  Everyone signs in again with their password; calendar links, personal codes and unused invitations need to be made again.
 
 From the command line: `familykeeper user add "Anna" --login anna --role contributor`, `familykeeper user list` and
 `familykeeper user reset-sign-in <id>`.
@@ -95,13 +102,13 @@ The same changes work from the command line: [data.md](data.md#changing-people-f
 
 ## Every change is logged, and can be undone
 
-The log says who made a change, when, and the value before and after. See it on **Admin → Change log**, under **History**
-on a person's page, or with `familykeeper log`.
+The log says who made a change, when, and the value before and after. See your own under your initials, **Your changes**; what was done to a
+person under **History** on their page (contributors); and everything on **Admin → Change log** or with `familykeeper log`.
 
 **Undo** is next to each change (or `familykeeper revert <id>`). It works for details, people who were added, linked, taken out or
 removed, marriages, memories, files, albums, photo tags and dates, merges and places on the map. The undo is a change in the log too, and
 can itself be undone. When the same thing was changed again since, it is refused and says why: undo the later change first.
-Contributors undo their own changes; admins undo any.
+Everyone undoes their own memories and comments, contributors their other changes too, and admins any.
 
 ## Photos, films and documents
 
@@ -136,7 +143,7 @@ When was it taken? Admins find out on **Photo dating**: see [photo-dating.md](ph
 ## Memories and comments
 
 Everyone, viewers too, can write a memory on a person's page and a comment under a photo. You can change or remove your own. An
-admin can remove any, and a removal can be undone from the change log.
+admin can remove any, but not change the words. A removal can be undone under **Your changes** or in the change log.
 
 **Answer** under a memory or a comment starts a conversation. Everyone in it is told of the next answer, and whoever added a photo or wrote about
 it is told of a new comment.

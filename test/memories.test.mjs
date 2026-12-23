@@ -32,7 +32,8 @@ test('memories: anyone signed in writes, the author or an admin changes, removal
   assert.equal((await fetch(`${s.base}/api/memories?person=I1`)).status, 401);
   let r = await call('/api/memories?person=I1', v);
   assert.deepEqual(r.body.items.map((x) => [x.author, x.canChange]), [['Aunt May', false]], 'an older memory keeps the name given with it');
-  assert.equal((await call('/api/memories?person=I1', a)).body.items[0].canChange, true, 'an admin may change it');
+  assert.equal((await call('/api/memories?person=I1', a)).body.items[0].canChange, false, 'nobody else changes the words, an admin neither');
+  assert.equal((await call('/api/memories?person=I1', a)).body.items[0].canRemove, true, 'an admin may remove it');
   r = await call('/api/memories', v, 'POST', { person: 'I1', body: '  I remember  \r\nhis hat. ', name: 'Someone else' });
   assert.equal(r.status, 200);
   const vm = r.body.item;
@@ -42,12 +43,18 @@ test('memories: anyone signed in writes, the author or an admin changes, removal
   assert.equal((await call('/api/memories', v, 'POST', { person: 'NOPE', body: 'x' })).status, 404);
   assert.equal((await call('/api/memories', v, 'POST', { person: 'I1', body: '   ' })).status, 400);
 
-  // only the author or an admin changes it
+  // only the author changes it, and undoes that; an admin may remove it
+  assert.equal((await call(`/api/memories/${vm.id}`, a, 'PATCH', { body: 'no' })).status, 403);
   assert.equal((await call(`/api/memories/${vm.id}`, c, 'PATCH', { body: 'no' })).status, 403);
   assert.equal((await call(`/api/memories/${vm.id}`, v, 'PATCH', { body: 'I remember his grey hat.' })).body.item.edited != null, true);
   assert.equal((await call(`/api/memories/${vm.id}`, a, 'DELETE')).status, 200);
   r = await call('/api/memories?person=I1', c);
   assert.deepEqual(r.body.items.map((x) => x.author), ['Aunt May']);
+
+  // her own changes, with what she can undo: a viewer undoes what she wrote
+  const mine = (await call('/api/me/changes', v)).body.log;
+  assert.deepEqual(mine.map((x) => [x.action, x.canUndo]), [['memory.edit', true], ['memory.add', true]]);
+  assert.equal((await call(`/api/revert/${mine[0].id}`, c, 'POST')).status, 403);
 
   // the admin undoes the removal from the log
   const db2 = openDb(file);

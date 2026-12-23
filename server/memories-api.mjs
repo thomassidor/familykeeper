@@ -3,7 +3,7 @@
 //   GET    /api/memories?person=<id> | ?photo=<media key>   { items, canWrite }
 //   POST   /api/memories   { person | photo, body, replyTo? }   replyTo: the id of the one it answers
 //   GET    /api/memories/search?q=<words>                   { items }: with the name of who or what each is about
-//   PATCH  /api/memories/<id>   { body }                    the author, or an admin
+//   PATCH  /api/memories/<id>   { body }                    the author
 //   DELETE /api/memories/<id>                               the author, or an admin (it can be undone)
 //
 // A person merged into another (Duplicates) keeps their memories: they show on the person kept.

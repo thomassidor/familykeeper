@@ -81,8 +81,9 @@ export async function renderAdminData(app, params = {}) {
       <section class="panel" aria-labelledby="dt-b"><h2 id="dt-b">${t('Backup')}</h2>
         <p>${t('A consistent copy of the whole database, made while the site keeps running. Keep copies on another disk or in the cloud.')}</p>
         ${backupsHtml(status.backups)}
-        <p class="dt-row"><a class="btn btn-primary" href="api/admin/data/backup" download>${t('Download backup')}</a>
-          <a class="btn" href="api/admin/data/backup?secrets=0" download>${t('Without sign-in secrets')}</a></p>
+        <p class="dt-row"><a class="btn btn-primary" href="api/admin/data/backup" download>${t('Download backup')}</a></p>
+        ${status.owner ? html`<details class="small"><summary>${t('A backup with the sign-in secrets')}</summary><p>${t('It also has the passwords (scrambled), the key that signs people in, and the calendar links, so the whole site can be put back without new invitations. Whoever has it can get in as anybody: keep it where only you can reach it.')}
+          <a href="api/admin/data/backup?secrets=1" download>${t('Download with the sign-in secrets')}</a></p></details>` : ''}
         ${status.media?.outside?.n ? html`<p class="dt-bad">${th(status.media.outside.n === 1
           ? N_('{n} media file ({size}) is kept outside the database file (storage.media = {mode}), so it is not in this download. Back it up on the server with {backup}{withMedia}.')
           : N_('{n} media files ({size}) are kept outside the database file (storage.media = {mode}), so they are not in this download. Back them up on the server with {backup}{withMedia}.'), {
