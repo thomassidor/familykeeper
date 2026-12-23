@@ -47,7 +47,7 @@ export function certaintyOf(f, x = {}, reading = null) {
   const says = (r) => fields.some((o) => arr(o.reasons).includes(r));
   // a reading can agree with the finding and still say otherwise about the value for the tree, or not give it
   const partly = agrees && (says('reading-differs') ? 'reading-differs' : says('reading-silent') ? 'reading-partly' : null);
-  if (reading && !agrees) add('!', reading.unreadable ? 'reading-missing' : 'reading-differs');
+  if (reading && !agrees && !reading.picture) add('!', reading.unreadable ? 'reading-missing' : 'reading-differs');
   if (partly === 'reading-differs') add('!', partly);
   if (arr(x.missing).length && !agrees) add('!', 'page-lacks', { what: arr(x.missing) });
   if (says('conflict')) add('!', 'conflict');

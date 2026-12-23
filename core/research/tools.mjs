@@ -876,6 +876,7 @@ const readerTools = [
     description: 'Your transcription of the entry (second reading). Only what the image shows; leave out what you cannot read.',
     input: { type: 'object', properties: {
       reading_id: { type: 'integer' }, found: { type: 'boolean', description: 'Whether you found an entry that could be theirs, or one that names them.' },
+      picture: { type: 'boolean', description: 'true when the image is a photo or drawing with no writing about anybody, not a record.' },
       name: { type: 'string' }, event: { type: 'string' }, date: { type: 'object', description: 'The date of the event the entry records.', properties: { raw: { type: 'string' }, iso: { type: 'string', description: 'YYYY-MM-DD, YYYY-MM or YYYY' } } },
       otherDates: { type: 'array', description: 'Every other date in the entry (a birth with a baptism, a burial with a death, …).', items: { type: 'object', properties: { what: { type: 'string' }, raw: { type: 'string' }, iso: { type: 'string' } } } },
       place: { type: 'string', description: 'Where the event took place (church or parish), as written.' }, residence: { type: 'string', description: 'Where they lived, as written.' }, relatives: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, relation: { type: 'string' } } } },
@@ -883,7 +884,8 @@ const readerTools = [
     }, required: ['reading_id', 'found'] },
     async run(db, { reading_id, ...reading }) {
       const { recordReading } = await import('./review.mjs');
-      recordReading(db, reading_id, reading);
+      // text from a client that read the tools before this field was there
+      recordReading(db, reading_id, { ...reading, ...(reading.picture == null ? {} : { picture: String(reading.picture) === 'true' }) });
       return { text: 'Recorded. You are done.', stop: true };
     },
   },

@@ -176,7 +176,10 @@ function evidence(db, tree, at = null) {
   const known = (f) => !at || (ended.get(f.group) || tree.research?.groups?.[f.group]?.researchedAt || '') <= at;
   const all = Object.entries(tree.people).flatMap(([person, p]) => arr(p.research?.findings).map((f) => ({ ...f, person }))).filter(known);
   const readings = new Map();
-  for (const r of db.raw.prepare("SELECT id, finding, reading, read_at FROM research_readings WHERE status = 'done' ORDER BY id").all()) if (!at || r.read_at <= at) readings.set(r.finding, { id: r.id, ...P(r.reading) });
+  for (const r of db.raw.prepare("SELECT id, finding, reading, read_at FROM research_readings WHERE status = 'done' ORDER BY id").all()) {
+    const x = P(r.reading);
+    if ((!at || r.read_at <= at) && !(x?.picture && !x.found)) readings.set(r.finding, { id: r.id, ...x });
+  }
   const checks = db.raw.prepare("SELECT payload, state, created_at, decided_at FROM proposals WHERE kind = 'check-finding'").all();
   const doubted = new Set(checks.filter((c) => (at ? c.created_at <= at && (!c.decided_at || c.decided_at > at || c.state === 'rejected') : ['open', 'rejected'].includes(c.state))).map((c) => P(c.payload)?.finding));
   const secondary = (f) => f.secondaryOnly || (arr(f.sources).length > 0 && f.sources.every((s) => { try { return S.isSecondary(S.sourceForHost(db, new URL(s.url).hostname), s.url); } catch { return false; } }));
