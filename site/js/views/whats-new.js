@@ -10,6 +10,7 @@ const dayName = (day) => new Date(`${day}T12:00`).toLocaleDateString(dateLocale(
 const who = (id, name) => (D.person(id) ? html`<a href="#/person/${encodeURIComponent(id)}">${D.displayName(D.person(id))}</a>` : html`${name || id}`);
 const FILE_KIND = { photo: N_('a photo'), video: N_('a film'), audio: N_('a recording'), document: N_('a document') };
 const quoted = (s) => `“${s}”`;
+const photo = (key, text) => (D.photoByKey(key) ? html`<a href="${D.photoHref(key)}">${text}</a>` : text);
 
 /** One piece of news as a sentence with links; the start page shows the same. */
 export function newsLine(x) {
@@ -20,12 +21,18 @@ export function newsLine(x) {
     case 'tidied': return html`<span class="muted">${tn(x.count, '{n} detail in the tree was put right', '{n} details in the tree were put right')}</span>`;
     case 'changed': return html`${th('{by} changed details of {who}', { by, who: who(x.person, x.name) })}${x.count > 1 ? html` <span class="muted">(${t('{n} changes', { n: x.count })})</span>` : ''}`;
     case 'file': {
-      const file = `${t(FILE_KIND[x.fileKind] || FILE_KIND.document)}${x.title ? ` ${quoted(x.title)}` : ''}`;
-      return x.people?.length ? th('{by} added {file} of {people}', { by, file, people: x.people.map((id, i) => html`${i ? ', ' : ''}${who(id)}`) }) : th('{by} added {file}', { by, file });
+      const file = x.count > 1 ? (x.fileKind === 'photo' ? t('{n} photos', { n: x.count }) : t('{n} files', { n: x.count }))
+        : html`${t(FILE_KIND[x.fileKind] || FILE_KIND.document)}${x.title ? ` ${quoted(x.title)}` : ''}`;
+      const people = (x.people || []).filter((id) => D.person(id)), few = people.slice(0, 5);
+      const names = html`${few.map((id, i) => html`${i ? ', ' : ''}${who(id)}`)}${people.length > few.length ? html` ${t('and {n} more', { n: people.length - few.length })}` : ''}`;
+      const thumbs = (x.files || []).map((f) => D.photoByKey(f.id)).filter(Boolean);
+      return html`${people.length ? th('{by} added {file} of {people}', { by, file, people: names }) : th('{by} added {file}', { by, file })}${thumbs.length
+        ? html`<span class="wn-thumbs">${thumbs.map((ph) => html`<a href="${D.photoHref(ph.key)}"><img src="${D.thumbUrl(ph.m, 'sm')}" alt="${ph.m.caption || ph.m.title || t('Photo')}" loading="lazy" width="72" height="72"></a>`)}</span>` : ''}`;
     }
+    case 'album': return th('{by} made the album {title}', { by, title: html`<a href="#/photos?src=site/${encodeURIComponent(x.album)}">${quoted(x.title)}</a>` });
     case 'memory': return html`${x.about === 'person' ? th('{by} wrote a memory of {who}', { by, who: who(x.subject, x.name) })
-      : x.name ? th('{by} wrote a comment on {title}', { by, title: quoted(x.name) }) : th('{by} wrote a comment on a photo', { by })}<blockquote class="wn-quote">${x.text}</blockquote>`;
-    case 'named': return x.title ? th('{by} found {who} in {title}', { by, who: who(x.person, x.name), title: quoted(x.title) }) : th('{by} found {who} in a photo', { by, who: who(x.person, x.name) });
+      : x.name ? th('{by} wrote a comment on {title}', { by, title: photo(x.subject, quoted(x.name)) }) : th('{by} wrote a comment on {title}', { by, title: photo(x.subject, t('a photo')) })}<blockquote class="wn-quote">${x.text}</blockquote>`;
+    case 'named': return x.title ? th('{by} found {who} in {title}', { by, who: who(x.person, x.name), title: photo(x.photo, quoted(x.title)) }) : th('{by} found {who} in {title}', { by, who: who(x.person, x.name), title: photo(x.photo, t('a photo')) });
     default: return '';
   }
 }

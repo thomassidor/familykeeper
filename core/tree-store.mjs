@@ -23,6 +23,7 @@ import { buildTree, roundTrip } from './pipeline.mjs';
 import { pipelineOptions } from './materialize.mjs';
 import { attachResearch, clearResearch } from './research/merge.mjs';
 import { finishTree } from './tree-shape.mjs';
+import { expandAlbums } from './albums.mjs';
 import { cutoffFor } from './research/policy.mjs';
 
 const OWN_TABLES = ['id', 'events', 'media', 'childOf', 'spouseIn', 'birth', 'death', 'edited', 'addedBy'];
@@ -122,7 +123,8 @@ function loadStoredTree(db) {
   for (const r of raw.prepare('SELECT * FROM tree_families ORDER BY rowid').all()) {
     tree.families[r.id] = familyFrom(r, rows(`family:${r.id}`, ev), rows(`family:${r.id}`, md), byFamily.get(r.id) || [], nameOf);
   }
-  return tree;
+  delete tree.siteAlbumSeq;
+  return expandAlbums(tree);
 }
 
 /**

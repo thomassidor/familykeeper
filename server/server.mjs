@@ -659,10 +659,10 @@ async function api(req, res, rawPath, who) {
   }
 
   // photos, films and documents added on a person's page: contributors and admins
-  if (parts[0] === 'media' && parts.length === 1) {
+  if ((parts[0] === 'media' && parts.length === 1) || parts[0] === 'albums') {
     if (!atLeast(role, 'contributor')) return json(res, 403, { error: 'Only contributors and admins can add files.' });
     mediaApi ||= (await import('./media-api.mjs')).createMediaApi({ svc, json, readJson });
-    const handled = await mediaApi(req, res, new URL(req.url, 'http://x').searchParams, { ...who, role });
+    const handled = await mediaApi(req, res, new URL(req.url, 'http://x').searchParams, { ...who, role }, parts);
     if (handled !== null) return handled;
     return json(res, 405, { error: 'Not allowed' });
   }

@@ -12,15 +12,15 @@
 import { undoneBy } from './revert.mjs';
 
 const ACTIONS = ['person.add', 'person.update', 'person.events', 'person.sources', 'person.parents', 'person.link', 'family.update',
-  'person.merge', 'media.add', 'memory.add', 'photo.tag.add', 'photo.tag.update'];
+  'person.merge', 'media.add', 'memory.add', 'album.add', 'photo.tag.add', 'photo.tag.update'];
 const KIND = {
   'person.add': 'added', 'person.update': 'changed', 'person.events': 'changed', 'person.sources': 'changed', 'person.parents': 'changed',
-  'person.link': 'changed', 'family.update': 'changed', 'person.merge': 'merged', 'media.add': 'file', 'memory.add': 'memory',
+  'person.link': 'changed', 'family.update': 'changed', 'person.merge': 'merged', 'media.add': 'file', 'memory.add': 'memory', 'album.add': 'album',
   'photo.tag.add': 'named', 'photo.tag.update': 'named',
 };
 
 /** The order of a day's news: what someone wrote or added first, upkeep last. */
-const ORDER = ['memory', 'file', 'found', 'added', 'named', 'changed', 'tidied'];
+const ORDER = ['memory', 'file', 'album', 'found', 'added', 'named', 'changed', 'tidied'];
 
 export function whatsNew(db, { since = null, until = null, limit = 200, tree = null, actorName = (a) => a, personName = (id) => id, photoTitle = () => null } = {}) {
   const from = since || new Date(Date.now() - 30 * 864e5).toISOString();
@@ -44,7 +44,21 @@ export function whatsNew(db, { since = null, until = null, limit = 200, tree = n
       }
       Object.assign(item, { person: id, name: personName(id) || d.name || id });
     } else if (kind === 'file') {
-      Object.assign(item, { title: d.title || null, people: (d.people || []).slice(0, 8), photo: r.entity_id, fileKind: d.kind || null });
+      // files one person added on one day are one line, with the first of them
+      const key = `file|${item.day}|${r.actor}`, one = { id: r.entity_id, title: d.title || null, kind: d.kind || null };
+      const same = seen.get(key);
+      if (same) {
+        same.count++;
+        if (same.files.length < 8) same.files.push(one);
+        same.people = [...new Set([...same.people, ...(d.people || [])])];
+        if (same.fileKind !== one.kind) same.fileKind = null;
+        same.title = null;
+        continue;
+      }
+      Object.assign(item, { title: one.title, people: [...(d.people || [])], fileKind: one.kind, files: [one] });
+      seen.set(key, item);
+    } else if (kind === 'album') {
+      Object.assign(item, { album: r.entity_id, title: d.title || null });
     } else if (kind === 'memory') {
       Object.assign(item, { about: d.kind, subject: d.subject, name: d.kind === 'person' ? personName(d.subject) || d.label : d.label, text: String(d.body || '').slice(0, 280), by: d.author || item.by });
     } else if (kind === 'named') {

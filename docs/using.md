@@ -98,15 +98,26 @@ The log says who made a change, when, and the value before and after. See it on 
 on a person's page, or with `familykeeper log`.
 
 **Undo** is next to each change (or `familykeeper revert <id>`). It works for details, people who were added, linked, taken out or
-removed, marriages, memories, files, photo tags and dates, merges and places on the map. The undo is a change in the log too, and
+removed, marriages, memories, files, albums, photo tags and dates, merges and places on the map. The undo is a change in the log too, and
 can itself be undone. When the same thing was changed again since, it is refused and says why: undo the later change first.
 Contributors undo their own changes; admins undo any.
 
 ## Photos, films and documents
 
-**Add them** on a person's page with **Add photos or files**: several at once, each with what it shows, when, and who is in it.
+**Add them** on a person's page with **Add photos or files**, or photos of anybody on **Photos → Add photos**: several at once, each with what it
+shows, when, and who is in it.
 Without a date, a JPEG's camera date is used. The file shows on the page of everyone in it. Whoever added a file, or an admin, changes
 or removes it with **Change or remove files**.
+
+**Nobody knows who it is?** Add the photo on **Photos** and leave *Who is in them* empty. It is under *Person: Nobody named* until someone
+says who it is. Other files (films, documents) belong to at least one person.
+
+**Every photo has its own page**, with what is known about it, its albums and the comments: open the photo and choose **Page of this photo**.
+**Send or copy the link** there gives an address to send to someone; they sign in to see it.
+
+**Albums.** Contributors make them on **Photos → New album**. **Choose photos** marks several to put in an album or take out; one photo
+at a time also works on the photo's page. An album can hold any photo on the site. Its name and text are changed by whoever made it, or an
+admin. Removing an album leaves its photos.
 
 For a whole folder at once, see [setup.md, step 6](setup.md#6-bring-your-photos).
 
