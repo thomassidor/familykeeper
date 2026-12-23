@@ -18,7 +18,8 @@ export function tmpdir(name = 'fk') {
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
 
 /**
- * Start `familykeeper serve` (or another `command` that serves) on `dbFile` with extra arguments, in `cwd` (where familykeeper.json is looked for). Returns { base, proc, output(), stop() };
+ * Start `familykeeper serve` (or another `command` that serves) on `dbFile` with extra arguments, in `cwd` (where familykeeper.json is looked for). Returns { base, proc, output(), stop() }
+ * (await stop() before the database is opened again: Windows refuses it while the server still has it);
  * rejects when the server stops before it listens (with what it printed). The server takes a free port itself
  * and says which: a port looked up here first could be taken by another test before the server has it.
  */
@@ -33,7 +34,7 @@ export async function startServer(dbFile, args = [], { cwd = ROOT, env = {}, com
     proc.stdout.on('data', () => { const at = out.match(/familykeeper at http:\/\/\S+?:(\d+)\//); if (at) { clearTimeout(t); ok(at[1]); } });
     proc.on('exit', (c) => { clearTimeout(t); fail(Object.assign(new Error(`the server stopped (${c}):\n${out}`), { code: c, output: out })); });
   });
-  return { base: `http://127.0.0.1:${port}`, proc, output: () => out, stop: () => proc.kill() };
+  return { base: `http://127.0.0.1:${port}`, proc, output: () => out, stop: () => new Promise((ok) => { if (proc.exitCode != null || proc.signalCode) return ok(); proc.once('exit', () => ok()); proc.kill(); }) };
 }
 
 /** Sign in with a code; returns the cookie to send. */

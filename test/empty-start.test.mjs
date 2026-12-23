@@ -69,12 +69,12 @@ test('a server whose database has people but no admin makes one and writes its c
     const cookie = await signIn(s.base, code);
     const me = await (await fetch(`${s.base}/api/me`, { headers: { Cookie: cookie } })).json();
     assert.deepEqual([me.role, me.name], ['admin', 'Admin']);
-  } finally { s.stop(); }
+  } finally { await s.stop(); }
   fs.rmSync(codeFile);
   s = await startServer(file);
   try {
     assert.equal(fs.existsSync(codeFile), false, 'not again once there is an admin');
-  } finally { s.stop(); }
+  } finally { await s.stop(); }
   const db = openDb(file);
   assert.equal(db.raw.prepare('SELECT COUNT(*) n FROM users').get().n, 2);
   db.close();
