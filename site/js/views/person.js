@@ -8,7 +8,6 @@ import { researchPanel, researchTimelineEvents, confidenceBadge, dataNotesPanel,
 import * as API from '../api.js';
 import { relationship, toYou } from '../relationship.js';
 
-/** "Added on the site by Anna, 3 Dec 2026 · last changed by Ben, …" */
 /** How this person is related to you (when the site knows who you are), or "This is me". */
 function youLine(p) {
   if (!API.hasServer()) return '';
@@ -23,6 +22,7 @@ function youLine(p) {
   return me.claim ? '' : html`<p class="rel-you small"><button type="button" class="linkish" data-this-is-me>${t('This is me')}</button></p>`;
 }
 
+/** "Added on the site by Anna, 3 Dec 2026 · last changed by Ben, …" */
 function editedLine(p) {
   const bits = [];
   if (p.addedBy) {

@@ -130,7 +130,7 @@ function fittedSize(width, height, maxEdge, maxTokens) {
 }
 
 /** The photo upright (EXIF orientation applied), resized so the model sees it pixel for pixel. */
-async function prepareImage(file, { maxEdge = 2576, maxTokens = 4784 } = {}) {
+export async function prepareImage(file, { maxEdge = 2576, maxTokens = 4784 } = {}) {
   const upright = await openImage(file).rotate().png().toBuffer({ resolveWithObject: true });
   const [w, h] = fittedSize(upright.info.width, upright.info.height, maxEdge, maxTokens);
   const buffer = await sharp(upright.data).resize(w, h, { fit: 'fill' }).jpeg({ quality: 88 }).toBuffer();
@@ -138,7 +138,7 @@ async function prepareImage(file, { maxEdge = 2576, maxTokens = 4784 } = {}) {
 }
 
 /** Pixel boxes → fractions of the image, kept inside it. */
-function normalizeObservations(obs, refs, size) {
+export function normalizeObservations(obs, refs, size) {
   const clamp = (v) => Math.min(1, Math.max(0, v));
   for (const p of obs.people || []) {
     if (p.ref && !refs[p.ref]) { p.ref = null; p.identification = 'unknown'; }
