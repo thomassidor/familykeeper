@@ -34,7 +34,6 @@ import { createAuth, createLimiter, atLeast } from './auth.mjs';
 import { cookie, isSecure, limitKey, parseCookies, proxyTrust } from 'keeperkit/http';
 import { createPeopleApi } from './people.mjs';
 import { isStored, startEmptyTree } from '../core/tree-store.mjs';
-import { audioShown } from '../core/memories.mjs';
 import { explain, folderProblem } from '../core/explain.mjs';
 import { createSetupApi, setupOpen, siteUrlFromEnv } from './setup.mjs';
 import { createUsersApi } from './admin-users.mjs';
@@ -130,7 +129,7 @@ function resolveFile(urlPath) {
 // /data/<path> when live: the tree and the data folder from the database. `?thumb=sm|md|lg` asks for a
 // smaller copy of a photo (server/thumbs.mjs); the photo itself when none can be made. With `&face=<tag id>`
 // it is the face marked there, when someone confirmed it (site/js/data.js portraitUrl).
-async function sendData(req, res, urlPath, thumb, face = null, role = null) {
+async function sendData(req, res, urlPath, thumb, face = null) {
   const rel = cleanRel(urlPath.slice('/data/'.length));
   if (!rel) return send(res, 403, 'Forbidden');
   const type = TYPES[path.extname(rel).toLowerCase()] || 'application/octet-stream';
@@ -147,8 +146,7 @@ async function sendData(req, res, urlPath, thumb, face = null, role = null) {
     return sendBytes(req, res, { etag: p.etag, type, size: p.body.length, body: () => p.body, key: 'places.json' });
   }
   const meta = svc.vfs.meta(rel);
-  // the recording of a memory that was removed is not played any more
-  if (!meta || (rel.startsWith('media/voice/') && !audioShown(svc.db, rel, role))) return send(res, 404, 'Not found');
+  if (!meta) return send(res, 404, 'Not found');
   const size = thumbs.sizes[thumb];
   if (size) {
     const box = face ? svc.faceBox(face, rel) : null;
@@ -822,7 +820,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 401, 'Sign in first.');
     }
     if (urlPath === '/login.html') return send(res, 302, '', { Location: `${BASE}/` });
-    if (LIVE && urlPath.startsWith('/data/')) return await sendData(req, res, urlPath, query.get('thumb'), query.get('face'), role);
+    if (LIVE && urlPath.startsWith('/data/')) return await sendData(req, res, urlPath, query.get('thumb'), query.get('face'));
     return sendFile(req, res, urlPath);
   } catch (e) {
     console.error(e);

@@ -32,14 +32,11 @@ export function newsLine(x) {
     case 'story': return th('The life story of {who} is here to read', { who: who(x.person, x.name) });
     case 'album': return th('{by} made the album {title}', { by, title: html`<a href="#/photos?src=site/${encodeURIComponent(x.album)}">${quoted(x.title)}</a>` });
     case 'memory': return html`${x.about === 'person' ? th('{by} wrote a memory of {who}', { by, who: who(x.subject, x.name) })
-      : x.name ? th('{by} wrote a comment on {title}', { by, title: photo(x.subject, quoted(x.name)) }) : th('{by} wrote a comment on {title}', { by, title: photo(x.subject, t('a photo')) })}${words(x)}`;
+      : x.name ? th('{by} wrote a comment on {title}', { by, title: photo(x.subject, quoted(x.name)) }) : th('{by} wrote a comment on {title}', { by, title: photo(x.subject, t('a photo')) })}<blockquote class="wn-quote">${x.text}</blockquote>`;
     case 'named': return x.title ? th('{by} found {who} in {title}', { by, who: who(x.person, x.name), title: photo(x.photo, quoted(x.title)) }) : th('{by} found {who} in {title}', { by, who: who(x.person, x.name), title: photo(x.photo, t('a photo')) });
     default: return '';
   }
 }
-
-/** What was written, or that it was told by voice. */
-const words = (x) => (x.text || x.voice ? html`<blockquote class="wn-quote">${x.voice ? html`<em>${t('A recording to listen to')}</em>${x.text ? html`\n${x.text}` : ''}` : x.text}</blockquote>` : '');
 
 // what someone wrote to you (core/notices.mjs)
 const NOTICE = {
@@ -55,7 +52,7 @@ export async function forYou(box, { onlyNew = false } = {}) {
   box.hidden = false;
   box.innerHTML = String(html`<h2 id="h-foryou">${t('For you')}</h2><ul class="wn-list">${items.slice(0, onlyNew ? 5 : 30).map((x) => html`<li class="${x.seen ? '' : 'wn-unseen'}">
     ${x.seen ? '' : html`<span class="badge">${t('new')}</span> `}${NOTICE[x.kind]?.({ by: html`<strong>${t(x.from)}</strong>`, what: x.about === 'person' ? who(D.person(x.subject) ? x.subject : D.mergedInto(x.subject), x.label) : photo(x.subject, x.label ? quoted(x.label) : t('a photo')) }) || ''}
-    ${words(x)}${x.kind === 'ask' ? html`<a class="btn btn-small" href="${x.about === 'person' ? `#/person/${encodeURIComponent(x.subject)}` : D.photoHref(x.subject)}">${t('Look and answer')}</a>` : ''}</li>`)}</ul>`);
+    ${x.text ? html`<blockquote class="wn-quote">${x.text}</blockquote>` : ''}${x.kind === 'ask' ? html`<a class="btn btn-small" href="${x.about === 'person' ? `#/person/${encodeURIComponent(x.subject)}` : D.photoHref(x.subject)}">${t('Look and answer')}</a>` : ''}</li>`)}</ul>`);
   return items;
 }
 

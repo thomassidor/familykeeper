@@ -62,7 +62,7 @@ export function whatsNew(db, { since = null, until = null, limit = 200, tree = n
     } else if (kind === 'album') {
       Object.assign(item, { album: r.entity_id, title: d.title || null });
     } else if (kind === 'memory') {
-      Object.assign(item, { about: d.kind, subject: d.subject, name: d.kind === 'person' ? personName(d.subject) || d.label : d.label, text: String(d.body || '').slice(0, 280), ...(d.audio ? { voice: true } : {}), by: d.author || item.by });
+      Object.assign(item, { about: d.kind, subject: d.subject, name: d.kind === 'person' ? personName(d.subject) || d.label : d.label, text: String(d.body || '').slice(0, 280), by: d.author || item.by });
     } else if (kind === 'named') {
       const a = d.after;
       if (!a?.person || a.status !== 'confirmed' || (r.action === 'photo.tag.update' && d.before?.person === a.person && d.before?.status === 'confirmed')) continue;
