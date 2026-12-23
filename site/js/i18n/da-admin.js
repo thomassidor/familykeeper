@@ -898,6 +898,7 @@ export default {
   'The plan says this already.': 'Planen siger det allerede.',
   'The tree says this already.': 'Træet siger det allerede.',
   'What it was about is no longer stored.': 'Det, det handlede om, er ikke længere gemt.',
+  'It is about the place or the time, so the page need not name anybody.': 'Det handler om stedet eller tiden, så siden behøver ikke nævne nogen.',
   'A second reading of the picture says the same.': 'En anden læsning af billedet siger det samme.',
   'The plan has one like it: “{title}”.': 'Planen har et, der ligner: “{title}”.',
   'One like it waits already: “{title}”.': 'Et, der ligner, venter allerede: “{title}”.',

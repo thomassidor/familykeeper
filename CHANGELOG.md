@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.9 (2026-12-24)
+
+- **A question isn't researched twice while it waits for a closed archive.** When a lead was worked on in the last day and one of its archives is still closed, it now
+  waits for that archive, also with priority 1. Before, the next round took it again and found the same.
+- **A photo or article about a place or a time no longer puts a doubt on your list because it names nobody.** Those that wait only for that are taken off after the next round.
+
 ## 0.20.8 (2026-12-24)
 
 - **A portrait no longer puts a doubt on your list.** A finding's image is read a second time by somebody who doesn't know what it should say. When the image was a

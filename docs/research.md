@@ -151,6 +151,7 @@ By priority, then your direct ancestors before side lines, and spread over the a
 - **An archive with half of its day used is spared.** Leads for other archives go first, if they are at most one priority lower. The same goes
   for an archive that rests after a round: a round takes one lead for it when others are ready, and a lead of which one archive can't be used
   now comes later. A lead of priority 1 never gives way.
+- **A lead that was worked on in the last day waits for its closed archive**, whatever its priority: what the other archives had was read then.
 - **Which archive a lead needs** is read from its title, *where* and *how*, or else its reason. When it names none, the archives that the
   research it follows from used most are taken. Name the archive in *where* to be sure; after each round the planner fills it in
   on leads that name none.

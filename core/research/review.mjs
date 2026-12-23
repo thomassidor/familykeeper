@@ -49,7 +49,10 @@ export function norm(s) {
 }
 const words = (s) => norm(s).split(' ').filter((w) => w.length >= 3);
 
-/** What a page's text does not show of a finding: [] when it backs it up. */
+/**
+ * What a page's text does not show of a finding: [] when it backs it up. A context finding is about the place or the
+ * time, so its page need not name the person, as long as it gives a quote or a year to look for.
+ */
 export function missingIn(text, finding, person) {
   const page = ` ${norm(text)} `;
   const has = (w) => page.includes(` ${w} `) || (w.length >= 5 && page.includes(w));
@@ -60,8 +63,9 @@ export function missingIn(text, finding, person) {
     if (q.length && !page.includes(norm(finding.quote)) && found / q.length < 0.8) missing.push('quote');
   }
   const names = [person?.name?.given?.split(/\s+/)[0], person?.name?.surname, ...(person?.name?.marriedSurnames || [])].filter(Boolean).flatMap(words);
-  if (names.length && !names.some(has)) missing.push('name');
   const year = String(finding.date?.iso || finding.date?.raw || '').match(/\b(1[0-9]{3}|20[0-9]{2})\b/)?.[1];
+  const nameless = finding.kind === 'context' && (finding.quote || year);
+  if (names.length && !nameless && !names.some(has)) missing.push('name');
   if (year && !page.includes(year)) missing.push('year');
   return missing;
 }
