@@ -126,6 +126,8 @@ const UNKNOWN = 0.5;     // a lead that names no archive may need one that is sh
  * - a lead gives way to leads of the next priority when some of its archives cannot be used now, when one that rests
  *   after a round is in this round already, or when all of them have half of their day used.
  * A lead of priority 1 never gives way.
+ * Whatever its priority, a lead that a task finished in the last day waits while one of its archives cannot be used
+ * for now: what could be done without that archive was done.
  * Returns { take: [{lead, sources}], skipped: [{lead, reason, until}], moreAt }: until, when the reason ends (if known);
  * moreAt, when a round that is not full now could take more.
  */
@@ -139,6 +141,7 @@ export function selectLeads(db, { max = null, runner = 'claude-code' } = {}) {
   // a lead whose last task waits for the owner's decision is not taken again
   const pending = new Set(db.raw.prepare("SELECT json_extract(payload, '$.lead') l FROM proposals WHERE kind = 'lead-state' AND state = 'open'").all().map((r) => r.l));
   const inRound = new Set(db.raw.prepare("SELECT lead_id FROM research_tasks WHERE status IN ('ready', 'running')").all().map((r) => r.lead_id));
+  const justDone = new Set(db.raw.prepare("SELECT lead_id FROM research_tasks WHERE status = 'done' AND ended_at > ?").all(new Date(Date.now() - 864e5).toISOString()).map((r) => r.lead_id));
   const registry = new Map(S.listSources(db).map((s) => [s.id, s])), rooms = new Map();
   const room = (s) => rooms.get(s.id) || rooms.set(s.id, sourceRoom(db, s, { browser })).get(s.id);
   const busy = new Map();   // source -> tasks taken in this selection
@@ -165,6 +168,9 @@ export function selectLeads(db, { max = null, runner = 'claude-code' } = {}) {
       const ends = state.map((x) => x.until).filter(Boolean).sort();
       return { why: state[0].why, until: ends[0] || null };
     }
+    // the rest of it needs the archive that is closed; one that nobody knows the end of is not waited for
+    const closed = justDone.has(lead.id) && state.filter((x) => x.why && x.passes && x.until && room(x.s).why).sort((a, b) => (a.until < b.until ? -1 : 1))[0];
+    if (closed) return { why: `${closed.why}; the rest was looked at in the last day`, until: closed.until };
     const full = usable.find((s) => tasksOn(s) >= s.policy.maxParallelTasks);
     if (full) return { why: `${full.name}: ${full.policy.maxParallelTasks} task(s) at once` };
     const halfUsed = (s) => (room(s).used + room(s).need * tasksOn(s)) / s.policy.dailyCap >= HALF;

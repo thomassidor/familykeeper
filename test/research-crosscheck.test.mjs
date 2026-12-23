@@ -141,6 +141,17 @@ test('a finding check ends when its finding is gone, or when a second reading ba
   assert.equal(state(db, nameless), 'open');
 });
 
+test('a check only for a missing name ends when the finding is about the place or the time', () => {
+  const db = stored('cc-context');
+  const about = [{ id: 'g2-f1', title: 'The mill, 1922', kind: 'context', date: { iso: '1922' } }, { id: 'g2-f2', title: 'The mill again', kind: 'context', date: { iso: '1922' } }, { id: 'g2-f3', title: 'Worked at the mill', kind: 'fact', date: { iso: '1922' } }]
+    .map((f) => ({ ...f, confidence: 'probable', sources: [{ title: 'Local archive', url: 'https://example.org/mill' }] }));
+  applyChanges(db, [{ path: 'research/g2.json', bytes: JSON.stringify({ group: 'g2', people: { I9: { findings: about } } }) }], { actor: 'agent:task-2', action: 'research.import' });
+  const [name, year, fact] = [['g2-f1', ['name']], ['g2-f2', ['name', 'year']], ['g2-f3', ['name']]].map(([finding, missing]) => add(db, 'check-finding', { person: 'I9', group: 'g2', finding, missing }));
+  assert.deepEqual(rules(crossCheck(db)), { [name]: 'no-name-needed' });
+  for (const id of [year, fact]) assert.equal(state(db, id), 'open');
+  db.close();
+});
+
 test('an item put back stays with the owner, and the plan is as it was', () => {
   const db = stored('cc-undo', { mode: 'autonomous' });
   S.setLeadState(db, 'will', 'waiting', { waitUntil: '2030-01-01', note: 'The archive is closed.' });

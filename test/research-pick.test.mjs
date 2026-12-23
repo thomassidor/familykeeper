@@ -94,6 +94,24 @@ test('an archive that rests after a round gets one task of it when others are re
   db.close();
 });
 
+test('a lead worked on in the last day waits for its closed archive, even with priority 1', () => {
+  const db = plan([['both', 1, 'north.example, south.example'], ['s2', 2, 'south.example']], { north: { cooldownSec: 3600 } });
+  ask(db, 'north', 1, 0, 77);
+  assert.deepEqual(taken(db), ['both', 's2'], 'the other archive has not been searched yet');
+  const round = db.raw.prepare("INSERT INTO research_rounds (started_at, mode, trigger, runner, status) VALUES ('2026-01-01', 'x', 'x', 'x', 'done')").run().lastInsertRowid;
+  const task = db.raw.prepare("INSERT INTO research_tasks (round_id, lead_id, group_id, runner, status, ended_at) VALUES (?, 'both', 'both', 'x', 'done', ?)").run(round, new Date(Date.now() - 6e5).toISOString()).lastInsertRowid;
+  assert.deepEqual(taken(db), ['s2']);
+  const w = why(db, 'both');
+  assert.match(w.reason, /^north archive: resting until .*; the rest was looked at in the last day$/);
+  assert.ok(Date.parse(w.until) > Date.now());
+  db.raw.prepare('UPDATE research_tasks SET ended_at = ? WHERE id = ?').run(new Date(Date.now() - 2 * 864e5).toISOString(), task);
+  assert.deepEqual(taken(db), ['both', 's2'], 'two days later it is tried again');
+  db.raw.prepare("UPDATE research_tasks SET ended_at = ?").run(new Date().toISOString());
+  db.raw.exec('DELETE FROM source_requests');
+  assert.deepEqual(taken(db), ['both', 's2'], 'and as soon as the archive is open');
+  db.close();
+});
+
 test('a lead that names no archive comes after the others of its priority', () => {
   const db = plan([['unknown', 2, null], ['s2', 2, 'south.example'], ['w3', 3, 'west.example']]);
   assert.deepEqual(taken(db), ['s2', 'unknown', 'w3']);

@@ -15,6 +15,7 @@
 //   like-item       a tree-fix that a newer one for the same person says too, with as much or more about them
 //   finding-gone    a check-finding whose finding is no longer stored
 //   reading-agrees  a check-finding whose finding a second reading of its image backs up
+//   no-name-needed  a check-finding only because the page does not name the person, of a context finding
 //   like-lead       a new-lead like a lead in the plan, like-item: like one that waits already
 //   applied         in autonomous mode, a new-lead or lead-state from before it was on: applied, as that
 //                   mode does with new ones
@@ -41,6 +42,7 @@ const REASON = {
   'tree-has-it': () => 'the tree says this already',
   'finding-gone': () => 'the finding is no longer stored',
   'reading-agrees': (x) => `second reading ${x.reading} of its image agrees (${x.compared.join(', ')})`,
+  'no-name-needed': () => 'it is about the place or the time, so its page need not name the person',
   'like-lead': (x) => `like the lead "${x.like.title}" (${x.like.id})`,
   'like-item': (x) => `like #${x.like.id}, which waits already: "${x.like.title}"`,
   applied: () => 'plan changes apply at once in autonomous mode',
@@ -145,6 +147,7 @@ function answers(db) {
     if (!doc) continue;   // a file that cannot be read says nothing about its findings
     const [person, f] = Object.entries(doc.people || {}).flatMap(([id, y]) => arr(y.findings).map((g) => [id, g])).find(([, g]) => g.id === x.finding) || [];
     if (!f) { answer(p, 'finding-gone', { finding: x.finding }); continue; }
+    if (f.kind === 'context' && (f.quote || f.date) && !x.secondReading && arr(x.missing).join() === 'name') { answer(p, 'no-name-needed'); continue; }
     // compared again with the finding as it is now; the reader is told the name, so a name alone backs up nothing
     const r = db.raw.prepare("SELECT id, reading FROM research_readings WHERE finding = ? AND group_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1").get(x.finding, x.group);
     const result = r && compareReading(f, subjectOf(f, tree.people[person], tree), P(r.reading));

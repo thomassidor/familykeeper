@@ -68,6 +68,11 @@ test('a page backs up a finding when it shows its quote, name and year', () => {
   assert.deepEqual(missingIn(page, { quote: 'Carl son of Bo Exampel and Anna', date: { raw: '1875' } }, carl), [], 'one word spelt otherwise is fine');
   assert.deepEqual(missingIn(page, { quote: 'Carl, son of Oswin Quarrel and Edda', date: { iso: '1876' } }, carl), ['quote', 'year']);
   assert.deepEqual(missingIn(page, {}, { name: { given: 'Maria', surname: 'Testdatter' } }), ['name']);
+  // about the place or the time: nobody need be named, but what it quotes and its year must be there
+  const maria = { name: { given: 'Maria', surname: 'Testdatter' } };
+  assert.deepEqual(missingIn(page, { kind: 'context', date: { iso: '1875' } }, maria), []);
+  assert.deepEqual(missingIn(page, { kind: 'context', date: { iso: '1876' } }, maria), ['year']);
+  assert.deepEqual(missingIn(page, { kind: 'context' }, maria), ['name'], 'with nothing else to look for');
   assert.equal(norm('Bækby  Sogn'), 'baekby sogn');
 });
 

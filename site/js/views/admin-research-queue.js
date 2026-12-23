@@ -67,6 +67,7 @@ const OUTCOME = {
 // why the cross-check took an item off the list (core/research/crosscheck.mjs)
 const CLOSED = {
   'state-already': N_('The plan says this already.'), 'tree-has-it': N_('The tree says this already.'), 'finding-gone': N_('What it was about is no longer stored.'),
+  'no-name-needed': N_('It is about the place or the time, so the page need not name anybody.'),
   'reading-agrees': N_('A second reading of the picture says the same.'), 'like-lead': N_('The plan has one like it: “{title}”.'), 'like-item': N_('One like it waits already: “{title}”.'),
   applied: N_('It is in the plan now. It waited from before plan changes applied at once.'), overtaken: N_('The plan was changed again later.'),
 };
