@@ -1,4 +1,4 @@
-// The needs-you queue of Admin → Research: a short list where each item is a plain question, and opens
+// The needs-you queue of Admin → Research runs: a short list where each item is a plain question, and opens
 // to who it is about, the evidence, and answers that say what each does. The sentences are made here
 // from the item's data and the tree as it is now (core/research/queue.mjs), so items read the same
 // whatever words an agent stored; the agent's own words are kept behind "The researcher's own notes".

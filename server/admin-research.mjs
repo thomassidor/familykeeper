@@ -1,4 +1,4 @@
-// /api/admin/research/… changes: the controls on Admin → Research. Reads are in server/research.mjs.
+// /api/admin/research/… changes: the controls on Admin → Research runs. Reads are in server/research.mjs.
 //
 //   POST   pause | resume                 the pause switch
 //   PUT    mode            {mode}         manual | supervised | autonomous

@@ -1,4 +1,4 @@
-// Admin API for places on the map (Admin → Places):
+// Admin API for places on the map (Admin → Places on the map):
 //
 //   GET    /api/admin/places                 every place name of the tree with where it is, the numbers, the job
 //   POST   /api/admin/places/geocode         { scope: new|missing|all }  start finding places (runs in the background)

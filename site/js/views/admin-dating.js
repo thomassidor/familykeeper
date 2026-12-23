@@ -1,6 +1,7 @@
 // Admin: every photo on one timeline, with a bar for the span of years it was probably taken in.
 // Faint band = years that are possible at all (people alive, before upload); bar = the estimate,
 // coloured by confidence; dot = best year; ◆ = the source's date; │ = uploaded.
+import { photoNeedsReview } from '../life.js';
 import { html, t, tn, th, plural, cap } from '../util.js';
 import { N_ } from '../i18n.js';
 import * as D from '../data.js';
@@ -23,8 +24,6 @@ function mediaIndex() {
   return idx;
 }
 const conf = (ph) => (ph.status === 'not-a-photo' ? 'not' : ph.estimate?.confidence || 'undated');
-const needsReview = (ph) => ph.status !== 'not-a-photo' && ph.status !== 'manual'
-  && (!ph.estimate || ph.estimate.confidence === 'possible' || ph.conflicts > 0 || ph.split);
 const MAX_PX = 80;   // pixels per year, zoomed in all the way
 const MIN_YEARS = 12;
 const CHUNK = 50;    // rows in a group
@@ -105,7 +104,7 @@ export async function renderAdminDating(app, params) {
       const c = conf(ph);
       switch (state.filter) {
         case 'open': return c !== 'confirmed' && c !== 'not';
-        case 'review': return needsReview(ph);
+        case 'review': return photoNeedsReview(ph);
         case 'undated': return c === 'undated';
         case 'all': return true;
         default: return c === state.filter;
@@ -138,7 +137,7 @@ export async function renderAdminDating(app, params) {
     for (const ph of photos) {
       const c = conf(ph);
       if (c !== 'confirmed' && c !== 'not') counts.open++;
-      if (needsReview(ph)) counts.review++;
+      if (photoNeedsReview(ph)) counts.review++;
       if (counts[c] != null) counts[c]++;
     }
     app.querySelectorAll('.chip').forEach((b) => {

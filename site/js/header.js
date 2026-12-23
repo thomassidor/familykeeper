@@ -2,7 +2,7 @@
 // that each open a panel of their pages, search, What's new and the account menu. Under the header
 // the current room's pages are a row of tabs; on a phone the rooms move to a bar at the bottom. Where
 // the header gets narrow, search folds to a button that opens the field across the header.
-import { html, raw, t } from './util.js';
+import { html, raw, t, tn } from './util.js';
 import * as API from './api.js';
 
 const header = document.querySelector('.site-header');
@@ -105,6 +105,8 @@ export function markCurrent(view, arg) {
   }
   for (const a of bar.querySelectorAll('a')) mark(a, a.dataset.room === room?.id);
   for (const a of document.querySelectorAll('a[href="#/whats-new"]')) mark(a, view === 'whats-new');
+  for (const a of document.querySelectorAll('.inbox-link, .acct-new[href="#/todo"]')) mark(a, view === 'todo');
+  refreshInbox();
   const shown = inTabs ? inTabs.links.filter((a) => !a.hidden) : [];
   tabs.hidden = shown.length < 2;
   if (!tabs.hidden) {
@@ -150,6 +152,7 @@ const ICON = {
   out: svg('M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10'),
   me: svg('M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5'),
   news: svg('M6 4h12v16H6zM9 8h6M9 12h6M9 16h3'),   // a page
+  todo: svg('M4 6l2 2 3-3M12 7h8M4 13l2 2 3-3M12 14h8M12 20h8'),   // a list
 };
 function initials(name) {
   const words = String(name || '').trim().split(/\s+/).filter(Boolean);
@@ -167,11 +170,12 @@ export function initAccount() {
   account.className = 'hd-menu account';
   account.innerHTML = String(html`
     <button class="hd-trigger account-btn" type="button" aria-expanded="false" aria-controls="account-panel"
-      aria-label="${t('Account: {name}', { name })}" title="${t('Signed in as {name}', { name })}"><span class="avatar" aria-hidden="true">${initials(name)}</span></button>
+      aria-label="${t('Account: {name}', { name })}" title="${t('Signed in as {name}', { name })}"><span class="avatar" aria-hidden="true">${initials(name)}</span><span class="acct-dot" hidden></span></button>
     <div id="account-panel" class="hd-panel" hidden>
       <div class="acct-who"><span class="avatar avatar-lg" aria-hidden="true">${initials(name)}</span>
         <span class="acct-text"><span class="acct-name">${name}</span><span class="acct-role">${detail}</span></span></div>
       ${me.userId ? html`<a class="acct-admin acct-me" href="#/account">${ICON.me}${t('Your account')}</a>` : ''}
+      ${API.canEdit() ? html`<a class="acct-new" href="#/todo">${ICON.todo}${t('To do')}<span class="count-dot" hidden></span></a>` : ''}
       <a class="acct-new" href="#/whats-new">${ICON.news}${t("What's new")}</a>
       <div class="acct-theme"></div>
       <button class="acct-out" type="button">${ICON.out}${API.isGuest() ? t('Leave the demo') : t('Sign out')}</button>
@@ -181,4 +185,20 @@ export function initAccount() {
   themeBtn.classList.add('theme-row');
   account.querySelector('.acct-out').addEventListener('click', API.signOut);
   header.append(account);
+}
+
+// ---------- what waits for an answer: a number beside To do ----------
+let askedAt = 0;
+/** Ask how much waits (contributors and admins), at most once a minute; `now` asks at once, after something was decided. */
+export function refreshInbox(now = false) {
+  if (!account || !API.canEdit() || (!now && Date.now() - askedAt < 60_000)) return;
+  askedAt = Date.now();
+  API.api('/api/inbox').then(({ waiting }) => {
+    for (const el of header.querySelectorAll('.count-dot')) {
+      el.hidden = !waiting;
+      el.textContent = waiting > 99 ? '99+' : String(waiting);
+      el.setAttribute('aria-label', tn(waiting, '{n} waiting', '{n} waiting'));
+    }
+    account.querySelector('.acct-dot').hidden = !waiting;
+  }).catch(() => {});
 }

@@ -19,11 +19,11 @@ The menu has four rooms, and a fifth for admins. On a phone they are the bar at 
 
 | room | pages |
 |---|---|
-| **Family** | the tree around one person, the full tree, surnames, *How are they related?*, the family book and the pedigree poster |
+| **Family** | the tree around one person, the full tree, surnames, *How are they related?*, the family book and the pedigree poster, and for contributors and admins **To do** |
 | **Places & time** | the map, the timeline, and every place with who was born, married, lived and died there |
 | **Photos** | all photos (by person, decade or source), the image cloud, and *Who is this?* |
-| **Research** | what was found in the archives, with its sources, and for contributors and admins the to-do list |
-| **Admin** | overview, photo dating, research, places on the map, duplicates, data and settings, users, change log |
+| **Research** | the findings from the archives, with their sources |
+| **Admin** | overview, photo dating, research runs, places on the map, duplicates, data and settings, users, change log |
 
 **Search** (press `/`) forgives spelling and accents: `Muller` finds `Müller`. It also finds people by place and
 occupation (*born in Bristol*, *worked as carpenter*), and the site's own pages.
@@ -157,7 +157,8 @@ The e-mail needs a mail account, which an admin sets once: [deploying.md](deploy
 
 ## Keeping the tree right
 
-**To do** (under Research, for contributors and admins) lists what may need putting right: impossible dates, children born
+**To do** (under Family, for contributors and admins) starts with what waits for an answer, with its number beside **To do** at the top of
+every page, and what can be done when there is time. Then it lists what may need putting right in the tree: impossible dates, children born
 after a parent died, very young or old parents, lives over 110 years, and people with no dates or linked to no one. It also
 counts faces to name, and for admins likely duplicates and places not on the map. Each links to where you fix it. One that is right
 as it is can be marked so, and does not come back.

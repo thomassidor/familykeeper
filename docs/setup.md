@@ -197,7 +197,7 @@ That's it. The site works in the browser of any phone, tablet or computer; there
 **What now?** Press **This is me** on your own page, so the site says how everyone is related to you. [Using the site](using.md) goes
 through the rest: adding people, photos, the map, undoing a mistake. Three things are off until you set them up:
 
-- **Places on the map** are looked up with Claude's help: [connect Claude](photo-dating.md#connecting-claude), then **Admin → Places**.
+- **Places on the map** are looked up with Claude's help: [connect Claude](photo-dating.md#connecting-claude), then **Admin → Places on the map**.
 - **Photo dating** works without Claude, and better with it: [Dating photos](photo-dating.md).
 - **The weekly e-mail** needs a mail account: [deploying.md](deploying.md#the-weekly-e-mail).
 

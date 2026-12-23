@@ -213,7 +213,7 @@ Research results go in the database. These files are how they are written and re
 
   Once they are in the tree, the finding's `relative.inTreeId` is their id.
   When the person is the only parent of children in the tree and `family` is not given, the change is
-  refused rather than guessing; approve it with `--family new|<id>` (or on Admin → Research,
+  refused rather than guessing; approve it with `--family new|<id>` (or on Admin → Research runs,
   **Yes, but not the parent of these children**). Every part is optional.
   `rejected` (`{ at, by, note }`) marks a finding the owner called wrong: it stays on the person's page,
   shown as wrong, and later rounds are told. The tree is not changed by it.

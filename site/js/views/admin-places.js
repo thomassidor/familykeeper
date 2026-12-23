@@ -1,4 +1,4 @@
-// Admin → Places: where the places named in the tree are on the map (the Map page reads them).
+// Admin → Places on the map: where the places named in the tree are on the map (the Map page reads them).
 // "Find places" asks Claude what each name is and OpenStreetMap where it is (server/geocode.mjs);
 // any place can be put right by hand: pick it, click the map where it is, save. Data: /api/admin/places/…
 import { html, t, tn, th } from '../util.js';

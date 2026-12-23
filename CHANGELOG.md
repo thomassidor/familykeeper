@@ -12,6 +12,12 @@
   marriages, children, work and death. Then come the photos. The research findings are folded behind one line with their number, and so are the notes about the
   records, which used to stand at the top. A page with much on it has links to its parts.
 - **Fewer buttons on a person's page.** Adding a relative, changing files, printing, the family book and the poster are under **More**.
+- **Everything that waits for you is in one place.** **To do** starts with what stands still until you answer: someone who says who they are in the
+  tree, questions from the research, a name someone gave a face, decisions an agent made. Then comes what can be done when there is time: duplicates, places, photo
+  dates, faces, and the checks on the tree. The number waiting is beside **To do** at the top of every page. The Admin overview shows the same lists, so it no
+  longer leaves out the research.
+- **Pages with the same name have their own.** Research is now **Findings** for the family and **Research runs** under Admin; Places under Admin is **Places on
+  the map**. To do moved from Research to Family, as it is about the tree.
 
 ## 0.17.0 (2026-12-23)
 

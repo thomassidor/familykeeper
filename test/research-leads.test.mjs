@@ -143,7 +143,7 @@ test('list_leads: the open leads by area, narrowed by area, state or words, and 
   assert.match(all, /## The Example family \(area example-branch, open\): 1 open of 2 lead\(s\)\n- anna-death \[ready, priority 2\]: Anna Example's death/);
   assert.match(all, /## The other family \(area other-branch, open\): 0 open of 0/);
   assert.doesNotMatch(all, /old-one/);
-  assert.match(all, /waiting for the owner on Admin → Research: 1\n- A suggested one/);
+  assert.match(all, /waiting for the owner on Admin → Research runs: 1\n- A suggested one/);
   const area = (await call('list_leads', { area: 'example-branch' })).text;
   assert.match(area, /Question: Where was Anna born\?/);
   assert.doesNotMatch(area, /other-branch|A suggested one/);

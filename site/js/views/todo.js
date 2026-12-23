@@ -1,11 +1,12 @@
 // To do (contributors and admins): what in the tree may need putting right (/api/checks): dates that
 // cannot be right, children born after a parent died, very young or old parents, lifespans over 110,
-// people with no dates or linked to no one. And what waits elsewhere: faces to name, likely
-// duplicates, places not on the map, warnings from the last build. Each links to where it is fixed;
-// one that is right as it is can be marked so.
+// people with no dates or linked to no one. Before them, what waits on other pages (core/inbox.mjs):
+// first what stands still until someone decides, then what can be done whenever there is time. Each
+// links to where it is fixed; a check that is right as it is can be marked so.
 import { html, t, tn } from '../util.js';
 import { N_ } from '../i18n.js';
 import { api } from '../api.js';
+import { inboxLists } from './inbox-list.js';
 
 const ORDER = ['dates', 'after-death', 'parent-age', 'old', 'alone', 'no-dates'];
 const HELP = {
@@ -29,7 +30,7 @@ const SHOW = 25;
 
 export async function renderTodo(app) {
   app.innerHTML = String(html`<section class="panel todo-page" aria-labelledby="td-h"><h1 id="td-h" tabindex="-1">${t('To do')}</h1>
-    <p class="muted">${t('What in the tree may need putting right. Each is a hint, not a mistake for certain: when it is right as it is, say so and it goes away.')}</p>
+    <p class="muted">${t('Everything that waits for you, the most important first.')}</p>
     <div class="td-body"><p class="muted">${t('Checking…')}</p></div></section>`);
   let st = await api('/api/checks');
   const root = app.querySelector('.todo-page');
@@ -37,14 +38,11 @@ export async function renderTodo(app) {
 
   function draw() {
     const groups = ORDER.map((k) => [k, st.items.filter((x) => x.kind === k)]).filter(([, l]) => l.length);
-    const elsewhere = [
-      st.faces ? html`<li><a href="#/faces">${tn(st.faces, '{n} face in photos to name', '{n} faces in photos to name')}</a></li>` : '',
-      st.admin && st.duplicates ? html`<li><a href="#/admin/duplicates">${tn(st.duplicates, '{n} likely duplicate to look at', '{n} likely duplicates to look at')}</a></li>` : '',
-      st.admin && st.places.missing ? html`<li><a href="#/admin/places?show=missing">${tn(st.places.missing, '{n} place not found on the map', '{n} places not found on the map')}</a></li>` : '',
-      st.admin && st.places.waiting ? html`<li><a href="#/admin/places">${tn(st.places.waiting, '{n} place not looked up yet', '{n} places not looked up yet')}</a></li>` : '',
-    ].filter(Boolean);
+    const { waiting, later } = inboxLists(st.inbox);
     root.querySelector('.td-body').innerHTML = String(html`
-      ${elsewhere.length ? html`<section class="td-else" aria-labelledby="td-e"><h2 id="td-e">${t('Waiting elsewhere')}</h2><ul>${elsewhere}</ul></section>` : ''}
+      ${waiting}${later}
+      <h2>${t('In the tree')}</h2>
+      <p class="muted">${t('What in the tree may need putting right. Each is a hint, not a mistake for certain: when it is right as it is, say so and it goes away.')}</p>
       ${groups.length ? groups.map(([k, list]) => html`<details class="td-group" ${k === 'no-dates' || k === 'alone' ? '' : 'open'} data-kind="${k}">
           <summary><strong>${KIND[k] ? t(KIND[k]) : st.kinds[k]}</strong> <span class="count">${list.length}</span></summary>
           <p class="muted small">${t(HELP[k])}</p>

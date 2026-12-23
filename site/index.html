@@ -42,6 +42,7 @@
           <a href="#/relationship"><span class="rl-name" data-i18n>How are they related?</span><span class="rl-desc" data-i18n>The line between two people</span></a>
           <a href="#/book"><span class="rl-name" data-i18n>Family book</span><span class="rl-desc" data-i18n>Ancestors or descendants, to print</span></a>
           <a href="#/poster"><span class="rl-name" data-i18n>Pedigree poster</span><span class="rl-desc" data-i18n>An ancestor chart to print</span></a>
+          <a href="#/todo" data-needs="edit" hidden><span class="rl-name" data-i18n>To do</span><span class="rl-desc" data-i18n>What waits for you, and what may need putting right</span></a>
         </div>
       </div>
       <div class="hd-menu room" data-room="places">
@@ -63,8 +64,7 @@
       <div class="hd-menu room" data-room="research">
         <button class="hd-trigger" type="button" aria-expanded="false" aria-controls="room-research"><span class="room-label" data-i18n>Research</span><svg class="i-chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg></button>
         <div id="room-research" class="hd-panel room-panel" hidden>
-          <a href="#/research"><span class="rl-name" data-i18n>Research</span><span class="rl-desc" data-i18n>Findings from the archives, with their sources</span></a>
-          <a href="#/todo" data-needs="edit" hidden><span class="rl-name" data-i18n>To do</span><span class="rl-desc" data-i18n>What in the tree may need putting right</span></a>
+          <a href="#/research"><span class="rl-name" data-i18n>Findings</span><span class="rl-desc" data-i18n>Findings from the archives, with their sources</span></a>
         </div>
       </div>
       <div class="hd-menu room" data-room="admin" data-needs="admin" hidden>
@@ -72,11 +72,11 @@
         <div id="room-admin" class="hd-panel room-panel" hidden>
           <a href="#/admin"><span class="rl-name" data-i18n>Overview</span><span class="rl-desc" data-i18n>What needs an admin, and every admin page</span></a>
           <a href="#/admin/dating"><span class="rl-name" data-i18n>Photo dating</span><span class="rl-desc" data-i18n>Every photo on one timeline, with its likely years</span></a>
-          <a href="#/admin/research"><span class="rl-name" data-i18n>Research</span><span class="rl-desc" data-i18n>The research runs: their plan, questions for you, sources</span></a>
-          <a href="#/admin/places"><span class="rl-name" data-i18n>Places</span><span class="rl-desc" data-i18n>Put the places on the map right</span></a>
+          <a href="#/admin/research"><span class="rl-name" data-i18n>Research runs</span><span class="rl-desc" data-i18n>The research runs: their plan, questions for you, sources</span></a>
+          <a href="#/admin/places"><span class="rl-name" data-i18n>Places on the map</span><span class="rl-desc" data-i18n>Put the places on the map right</span></a>
           <a href="#/admin/duplicates"><span class="rl-name" data-i18n>Duplicates</span><span class="rl-desc" data-i18n>People who may be in the tree twice</span></a>
           <a href="#/admin/data"><span class="rl-name" data-i18n>Data</span><span class="rl-desc" data-i18n>Backups, imports, the data folder and settings</span></a>
-          <a href="#/admin/users"><span class="rl-name" data-i18n>Users</span><span class="rl-desc" data-i18n>Who can sign in, and their codes</span></a>
+          <a href="#/admin/users"><span class="rl-name" data-i18n>Users</span><span class="rl-desc" data-i18n>Who can sign in, and what each may do</span></a>
           <a href="#/admin/log"><span class="rl-name" data-i18n>Change log</span><span class="rl-desc" data-i18n>Every change made on the site, newest first</span></a>
         </div>
       </div>
@@ -91,6 +91,7 @@
     </form>
     <button class="search-open btn btn-icon" type="button" aria-label="Search people and pages" data-i18n-attr="aria-label"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="m16 16 4 4"/></svg>
     </button>
+    <a class="whats-new inbox-link" href="#/todo" data-needs="edit" hidden><span data-i18n>To do</span><span class="count-dot" hidden></span></a>
     <a class="whats-new" href="#/whats-new" data-needs="server" hidden><span data-i18n>What's new</span></a>
     <button id="theme-toggle" class="btn btn-icon" type="button" aria-pressed="false" aria-label="Dark theme" data-i18n-attr="aria-label"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.5 5.5 0 0 1-7.54-7.54A9.4 9.4 0 0 0 12 3z"/></svg>
       <span class="theme-label" data-i18n>Dark theme</span>

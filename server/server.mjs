@@ -398,6 +398,29 @@ function sameSite(req) {
 const running = new Set();   // photos being analysed right now
 
 /** A person id as it is now: followed through merges (Duplicates); null when not in the tree. */
+/** What waits for a contributor or an admin (core/inbox.mjs). quick: only what counts for the number in the header. */
+async function inboxFor(role, { quick = false } = {}) {
+  const { inbox, photosToReview } = await import('../core/inbox.mjs');
+  const admin = role === 'admin';
+  const f = svc.faces();
+  const have = { admin, faces: { toCheck: f.toCheck.length, unnamed: f.unnamed.length } };
+  if (admin) {
+    const [{ listProposals }, { unconfirmed }] = await Promise.all([import('../core/research/store.mjs'), import('../core/research/orchestrator.mjs')]);
+    have.claims = auth.listUsers().filter((u) => u.claim && !u.disabledAt).length;
+    have.research = listProposals(svc.db, 'open').length;
+    have.decided = unconfirmed(svc.db).length;
+    if (!quick) {
+      const { findDuplicates, dismissedPairs } = await import('../core/merge-people.mjs');
+      const { listPlaces, placeSummary } = await import('../core/places.mjs');
+      const tree = svc.treeObject();
+      have.duplicates = findDuplicates(tree, { dismissed: dismissedPairs(svc.db) }).length;
+      have.places = placeSummary(listPlaces(svc.db, tree));
+      have.photos = photosToReview(svc.photoList());
+    }
+  }
+  return inbox(have);
+}
+
 function livePerson(id) {
   if (!id) return null;
   const merged = svc.catalog.merged();
@@ -485,6 +508,12 @@ async function api(req, res, rawPath, who) {
   if (urlPath === '/api/title') return json(res, 200, { title: svc.db.setting('site.title') || null, locale: svc.db.setting('site.locale') || null, ...(DEMO ? { guest: true } : {}), ...(!DEMO && auth.isUnclaimed() ? { unclaimed: true } : {}) });
   if (!role) return json(res, 401, { error: 'Sign in first.' });
 
+  // the number beside To do in the header: what stands still until someone decides (core/inbox.mjs)
+  if (urlPath === '/api/inbox' && m === 'GET') {
+    if (!atLeast(role, 'contributor')) return json(res, 200, { waiting: 0 });
+    return json(res, 200, { waiting: (await inboxFor(role, { quick: true })).waiting });
+  }
+
   // the to-do page: checks on the tree and what waits elsewhere (contributors and admins)
   if (urlPath === '/api/checks' || urlPath === '/api/checks/ok') {
     if (!atLeast(role, 'contributor')) return json(res, 403, { error: 'The to-do list is for contributors and admins.' });
@@ -498,15 +527,10 @@ async function api(req, res, rawPath, who) {
     if (m !== 'GET') return json(res, 405, { error: 'Not allowed' });
     const tree = svc.treeObject();
     const items = C.treeChecks(tree, { ok: C.checksOk(svc.db) });
-    const { findDuplicates, dismissedPairs } = await import('../core/merge-people.mjs');
-    const { listPlaces, placeSummary } = await import('../core/places.mjs');
     const { treeStatus } = await import('../core/materialize.mjs');
-    const places = placeSummary(listPlaces(svc.db, tree));
     return json(res, 200, {
       kinds: C.CHECK_KINDS, items,
-      faces: svc.faces().unnamed.length,
-      duplicates: findDuplicates(tree, { dismissed: dismissedPairs(svc.db) }).length,
-      places: { missing: places.missing, waiting: places.waiting },
+      inbox: await inboxFor(role),
       warnings: role === 'admin' ? treeStatus(svc.db)?.warnings || [] : [],
       admin: role === 'admin',
     });
