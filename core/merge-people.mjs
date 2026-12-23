@@ -14,12 +14,11 @@
 
 import crypto from 'node:crypto';
 import { fold } from './text.mjs';
-import { fieldsOf, FIELD_LABEL } from './person-fields.mjs';
 import { bad, nameOf } from './tree-edit.mjs';
 import { mediaId } from './tree-shape.mjs';
 
 /** The details a merge can take from either person, and how the comparison names them. */
-export const MERGE_PARTS = {
+const MERGE_PARTS = {
   name: 'Name', sex: 'Sex', birth: 'Birth', death: 'Death', about: 'About',
 };
 
@@ -343,5 +342,3 @@ export function dismissPair(db, a, b, actor) {
   db.audit(actor, 'duplicates.dismiss', 'person', a, { pair: [a, b] });
   return true;
 }
-
-export { pairKey, FIELD_LABEL, fieldsOf };

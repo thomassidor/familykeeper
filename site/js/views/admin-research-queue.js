@@ -7,7 +7,7 @@
 //   bindQueue(root, act)     the answers; act(fn, message) makes the request and draws the page again
 //   keepTyped(root)          what is open and typed, to put back after the page is drawn again: () => {}
 
-import { html, formatDate, tidy, plural, t, th } from '../util.js';
+import { html, formatDate, tidy, plural, t } from '../util.js';
 import { N_, tn, dateLocale, language } from '../i18n.js';
 import { api } from '../api.js';
 import * as D from '../data.js';

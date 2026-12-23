@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const NEEDS = [22, 13];   // package.json "engines": the first with node:sqlite and no flag
+const NEEDS = [22, 13];   // package.json "engines": the first with node:sqlite and no flag
 
 /** What is missing, as text to show, or null. */
 export function missing({ version = process.versions.node, root = ROOT, exists = fs.existsSync } = {}) {

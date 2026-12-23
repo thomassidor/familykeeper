@@ -203,7 +203,7 @@ export function renderCloud(app) {
         <div class="cl-guides" style="transform:translate(${ox}px,${oy}px)">${guides.map((g) => html`
           <div class="cl-guide" style="left:${g.x}px;top:${box.minY}px;height:${ch}px"><span>${g.y}</span><span class="bottom">${g.y}</span></div>`)}</div>
         <svg class="cl-links" width="${cw}" height="${ch}" aria-hidden="true"><g transform="translate(${ox} ${oy})">
-          ${links.map((l, i) => html`<path data-a="${l.a}" data-b="${l.b}" class="rel-${l.rel} depth-${l.depth}" d="${curve(nodes[l.a], nodes[l.b])}"/>`)}
+          ${links.map((l) => html`<path data-a="${l.a}" data-b="${l.b}" class="rel-${l.rel} depth-${l.depth}" d="${curve(nodes[l.a], nodes[l.b])}"/>`)}
         </g></svg>
         <div class="cl-clusters" style="transform:translate(${ox}px,${oy}px)">${tiles.map((tile) => html`<div class="tile off" style="${tileStyle(tile)}">${tile.items.map((i) => clusterHtml(nodes[i], i, tile))}</div>`)}</div>
       </div>

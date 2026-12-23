@@ -6,8 +6,6 @@
 //
 //   costOf(usage, model)                     USD at the API's list prices (keeperkit's)
 //   spentSince(db, since) / spentInRound     USD recorded for tasks
-//   recordTaskUsage(db, taskId, {model, usage, cost})
-//   transcriptUsage(dir)                     [{ file, task, model, usage, cost, first, last }] per transcript
 //   importTranscriptUsage(db, { dir, dryRun })
 //   usageReport(dir, { tasks })              the same from the transcripts alone, for a database elsewhere (a site
 //   recordReportedUsage(db, report)          online): the report goes to its record_usage tool, which stores it
@@ -21,7 +19,7 @@ import { DEFAULT_MODEL, addUsage, costByModel, costOf } from 'keeperkit/llm';
 // models and their list prices (web searches too) are keeperkit's, kept up to date there for every app
 export const MODEL = DEFAULT_MODEL;
 /** USD at list prices for one request's usage as the API gives it (server_tool_use); sums go through costByModel, since Haiku costs more for a long prompt. */
-export { costOf, addUsage };
+export { costOf };
 
 // tasks, and the planner after a round (research_rounds.usage.planner.cost)
 const PLANNER = "COALESCE(SUM(json_extract(usage, '$.planner.cost')), 0)";
@@ -47,7 +45,7 @@ export function daySpend(db, now = Date.now()) {
   return { usd: spentSince(db, since), unrecorded };
 }
 
-export function recordTaskUsage(db, taskId, { model, usage, cost = null }) {
+function recordTaskUsage(db, taskId, { model, usage, cost = null }) {
   db.raw.prepare('UPDATE research_tasks SET model = ?, usage = ?, cost_usd = ? WHERE id = ?').run(model, JSON.stringify(usage), cost ?? costOf(usage, model), taskId);
 }
 
@@ -110,7 +108,7 @@ export function readTranscript(file) {
   return { file, task, model, models, byModel, usage, cost, first, last };
 }
 
-export const transcriptUsage = (dir) => jsonlFiles(dir).map(readTranscript).filter(Boolean);
+const transcriptUsage = (dir) => jsonlFiles(dir).map(readTranscript).filter(Boolean);
 
 const SLACK = 10 * 60e3;
 /** Did a transcript run while the task did (10 minutes either side)? */

@@ -38,7 +38,7 @@ const text = (v, k) => {
 const hash = (x) => crypto.createHash('sha256').update(JSON.stringify(x ?? null)).digest('hex').slice(0, 16);
 
 /** One source as the form edits it: { title, page, url }; null when empty. */
-export function cleanSource(s) {
+function cleanSource(s) {
   if (!s || typeof s !== 'object') throw bad('A source is { title, page, url }.');
   const out = { title: text(s.title, 'title'), page: text(s.page, 'page'), url: text(s.url, 'url') };
   if (out.url && !/^https?:\/\/\S+$/i.test(out.url)) throw bad(`"${out.url}" is not a web address (it should start with https://).`);

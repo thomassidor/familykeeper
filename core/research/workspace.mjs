@@ -89,7 +89,7 @@ Write \`${group}.json\`, \`${group}.md\` and \`images/${group}/…\` here, nothi
 }
 
 /** Find the group in a workspace: the one *.json file (not people/tree/log) with a "group". */
-export function findGroup(dir) {
+function findGroup(dir) {
   const candidates = fs.readdirSync(dir).filter((f) => f.endsWith('.json') && !WORKSPACE_FILES.has(f));
   const groups = candidates.filter((f) => { try { return Boolean(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).group); } catch { return false; } });
   if (groups.length !== 1) throw new ChangeRejected([groups.length ? `several research files in ${dir} (${groups.join(', ')}): give --group` : `no research file (<group>.json with a "group") in ${dir}`]);

@@ -492,7 +492,7 @@ function agentsReady(ctx) {
   if (problems.length) throw new ToolError(`Research sub-agents must run as the familykeeper agents, which have only the research tools: ${problems.join('; ')}. Install them with the command line (familykeeper research agents, in the folder of familykeeper.json), then start a new Claude Code session (or reload agents with /agents) and try again. Do not run research with general-purpose agents.`);
 }
 
-export const driverTools = [
+const driverTools = [
   {
     name: 'research_status',
     description: 'The state of research: paused or not, mode, budget, the leads the next round would take and why others wait, the running round and its tasks, open questions and proposals for the owner, sources and their state.',
@@ -657,7 +657,7 @@ export const driverTools = [
 
 // ---------- the plan, by hand (leads.mjs) ----------
 
-export const planTools = [
+const planTools = [
   {
     name: 'list_leads',
     description: 'The research plan: its areas and their open leads, one per line. Narrow it by area, state or words, or give a lead id to read that lead in full.',
@@ -715,7 +715,7 @@ export const planTools = [
 
 // ---------- the second reader's tools (verify_round) ----------
 
-export const readerTools = [
+const readerTools = [
   {
     name: 'get_reading',
     description: 'Start here (second reading): the record image to transcribe and whose entry to find on it. Call it again with crop to look at a part of the image up close.',
@@ -745,7 +745,7 @@ export const readerTools = [
 ];
 
 export const allTools = [...driverTools, ...planTools, ...researcherTools, ...readerTools];
-export const toolByName = new Map(allTools.map((t) => [t.name, t]));
+const toolByName = new Map(allTools.map((t) => [t.name, t]));
 
 /**
  * What an agent wrote, with letters it gave as JSON escapes ("S\u00f8nder") as the letters they stand for:

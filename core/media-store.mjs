@@ -21,13 +21,13 @@ import { DatabaseSync } from 'node:sqlite';
 
 export const MODES = ['inline', 'sidecar', 'folder'];
 export const CHUNK = 1024 * 1024;
-export const CHUNK_ABOVE = 8 * 1024 * 1024;
+const CHUNK_ABOVE = 8 * 1024 * 1024;
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 const toBuf = (u8) => (u8 == null ? null : Buffer.from(u8.buffer, u8.byteOffset, u8.byteLength));
 const HEX = /^[0-9a-f]{64}$/;
 
 /** Tables that refer to blobs: a blob no row refers to may be removed. */
-export const BLOB_REFS = [
+const BLOB_REFS = [
   'SELECT sha256 FROM files',
   'SELECT sha256 FROM imports WHERE sha256 IS NOT NULL',
   'SELECT sha256 FROM research_staging WHERE sha256 IS NOT NULL',

@@ -23,7 +23,7 @@ import { folderProblem } from '../core/explain.mjs';
 const MAX_UPLOAD = 64 * 1024 * 1024;
 const SETTING_KEY = /^[a-z][a-z0-9_.-]{1,80}$/i;
 // settings the page explains; any other key can be set too
-export const KNOWN_SETTINGS = {
+const KNOWN_SETTINGS = {
   'site.title': 'The name of the site, in the header and the browser tab (default "Family tree").',
   'site.historyPacks': 'History shown beside the timeline: a JSON list of packs from packs/history (default ["world"]).',
   'tree.rootPerson': 'The id of the person the tree starts from (the home page and the "direct line" views).',
@@ -82,7 +82,7 @@ function distInfo(distDir) {
   } catch { return { builtAt: fs.statSync(f).mtime.toISOString(), mode: null }; }
 }
 
-export function createDataApi({ svc, config, auth, live, json, send, headers }) {
+export function createDataApi({ svc, config, auth, live, json, headers }) {
   const { db, vfs } = svc;
   // setup.*: where the first setup stands (server/setup.mjs), nothing to change by hand
   const shownSettings = () => Object.fromEntries(Object.entries(db.settings()).filter(([k]) => !k.startsWith('setup.')));

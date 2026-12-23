@@ -17,17 +17,16 @@ import { askSiteAi } from '../llm.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATE = fs.readFileSync(path.join(HERE, 'prompt.md'), 'utf8');
-export const DEFAULT_FAMILY_CONTEXT = 'The photos run from the late 1800s to today.';
+const DEFAULT_FAMILY_CONTEXT = 'The photos run from the late 1800s to today.';
 /** The system prompt, with the family context from the setting ai.familyContext. */
 export const systemPrompt = ({ familyContext } = {}) => TEMPLATE.replace('{{familyContext}}', (familyContext || DEFAULT_FAMILY_CONTEXT).trim());
-export const PROMPT = systemPrompt();
-export const PROMPT_VERSION = 'dating-v2';
+const PROMPT_VERSION = 'dating-v2';
 export const MODEL = process.env.DATING_MODEL || 'claude-opus-5-5';
 
 // ---------- answer format ----------
 const int = () => z.number().int().nullable();
 const Period = z.object({ description: z.string(), from: int(), to: int() });
-export const Observations = z.object({
+const Observations = z.object({
   isPhotograph: z.boolean().describe('false for coats of arms, flags, drawings, maps and other graphics'),
   subject: z.enum(['people', 'place_or_object', 'gravestone', 'document', 'graphic']),
   isCopyOfOlderPhoto: z.boolean().describe('a scan or re-photo of an older print, a photo of a screen, or a crop of an older picture'),
@@ -60,7 +59,7 @@ export const Observations = z.object({
 
 // ---------- the case for one photo ----------
 /** Candidates with short references, the facts text, and the placed tags. */
-export function buildCase(photo, ctx, imageSize) {
+function buildCase(photo, ctx, imageSize) {
   const { life, familiesAsParent, people, tags = [], exif } = ctx;
   const ids = [];
   const addId = (id) => { if (id && people()[id] && !ids.includes(id)) ids.push(id); };
@@ -131,7 +130,7 @@ function fittedSize(width, height, maxEdge, maxTokens) {
 }
 
 /** The photo upright (EXIF orientation applied), resized so the model sees it pixel for pixel. */
-export async function prepareImage(file, { maxEdge = 2576, maxTokens = 4784 } = {}) {
+async function prepareImage(file, { maxEdge = 2576, maxTokens = 4784 } = {}) {
   const upright = await openImage(file).rotate().png().toBuffer({ resolveWithObject: true });
   const [w, h] = fittedSize(upright.info.width, upright.info.height, maxEdge, maxTokens);
   const buffer = await sharp(upright.data).resize(w, h, { fit: 'fill' }).jpeg({ quality: 88 }).toBuffer();
@@ -139,7 +138,7 @@ export async function prepareImage(file, { maxEdge = 2576, maxTokens = 4784 } = 
 }
 
 /** Pixel boxes → fractions of the image, kept inside it. */
-export function normalizeObservations(obs, refs, size) {
+function normalizeObservations(obs, refs, size) {
   const clamp = (v) => Math.min(1, Math.max(0, v));
   for (const p of obs.people || []) {
     if (p.ref && !refs[p.ref]) { p.ref = null; p.identification = 'unknown'; }
@@ -181,7 +180,7 @@ export async function analyzePhoto(photo, ctx) {
 }
 
 // ---------- as task files for Claude Code agents ----------
-export const TASK_IMAGE = { maxEdge: 1000, maxTokens: 1300 };   // small enough that no tool resizes it again
+const TASK_IMAGE = { maxEdge: 1000, maxTokens: 1300 };   // small enough that no tool resizes it again
 
 export async function writeTask(photo, ctx, dir) {
   fs.mkdirSync(dir, { recursive: true });

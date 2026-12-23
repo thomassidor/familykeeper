@@ -27,7 +27,7 @@ const TREE = new Set(['person.update', 'person.events', 'person.sources', 'perso
 const PHOTO = new Set(['photo.tag.add', 'photo.tag.update', 'photo.tag.delete', 'photo.date.set', 'photo.date.reject', 'photo.date.clear']);
 const PLACE = new Set(['place.set', 'place.reset']);
 const MEMORY = new Set(['memory.add', 'memory.edit', 'memory.delete', 'memory.restore']);
-export const REVERTABLE = new Set([...TREE, ...PHOTO, ...PLACE, ...MEMORY]);
+const REVERTABLE = new Set([...TREE, ...PHOTO, ...PLACE, ...MEMORY]);
 
 const parse = (r) => (r ? { ...r, detail: typeof r.detail === 'string' ? JSON.parse(r.detail) : r.detail } : null);
 const atLeast = (role, min) => ['viewer', 'contributor', 'admin'].indexOf(role) >= ['viewer', 'contributor', 'admin'].indexOf(min);

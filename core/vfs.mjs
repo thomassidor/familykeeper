@@ -35,7 +35,7 @@ function helpers(base) {
   };
 }
 
-/** The data folder on disk. */
+/** The data folder on disk: for the tests and the scripts of a private copy. */
 export function diskVfs(root) {
   root = path.resolve(root);
   const abs = (rel) => { const r = cleanRel(rel); return r == null ? null : path.join(root, r); };
@@ -111,7 +111,7 @@ const MIME = {
   '.bmp': 'image/bmp', '.tif': 'image/tiff', '.tiff': 'image/tiff', '.pdf': 'application/pdf', '.json': 'application/json',
   '.md': 'text/markdown', '.htm': 'text/html', '.html': 'text/html', '.txt': 'text/plain', '.ged': 'text/plain', '.svg': 'image/svg+xml',
 };
-export const mimeOf = (rel) => MIME[path.extname(rel).toLowerCase()] || 'application/octet-stream';
+const mimeOf = (rel) => MIME[path.extname(rel).toLowerCase()] || 'application/octet-stream';
 export const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 
 /**

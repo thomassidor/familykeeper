@@ -42,7 +42,7 @@ const CP437 = 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒ
 const decodeCp437 = (buf) => Array.from(buf, (b) => (b < 0x80 ? String.fromCharCode(b) : CP437[b - 0x80])).join('');
 
 /** The character set named in the header ("UTF-8", "ANSEL", …), read without decoding the file. */
-export function charsetOf(buf) {
+function charsetOf(buf) {
   const head = Buffer.from(buf.subarray(0, 4096)).toString('latin1');
   return (head.match(/\n\s*1\s+CHAR\s+([^\r\n]+)/) || [])[1]?.trim().toUpperCase() || null;
 }
@@ -64,7 +64,7 @@ export function decodeGedcom(input) {
 }
 
 // ---------- generic GEDCOM line parser -> tree of nodes ----------
-export function parseGedcom(text) {
+function parseGedcom(text) {
   text = text.replace(/^﻿/, '');
   const roots = [];
   const stack = [];
@@ -305,7 +305,7 @@ const DIALECTS = [
 const GENERIC = { name: 'generic', label: null, personId: (r) => r.xref, genericIds: true };
 
 /** The dialect of an export, from HEAD.SOUR (or one named in options). */
-export function dialectOf(head, name) {
+function dialectOf(head, name) {
   if (name) return DIALECTS.find((d) => d.name === name) || GENERIC;
   const sour = val(head, 'SOUR');
   return DIALECTS.find((d) => d.match(sour)) || GENERIC;

@@ -9,7 +9,7 @@ const arr = (x) => (Array.isArray(x) ? x : []);
 const yr = (ev) => ev?.date?.year ?? null;
 
 /** The key a photo is known by everywhere: its media id (core/tree-shape.mjs; same rule as the site). */
-export const mediaKey = (m) => mediaId(m);
+const mediaKey = (m) => mediaId(m);
 
 /**
  * tree: () => { hash, json } (core/materialize.mjs treeJson); vfs: the data folder; exifStore: camera

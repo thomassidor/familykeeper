@@ -219,20 +219,6 @@ export function photoDate(m, p) {
 }
 export const isEstimate = (d) => d?.kind === 'probable' || d?.kind === 'possible';
 
-/** The date as a short piece of HTML: estimates get a dotted underline and a hover text saying so. */
-export function photoDateHtml(d, { short = false } = {}) {
-  if (!d) return '';
-  if (!isEstimate(d)) return html`${short ? d.short : d.text}`;
-  const v = { text: d.text, year: d.year, basis: d.basis.replace(/\.$/, '') };
-  const tip = d.from !== d.to
-    ? (d.basis ? t('Estimated, not confirmed: {text} (best guess {year}). Based on {basis}.', v) : t('Estimated, not confirmed: {text} (best guess {year}).', v))
-    : (d.basis ? t('Estimated, not confirmed: {text}. Based on {basis}.', v) : t('Estimated, not confirmed: {text}.', v));
-  return html`<span class="est-date est-${d.kind}" title="${tip}">${short ? d.short : d.text}<span class="sr-only"> ${t('(estimated, not confirmed)')}</span></span>`;
-}
-
-/** Kept for older callers: the date as text, or null. Estimates are included, worded as estimates. */
-export function photoTaken(m, p) { return photoDate(m, p)?.text || null; }
-
 export function photoCaption(m, p) {
   const tagged = arr(m.tagged).map((id) => D.person(id)).filter(Boolean);
   const d = photoDate(m, p);

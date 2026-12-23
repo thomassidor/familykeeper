@@ -774,8 +774,6 @@ function hintFor(p, approve, apply) {
   return `Recorded. Nothing in the tree changed, because the finding proposed no change. Make it with: familykeeper person set ${p.payload?.person || '<id>'} field=value …, or on the person page.`;
 }
 
-export { describeChange };
-
 // ---------- overview ----------
 
 export function overview(db) {

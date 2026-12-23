@@ -12,17 +12,17 @@
 import { t } from '../i18n.js';
 
 const TILE = 256;
-export const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-export const ATTRIBUTION = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors';
+const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const ATTRIBUTION = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-export const lonToX = (lon) => (lon + 180) / 360;
-export const latToY = (lat) => {
+const lonToX = (lon) => (lon + 180) / 360;
+const latToY = (lat) => {
   const s = Math.sin(clamp(lat, -85.05, 85.05) * Math.PI / 180);
   return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
 };
-export const xToLon = (x) => x * 360 - 180;
-export const yToLat = (y) => (180 / Math.PI) * Math.atan(Math.sinh(Math.PI - 2 * Math.PI * y));
+const xToLon = (x) => x * 360 - 180;
+const yToLat = (y) => (180 / Math.PI) * Math.atan(Math.sinh(Math.PI - 2 * Math.PI * y));
 
 /** The parts every map has (also site/js/map/vector.js): the layer the map is drawn in, the caller's canvas,
  *  the zoom buttons and the credits; the element itself is the focusable map. */

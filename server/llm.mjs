@@ -10,10 +10,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createLlm, defaultClient, onPath } from 'keeperkit/llm';
 
-export const AI_BACKENDS = ['auto', 'api', 'claude-code'];
 const command = () => process.env.FAMILYKEEPER_CLAUDE || 'claude';
 
-export function hasApiCredentials(env = process.env) {
+function hasApiCredentials(env = process.env) {
   const home = env.USERPROFILE || env.HOME || '';
   return Boolean(env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN || fs.existsSync(path.join(home, '.config', 'anthropic')));
 }

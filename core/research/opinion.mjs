@@ -275,7 +275,7 @@ function outcome(p, part, undone) {
   return JSON.stringify(v) === JSON.stringify(part.to) ? 'approved' : 'changed';
 }
 
-export const OUTCOMES = ['approved', 'changed', 'own', 'rejected', 'undone'];
+const OUTCOMES = ['approved', 'changed', 'own', 'rejected', 'undone'];
 const table = () => Object.fromEntries(['sure', 'unsure'].map((k) => [k, Object.fromEntries(OUTCOMES.map((o) => [o, 0]))]));
 
 /**

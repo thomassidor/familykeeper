@@ -130,7 +130,7 @@ function checkGroup(rel, r, { vfs, errors, warnings }) {
 }
 
 /** The data-folder path of a finding's image, as the research merge resolves it; null if outside research/. */
-export function imageLocal(file) {
+function imageLocal(file) {
   const rel = String(file || '').replace(/\\/g, '/').replace(/^\.?\/?(data\/)?(research\/)?/, '');
   if (!rel) return null;
   const parts = [];

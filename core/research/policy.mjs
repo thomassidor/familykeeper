@@ -38,7 +38,7 @@ const DEFAULTS = {
   'research.tidyEveryRounds': '5',
 };
 
-export const DEFAULT_MODEL = 'claude-opus-5-5';
+const DEFAULT_MODEL = 'claude-opus-5-5';
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 export const POLICY_HELP = {
@@ -156,5 +156,3 @@ export function personBlocked(pol, person, tree = null) {
   if (earliest && earliest >= pol.livingCutoffYear) return `${person.name?.full || person.id} may be living (no birth year, but by their relatives born ${earliest} or later, and no death record): research about living people is not allowed`;
   return null;
 }
-
-export const isException = (pol, id) => pol.exceptions.some((e) => e.person === id);

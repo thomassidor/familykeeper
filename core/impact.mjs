@@ -13,7 +13,7 @@ function summarize(tree, warnings) {
 }
 
 /** Compare two trees. Returns plain data for the command line and the admin page. */
-export function compareTrees(before, after) {
+function compareTrees(before, after) {
   const name = (p) => p?.name?.full || p?.id;
   const added = [...after.people.keys()].filter((id) => !before.people.has(id));
   const removed = [...before.people.keys()].filter((id) => !after.people.has(id));

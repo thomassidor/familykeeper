@@ -77,12 +77,12 @@ export function yearFloat(d) {
 }
 
 // ---------- events ----------
-export const CATEGORY = {
+const CATEGORY = {
   birth: 'birth', baptism: 'birth', christening: 'birth',
   death: 'death', burial: 'death', cremation: 'death',
   marriage: 'marriage', divorce: 'marriage', engagement: 'marriage',
 };
-export const catOf = (type) => CATEGORY[type] || 'life';
+const catOf = (type) => CATEGORY[type] || 'life';
 /** Show them with t(). */
 export const CAT_LABEL = { birth: N_('Births & baptisms'), death: N_('Deaths & burials'), marriage: N_('Marriages'), life: N_('Work, homes & records') };
 
@@ -90,8 +90,8 @@ const WEIGHT = {
   birth: 2, death: 2, marriage: 3, divorce: 1.5, engagement: 1, baptism: 1, christening: 1, burial: 1, cremation: 1,
   immigration: 3, emigration: 3, naturalization: 3, military: 1.5, occupation: 1, residence: 1, census: 0.8, education: 0.7,
 };
-export const labelOf = (type) => (EVENT_LABEL[type] ? t(EVENT_LABEL[type]) : humanize(type || 'event'));
-export const iconOf = (type) => EVENT_ICON[type] || '•';
+const labelOf = (type) => (EVENT_LABEL[type] ? t(EVENT_LABEL[type]) : humanize(type || 'event'));
+const iconOf = (type) => EVENT_ICON[type] || '•';
 
 /**
  * Every dated event: people's own events, family events (marriages) and events

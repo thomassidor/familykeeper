@@ -48,7 +48,7 @@ function setOpen(menu, open) {
   triggerOf(menu).setAttribute('aria-expanded', String(open));
   menu.classList.toggle('open', open);
 }
-export function closeMenus() { header.querySelectorAll('.hd-menu.open').forEach((m) => setOpen(m, false)); }
+function closeMenus() { header.querySelectorAll('.hd-menu.open').forEach((m) => setOpen(m, false)); }
 header.addEventListener('click', (e) => {
   const trigger = e.target.closest('.hd-trigger');
   if (trigger) { const menu = trigger.closest('.hd-menu'); setOpen(menu, !menu.classList.contains('open')); return; }
@@ -79,7 +79,7 @@ export const pages = () => ROOMS.filter((r) => !r.menu.hidden).flatMap((r) => r.
 
 // ---------- folded search: a button that opens the field across the header ----------
 export function openSearch() { header.classList.add('searching'); searchInput.focus(); }
-export function closeSearch() {
+function closeSearch() {
   if (!header.classList.contains('searching')) return;
   header.classList.remove('searching');
   if (header.contains(document.activeElement)) header.querySelector('.search-open').focus();

@@ -17,7 +17,7 @@ const pct = (v) => `${(v * 100).toFixed(3)}%`;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const yrs = (a, b) => (a == null && b == null ? '' : a === b ? `${a}` : `${a ?? '…'}–${b ?? '…'}`);
 
-export async function renderAdminPhoto(app, key, params = null, { admin = true } = {}) {
+export async function renderAdminPhoto(app, key, { admin = true } = {}) {
   // contributors get the same page for marking people (/api/photos/…); the dating is for admins
   const base = admin ? '/api/admin' : '/api';
   let detail = await api(`${base}/photos/${encodeURIComponent(key)}`);

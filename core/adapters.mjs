@@ -68,8 +68,7 @@ for (const e of loaded.errors) console.error(`adapter not loaded: ${e}`);
 
 /** The adapters found, in pipeline order. */
 export const adapters = () => loaded.list;
-export const adapterErrors = () => loaded.errors;
-export const getAdapter = (name) => loaded.list.find((a) => a.name === name) || null;
+const getAdapter = (name) => loaded.list.find((a) => a.name === name) || null;
 
 /** "name@version" of each adapter, for the tree's inputs hash. */
 export const adapterSignature = () => loaded.list.map((a) => `${a.name}@${a.version}`).join(',');

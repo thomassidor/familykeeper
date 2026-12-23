@@ -11,7 +11,7 @@
 //
 // Each rule says why it applies, so the admin page can show the reasoning.
 
-export const WEIGHT = { hard: Infinity, decisive: 8, strong: 5, medium: 3, weak: 1 };
+const WEIGHT = { hard: Infinity, decisive: 8, strong: 5, medium: 3, weak: 1 };
 const MIN_YEAR = 1750;
 
 const possessive = (s) => (/^the /.test(s) ? `${s}'s` : /s$/i.test(s) ? `${s}'` : `${s}'s`);
@@ -27,7 +27,6 @@ const iou = (a, b) => {
   return uni > 0 ? inter / uni : 0;
 };
 const yearOf = (s) => { const m = String(s || '').match(/^(\d{4})/); return m ? +m[1] : null; };
-const span = (from, to) => (from === to ? `${from}` : `${from ?? '…'}–${to ?? '…'}`);
 
 /**
  * @param {object} input
@@ -305,5 +304,3 @@ export function datePhoto(input) {
     };
   }
 }
-
-export { span };

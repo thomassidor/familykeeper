@@ -18,7 +18,7 @@
 import { createOAuth } from 'keeperkit/oauth';
 import { researchMcp } from '../core/research/mcp.mjs';
 
-export const SCOPE = 'research';
+const SCOPE = 'research';
 const SCOPES = { [SCOPE]: 'Read the whole tree, living people included, and run research: fetch archive pages within their limits and record findings, notes and questions for an admin to review.' };
 const CLAUDE_CODE = 'https://claude.ai/oauth/claude-code-client-metadata';
 const ours = (p) => p === '/mcp' || p.startsWith('/oauth/') || p.startsWith('/.well-known/oauth-');

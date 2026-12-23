@@ -15,8 +15,8 @@ const arr = (x) => (Array.isArray(x) ? x : []);
 const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
 const now = () => new Date().toISOString();
 
-export const KINDS = ['exact', 'town', 'area', 'country'];
-export const STATUSES = ['found', 'missing', 'not-a-place'];
+const KINDS = ['exact', 'town', 'area', 'country'];
+const STATUSES = ['found', 'missing', 'not-a-place'];
 
 export const placeKey = (name) => String(name ?? '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
 

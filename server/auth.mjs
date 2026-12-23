@@ -20,7 +20,6 @@ export const ROLES = ['viewer', 'contributor', 'admin'];
 const RANK = { viewer: 1, contributor: 2, admin: 3 };
 /** Whether `role` may do what `need` may do. */
 export const atLeast = (role, need) => (RANK[role] || 0) >= (RANK[need] || 99);
-export const ROLE_LABEL = { viewer: 'Viewer', contributor: 'Contributor', admin: 'Admin' };
 
 const COOKIE = 'ft_session';
 // marks a browser that has signed in to an account before (limitSignIns); it signs nobody in

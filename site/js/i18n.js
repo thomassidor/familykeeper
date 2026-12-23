@@ -45,8 +45,6 @@ export const N_ = (s) => s;
 export function t(s, vars) { return fill((dict && dict[s]) || s, vars); }
 /** "{n} photos": the text for one (n = 1) or for many. */
 export function tn(n, one, many, vars) { return t(n === 1 ? one : many, { n, ...vars }); }
-/** The Danish for a text, or undefined (tests, and messages from the server). */
-export const translated = (s) => (dict ? dict[s] : s);
 /** Static text in the HTML pages: elements marked data-i18n get their text translated. */
 export function translatePage(root = document) {
   for (const el of root.querySelectorAll('[data-i18n]')) {

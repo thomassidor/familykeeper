@@ -41,7 +41,6 @@ import { resolveConfig } from '../core/config.mjs';
 import { createDataApi } from './admin-data.mjs';
 import { cleanRel } from '../core/vfs.mjs';
 import { siteConfig } from '../core/site-config.mjs';
-import { placesJson } from '../core/places.mjs';
 import { createThumbs, THUMBABLE } from './thumbs.mjs';
 import { backupState } from '../core/backup-schedule.mjs';
 import { createConnect } from './connect.mjs';
@@ -647,7 +646,7 @@ async function api(req, res, rawPath, who) {
   const query = new URL(req.url, 'http://x').searchParams;
 
   if (seg[0] === 'data') {
-    dataApi ||= createDataApi({ svc, config: CONFIG, auth, live: LIVE, json, send, headers: BASE_HEADERS });
+    dataApi ||= createDataApi({ svc, config: CONFIG, auth, live: LIVE, json, headers: BASE_HEADERS });
     const handled = await dataApi(req, res, seg, query, who);
     if (handled !== null) return handled;
     return json(res, 404, { error: 'Not found' });

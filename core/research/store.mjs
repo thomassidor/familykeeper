@@ -157,7 +157,7 @@ export function deleteLead(db, id) {
 }
 
 /** Which registered sources a lead's text names (domains and known names). */
-export function linkLeadSources(db, leadId, text) {
+function linkLeadSources(db, leadId, text) {
   const t = String(text).toLowerCase();
   R(db).prepare('DELETE FROM lead_sources WHERE lead_id = ?').run(leadId);
   for (const s of listSources(db)) {
@@ -199,8 +199,8 @@ export function logEvent(db, kind, text, { roundId = null, taskId = null, at = n
   R(db).prepare('INSERT INTO research_events (at, round_id, task_id, kind, text) VALUES (?, ?, ?, ?, ?)').run(at || now(), roundId, taskId, kind, text);
 }
 export const listEvents = (db, limit = 100) => R(db).prepare('SELECT * FROM research_events ORDER BY id DESC LIMIT ?').all(limit);
-export const listNotes = (db, kind = null) => (kind ? R(db).prepare('SELECT * FROM research_notes WHERE kind = ? ORDER BY id').all(kind) : R(db).prepare('SELECT * FROM research_notes ORDER BY id').all()).map((n) => ({ ...n, data: P(n.data) }));
-export const listLines = (db) => R(db).prepare('SELECT * FROM research_lines ORDER BY pos, id').all().map((l) => ({ ...P(l.data, {}), id: l.id, title: l.title }));
+const listNotes = (db, kind = null) => (kind ? R(db).prepare('SELECT * FROM research_notes WHERE kind = ? ORDER BY id').all(kind) : R(db).prepare('SELECT * FROM research_notes ORDER BY id').all()).map((n) => ({ ...n, data: P(n.data) }));
+const listLines = (db) => R(db).prepare('SELECT * FROM research_lines ORDER BY pos, id').all().map((l) => ({ ...P(l.data, {}), id: l.id, title: l.title }));
 
 // ---------- the shapes the admin research page reads (plan.json / log.json before) ----------
 

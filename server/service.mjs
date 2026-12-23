@@ -16,7 +16,7 @@ const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
  * Camera data (EXIF) of photos by content hash, kept in the database (the `materialized` row "exif"),
  * so it is read from each photo once, not again after every change to the tree or a restart.
  */
-export function exifStore(db) {
+function exifStore(db) {
   const KEY = 'exif';
   let map = null, dirty = false;
   const load = () => {

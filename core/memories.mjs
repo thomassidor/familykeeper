@@ -3,17 +3,15 @@
 // keeps the row (deleted_at), so it can be undone from the change log.
 //
 //   memoriesFor(db, kind, subjects)        the live ones, oldest first
-//   recentMemories(db, { since, limit })   newest first, for "What's new"
 //   addMemory(db, who, { kind, subject, body, label }, opts)   -> id
-//   editMemory(db, who, id, body, opts) / removeMemory(db, who, id, opts) / restoreMemory(db, id, actor, opts)
-//   mayChangeMemory(row, who)
+//   editMemory(db, who, id, body, opts) / removeMemory(db, who, id, opts)
 //
 // Audit: memory.add / memory.edit / memory.delete / memory.restore, entity 'memory', with the subject,
 // its label (a name or a photo title) and the text, so the change log can show and undo it.
 
 import { bad } from './tree-edit.mjs';
 
-export const MAX_MEMORY = 5000;
+const MAX_MEMORY = 5000;
 const KINDS = new Set(['person', 'photo']);
 const now = () => new Date().toISOString();
 const cleanBody = (body) => {
@@ -44,23 +42,12 @@ export function shownMemory(db, r, who = null) {
 }
 
 /** The author or an admin. */
-export const mayChangeMemory = (r, who) => Boolean(who && (who.role === 'admin' || r.author_actor === who.actor));
+const mayChangeMemory = (r, who) => Boolean(who && (who.role === 'admin' || r.author_actor === who.actor));
 
 export function memoriesFor(db, kind, subjects) {
   const list = [...new Set([].concat(subjects).filter(Boolean).map(String))];
   if (!list.length) return [];
   return db.raw.prepare(`SELECT * FROM memories WHERE subject_kind = ? AND deleted_at IS NULL AND subject IN (${list.map(() => '?').join(',')}) ORDER BY created_at, id`).all(kind, ...list);
-}
-
-export function recentMemories(db, { since = null, limit = 50 } = {}) {
-  return since
-    ? db.raw.prepare('SELECT * FROM memories WHERE deleted_at IS NULL AND created_at >= ? ORDER BY created_at DESC, id DESC LIMIT ?').all(since, limit)
-    : db.raw.prepare('SELECT * FROM memories WHERE deleted_at IS NULL ORDER BY created_at DESC, id DESC LIMIT ?').all(limit);
-}
-
-/** Counts of live memories per subject of one kind: Map(subject -> n). */
-export function memoryCounts(db, kind) {
-  return new Map(db.raw.prepare('SELECT subject, COUNT(*) n FROM memories WHERE subject_kind = ? AND deleted_at IS NULL GROUP BY subject').all(kind).map((r) => [r.subject, r.n]));
 }
 
 export function addMemory(db, who, { kind, subject, body, label = null }, opts = {}) {
@@ -94,7 +81,7 @@ export function removeMemory(db, who, id, { label = null, reverts = null } = {})
   db.audit(who.actor, 'memory.delete', 'memory', String(r.id), { kind: r.subject_kind, subject: r.subject, label, body: r.body, author: authorOf(db, r), ...(reverts ? { reverts } : {}) });
 }
 
-export function restoreMemory(db, id, actor, { reverts = null } = {}) {
+function restoreMemory(db, id, actor, { reverts = null } = {}) {
   const r = memoryRow(db, id);
   if (!r) throw bad('That memory is gone.', 404);
   if (!r.deleted_at) throw bad('That memory is shown already.', 409);

@@ -542,7 +542,7 @@ test('the built-in runner drives an agent through the tools, logs cost and trans
   const { db } = demo();
   // a stand-in for the Claude API: a scripted researcher
   const seen = [];
-  const script = (id) => [
+  const script = () => [
     [{ type: 'text', text: 'Looking in the parish book.' }, { type: 'tool_use', id: 'u1', name: 'fetch_page', input: { url: `${base}/record/12` } }],
     [{ type: 'tool_use', id: 'u2', name: 'record_finding', input: { person_id: 'I3', title: 'Baptised 1875', kind: 'event', confidence: 'confirmed', sources: [{ title: 'Parish book', url: `${base}/record/12` }] } }],
     [{ type: 'tool_use', id: 'u3', name: 'finish_task', input: { summary: 'Found the baptism.' } }],

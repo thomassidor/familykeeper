@@ -22,7 +22,7 @@ import { fold } from '../text.mjs';
 import { policy } from './policy.mjs';
 import { mediaStore } from '../media-store.mjs';
 
-export const USER_AGENT = 'familykeeper-research/0.1 (family history research; paced requests)';
+const USER_AGENT = 'familykeeper-research/0.1 (family history research; paced requests)';
 const now = () => new Date().toISOString();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -39,7 +39,7 @@ export class ToolError extends Error {
 // connection when the process was busy meanwhile. The request never got an answer, so it is sent once
 // more, on a new connection; any other failure, a timeout included, is not repeated.
 const STALE_SOCKET = new Set(['ECONNRESET', 'EPIPE', 'UND_ERR_SOCKET', 'UND_ERR_CLOSED']);
-export const staleSocket = (e) => e?.name !== 'TimeoutError' && e?.name !== 'AbortError' && STALE_SOCKET.has(e?.cause?.code);
+const staleSocket = (e) => e?.name !== 'TimeoutError' && e?.name !== 'AbortError' && STALE_SOCKET.has(e?.cause?.code);
 
 /** fetchImpl(url, init()), sent once more if it failed on a connection the server had already closed. */
 export async function fetchOnce(fetchImpl, url, init) {
@@ -116,7 +116,7 @@ function resolveSource(db, url, taskId, { browser = false } = {}) {
 }
 
 /** Block a source after a refusal and stop every running task that used it or needs it. */
-export function blockSource(db, source, reason, { taskId = null } = {}) {
+function blockSource(db, source, reason, { taskId = null } = {}) {
   const hours = Math.max(6, (source.policy.cooldownSec || 0) / 3600);
   const until = new Date(Date.now() + hours * 3600e3).toISOString();
   setSourceState(db, source.id, 'blocked', { blockedUntil: until, note: reason });
@@ -159,7 +159,7 @@ export function requestUse(db, { sourceId = null, limit, now = Date.now() }) {
  * request in an earlier round (or, for a task outside a round, by another task); requests outside a task
  * (a test query) do not start it, and a round's own requests do not hold it up.
  */
-export function restUntil(db, source, task) {
+function restUntil(db, source, task) {
   const sec = source.policy.cooldownSec;
   if (!sec || !task) return null;
   const last = db.raw.prepare(`SELECT MAX(r.at) at FROM source_requests r JOIN research_tasks t ON t.id = r.task_id

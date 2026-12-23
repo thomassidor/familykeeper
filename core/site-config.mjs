@@ -29,7 +29,7 @@ function packDirs() {
 }
 
 /** The history packs there are: [{ pack, title, events: n }]. */
-export function historyPacks() {
+function historyPacks() {
   const seen = new Map();
   for (const dir of packDirs()) {
     if (!fs.existsSync(dir)) continue;
@@ -43,7 +43,7 @@ export function historyPacks() {
 }
 
 /** Events of the chosen packs plus the extra ones; the same event from two packs becomes one. */
-export function historyEvents(names = ['world'], extra = []) {
+function historyEvents(names = ['world'], extra = []) {
   const packs = new Map(historyPacks().map((p) => [p.pack, p]));
   const out = new Map();
   for (const e of [...names.flatMap((n) => packs.get(n)?.events || []), ...extra]) {

@@ -3,10 +3,9 @@
 import { html, t, tn, th } from '../util.js';
 import { N_, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
-import { api, ROLE_LABEL } from '../api.js';
+import { api, isLive, ROLE_LABEL } from '../api.js';
 import { personChange, undoHtml, bindUndo } from './person-edit.js';
 import { reloadTree } from '../app.js';
-import { isLive } from '../api.js';
 
 const when = (iso) => (iso ? new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 const KINDS = [['', N_('All changes')], ['person.', N_('People')], ['tree.', N_('The whole tree')], ['photo.', N_('Photos')], ['media.', N_('Files')], ['memory.', N_('Memories and comments')], ['user.', N_('Users')], ['auth.', N_('Sign-in and codes')],

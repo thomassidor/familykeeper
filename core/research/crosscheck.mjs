@@ -29,7 +29,7 @@ import * as S from './store.mjs';
 import * as O from './orchestrator.mjs';
 import { compareReading, subjectOf, norm } from './review.mjs';
 
-export const ACTOR = 'crosscheck';
+const ACTOR = 'crosscheck';
 const now = () => new Date().toISOString();
 const P = (s) => { try { return JSON.parse(s); } catch { return null; } };
 const arr = (x) => (Array.isArray(x) ? x : []);
