@@ -17,7 +17,7 @@ import { fetchForTask, ToolError, resultMismatch, fetchOnce } from '../core/rese
 import { callTool } from '../core/research/tools.mjs';
 import { queueReadings, compareReading, subjectOf, recompareReadings, verifyFindings, isScan } from '../core/research/review.mjs';
 import { AGENTS, installAgents, agentProblems, cliActor, isAgentActor } from '../core/research/agents.mjs';
-import { policy, personBlocked, earliestBirth } from '../core/research/policy.mjs';
+import { policy, personBlocked, earliestBirth, latestBirth } from '../core/research/policy.mjs';
 import { similarText } from '../core/text.mjs';
 import { tmpdir } from './helpers.mjs';
 
@@ -631,6 +631,21 @@ test('leads about the direct line go before side lines of the same priority', ()
 });
 
 // ---------- living people ----------
+
+test('someone who had a child or married long enough ago is not living, whatever the import said', () => {
+  const p = (id, more = {}) => ({ id, name: { full: id }, isDeceased: false, probablyLiving: true, events: [], ...more });
+  const y = (year, qualifier) => ({ date: { year, ...(qualifier ? { qualifier } : {}) } });
+  const fam = (husband, wife, children, events = []) => ({ husband, wife, children, events });
+  const tree = { people: { ma: p('ma'), kid: p('kid', { birth: y(1906) }), gran: p('gran'), son: p('son'), young: p('young'), baby: p('baby', { birth: y(1950) }), bride: p('bride'), after: p('after'), late: p('late', { birth: y(1906, 'after') }), loop: p('loop') },
+    families: { a: fam('dad', 'ma', ['kid']), b: fam('gran', null, ['son']), c: fam('son', null, ['kid']), d: fam('young', null, ['baby']), e: fam(null, 'bride', [], [{ type: 'marriage', ...y(1920) }, { type: 'divorce', ...y(1890) }]), f: fam('after', null, ['late']), g: fam('loop', null, ['loop']) } };
+  assert.deepEqual(['ma', 'gran', 'young', 'bride', 'after', 'loop'].map((id) => latestBirth(tree, id)), [1893, 1880, 1937, 1907, null, null]);
+  const pol = { exceptions: [], livingCutoffYear: 1926 };
+  assert.deepEqual(['ma', 'gran', 'young', 'bride', 'after'].map((id) => Boolean(personBlocked(pol, tree.people[id], tree))), [false, false, true, false, true]);
+  assert.ok(personBlocked(pol, tree.people.ma), 'without the tree, as before');
+  // dates that contradict each other decide nothing
+  tree.families.h = fam('old', null, ['ma']); tree.people.old = p('old', { birth: y(1890) });
+  assert.ok(personBlocked(pol, tree.people.ma, tree));
+});
 
 test('a person without a birth year is judged by their relatives', () => {
   const db = demo();
