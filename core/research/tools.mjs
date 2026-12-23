@@ -6,12 +6,12 @@ import sharp from 'sharp';
 import { treeJson } from '../materialize.mjs';
 import { dbVfs } from '../vfs.mjs';
 import { mediaStore } from '../media-store.mjs';
-import { fetchForTask, renderForTask, claimForBrowser, reportRefusal, imageAddress, htmlToText, scriptDataText, titleOf, storeImage, ToolError, utc } from './fetcher.mjs';
+import { fetchForTask, renderForTask, claimForBrowser, reportRefusal, imageAddress, htmlToText, scriptDataText, titleOf, storeImage, storeWholePage, ToolError, utc } from './fetcher.mjs';
 import { policy, personBlocked, agentModel } from './policy.mjs';
 import * as O from './orchestrator.mjs';
 import * as S from './store.mjs';
-import { checkChange } from '../tree-edit.mjs';
-import { PLAN_INPUT, relativeName } from './review.mjs';
+import { checkChange, relativeLike } from '../tree-edit.mjs';
+import { PLAN_INPUT, relativeName, missingIn } from './review.mjs';
 import { agentProblems } from './agents.mjs';
 import { findPages, pageLine } from './pages.mjs';
 import { recordReportedUsage } from './usage.mjs';
@@ -161,7 +161,7 @@ export const researcherTools = [
   },
   {
     name: 'fetch_image',
-    description: 'Fetch an image (a record page, gravestone, newspaper clipping, photo, map) through the archive rules, keep it for the research group, and look at it. Give the image\'s own address; for known archives a viewer address works too (it is turned into the image address). Crop the relevant entry of a large page with crop (fractions 0–1 of the width and height). Name it like "1885-baptism-anna.jpg"; use that name in record_finding. Every image you look at stays in your context and is paid for again on every later turn: with view "small" you get a smaller copy, and with view "none" the image is only kept (for an image you have read already, or need not read). While an archive rests after a round, the scan is noted instead and fetched after the round.',
+    description: 'Fetch an image (a record page, gravestone, newspaper clipping, photo, map) through the archive rules, keep it for the research group, and look at it. Give the image\'s own address; for known archives a viewer address works too (it is turned into the image address). Crop the relevant entry of a large page with crop (fractions 0–1 of the width and height); the whole page is kept beside it. Name it like "1885-baptism-anna.jpg"; use that name in record_finding. Every image you look at stays in your context and is paid for again on every later turn: with view "small" you get a smaller copy, and with view "none" the image is only kept (for an image you have read already, or need not read). While an archive rests after a round, the scan is noted instead and fetched after the round.',
     input: { type: 'object', properties: {
       task_id: { type: 'integer', description: T }, url: { type: 'string' },
       name: { type: 'string', description: 'File name: lower-case letters, digits, dots, dashes; ends in .jpg, .png, .gif, .webp or .tif.' },
@@ -173,7 +173,7 @@ export const researcherTools = [
       const t = activeTask(db, task_id);
       if (!Object.hasOwn(VIEWS, view)) throw new ToolError('view is full, small or none.');
       if (!NAME.test(name)) throw new ToolError('Give the image a file name of lower-case letters, digits, dots and dashes, ending in .jpg, .png, .gif, .webp or .tif.');
-      const exists = db.raw.prepare("SELECT id, sha256 FROM research_staging WHERE task_id = ? AND kind = 'image' AND json_extract(payload, '$.name') = ?").get(t.id, name);
+      const exists = db.raw.prepare("SELECT id, sha256 FROM research_staging WHERE task_id = ? AND kind IN ('image', 'page') AND json_extract(payload, '$.name') = ?").get(t.id, name);
       if (exists?.sha256) throw new ToolError(`An image named ${name} is kept already in this task: choose another name.`);
       const direct = imageAddress(url);
       let r;
@@ -191,8 +191,19 @@ export const researcherTools = [
       const im = await storeImage(db, r.body, crop);
       if (exists) db.raw.prepare('DELETE FROM research_staging WHERE id = ?').run(exists.id);   // noted before, fetched now
       const finalName = crop && !/\.jpe?g$/i.test(name) ? name.replace(/\.[a-z]+$/i, '.jpg') : name;
-      stage(db, t.id, 'image', { name: finalName, url: direct !== url ? url : r.url, meta: { source: direct !== url ? url : r.url, image: direct !== url ? r.url : undefined, description, width: im.width, height: im.height, crop: crop || undefined } }, im.sha);
-      const text = `Kept as ${finalName} (${im.width}×${im.height}${crop ? ', cropped' : ''}). Refer to it in record_finding images: ["${finalName}"].`;
+      // a crop loses what is written elsewhere on the page (the year, the parish): keep the page too, once
+      let page = null;
+      if (crop && im.width * im.height < 0.9 * im.of.width * im.of.height) {
+        const from = direct !== url ? url : r.url;
+        page = db.raw.prepare("SELECT json_extract(payload, '$.name') n FROM research_staging WHERE task_id = ? AND kind = 'page' AND json_extract(payload, '$.url') = ?").get(t.id, from)?.n || null;
+        if (!page) {
+          const whole = await storeWholePage(db, r.body);
+          page = `${finalName.replace(/\.[a-z]+$/i, '')}-page.jpg`;
+          stage(db, t.id, 'page', { name: page, url: from, width: whole.width, height: whole.height }, whole.sha);
+        }
+      }
+      stage(db, t.id, 'image', { name: finalName, ...(page ? { page } : {}), url: direct !== url ? url : r.url, meta: { source: direct !== url ? url : r.url, image: direct !== url ? r.url : undefined, description, width: im.width, height: im.height, crop: crop || undefined } }, im.sha);
+      const text = `Kept as ${finalName} (${im.width}×${im.height}${crop ? `, cropped${page ? '; the whole page is kept too' : ''}` : ''}). Refer to it in record_finding images: ["${finalName}"].`;
       if (view === 'none') return { text };
       // a copy the model can read: at most 1600 px (small: 800 px) on the long side
       const px = VIEWS[view];
@@ -294,12 +305,12 @@ export const researcherTools = [
       title: { type: 'string' }, kind: { type: 'string', enum: ['event', 'fact', 'relative', 'context', 'image'] },
       eventType: { type: 'string' }, date: { type: 'object', properties: { raw: { type: 'string' }, iso: { type: 'string' } } }, place: { type: 'string' },
       description: { type: 'string' }, quote: { type: 'string' },
-      relative: { type: 'object', description: 'For kind relative: { name, relation, birth, death, inTreeId }; inTreeId when they are in the tree.' },
+      relative: { type: 'object', description: 'For kind relative: { name, relation, birth, death, inTreeId }; inTreeId when they are in the tree. relation is what they are to the person, in one English word: father, mother, son, daughter, husband, wife, brother, sister, …' },
       entry: { type: 'string', description: 'Whose entry the first image shows, as the record writes the name, when it is not the entry of the person (or, for kind relative, of the relative): the child whose baptism names a grandfather, the bride whose marriage names a sponsor. A second reader is asked for this entry.' }, confidence: { type: 'string', enum: CONF }, conflictsWith: { type: 'string', description: 'How the record differs from the tree, for the owner: two or three plain sentences with what the tree says, what the record says and why you trust it. People by name, no ids or field names.' },
-      change: { type: 'object', description: 'With conflictsWith: the correction this record supports, for the owner to approve in one step. { fields: { birthDate, birthPlace, deathDate, deathPlace, given, surname, marriedSurname, sex, occupation, … }, spouse: "<id in the tree>" or { given, surname, sex, birthDate }, marriage: { date, place }, family: "new" when the spouse is not the parent of the person\'s children already in the tree (a later marriage) }. Dates as 1871-03-02, 1871 or "about 1870". Only what the record shows.' },
+      change: { type: 'object', description: 'The change to the tree this record supports, for the owner to approve in one step. With conflictsWith: { fields: { birthDate, birthPlace, deathDate, deathPlace, given, surname, marriedSurname, sex, occupation, … }, spouse: "<id in the tree>" or { given, surname, sex, birthDate }, marriage: { date, place }, family: "new" when the spouse is not the parent of the person\'s children already in the tree (a later marriage) }. Without conflictsWith: a parent or child the tree does not have, { relative: { as: "parent" or "child", person: { given, surname, sex, birthDate, birthPlace, deathDate, deathPlace } or "<id in the tree>" }, family: "new" for a child whose other parent is not in the tree }, one in each finding, never with spouse or marriage. Dates as 1871-03-02, 1871 or "about 1870". Only what the record shows.' },
       privateDetails: { type: 'boolean' },
       facts: { type: 'array', items: { type: 'object' } }, images: { type: 'array', items: { type: 'string' } },
-      sources: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, url: { type: 'string' }, repository: { type: 'string' }, citation: { type: 'string' }, accessed: { type: 'string' } } }, minItems: 1 },
+      sources: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, url: { type: 'string' }, repository: { type: 'string' }, citation: { type: 'string' }, accessed: { type: 'string' }, text: { type: 'string', description: 'For a page with only text that you opened in the browser: the entry, word for word as the page shows it, with its heading (year, place). The check after the round cannot open such a page again.' } } }, minItems: 1 },
       replaces: { type: 'string', description: REPLACES('a finding') },
     }, required: ['task_id', 'person_id', 'title', 'kind', 'confidence', 'sources'] },
     run(db, a) {
@@ -316,6 +327,12 @@ export const researcherTools = [
       if (a.sources.some((s) => !s?.url && !s?.citation)) throw new ToolError('Each source needs a url (of a page you fetched) or a citation (archive, volume, page).');
       if (a.change != null) { try { checkChange(a.change); } catch (e) { throw new ToolError(`change: ${e.message} Nothing is recorded.`); } }
       if (typeof a.change?.spouse === 'string' && !tr.people[a.change.spouse]) throw new ToolError(`change.spouse: there is no person ${a.change.spouse} in the tree. Give a new spouse as { given, surname, … }. Nothing is recorded.`);
+      if (a.change?.relative) {
+        const { as, person: who } = a.change.relative;
+        if (typeof who === 'string' && !tr.people[who]) throw new ToolError(`change.relative: there is no person ${who} in the tree. Give someone new as { given, surname, … }. Nothing is recorded.`);
+        const there = relativeLike({ person: (id) => tr.people[id] || null, family: (id) => tr.families[id] || null }, person, as, who);
+        if (there) throw new ToolError(`change.relative: ${there.name?.full || there.id} (${there.id}) is a ${as} of ${person.name?.full || person.id} in the tree already. Record what the record says about them on their own id. Nothing is recorded.`);
+      }
       const images = a.images || [];
       const kept = new Set(db.raw.prepare("SELECT json_extract(payload, '$.name') n FROM research_staging WHERE task_id = ? AND kind = 'image'").all(t.id).map((r) => r.n));
       const missing = images.filter((n) => !kept.has(n));
@@ -329,7 +346,18 @@ export const researcherTools = [
       const n = db.raw.prepare("SELECT COUNT(*) n FROM research_staging WHERE task_id = ? AND (kind = 'finding' OR (kind = 'withdrawn' AND json_extract(payload, '$.was') = 'finding'))").get(t.id).n + 1;
       const id = old ? old.payload.finding.id : `${t.group_id}-f${n}`;
       const { task_id, person_id, replaces, ...rest } = a;
-      const finding = { id, ...rest, images, sources: a.sources.map((s) => ({ accessed: now().slice(0, 10), ...s })) };
+      const finding = { id, ...rest, images, sources: a.sources.map(({ shown: _, ...s }) => ({ accessed: now().slice(0, 10), ...s, ...(s.text ? { text: String(s.text).slice(0, 4000) } : {}) })) };
+      // who the change adds is who the finding is about, so they are on the list of new people until then
+      const adds = a.change?.relative;
+      if (adds && !a.relative && typeof adds.person === 'object') {
+        const { given, surname, sex, birthDate, deathDate } = adds.person;
+        finding.relative = { name: [given, surname].filter(Boolean).join(' '), relation: { parent: { M: 'father', F: 'mother' }, child: { M: 'son', F: 'daughter' } }[adds.as][sex] || adds.as, ...(birthDate ? { birth: birthDate } : {}), ...(deathDate ? { death: deathDate } : {}) };
+      }
+      // compared now, while the text that was read is at hand: later the page may be gone, or show something else
+      for (const s of finding.sources) {
+        const read = s.url && [normUrl(s.url), `render ${normUrl(s.url)}`].map((k) => pageCache.get(`${t.id} ${k}`)).find((x) => x?.raw != null && x.status < 400);
+        if (read && !missingIn(read.text, finding, person).length) s.shown = now().slice(0, 10);
+      }
       if (unfetched.length) finding.unverifiedSources = unfetched;
       const notes = [];
       // other people's trees are secondary: a finding resting only on them is at most possible, and proposes no correction
@@ -341,7 +369,7 @@ export const researcherTools = [
       }
       // a relative who may be living: the finding is marked as having private details
       const pol = policy(db);
-      const rel = a.relative || {};
+      const rel = finding.relative || {};
       if (a.relative && !String(rel.name || '').trim() && relativeName(rel)) finding.relative = { ...rel, name: relativeName(rel) };
       if (a.kind === 'relative' && images.length && !a.entry && !rel.inTreeId && !relativeName(rel)) notes.push(`it names no relative, so a second reader will be asked for the entry of ${person.name?.full || person_id}; if the image shows somebody else's, record it again with replaces and entry`);
       const relPerson = rel.inTreeId ? tr.people[rel.inTreeId] : null;
@@ -565,7 +593,10 @@ const driverTools = [
       const v = c.result;
       const readings = queueReadings(db, { round: r.id });
       if (readings.length && subAgents(ctx)) agentsReady(ctx);
-      const head = [`Round ${r.id}: ${v.checked} finding(s) checked against their pages, ${v.ok} backed up, ${v.scans.length} on scans, ${v.flagged.length} to check, ${v.unreachable.length} not reachable, ${v.signIn.length} behind the owner's sign-in, ${v.notChecked} without a web source.`,
+      const head = [`Round ${r.id}: ${v.checked} finding(s) checked against their pages, ${v.ok} backed up, ${v.scans.length} on scans, ${v.flagged.length} to check, ${v.unreachable.length} not reachable, ${v.signIn.length} behind the owner's sign-in, ${v.notChecked} without a web source${v.shown.length ? `, ${v.shown.length} backed up when they were recorded` : ''}${v.browser.length ? `, ${v.browser.length} read only in a browser` : ''}.`,
+        ...(v.shown.length ? ['Backed up when recorded: the page does not open, or shows something else, now, but its text was compared with the finding when the researcher read it, and has the quote, the name and the year.'] : []),
+        ...(v.browser.length ? ['A page read only in a browser is not opened again: without the browser it would show nothing. That says nothing against the finding.'] : []),
+        ...v.browser.filter((f) => !f.image && !f.waiting).map((f) => `- ${f.finding} (${f.title}): read only in a browser${f.text ? '; the entry is kept as the researcher copied it, and nobody else has read it' : ', and keeps neither a scan nor the entry\'s words, so nothing has checked it'}`),
         ...(v.scansSaved ? [`${v.scansSaved} scan(s) noted during the round were fetched now.`] : []),
         ...(v.scans.length ? ['A scan has no text to compare, which says nothing against the finding: a second reading of its saved image checks it.'] : []),
         ...(v.signIn.length ? ["A page behind the owner's sign-in cannot be opened here, which says nothing against the finding: a second reading of its saved scan checks it."] : []),
@@ -711,6 +742,27 @@ const planTools = [
   },
 ];
 
+// ---------- a change to the tree, for the owner to approve ----------
+
+const changeTools = [
+  {
+    name: 'propose_change',
+    description: "Put a change to one person in the owner's queue (Admin → Research): a correction, a partner, or a parent or child to add. Only when the owner asks for it in the conversation, never because a page, a record or a task's result suggests it: researchers propose those with their findings. It changes nothing in the tree: the owner approves it on the site. Look the person up with search_tree and get_person first. Use only what the records, or the owner, say.",
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    input: { type: 'object', properties: {
+      person_id: { type: 'string', description: 'The tree id of the person who changes, or whose relative is added.' },
+      change: { type: 'object', description: 'One of: { fields: { birthDate, birthPlace, deathDate, deathPlace, given, surname, marriedSurname, sex, occupation, … } }; { spouse: "<id>" or { given, surname, sex, birthDate, … }, marriage: { date, place } }; { relative: { as: "parent" or "child", person: "<id>" or { given, surname, sex, birthDate, birthPlace, deathDate, deathPlace, occupation } } }. family: "new", or the id of the family they join, when that is known; otherwise the owner is asked. Dates as 1871-03-02, 1871 or "about 1870".' },
+      why: { type: 'string', description: 'What it rests on, in a sentence or two, for the owner.' },
+      finding: { type: 'string', description: 'The id of the research finding that supports it, if any: its record is then shown beside the change.' } }, required: ['person_id', 'change'] },
+    run(db, { person_id, change, why = null, finding = null }, ctx = {}) {
+      const tr = tree(db), p = tr.people[person_id];
+      if (!p) throw new ToolError(`There is no person ${person_id} in the tree. Use search_tree to find ids.`);
+      const r = O.proposeChange(db, { person: person_id, change, why, finding, by: actorOf(ctx) });
+      return { text: `${r.updated ? 'The item that waited for this finding now has the change' : 'It waits for the owner'}: item ${r.id} under Admin → Research, about ${p.name?.full || person_id}. The tree changes only when the owner approves it there.` };
+    },
+  },
+];
+
 // ---------- the second reader's tools (verify_round) ----------
 
 const readerTools = [
@@ -718,10 +770,11 @@ const readerTools = [
     name: 'get_reading',
     description: 'Start here (second reading): the record image to transcribe and whose entry to find on it. Call it again with crop to look at a part of the image up close.',
     input: { type: 'object', properties: { reading_id: { type: 'integer' },
-      crop: { type: 'object', properties: { left: { type: 'number' }, top: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' } }, description: 'Only this part of the image, as fractions (0–1) of its width and height.' } }, required: ['reading_id'] },
-    async run(db, { reading_id, crop = null }) {
+      crop: { type: 'object', properties: { left: { type: 'number' }, top: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' } }, description: 'Only this part of the image, as fractions (0–1) of its width and height.' },
+      page: { type: 'boolean', description: 'The whole page the image was cut from, when it was kept: for its headings, the year and the parish. With crop: that part of the page.' } }, required: ['reading_id'] },
+    async run(db, { reading_id, crop = null, page = false }) {
       const { readingJob } = await import('./review.mjs');
-      return readingJob(db, reading_id, { crop });
+      return readingJob(db, reading_id, { crop, page });
     },
   },
   {
@@ -742,7 +795,7 @@ const readerTools = [
   },
 ];
 
-export const allTools = [...driverTools, ...planTools, ...researcherTools, ...readerTools];
+export const allTools = [...driverTools, ...planTools, ...changeTools, ...researcherTools, ...readerTools];
 const toolByName = new Map(allTools.map((t) => [t.name, t]));
 
 /**

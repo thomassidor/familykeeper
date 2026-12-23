@@ -269,8 +269,16 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
    Give \`family: "new"\` with a spouse who is not the parent of the person's children already in the tree
    (a later marriage, for example).
    Only what this record shows; leave a field out when the record does not settle it.
+   A parent or child the tree does not have: record them as a finding of kind \`relative\`, and when you are at
+   least \`probable\` that they belong there, offer them in its \`change\` (no conflict is needed):
+   \`{ relative: { as: "parent", person: {given, surname, sex, birthDate, birthPlace, deathDate, deathPlace} } }\`,
+   where \`as\` is what they are to the person (parent or child) and \`person\` may be an id in the tree instead.
+   One relative in each finding. For a child, give \`family: "new"\` when the other parent is not in the tree.
 5. Save every image that belongs to a finding (record page, gravestone, newspaper, photo, map) with
-   fetch_image, and crop the relevant entry of a large page (\`crop\`). Only images the public may view.
+   fetch_image, and crop the relevant entry of a large page (\`crop\`): the whole page is kept beside it, so the
+   year, month and parish written elsewhere on it are not lost. Only images the public may view.
+   A page with only text, opened in a browser, cannot be opened again by the check after the round: put the
+   entry in the source's \`text\`, word for word.
 6. Never sign in yourself, solve a CAPTCHA, accept terms, or work around a block or a refusal. If something
    needs the owner (a paid record, a sign-in they do not have, family knowledge), use ask_owner.
 7. Write in ${x.pol.language}; keep original wording in \`quote\`, with your translation in \`description\`.
@@ -465,14 +473,15 @@ export function finishTask(db, taskId, { summary = '', openQuestions = [], repor
   const s = staging(db, taskId);
   const findings = s.filter((r) => r.kind === 'finding');
   const images = s.filter((r) => r.kind === 'image');
+  const wholePages = new Map(s.filter((r) => r.kind === 'page').map((r) => [r.payload.name, r.sha256]));   // what the crops were cut from
   const changes = [];
 
-  if (findings.length || s.some((r) => r.kind !== 'image')) {
+  if (findings.length || s.some((r) => !['image', 'page'].includes(r.kind))) {
     const people = {};
     for (const { payload: { person, finding } } of findings) {
       const named = (finding.images || []).map((name) => images.find((i) => i.payload.name === name)).filter(Boolean);
       const file = (im) => `images/${group}/${im.payload.name}`;
-      const f = { ...finding, images: named.filter((im) => im.sha256).map((im) => ({ file: file(im), ...im.payload.meta })) };
+      const f = { ...finding, images: named.filter((im) => im.sha256).map((im) => ({ file: file(im), ...im.payload.meta, ...(wholePages.has(im.payload.page) ? { page: `images/${group}/${im.payload.page}` } : {}) })) };
       // scans noted while their archive was resting: verify_round fetches them (review.mjs, savePendingScans)
       const later = named.filter((im) => !im.sha256).map((im) => ({ file: file(im), fetch: im.payload.later, ...im.payload.meta }));
       if (later.length) f.pendingImages = later;
@@ -499,6 +508,10 @@ export function finishTask(db, taskId, { summary = '', openQuestions = [], repor
       const bytes = im.sha256 && mediaStore(db).get(im.sha256);
       if (bytes) changes.push({ path: `research/images/${group}/${im.payload.name}`, bytes });
     }
+    for (const name of new Set(images.filter((im) => used.has(im.payload.name)).map((im) => im.payload.page).filter((x) => wholePages.has(x)))) {
+      const bytes = mediaStore(db).get(wholePages.get(name));
+      if (bytes) changes.push({ path: `research/images/${group}/${name}`, bytes });
+    }
   }
 
   let stored = null;
@@ -519,7 +532,7 @@ export function finishTask(db, taskId, { summary = '', openQuestions = [], repor
   // proposals: the owner decides tree fixes; plan changes apply at once only in autonomous mode
   const auto = pol.mode === 'autonomous';
   for (const { payload: { person, finding } } of findings) {
-    if (finding.conflictsWith || finding.change) S.addProposal(db, { kind: 'tree-fix', title: `${finding.title}: differs from the tree`, payload: { person, finding: finding.id, group, conflict: finding.conflictsWith || null, confidence: finding.confidence, ...(finding.change ? { change: finding.change } : {}) }, fromTask: taskId });
+    if (finding.conflictsWith || finding.change) S.addProposal(db, { kind: 'tree-fix', title: `${finding.title}: ${finding.change?.relative && !finding.conflictsWith ? 'someone to add to the tree' : 'differs from the tree'}`, payload: { person, finding: finding.id, group, conflict: finding.conflictsWith || null, confidence: finding.confidence, ...(finding.change ? { change: finding.change } : {}) }, fromTask: taskId });
   }
   refreshOpinions(db);
   // a task that made no request and recorded no finding (a limit stopped it at once) read nothing: its
@@ -609,7 +622,7 @@ const DRY = Symbol('dry run');
  * decision, through the same code as the site's edit form; every edit has its own audit row.
  * opts: { by, note, change (a change, core/tree-edit.mjs), apply (false: only record the decision),
  * dryRun (show what it would do; nothing is stored) }.
- * Returns the proposal, with { applied: { lines, family?, spouse? } } or { hint } for a tree fix.
+ * Returns the proposal, with { applied: { lines, family?, spouse?, relative? } } or { hint } for a tree fix.
  */
 export function decide(db, proposalId, approve, { by = 'admin', note = null, change = null, family = null, apply = true, dryRun = false } = {}) {
   if (!dryRun) refreshOpinions(db, { id: proposalId });   // the opinion a decision is compared with is the one of that moment
@@ -617,10 +630,10 @@ export function decide(db, proposalId, approve, { by = 'admin', note = null, cha
   if (!p) throw new OrchestratorError(`There is no proposal ${proposalId}.`);
   if (p.state !== 'open') throw new OrchestratorError(`Proposal ${proposalId} is ${p.state} already.`);
   if (change && !(approve && p.kind === 'tree-fix')) throw new OrchestratorError('A change goes only with approving a tree fix.');
-  // family: where the change's spouse goes ('new', or a family id), when the owner says so on approving
+  // family: where the change's spouse or relative goes ('new', or a family id), when the owner says so on approving
   const base = approve && p.kind === 'tree-fix' && apply ? (change || p.payload?.change || null) : null;
   const fix = base && family ? { ...base, family } : base;
-  if (family && !fix?.spouse) throw new OrchestratorError('A family goes only with approving a tree fix that adds a spouse.');
+  if (family && !fix?.spouse && !fix?.relative) throw new OrchestratorError('A family goes only with approving a tree fix that adds a spouse or a relative.');
   if (fix) {
     try { checkChange(fix); } catch (e) { throw new OrchestratorError(e.message); }
     if (!p.payload?.person) throw new OrchestratorError(`Proposal ${proposalId} names no person, so its change cannot be made.`);
@@ -630,7 +643,7 @@ export function decide(db, proposalId, approve, { by = 'admin', note = null, cha
       changeTree(db, by, (ed) => {
         applied = applyChange(ed, p.payload.person, fix, { livingCutoff: livingCutoff(db), why: `research queue #${proposalId}${p.payload.finding ? ` (finding ${p.payload.finding})` : ''}` });
         if (dryRun) throw DRY;
-        S.setProposalPayload(db, proposalId, { ...p.payload, change: fix, applied: { at: now(), by, lines: applied.lines, ...(applied.family ? { family: applied.family } : {}), ...(applied.spouse ? { spouse: applied.spouse } : {}) } });
+        S.setProposalPayload(db, proposalId, { ...p.payload, change: fix, applied: { at: now(), by, lines: applied.lines, ...(applied.family ? { family: applied.family } : {}), ...(applied.spouse ? { spouse: applied.spouse } : {}), ...(applied.relative ? { relative: applied.relative } : {}) } });
         S.decideProposal(db, proposalId, 'approved', by, note);
         db.audit(by, 'research.proposal.approve', 'proposal', proposalId, { kind: p.kind, title: p.title, change: fix, applied: applied.lines });
       });
@@ -639,6 +652,7 @@ export function decide(db, proposalId, approve, { by = 'admin', note = null, cha
       if (e.status) throw new OrchestratorError(e.message);
       throw e;
     }
+    if (applied.relative && p.payload.finding) relativeInTree(db, p.payload.finding, applied.relative, by);
     return { ...S.getProposal(db, proposalId), applied };
   }
   if (dryRun) return { ...p, dryRun: true, hint: hintFor(p, approve, apply) };
@@ -649,6 +663,54 @@ export function decide(db, proposalId, approve, { by = 'admin', note = null, cha
   if (p.kind === 'check-finding') refreshOpinions(db);
   const hint = effect || hintFor(p, approve, apply);
   return { ...S.getProposal(db, proposalId), ...(hint ? { hint } : {}) };
+}
+
+/**
+ * The relative a finding is about is in the tree now, as `personId`: the finding says so, and they leave the list of
+ * new people. finding: its id ("<group>-f<n>"). False when it is not stored, or is not about a new relative.
+ */
+export function relativeInTree(db, finding, personId, by) {
+  const group = String(finding || '').replace(/-f\d+$/, ''), file = `research/${group}.json`;
+  const vfs = dbVfs(db);
+  const doc = /^[a-z0-9-]+$/i.test(group) && vfs.exists(file) ? vfs.json(file) : null;
+  const f = Object.values(doc?.people || {}).flatMap((p) => p.findings || []).find((y) => y.id === finding);
+  if (!f?.relative || f.relative.inTreeId) return false;
+  f.relative.inTreeId = personId;
+  applyChanges(db, [{ path: file, bytes: JSON.stringify(doc, null, 2) }], { actor: by, action: 'research.finding.relative' });
+  return true;
+}
+
+/**
+ * Put a change to the tree in the owner's queue: a correction, or a relative to add. It changes nothing in the tree;
+ * the owner approves it there. finding: the finding that supports it, if any: when its own item waits without a
+ * worked-out change, that item gets this one. Returns { id, updated }.
+ */
+export function proposeChange(db, { person, change, why = null, finding = null, by }) {
+  try { checkChange(change); } catch (e) { throw new OrchestratorError(e.message); }
+  if (!isStored(db)) throw new OrchestratorError('The tree is still built from the imported files, so a change to it cannot be proposed here.');
+  let name = person;
+  try {
+    changeTree(db, by, (ed) => { name = ed.person(person)?.name?.full || person; applyChange(ed, person, change, { livingCutoff: livingCutoff(db) }); throw DRY; });
+  } catch (e) {
+    // which family it is about is a question the owner answers on approving
+    if (e !== DRY && e.asks !== 'family') { if (e.status) throw new OrchestratorError(e.message); throw e; }
+  }
+  const group = finding ? String(finding).replace(/-f\d+$/, '') : null, file = `research/${group}.json`;
+  const vfs = dbVfs(db);
+  const doc = finding && /^[a-z0-9-]+$/i.test(group) && vfs.exists(file) ? vfs.json(file) : null;
+  const f = Object.values(doc?.people || {}).flatMap((p) => p.findings || []).find((y) => y.id === finding);
+  if (finding && !f) throw new OrchestratorError(`There is no finding ${finding}.`);
+  const open = S.listProposals(db, 'open').filter((p) => p.kind === 'tree-fix' && p.payload?.person === person);
+  const same = open.find((p) => JSON.stringify(p.payload.change) === JSON.stringify(change));
+  if (same) return { id: same.id, updated: false };
+  const waits = finding && open.find((p) => p.payload.finding === finding && !p.payload.change);
+  const more = { change, ...(why ? { why } : {}), proposedBy: by };
+  let id = waits?.id;
+  if (waits) S.setProposalPayload(db, waits.id, { ...waits.payload, ...more });
+  else id = S.addProposal(db, { kind: 'tree-fix', title: `${f?.title || name}: ${describeChange(change)}`.slice(0, 300), payload: { person, ...(f ? { finding, group, confidence: f.confidence, conflict: f.conflictsWith || null } : {}), ...more } });
+  db.audit(by, 'research.proposal.add', 'proposal', id, { kind: 'tree-fix', person, change });
+  refreshOpinions(db, { id });
+  return { id, updated: Boolean(waits) };
 }
 
 /** Mark a finding as wrong in its research group: it stays on the person's page, with the mark. */

@@ -65,6 +65,9 @@ export function missingIn(text, finding, person) {
   return missing;
 }
 
+/** An address without what comes after #, or a last slash. */
+const bareUrl = (u) => { try { const x = new URL(u); x.hash = ''; return x.href.replace(/\/$/, ''); } catch { return String(u); } };
+
 function groupsOf(db, { round, group }) {
   if (group) return [group];
   return db.raw.prepare("SELECT DISTINCT group_id g FROM research_tasks WHERE round_id = ? AND status = 'done' AND group_id IS NOT NULL").all(round).map((r) => r.g);
@@ -128,6 +131,10 @@ async function savePendingScans(db, groups, { fetchImpl, by = 'verifier', onProg
  * Returns { checked, ok, scans, flagged: [{ group, finding, title, person, missing, urls }], unreachable, signIn, notChecked,
  * scansSaved, scansWaiting }.
  * First it fetches the scans noted for later (savePendingScans).
+ * shown: findings whose page cannot be opened now, or shows something else, but whose text backed them up when the
+ * researcher read it (sources[].shown, compared by record_finding). browser: findings that rest on a page the task
+ * read only in a browser. It is not opened again, as without the browser it would show nothing (text: the
+ * researcher copied the entry's words). Neither is held against the finding.
  * signIn: findings whose pages only the owner's browser can open. Like a scan that says nothing for or
  * against them, and the second reading of a saved scan is their check.
  * scans: findings no page's text backs up, but that cite a scan. A scan has no words to compare, so it says
@@ -143,19 +150,20 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
   const tree = JSON.parse(treeJson(db).json);
   const pages = new Map();       // url -> { text } | { error } | { scan: true }
   const refused = new Set();     // sources that refused: not asked again in this run
-  const out = { checked: 0, ok: 0, scans: [], flagged: [], unreachable: [], signIn: [], notChecked: 0, withdrawn: 0, scansSaved: 0, scansWaiting: [] };
+  const out = { checked: 0, ok: 0, scans: [], shown: [], browser: [], flagged: [], unreachable: [], signIn: [], notChecked: 0, withdrawn: 0, scansSaved: 0, scansWaiting: [] };
   const seconds = (urls) => { let n = 0; for (const u of urls) { try { n += (S.sourceForHost(db, new URL(u).hostname)?.policy || S.DEFAULT_POLICY).minIntervalSec; } catch { /* not a url */ } } return Math.round(n); };
   const later = await savePendingScans(db, groupsOf(db, { round, group }), { fetchImpl, by, onProgress: onProgress && ((urls) => onProgress({ done: 0, total: null, secondsLeft: seconds(urls) })) });
   out.scansSaved = later.saved;
   out.scansWaiting = later.waiting;
 
+  const ownersOnly = (url) => { try { return ['owner', 'login'].includes(S.sourceForHost(db, new URL(url).hostname)?.access); } catch { return false; } };
   async function page(url) {
     if (pages.has(url)) return pages.get(url);
     let r;
     try {
       const host = new URL(url).hostname;
       if (imageAddress(url) !== url) r = { scan: true };   // a viewer's address: its page only shows the scan
-      else if (['owner', 'login'].includes(S.sourceForHost(db, host)?.access)) r = { error: "needs the owner's sign-in", signIn: true };
+      else if (ownersOnly(url)) r = { error: "needs the owner's sign-in", signIn: true };
       else if (refused.has(host)) r = { error: 'the archive refused an earlier request' };
       else {
         const res = await fetchForTask(db, { url, fetchImpl });
@@ -174,6 +182,19 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
     return r;
   }
 
+  /** Did this task read the page in a browser, and never without one? */
+  const seen = new Map();
+  const onlyInBrowser = (task, url) => {
+    if (task == null) return false;
+    if (!seen.has(task)) {
+      const kinds = new Map();
+      for (const r of db.raw.prepare('SELECT url, kind FROM source_requests WHERE task_id = ? AND status BETWEEN 200 AND 399').all(task)) kinds.set(bareUrl(r.url), (kinds.get(bareUrl(r.url)) || new Set()).add(r.kind));
+      seen.set(task, kinds);
+    }
+    const k = seen.get(task).get(bareUrl(url));
+    return Boolean(k?.has('browser') && k.size === 1);
+  };
+
   const docs = groupsOf(db, { round, group }).filter((g) => vfs.exists(`research/${g}.json`)).map((g) => [g, vfs.json(`research/${g}.json`)]);
   const urlsOf = (f) => (f.sources || []).map((s) => s.url).filter((u) => /^https?:/.test(u || ''));
   const todo = docs.flatMap(([, doc]) => Object.values(doc.people || {}).flatMap((p) => (p.findings || []).map(urlsOf))).filter((u) => u.length);
@@ -190,9 +211,10 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
         if (!urls.length) { out.notChecked++; continue; }
         progress();
         out.checked++;
-        let best = null, reached = 0, scan = false, signIn = false;
+        let best = null, reached = 0, scan = false, signIn = false, browser = false;
         const about = { image: (f.images || []).some((x) => x?.file), waiting: Boolean(f.pendingImages?.length) };
         for (const u of urls) {
+          if (imageAddress(u) === u && !ownersOnly(u) && onlyInBrowser(doc.task, u)) { browser = true; continue; }
           const p = await page(u);
           if (p.error) { signIn ||= Boolean(p.signIn); continue; }
           reached++;
@@ -201,17 +223,20 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
           if (!best || m.length < best.length) best = m;
           if (!m.length) break;
         }
-        if (!reached) {
+        const backed = best?.length === 0;
+        const shown = !backed && !scan && (f.sources || []).some((s) => s.shown);
+        if (shown) out.shown.push({ group: g, finding: f.id, title: f.title, person: pid, ...about });
+        else if (browser && !backed && !scan) out.browser.push({ group: g, finding: f.id, title: f.title, person: pid, ...about, text: (f.sources || []).some((s) => s.text) });
+        else if (!reached) {
           if (signIn) out.signIn.push({ group: g, finding: f.id, title: f.title, person: pid, ...about });
           else out.unreachable.push({ group: g, finding: f.id, title: f.title, person: pid, urls });
-          continue;
         }
+        if (!reached && !shown && !browser) continue;
         const open = S.listProposals(db, 'open').find((p) => p.kind === 'check-finding' && p.payload?.finding === f.id);
-        const backed = best?.length === 0;
-        if (backed || scan) {
-          if (backed) out.ok++; else out.scans.push({ group: g, finding: f.id, title: f.title, person: pid, ...about });
+        if (backed || scan || shown || browser) {
+          if (backed) out.ok++; else if (scan) out.scans.push({ group: g, finding: f.id, title: f.title, person: pid, ...about });
           if (open?.payload?.missing && !(open.payload.secondReading && !open.payload.readingAgrees)) {
-            S.decideProposal(db, open.id, 'withdrawn', by, backed ? 'checked again: the page backs it up' : 'checked again: it cites a scan, which has no text to compare');
+            S.decideProposal(db, open.id, 'withdrawn', by, backed ? 'checked again: the page backs it up' : shown ? 'checked again: the page backed it up when it was recorded' : browser ? 'checked again: its page was read only in a browser, and is not opened again' : 'checked again: it cites a scan, which has no text to compare');
             out.withdrawn++;
           }
           continue;
@@ -225,8 +250,8 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
       }
     }
   }
-  S.logEvent(db, 'verify', `Verified ${out.checked} finding(s)${round != null ? ` of round ${round}` : ` in ${group}`}: ${out.ok} backed up by their pages, ${out.scans.length} on scans, ${out.flagged.length} to check, ${out.unreachable.length} not reachable, ${out.signIn.length} behind the owner's sign-in${out.scansSaved ? `; ${out.scansSaved} noted scan(s) fetched` : ''}${out.scansWaiting.length ? `; ${out.scansWaiting.length} scan(s) still to fetch` : ''}${out.withdrawn ? `; ${out.withdrawn} earlier check(s) withdrawn` : ''}.`, { roundId: round });
-  db.audit(by, 'research.verify', 'research', round != null ? `round-${round}` : group, { checked: out.checked, ok: out.ok, scans: out.scans.length, flagged: out.flagged.length, unreachable: out.unreachable.length, signIn: out.signIn.length, scansSaved: out.scansSaved, scansWaiting: out.scansWaiting.length, withdrawn: out.withdrawn });
+  S.logEvent(db, 'verify', `Verified ${out.checked} finding(s)${round != null ? ` of round ${round}` : ` in ${group}`}: ${out.ok} backed up by their pages, ${out.scans.length} on scans, ${out.flagged.length} to check, ${out.unreachable.length} not reachable, ${out.signIn.length} behind the owner's sign-in${out.shown.length ? `, ${out.shown.length} backed up when recorded` : ''}${out.browser.length ? `, ${out.browser.length} read only in a browser` : ''}${out.scansSaved ? `; ${out.scansSaved} noted scan(s) fetched` : ''}${out.scansWaiting.length ? `; ${out.scansWaiting.length} scan(s) still to fetch` : ''}${out.withdrawn ? `; ${out.withdrawn} earlier check(s) withdrawn` : ''}.`, { roundId: round });
+  db.audit(by, 'research.verify', 'research', round != null ? `round-${round}` : group, { checked: out.checked, ok: out.ok, scans: out.scans.length, flagged: out.flagged.length, unreachable: out.unreachable.length, signIn: out.signIn.length, shown: out.shown.length, browser: out.browser.length, scansSaved: out.scansSaved, scansWaiting: out.scansWaiting.length, withdrawn: out.withdrawn });
   refreshOpinions(db);
   return out;
 }
@@ -326,7 +351,7 @@ export function subjectOf(finding, person, tree = null) {
 const getReading = (db, id) => { const r = db.raw.prepare('SELECT * FROM research_readings WHERE id = ?').get(Number(id)); return r && { ...r, reading: P(r.reading), result: P(r.result) }; };
 
 /** The reader's job: the image and what to read, without the finding; with crop, that part of the image up close. Returns { text, image }. */
-export async function readingJob(db, id, { crop = null } = {}) {
+export async function readingJob(db, id, { crop = null, page = false } = {}) {
   const r = getReading(db, id);
   if (!r) throw new ToolError(`There is no reading ${id}.`);
   if (r.status !== 'open') throw new ToolError(`Reading ${id} is done already.`, { stop: true });
@@ -334,10 +359,14 @@ export async function readingJob(db, id, { crop = null } = {}) {
   const f = dbVfs(db).json(`research/${r.group_id}.json`)?.people?.[r.person]?.findings?.find((x) => x.id === r.finding);
   const p = subjectOf(f, tree.people[r.person], tree);
   const name = p?.name?.full || [p?.name?.given, p?.name?.surname].filter(Boolean).join(' ') || 'the person named in the task';
-  const bytes = dbVfs(db).read(`research/${r.image}`);
+  const kept = (f?.images || []).find((x) => x?.file === r.image)?.page;
+  const whole = kept && dbVfs(db).exists(`research/${kept}`) ? kept : null;
+  if (page && !whole) throw new ToolError(`The whole page of reading ${id} was not kept: read the image as it is.`);
+  const bytes = dbVfs(db).read(`research/${page ? whole : r.image}`);
   if (!bytes) throw new ToolError(`The image of reading ${id} is gone.`, { stop: true });
   const copy = await sharp(crop ? await cropImage(bytes, crop) : bytes, { failOn: 'none' }).resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
   const image = { data: copy.toString('base64'), mimeType: 'image/jpeg' };
+  if (page) return { text: `Reading ${r.id}: ${crop ? 'the part you asked for of the' : 'the'} whole page the image was cut from. Use it for the headings, the year and the parish; the entry is on the image you had first. Answer with record_reading as described before.`, image };
   if (crop) return { text: `Reading ${r.id}: the part of the image you asked for. Answer with record_reading as described before.`, image };
   const pol = policy(db);
   const area = (f?.images || []).find((x) => x?.file === r.image)?.area;
@@ -348,7 +377,9 @@ Names in old records are often spelled differently, in another language or abbre
 entries could be theirs, take the one that fits best and say why in notes. If no entry is about them but
 one names them (as a parent, spouse or godparent, say), take that one: name is then whose entry it is, and
 they go in relatives.
-To read small writing, call get_reading again with crop (fractions of the image).${area ? `
+To read small writing, call get_reading again with crop (fractions of the image).${whole ? `
+The image is cut from a larger page. When the entry leaves out the year, the month or the parish, call get_reading
+with page: true to see the whole page and its headings.` : ''}${area ? `
 The entry may be near left ${area.left}, top ${area.top}, width ${area.width}, height ${area.height}; look elsewhere too if it is not.` : ''}
 
 Answer with record_reading (reading_id ${r.id}):

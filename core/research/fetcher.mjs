@@ -272,6 +272,13 @@ export async function fetchForTask(db, { taskId = null, forTask = null, url, kin
   return { status: res.status, url: current.href, contentType, body: buf, source: final, loginRequired: PASSWORD.test(text) };
 }
 
+/** Is this a web page without any result on it: no table cell or list item with words in it? */
+export function noResults(text) {
+  if (!/<(html|body|table|div|form)\b/i.test(text)) return false;   // data, not a page
+  const body = String(text).replace(/<(script|style|textarea|select|nav|template)\b[\s\S]*?<\/\1\s*>/gi, ' ');
+  return ![...body.matchAll(/<(td|li)\b[^>]*>([\s\S]*?)(?=<\/?(?:td|li|tr|table|ul|ol)\b|$)/gi)].some((m) => /[\p{L}\p{N}]/u.test(m[2].replace(/<a\b[\s\S]*?<\/a\s*>/gi, m[1].toLowerCase() === 'li' ? ' ' : '$&').replace(/<[^>]*>/g, ' ')));
+}
+
 /** What a search's answer should show and does not ([] when it does, or there is no rule). */
 export function resultMismatch(rc, url, text) {
   if (!rc?.params?.length || !text) return [];
@@ -290,11 +297,16 @@ export function resultMismatch(rc, url, text) {
 /**
  * A source pack may say how to tell a real search result from made-up data (resultCheck: { params:
  * [query parameters whose value a real result shows], unless: regex of a real "nothing found" answer }).
- * A result that does not show what was searched counts as a refusal.
+ * A result that does not show what was searched counts as a refusal, but only for a researcher, and only when
+ * it has results: a page whose table is empty (its results come later, by JavaScript) shows nothing made up.
+ * The check after a round (no task) never blocks a source for it: it opens addresses again that may have shown
+ * their results only in a browser, so it is only told that the answer says nothing.
  */
 function checkResult(db, source, task, url, text) {
   const missing = resultMismatch(KNOWN_SOURCES.find((k) => k.id === source.id)?.resultCheck, url, text);
   if (!missing.length) return;
+  if (!task) throw Object.assign(new ToolError(`${source.name}: its answer does not show what was searched (${missing.join(', ')}), so it says nothing for or against a finding.`), { silent: true });
+  if (noResults(text)) return;
   const reason = `its results do not show what was searched (${missing.join(', ')}): likely made-up data after too many searches`;
   const b = blockSource(db, source, reason, { taskId: task?.id });
   throw new ToolError(`${source.name}: ${reason}. Nothing from this answer may be used. The source is blocked until ${b.until.slice(0, 16).replace('T', ' ')} UTC and this task is stopped. Call finish_task now with what you found.`, { stop: true });
@@ -574,6 +586,12 @@ export async function cropImage(buf, crop) {
   return sharp(buf, { failOn: 'none' }).extract({ left, top, width, height }).jpeg({ quality: 90 }).toBuffer();
 }
 
+/** The whole page a crop is cut from, as a copy to keep beside it: at most 3000 px on the long side, so its small writing can still be read. */
+export async function storeWholePage(db, buf) {
+  const { data, info } = await sharp(buf, { failOn: 'none' }).resize({ width: 3000, height: 3000, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer({ resolveWithObject: true });
+  return { sha: mediaStore(db).put(data), width: info.width, height: info.height };
+}
+
 /** Store image bytes as a blob (kept while a staging row refers to it). Returns { sha, width, height, format, bytes }. */
 export async function storeImage(db, buf, crop = null) {
   let img = sharp(buf, { failOn: 'none' });
@@ -586,7 +604,7 @@ export async function storeImage(db, buf, crop = null) {
   }
   const m = crop ? await img.metadata() : meta;
   const sha = mediaStore(db).put(out);
-  return { sha, width: m.width, height: m.height, format: crop ? 'jpeg' : m.format, bytes: out.length };
+  return { sha, width: m.width, height: m.height, format: crop ? 'jpeg' : m.format, bytes: out.length, of: { width: meta.width, height: meta.height } };
 }
 
 const ENTITY = { acute: '\u0301', grave: '\u0300', uml: '\u0308', circ: '\u0302', tilde: '\u0303', cedil: '\u0327', caron: '\u030c', ring: '\u030a' };

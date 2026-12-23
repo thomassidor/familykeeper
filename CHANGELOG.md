@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+No database change. The researchers' instructions change, but not their tools: installed agents keep working.
+
+- **Parents and children found in the records can be added.** A researcher can propose one with a finding, and approving it on Admin →
+  Research adds them; for a child it asks who the other parent is, and it says when the tree has someone like them already. On
+  **Research → New people**, **Add to the tree** opens the form filled in from the record. Either way the finding then says they are in the tree.
+- **Claude can put a change on your list when you ask** (`propose_change`): a correction, a partner, a parent or a child. The tree changes
+  only when you approve it.
+- **Research keeps more of what was read.** With a part of a scan the whole page is kept, so a second reader can see the year and the
+  parish in its headings. A page's text is compared with the finding when it is read, so a page that is gone later still counts.
+- A relative's birth or death date shows on the New people tab when the finding gives it in two parts, instead of "[object Object]".
+- **The check after a round no longer blocks an archive** for an answer that does not show what was searched, and a results page without results
+  no longer counts as made-up data. A page that was read only in a browser is listed as such, instead of as not backed up.
+
 ## 0.14.0 (2026-12-23)
 
 No database change.

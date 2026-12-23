@@ -181,6 +181,9 @@ Research results go in the database. These files are how they are written and re
   `url`, `complete` (every entry on them was read), `names` seen (`name`, `what`, `page`) and a `note`.
   `entry` says whose entry the first image shows when it is not the person's own (a child whose
   baptism names a grandfather); a second reading looks for that entry.
+  An image that is a part of a page has the whole page in `page` (a copy of at most 3000 px). A source has `shown`, a
+  date, when the page's text had the finding's quote, name and year as it was read (set by the program, not by the
+  researcher), and `text`, the entry's words, when the page has only text and was read in a browser.
   A finding that differs from the tree says how in `conflictsWith`, and may carry the correction the
   record supports in `change`; it becomes a tree fix in the research queue, and approving it makes
   the change in the tree kept in the database:
@@ -199,6 +202,16 @@ Research results go in the database. These files are how they are written and re
   `spouse` is the id of someone in the tree, or the fields of a new person, who is then added as a
   partner. `marriage` goes on the couple's family. `family` says where the spouse goes: `"new"`, a
   family of their own, or the id of a family of the person's, as the other parent of its children.
+  `relative` adds a parent or child the tree does not have, or links one it has: `as` is what they are to the
+  person (`"parent"` or `"child"`), `person` an id or the fields of someone new. It is a change of its own, without a
+  spouse or marriage, and needs no `conflictsWith`. For the child of someone with families, `family` says who the
+  other parent is: the id of a family, or `"new"` when they are not in the tree. Without it the owner is asked.
+
+  ```json
+  "change": { "relative": { "as": "parent", "person": { "given": "Oswin", "surname": "Quarrel", "sex": "M", "birthDate": "1801" } } }
+  ```
+
+  Once they are in the tree, the finding's `relative.inTreeId` is their id.
   When the person is the only parent of children in the tree and `family` is not given, the change is
   refused rather than guessing; approve it with `--family new|<id>` (or on Admin → Research,
   **Yes, but not the parent of these children**). Every part is optional.

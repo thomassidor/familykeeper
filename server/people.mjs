@@ -5,7 +5,8 @@
 //
 //   GET    /api/people/:id                       the edit form's fields, the person's family links
 //   PUT    /api/people/:id          {fields?, events?, eventsBase?, sources?, sourcesBase?, families?, parentKinds?}   change details, all in one change
-//   POST   /api/people              {fields, relation: {to, as, family?, kind?}}   add someone, as a relative
+//   POST   /api/people              {fields, relation: {to, as, family?, kind?}, finding?}   add someone, as a relative
+//          finding: the research finding that names them, which then says they are in the tree
 //          {existing, relation}                  link someone already in the tree as a relative
 //          as: parent | partner | child | sibling
 //   DELETE /api/people/:id/links/:family/:role   take the person out of a family (role: husband, wife, child)
@@ -15,6 +16,7 @@
 import { changeTree, readTree, isStored } from '../core/tree-store.mjs';
 import { fieldsOf, FIELD_LABEL, dateInput } from '../core/person-fields.mjs';
 import { livingCutoff } from '../core/research/policy.mjs';
+import { relativeInTree } from '../core/research/orchestrator.mjs';
 import { RELATIONS, FAMILY_EVENTS, PARENT_KINDS, bad, nameOf, linksOf, updatePerson, addPerson, linkPerson, unlinkPerson, deletePerson, setFamilyEvent, setParentKinds } from '../core/tree-edit.mjs';
 import { atLeast } from './auth.mjs';
 import { revertable, undoneBy } from '../core/revert.mjs';
@@ -95,6 +97,8 @@ export function createPeopleApi({ svc, json, readJson, actorName = (a) => a }) {
         if (body.existing) return linkPerson(ed, body.existing, relation);
         return { id: addPerson(ed, body.fields || {}, relation, { livingCutoff: livingCutoff(db) }).id };
       });
+      // the person is added by now: a finding that cannot be marked does not undo that, they stay on the list
+      if (body.finding) { try { if (relativeInTree(db, body.finding, body.existing || r.id, who.actor)) svc.invalidate(); } catch (e) { console.warn(`the finding ${String(body.finding).slice(0, 80)} was not marked: ${e.message}`); } }
       return json(res, 200, r);
     }
 

@@ -114,14 +114,19 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
   const compare = (rows, [left, right], sure = true) => (rows.length ? html`<dl class="q-compare${sure ? '' : ' even'}">${rows.map(([label, a, b]) => html`${label ? html`<dt>${label}</dt>` : ''}<dd><small>${left}</small><strong>${a || t('nothing')}</strong></dd><dd><small>${right}</small><strong>${b || t('nothing')}</strong></dd>`)}</dl>` : '');
   const marriageText = (m) => [m?.date ? formatDate(m.date) : '', m?.place ? tidy(m.place) : ''].filter(Boolean).join(', ');
   const spouseText = (s) => `${s.name}${s.born?.year ? ` (${t('b. {date}', { date: formatDate(s.born) })})` : ''}`;
+  const relativeText = (r) => { const life = [r.born?.year ? t('b. {date}', { date: formatDate(r.born) }) : '', r.died?.year ? t('d. {date}', { date: formatDate(r.died) }) : ''].filter(Boolean).join(', '); return `${r.name}${life ? ` (${life})` : ''}`; };
+  /** What to ask about a relative to add: by what they are to the person. */
+  const RELATIVE_ASK = { parent: { M: N_('Add {relative} as the father of {name}?'), F: N_('Add {relative} as the mother of {name}?'), U: N_('Add {relative} as a parent of {name}?') },
+    child: { M: N_('Add {relative} as a son of {name}?'), F: N_('Add {relative} as a daughter of {name}?'), U: N_('Add {relative} as a child of {name}?') } };
   /** A change without the parts the tree has already; one it has whole stays as it is, to say so. */
-  const news = (c) => (!c || c.same ? c : { ...c, fields: c.fields.filter((x) => !x.same), spouse: c.spouse?.same ? null : c.spouse, marriage: c.marriage?.same ? null : c.marriage });
+  const news = (c) => (!c || c.same ? c : { ...c, fields: c.fields.filter((x) => !x.same), spouse: c.spouse?.same ? null : c.spouse, marriage: c.marriage?.same ? null : c.marriage, relative: c.relative?.same ? null : c.relative });
   const changeRows = (c, person) => {
-    const n = c.fields.length + (c.spouse ? 1 : 0) + (c.marriage ? 1 : 0);
+    const n = c.fields.length + (c.spouse ? 1 : 0) + (c.marriage ? 1 : 0) + (c.relative ? 1 : 0);
     return [
       ...c.fields.map((x) => [n > 1 ? t(FIELD[x.field][1]) : '', value(x, 'from'), value(x, 'to')]),
       ...(c.spouse ? [[n > 1 ? t('Partner') : '', c.spouse.same ? c.spouse.name : and(arr(cards[person]?.partners).map((x) => x.name)) || t('no partner'), spouseText(c.spouse)]] : []),
       ...(c.marriage ? [[n > 1 ? t('Marriage') : '', marriageText(c.marriage.from), marriageText(c.marriage.to)]] : []),
+      ...(c.relative ? [[t(c.relative.as === 'parent' ? N_('Parents') : N_('Children')), and(arr(c.relative.now)), relativeText(c.relative)]] : []),
     ];
   };
   /** The record: its picture, its words, where it is, and how sure the match is. */
@@ -137,7 +142,7 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
   };
   const notes = (...parts) => { const ps = [...new Set(parts.filter(Boolean).map((x) => String(x).trim()))]; return ps.length ? html`<details class="q-notes"><summary>${t('The researcher’s own notes')}</summary>${ps.map((x) => html`<p>${rich(x)}</p>`)}</details>` : ''; };
   /** What the plain rules think of a tree fix, part by part. They decide nothing. */
-  const PART = { spouse: N_('Partner'), marriage: N_('Marriage') };
+  const PART = { spouse: N_('Partner'), marriage: N_('Marriage'), relative: N_('Relative') };
   const opinion = (o) => (arr(o?.parts).length ? html`<div class="q-opinion"><p><strong>${o.sure ? t('The rules are certain') : t('The rules are not certain')}</strong></p>
     <ul>${o.parts.map((x) => html`<li>${t(PART[x.part] || FIELD[x.part]?.[1] || N_('Other'))}: ${x.sure ? t('certain. {n} separate records and a second reading of the picture say so, and nothing speaks against it.', { n: x.records }) : `${t('not certain')}: ${arr(x.reasons).filter((r) => DOUBT[r]).map((r) => t(DOUBT[r])).join('; ')}.`}</li>`)}</ul>
     <p class="muted small">${t('Fixed rules worked this out, not a person. It is only an opinion: you decide.')}</p></div>` : '');
@@ -159,9 +164,9 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
         body: html`${who(v.people)}${conflict ? html`<p>${rich(conflict)}</p>` : f?.description ? html`<p>${rich(f.description)}</p>` : ''}${evidence(f, x)}${notes(conflict && f?.description, x.note, x.reason, x.why)}
           ${answers(button('approve', p.id, t('Yes, I’ll correct it myself'), x.person ? t('It leaves this list. Nothing changes until you edit the person’s page.') : t('It leaves this list. Nothing changes until you edit the people yourself.'), true), button('reject', p.id, t('No, keep the tree as it is'), t('Nothing in the tree changes.')))}` };
     }
-    const n = c.fields.length, one = n === 1 && !c.spouse && !c.marriage ? c.fields[0] : null;
-    const rows = changeRows(c, x.person);
-    const ask = c.spouse && !c.spouse.same
+    const n = c.fields.length, one = n === 1 && !c.spouse && !c.marriage && !c.relative ? c.fields[0] : null;
+    const rows = changeRows(c, x.person), rel = c.relative && !c.relative.same ? c.relative : null;
+    const ask = rel ? t(RELATIVE_ASK[rel.as][rel.sex] || RELATIVE_ASK[rel.as].U, { relative: rel.name, name }) : c.spouse && !c.spouse.same
       ? t(c.spouse.sex === 'M' ? N_('Add {spouse} as the husband of {name}?') : c.spouse.sex === 'F' ? N_('Add {spouse} as the wife of {name}?') : N_('Add {spouse} as the partner of {name}?'), { spouse: c.spouse.name, name })
       : one ? t(value(one, 'from') ? N_('Correct {what} of {name}?') : N_('Add {what} of {name}?'), { what: t(FIELD[one.field][0]), name })
         : c.marriage && !n ? t(c.marriage.from ? N_('Correct the marriage of {name}?') : N_('Add the marriage of {name}?'), { name })
@@ -170,15 +175,20 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
     const undo = t('The tree is corrected now. You can undo it in the change log.');
     let yes;
     if (c.same) yes = [button('accept-only', p.id, t('OK, take it off the list'), t('The tree says this already, so nothing changes.'), true)];
-    else if (c.families.length) {
+    else if (rel && c.families.length) {
+      // a child of someone with families: the answer says who the other parent is
+      yes = [...c.families.map((fam, i) => html`<button type="button" class="q-answer${i ? '' : ' main'}" data-act="approve" data-id="${p.id}" data-family="${fam.id}"><span>${fam.partner ? t('Yes, and {partner} is the other parent', { partner: fam.partner }) : t('Yes, with the children who have no other parent in the tree')}</span><small>${fam.children.length ? t('{relative} becomes a brother or sister of {children}.', { relative: rel.name, children: and(fam.children) }) : ''} ${undo}</small></button>`),
+        html`<button type="button" class="q-answer" data-act="approve" data-id="${p.id}" data-family="new"><span>${t('Yes, with someone who is not in the tree')}</span><small>${t('{relative} is added in a family of their own.', { relative: rel.name })} ${undo}</small></button>`];
+    } else if (c.families.length) {
       // the only parent of children in the tree: the answer says whose parent the new partner is
       yes = [...c.families.map((fam, i) => html`<button type="button" class="q-answer${i ? '' : ' main'}" data-act="approve" data-id="${p.id}" data-family="${fam.id}"><span>${t('Yes, and {spouse} is the other parent of {children}', { spouse: c.spouse.name, children: and(fam.children) })}</span><small>${undo}</small></button>`),
         html`<button type="button" class="q-answer" data-act="approve" data-id="${p.id}" data-family="new"><span>${t('Yes, but not the parent of these children')}</span><small>${t('{spouse} is added as a partner, in a family of their own.', { spouse: c.spouse.name })} ${undo}</small></button>`];
-    } else yes = [button('approve', p.id, one && value(one, 'to') && !['deceased', 'about'].includes(one.field) ? t(value(one, 'from') ? N_('Yes, change it to {value}') : N_('Yes, add {value}'), { value: value(one, 'to') }) : c.spouse && !c.spouse.same ? t('Yes, add {spouse}', { spouse: c.spouse.name }) : t('Yes, correct the tree'), undo, true)];
+    } else yes = [button('approve', p.id, one && value(one, 'to') && !['deceased', 'about'].includes(one.field) ? t(value(one, 'from') ? N_('Yes, change it to {value}') : N_('Yes, add {value}'), { value: value(one, 'to') }) : rel ? t('Yes, add {spouse}', { spouse: rel.name }) : c.spouse && !c.spouse.same ? t('Yes, add {spouse}', { spouse: c.spouse.name }) : t('Yes, correct the tree'), undo, true)];
     const from = one ? value(one, 'from') : '';
     return { ask, sub: sub(subLine), body: html`${who(about)}${compare(rows, [t('In the tree now'), t('The record says')])}
-      ${c.families.length ? html`<p>${t('{name} is the only parent of {children} in the tree. Say whether {spouse} is their other parent.', { name, children: and(c.families.flatMap((fam) => fam.children)), spouse: c.spouse.name })}</p>` : ''}
-      ${evidence(f, x)}${c.same ? '' : opinion(x.opinion)}${notes(conflict, f?.description)}
+      ${rel?.alike.length ? html`<p class="rs-warn">${t('The tree has someone like this already:')} ${rel.alike.map((a, i) => html`${i ? ', ' : ''}<a href="#/person/${encodeURIComponent(a.id)}">${a.name}${a.born || a.died ? ` (${a.born || '?'}–${a.died || ''})` : ''}</a>`)}. ${t('If it is the same person, choose “Yes, but I’ll correct it myself” and link them on {name}’s page.', { name })}</p>` : ''}
+      ${rel && c.families.length ? html`<p>${t('Say who the other parent of {relative} is.', { relative: rel.name })}</p>` : c.families.length ? html`<p>${t('{name} is the only parent of {children} in the tree. Say whether {spouse} is their other parent.', { name, children: and(c.families.flatMap((fam) => fam.children)), spouse: c.spouse.name })}</p>` : ''}
+      ${evidence(f, x)}${c.same ? '' : opinion(x.opinion)}${notes(conflict, f?.description, x.why)}
       ${answers(yes, c.same ? '' : button('reject', p.id, from && !['deceased', 'about'].includes(one.field) ? t('No, keep {value}', { value: from }) : t('No, keep the tree as it is'), t('Nothing in the tree changes.')), c.same ? '' : button('accept-only', p.id, t('Yes, but I’ll correct it myself'), t('It leaves this list. Nothing changes until you edit the person’s page.')))}
       <p class="q-line"><a href="${personPage}">${t('Open {name}’s page', { name })}</a></p>` };
   };
@@ -290,8 +300,8 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
     }
     if (done) {
       const rows = done.fields.filter((r) => FIELD[r.field]).map((r) => [t(FIELD[r.field][1]), value(r, 'from'), value(r, 'to')]);
-      return { ask: done.spouse ? t('Claude added {spouse} to the family of {name}. Is that right?', { spouse: done.spouse, name }) : t('Claude corrected the tree about {name}. Is that right?', { name }), sub: rows.length === 1 ? `${rows[0][0]}: ${rows[0][1] || t('nothing')} → ${rows[0][2] || t('nothing')}` : '',
-        body: html`${who(v.people)}${at}${compare(rows, [t('Before'), t('In the tree now')])}${rows.length && !done.spouse && !done.marriage ? '' : html`<p>${arr(x.applied?.lines).map((l) => html`${plainNames(l)}<br>`)}</p>`}
+      return { ask: done.spouse || done.relative ? t('Claude added {spouse} to the family of {name}. Is that right?', { spouse: done.spouse || done.relative, name }) : t('Claude corrected the tree about {name}. Is that right?', { name }), sub: rows.length === 1 ? `${rows[0][0]}: ${rows[0][1] || t('nothing')} → ${rows[0][2] || t('nothing')}` : '',
+        body: html`${who(v.people)}${at}${compare(rows, [t('Before'), t('In the tree now')])}${rows.length && !done.spouse && !done.marriage && !done.relative ? '' : html`<p>${arr(x.applied?.lines).map((l) => html`${plainNames(l)}<br>`)}</p>`}
           ${evidence(f, x)}${opinion(x.opinion)}${notes(x.conflict, f?.description)}
           ${answers(button('confirm', p.id, t('Yes, that is right'), t('The tree stays as Claude left it, and this leaves the list.'), true),
             html`<a class="q-answer" href="#/admin/log?person=${encodeURIComponent(cards[x.person]?.id || x.person || '')}"><span>${t('No, undo it')}</span><small>${t('Opens the change log, where you press Undo.')}</small></a>`)}` };
