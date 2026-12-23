@@ -4,6 +4,8 @@
 
 No database change.
 
+- **The research limits can be changed on Admin → Research**, under **Change the limits**: requests a day for all sources together, requests
+  per round and leads per round. Before, they were only in the list on Admin → Data.
 - **An app connected for research has to be allowed again after a year**, however much it is used. Before, access in use had no end.
 - **keeperkit 0.11.0**: an app that asks only for access this site doesn't have is refused (`invalid_scope`) instead of being shown to an
   admin, and one request to `/mcp` holds at most 100 messages, of which 4 run at a time. Signing in works as before.

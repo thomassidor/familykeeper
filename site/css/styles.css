@@ -995,6 +995,7 @@ label.adm-pick { cursor: pointer; }
 .rs-src-form .wide { grid-column: 1 / -1; }
 .rs-src-form input, .rs-src-form select { width: 100%; box-sizing: border-box; }
 .rs-src-form button { justify-self: start; }
+.rs-limits { align-items: end; margin-bottom: .75rem; } .rs-limits p { margin: 0; }
 .rs-state { display: inline-block; font: 600 .7rem var(--sans); text-transform: uppercase; letter-spacing: .05em; padding: .15rem .45rem; border-radius: var(--radius-sm); margin-right: .35rem; vertical-align: .1em; white-space: nowrap; }
 .rs-state.s-ok { background: var(--confirmed); color: #fff; }
 .rs-state.s-bad { background: var(--bad); color: #fff; }

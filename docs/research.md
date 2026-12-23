@@ -208,7 +208,8 @@ The server fetches the pages, so they are asked for from its address. A call can
 
 ## Settings
 
-With `familykeeper config set`, or on **Admin → Data → Settings**:
+With `familykeeper config set`, or on **Admin → Data → Settings**. How many leads a round takes, and how many requests a round and a day
+may use, can also be changed on **Admin → Research**, under **Change the limits**:
 
 | setting | default | what it does |
 |---|---|---|

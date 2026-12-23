@@ -21,6 +21,8 @@ import { crossCheck, undoCrossCheck, isCrossChecked } from '../core/research/cro
 import { policy, MODES } from '../core/research/policy.mjs';
 
 const BUDGET_KEYS = ['tasksPerRound', 'requestsPerRound', 'requestsPerDay', 'usdPerTask', 'usdPerRound', 'usdPerDay'];
+/** A budget value that can be saved: whole numbers for tasks and requests, any amount above 0 for dollars. */
+const okBudget = (k, v) => { const n = Number(v); return n > 0 && n <= 100000 && (k.startsWith('usd') || Number.isInteger(n)); };
 const LEAD_STATES = ['ready', 'waiting', 'blocked', 'needs-human', 'done', 'dropped'];
 const ACCESS = ['open', 'owner', 'login', 'forbidden'];
 const POLICY_KEYS = { minIntervalSec: [1, 3600], maxPerTask: [1, 2000], maxParallelTasks: [1, 10], cooldownSec: [0, 86400 * 7], dailyCap: [1, 100000] };
@@ -48,11 +50,17 @@ export function createResearchApi({ svc, json, readJson }) {
       return json(res, 200, { mode: body.mode });
     }
     if (a === 'budget' && m === 'PUT') {
+      // all of them are checked before any is saved
       for (const [k, v] of Object.entries(body)) {
-        if (!BUDGET_KEYS.includes(k) || !(Number(v) > 0)) return json(res, 400, { error: `${k}: a positive number` });
+        if (!BUDGET_KEYS.includes(k)) return json(res, 400, { error: `${k} is not a limit that can be changed here.` });
+        if (!okBudget(k, v)) return json(res, 400, { error: `${k}: ${k.startsWith('usd') ? 'an amount' : 'a whole number'} from ${k.startsWith('usd') ? 'above 0' : '1'} to 100000` });
+      }
+      const was = policy(db).budget;
+      const changed = Object.entries(body).filter(([k, v]) => Number(v) !== was[k]);
+      for (const [k, v] of changed) {
+        db.audit(actor, 'settings.set', 'setting', `research.budget.${k}`, { from: db.setting(`research.budget.${k}`), to: String(Number(v)) });
         db.setSetting(`research.budget.${k}`, String(Number(v)));
       }
-      db.audit(actor, 'settings.set', 'setting', 'research.budget', body);
       return json(res, 200, policy(db).budget);
     }
     if (a === 'round' && !b && m === 'POST') {
