@@ -2,14 +2,17 @@
 // the result is checked and stored in one step.
 //
 //   researchBrief(db, { group, people, out })   writes the workspace: BRIEF.md, TASK.md, people.json,
-//                                                tree.json, log.json and the group's current files
+//                                                tree.json, log.json and the group's current files.
+//                                                BRIEF.md is research/BRIEF.md in the data folder when the
+//                                                family has one of its own, else brief.md beside this file
 //   researchImport(db, dir, { group })           checks <group>.json, <group>.md and images/<group>/ in
 //                                                the workspace and stores them as research/<group>…,
 //                                                replacing that group (like a re-run of the merge)
 //
 // The orchestrator (plan §5) will drive the same two steps through its tools.
 
-import { logShape } from './store.mjs';
+import { logShape, listSources, rulesText, howtoText } from './store.mjs';
+import { policy } from './policy.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { dbVfs, sha256 } from '../vfs.mjs';
@@ -36,6 +39,24 @@ function relativesOf(tree, id) {
   return out;
 }
 
+/** The general brief (brief.md), with this site's own rules and archives filled in. */
+export function defaultBrief(db) {
+  const pol = policy(db);
+  const sources = listSources(db).map((s) => {
+    const howto = s.access === 'forbidden' ? '' : howtoText(s.id);
+    return `- **${s.name}** (${s.domains.join(', ')}): ${rulesText(s).replace(/ Enforced by the fetch tools\.$/, '')}${s.state === 'blocked' ? ' **Blocked now: do not use it.**' : ''}${s.notes ? `\n  ${s.notes.split('\n')[0]}` : ''}${howto ? `\n${howto.split('\n').map((l) => `  - ${l}`).join('\n')}` : ''}`;
+  });
+  const values = {
+    livingCutoffYear: pol.livingCutoffYear,
+    language: pol.language,
+    exceptions: pol.exceptions.length ? `\n   Exceptions, from historical records only (never present-day details): ${pol.exceptions.map((e) => `\`${e.person}\`${e.note ? ` (${e.note})` : ''}`).join(', ')}.` : '',
+    forbiddenDomains: pol.forbiddenDomains.join(', ') || 'none',
+    droppedTopics: pol.droppedTopics.length ? `\n10. The owner asked not to pursue: ${pol.droppedTopics.join('; ')}.` : '',
+    sources: sources.join('\n') || '- None are registered. Go slowly on any site: one request every 10 s, at most 30 for this task.',
+  };
+  return fs.readFileSync(new URL('./brief.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/\{\{(\w+)\}\}/g, (_, k) => values[k]);
+}
+
 export function researchBrief(db, { group, people = [], out, note = '', actor = 'cli', force = false }) {
   if (!GROUP_ID.test(group || '')) throw new Error('the group id must be lower-case letters, digits and dashes, e.g. smith-1850');
   if (!out) throw new Error('give the workspace folder (--out <dir>)');
@@ -49,7 +70,7 @@ export function researchBrief(db, { group, people = [], out, note = '', actor = 
   fs.mkdirSync(out, { recursive: true });
   const write = (rel, data) => { const f = path.join(out, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, data); };
 
-  const brief = (vfs.text('research/BRIEF.md') || '# Research brief\n\n(No research/BRIEF.md in the database yet.)\n')
+  const brief = (vfs.text('research/BRIEF.md') || defaultBrief(db))
     .replaceAll('data/research/images/', 'images/')
     .replaceAll('data/research/', '')
     .replaceAll('data/tree.json', 'tree.json');

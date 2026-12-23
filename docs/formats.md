@@ -184,6 +184,9 @@ Research results go in the database. These files are how they are written and re
 - **`research/<group>.json`**: a research group. Findings per person, each with sources, a
   confidence (`confirmed`, `probable`, `possible`) and optional facts (occupations, homes). The
   research orchestrator writes these. `familykeeper research import` stores one from a file.
+  Every field, with an example, is in [`core/research/brief.md`](../core/research/brief.md): the instructions
+  `familykeeper research brief` gives an agent, with the site's own rules and archives filled in. For
+  instructions of your own, store a file as `research/BRIEF.md` (`familykeeper files put <file> research/BRIEF.md`).
   `pagesRead` lists the book pages that were read, whoever they were read for: `source`, `book`, `pages`, `years`,
   `url`, `complete` (every entry on them was read), `names` seen (`name`, `what`, `page`) and a `note`.
   `entry` says whose entry the first image shows when it is not the person's own (a child whose
@@ -247,7 +250,7 @@ Research results go in the database. These files are how they are written and re
 
 An adapter is code for one family's own sources, in `adapters/<name>/index.mjs` next to your
 `familykeeper.json` (or in a folder named by `FAMILYKEEPER_ADAPTERS`). Adapters stay in your
-private copy; the public repository has none. `core/adapters.mjs` documents the interface. An
+private copy ([a place for it](own-setup.md)); the public repository has none. `core/adapters.mjs` documents the interface. An
 adapter can:
 
 - change the tree at its place in the order above (`run`),

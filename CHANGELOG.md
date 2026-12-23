@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **`familykeeper leak-check <folder>`** looks for your family's names, places, ids, phone numbers and e-mail addresses in a folder you
+  are about to publish, such as a clone of familykeeper you send changes from. With `--install-hooks` it checks that clone before
+  each commit and push.
+- **A page on [a repository for your own setup](docs/own-setup.md)**: settings, adapters and notes under version control, beside familykeeper.
+- **`familykeeper research brief` has instructions for the agent on every site.** The workspace had an almost empty `BRIEF.md` unless you had
+  written one. It now has the rules, the archives with their limits, and the format of the results.
+- **An unknown command is an error.** It printed the list of commands and counted as a success.
+
 ## 0.19.1 (2026-12-23)
 
 - **A research task's instructions always reach the researcher whole.** Claude Code sets aside an answer over 50,000 characters, so a long brief was

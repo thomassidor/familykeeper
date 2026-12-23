@@ -87,6 +87,7 @@ npx familykeeper serve --db demo.fkdb               #   under "I have a code"
 | [The data](docs/data.md) | the database, importing and exporting, the command line, settings, backups, a public copy |
 | [Other ways to put it online](docs/deploying.md) | Node, hosting platforms, a path of a domain, a public demo, e-mail, off-site backups |
 | [Data formats](docs/formats.md) | every file format, history and archive packs, and adapters for your own sources |
+| [A repository for your own setup](docs/own-setup.md) | settings, adapters and notes under version control, and nothing of your family in what you publish |
 | [Security](SECURITY.md) | how the family's data is protected, and how to report a problem |
 
 `familykeeper` alone lists every command.

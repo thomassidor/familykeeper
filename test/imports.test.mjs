@@ -9,6 +9,8 @@ import { dbVfs } from '../core/vfs.mjs';
 import { treeJson } from '../core/materialize.mjs';
 import { applyChanges, importGedcom, ChangeRejected } from '../core/imports.mjs';
 import { researchBrief, researchImport } from '../core/research/workspace.mjs';
+import { upsertSource } from '../core/research/store.mjs';
+import { validateFile } from '../core/validate.mjs';
 import { tmpdir } from './helpers.mjs';
 
 const ged = (extra = '', deathYear = '1901') => `0 HEAD
@@ -92,6 +94,29 @@ test('re-importing a GEDCOM keeps corrections and reports what no longer attache
   const back = importGedcom(db, { name: 'family.ged', bytes: ged() });
   assert.equal(back.report.tagsDetached.length, 0);
   assert.ok(tree(db).people['I3']);
+  db.close();
+});
+
+test('the brief: the general one with this site\'s rules and archives, or the family\'s own', () => {
+  const { db, v } = fresh();
+  const brief = () => { const ws = tmpdir('ws'); researchBrief(db, { group: 'ex-test', people: ['I1'], out: ws, force: true }); return fs.readFileSync(path.join(ws, 'BRIEF.md'), 'utf8'); };
+  assert.match(brief(), /None are registered/);
+  db.setSetting('research.livingCutoffYear', '1931');
+  db.setSetting('research.language', 'Danish');
+  db.setSetting('research.droppedTopics', 'The Example farm');
+  upsertSource(db, { id: 'demo', name: 'Demo archive', domains: ['archive.example'], policy: { minIntervalSec: 42 } });
+  const text = brief();
+  assert.match(text, /born 1931 or later/);
+  assert.match(text, /Write in Danish/);
+  assert.match(text, /not to pursue: The Example farm\./);
+  assert.match(text, /\*\*Demo archive\*\* \(archive\.example\): At least 42 s between requests/);
+  assert.doesNotMatch(text, /\{\{|undefined|Enforced by the fetch tools/);
+  // the example in it is a research group the checks accept
+  const example = JSON.parse(text.match(/```json\n([\s\S]*?)```/)[1].replaceAll('<person id>', 'I1').replaceAll('<group>', 'ex-test'));
+  const { errors } = validateFile('research/ex-test.json', JSON.stringify(example), { vfs: v });
+  assert.deepEqual(errors, []);
+  v.write('research/BRIEF.md', '# Ours\n');
+  assert.equal(brief(), '# Ours\n');
   db.close();
 });
 

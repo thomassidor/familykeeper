@@ -34,6 +34,10 @@
 //   familykeeper merge <keep id> <other id> [--take name,birth,death,sex,about] [--dry-run]   make two records one:
 //                                                the other's events, photos, links and tags move to the kept one
 //   familykeeper check [file] [--media]          integrity and schema check; --media hashes every stored file
+//   familykeeper leak-check <folder> [--staged] [--lists <dir>]   is anything of your family (names, places, ids, e-mail
+//                                                addresses) in a folder you are about to publish? --staged: only in what
+//                                                is staged there in git (docs/own-setup.md)
+//   familykeeper leak-check <folder> --install-hooks [--force]   check that clone before its every commit and push
 //   familykeeper storage [status] | move inline|sidecar|folder | gc   where media bytes live (core/media-store.mjs)
 //   familykeeper files ls [folder]               the data folder inside the database
 //   familykeeper files get <path> [out-file]     copy a file out (to stdout without out-file)
@@ -131,7 +135,7 @@ import { cliActor as actorFor } from '../core/research/agents.mjs';
 const argv = process.argv.slice(2);
 const flags = new Set(argv.filter((a) => a.startsWith('--')));
 const VALUE_FLAGS = ['--undo', '--base', '--trust-proxy', '--user', '--take', '--db', '--port', '--host', '--out', '--born-before', '--limit', '--key', '--people', '--note', '--group', '--into',
-  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--login', '--as', '--of', '--by', '--family', '--scope', '--kind', '--to-dir', '--keep', '--transcripts', '--tasks', '--question'];
+  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--login', '--as', '--of', '--by', '--family', '--scope', '--kind', '--to-dir', '--keep', '--transcripts', '--tasks', '--question', '--lists', '--remote'];
 const words = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && VALUE_FLAGS.includes(argv[i - 1])));
 const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : null; };
 // who the change log names for a change made here: "Command line", or with --by <name> that name; a
@@ -319,6 +323,29 @@ switch (cmd) {
       for (const m of r.missingRows.slice(0, 20)) console.log(`  missing ${m.path}`);
       if (!r.ok) process.exitCode = 1;
     }
+    break;
+  }
+
+  case 'leak-check': {
+    if (!rest[0]) throw new Error('usage: familykeeper leak-check <folder> [--staged] [--lists <dir>] | leak-check <folder> --install-hooks [--force]');
+    const L = await import('../core/leak-check.mjs');
+    const dir = path.resolve(rest[0]);
+    if (!fs.existsSync(dir)) throw new Error(`There is no folder ${dir}.`);
+    const lists = path.resolve(opt('lists') || path.join(path.dirname(config.configFile || config.db), 'leak-check'));
+    const terms = L.leakTerms({ tree: L.treeForLeakCheck(config.db), lists });
+    // a check with nothing to look for would call everything clean
+    if (!terms.phrases.size) throw new Error(`Nothing to look for: no database with people at ${config.db}, and no words in ${path.join(lists, 'terms.txt')}.`);
+    if (!fs.existsSync(config.db)) console.error(`No database at ${config.db}: only the words in ${path.join(lists, 'terms.txt')} are looked for.`);
+    if (flags.has('--install-hooks')) {
+      console.log(`Every commit and push in ${dir} is checked first (hooks in ${L.installLeakHooks(dir, { db: config.db, lists, force })}).`);
+      break;
+    }
+    const hits = L.leakCheck(dir, terms, { staged: flags.has('--staged') });
+    // --pushed: for the pre-push hook, which git gives the refs it is about to send
+    if (flags.has('--pushed')) hits.push(...L.leakCheckPush(dir, terms, { refs: fs.readFileSync(0, 'utf8'), remote: opt('remote') || '' }));
+    for (const h of hits) console.log(`${h.file}${h.line ? `:${h.line}` : ''}  "${h.term}"  ${h.context}`);
+    console.log(hits.length ? `${hits.length} found in ${dir}. Take them out, or allow a word that is no secret in ${path.join(lists, 'allow.txt')}.` : `Clean: ${dir} (${terms.phrases.size} words and names looked for).`);
+    if (hits.length) process.exitCode = 1;
     break;
   }
 
@@ -667,6 +694,7 @@ switch (cmd) {
   }
 
   default:
+    if (cmd && cmd !== 'help') { console.error(`There is no command "${cmd}": familykeeper alone lists them all.`); process.exitCode = 1; break; }
     console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('//')).map((l) => l.slice(3)).join('\n'));
 }
 
