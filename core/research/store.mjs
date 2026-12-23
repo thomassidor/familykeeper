@@ -173,7 +173,7 @@ export function mergeLead(db, fromId, intoId) {
   if (!from || !into || from.id === into.id) throw new Error(`cannot merge lead ${fromId} into ${intoId}`);
   if (!['done', 'dropped'].includes(into.state)) {
     const join = (a, b, sep) => (!b || String(a || '').includes(b) ? a : [a, b].filter(Boolean).join(sep));
-    upsertLead(db, into.area, { ...into, priority: Math.min(into.priority, from.priority), people: [...new Set([...(into.people || []), ...(from.people || [])])],
+    upsertLead(db, into.area, { ...into, priority: Math.min(into.priority, from.priority), ...(from.prioritySet ? { prioritySet: true } : {}), people: [...new Set([...(into.people || []), ...(from.people || [])])],
       why: join(into.why, `Also asked as "${from.title}"${from.why && from.why !== from.title ? `: ${from.why}` : '.'}`, '\n').slice(0, 3000), ...(from.where ? { where: join(into.where, from.where, '; ').slice(0, 3000) } : {}) });
   }
   setLeadState(db, from.id, 'dropped', { note: `the same as the lead "${into.title}" (${into.id})` });
