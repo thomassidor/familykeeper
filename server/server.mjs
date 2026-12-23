@@ -148,7 +148,9 @@ async function sendData(req, res, urlPath, thumb, face = null, { role = null, ac
   }
   const meta = svc.vfs.meta(rel);
   // a file that was taken off the tree is for admins alone; a photo that waits, for its sender and those who decide
+  // (a photo sent with an answer to the research is for those who answer it)
   if (!meta || (rel.startsWith('media/removed/') && role !== 'admin')
+    || (rel.startsWith('research/answers/') && !atLeast(role, 'contributor'))
     || (rel.startsWith('media/waiting/') && !atLeast(role, 'contributor') && offeredBy(svc.db, rel) !== actor)) return send(res, 404, 'Not found');
   const size = thumbs.sizes[thumb];
   if (size) {

@@ -438,7 +438,7 @@ test('a whole round from Claude Code over MCP: brief, fetch, image, findings, pr
     conflictsWith: 'The tree has no baptism.', images: ['1875-baptism-carl.jpg'], sources: [{ title: 'Demo parish book 1875', url: `${base}/record/12`, citation: 'No. 12' }] });
   assert.match(f.content[0].text, /Recorded carl-baptism-f1/);
   await c.call('record_no_result', { task_id: id, source: 'Demo parish archive', query: 'Carl Example confirmation 1889' });
-  const q = await c.call('ask_owner', { task_id: id, question: 'Do you have Carl\'s confirmation certificate?' });
+  const q = await c.call('ask_owner', { task_id: id, question: 'Do you have Carl\'s confirmation certificate?', only: 'has', steps: ['Look among the family papers.', 'Photograph both sides.'] });
   assert.match(q.content[0].text, /Asked/);
   const fin = await c.call('finish_task', { task_id: id, summary: 'Carl was baptised in 1875.', open_questions: ['Find his confirmation in 1889.'] });
   assert.equal(fin.isError, false, fin.content[0].text);

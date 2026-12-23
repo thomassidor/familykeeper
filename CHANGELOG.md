@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Questions you can answer.** The research may only ask what the family knows, has at home or must decide, or what has to be paid for. It
+  says which, and gives the steps in plain words. It can't ask you to open a website or read a record any more. An answer can have photos,
+  which later rounds look at, and an older question has **Let a researcher do it**, which makes it a lead.
 - **Rounds spread their leads over the archives.** A round took leads by priority alone, and waited for an archive only when a lead's title
   named it. So round after round could go to one archive until its day was used up. A lead now knows its archive from its reason too, or from
   the research it follows from. It waits when fewer requests are left than a task needs, and leads for other archives go first when half of an

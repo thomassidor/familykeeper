@@ -273,7 +273,7 @@ test('the planner does not ask a question again, answered or not', async () => {
   const db = demo();
   const r = await O.startRound(db, { max: 1 });
   for (const x of r.tasks) await callTool(db, 'finish_task', { task_id: x.id, summary: 'Nothing yet.' });
-  const ask = (q) => callTool(db, 'propose_plan', { round_id: r.round, questions: [{ question: q }] });
+  const ask = (q) => callTool(db, 'propose_plan', { round_id: r.round, questions: [{ question: q, only: 'decides' }] });
   assert.match((await ask('Will you keep the archive subscription after the trial ends in January?')).text, /1 proposal\(s\)/);
   const q = S.listProposals(db, 'open').find((p) => p.kind === 'question');
   O.decide(db, q.id, true, { by: 'admin', note: 'Yes.' });
@@ -297,7 +297,7 @@ test('the planner proposes lead states, new leads and questions; what does not f
       leadStates: [{ lead: 'carl-baptism', state: 'done', why: 'The baptism is found.' }, { lead: 'nope', state: 'done', why: 'x' }, { lead: 'anna-death', state: 'waiting', waitUntil: '2027-01-01', why: 'The archive opens new scans in January.' }],
       newLeads: [{ area: 'example-branch', title: "Carl Example's confirmation about 1889", why: 'He was baptised here, so likely confirmed here.', where: 'Demo parish archive' },
         { area: 'example-branch', title: "Anna Example's death", why: 'duplicate' }, { area: 'example-branch', title: 'Order DNA tests for the family', why: 'x' }, { area: 'nowhere', title: 'X', why: 'x' }],
-      questions: [{ question: 'Does the family have Carl\'s confirmation certificate?', why: 'Records may not survive.' }],
+      questions: [{ question: 'Does the family have Carl\'s confirmation certificate?', only: 'has', steps: ['Look among the family papers.'], why: 'Records may not survive.' }],
     }) }] };
   });
   const p = await planAfterRound(db, r.round, { client, model: null });
