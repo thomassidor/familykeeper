@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20.2 (2026-12-23)
 
 - **The planner says which archive a lead needs.** Older leads often named none, so a round guessed from the research they follow from, and
   could take one whose archive had no requests left. The planner now gets a list of those leads after each round, and fills in where they look.
