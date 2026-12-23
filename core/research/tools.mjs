@@ -103,14 +103,24 @@ function findLines(text, find, max = 60) {
 
 const T = 'The research task id from your brief.';
 const REPLACES = (what) => `To correct ${what} you recorded in this task: its id. Give the whole of it again, as it should be; it takes the old one's place and keeps the id.`;
+/** Part `part` of a long text, with where to read on: an answer longer than Claude Code hands to an agent would be cut off after its first page. again(n): the call that gives part n. */
+async function inPart(text, part, what, again, max = undefined) {
+  const { planParts, PLAN_PART_CHARS } = await import('./review.mjs');
+  const parts = planParts(text, max ?? PLAN_PART_CHARS), n = parts.length, i = Math.trunc(Number(part ?? 1));
+  if (!(i >= 1 && i <= n)) throw new ToolError(`${what} has ${n} part(s).`);
+  if (n === 1) return text;
+  return `(${what} comes in ${n} parts; this is part ${i}.${i === 1 ? ' Read them all before you do anything else.' : ''})\n\n${parts[i - 1]}${i < n ? `\n\n(Part ${i} of ${n}. Now read part ${i + 1} with ${again(i + 1)}.)` : `\n\n(This was the last part of ${n}.)`}`;
+}
+const PART = { type: 'integer', description: 'A long text comes in parts: the part to read (1 if left out).' };
+
 export const researcherTools = [
   {
     name: 'get_task',
-    description: 'Start here: the brief for a research task (the question, the people, what was read already, the sources and their limits, the rules).',
-    input: { type: 'object', properties: { task_id: { type: 'integer', description: T } }, required: ['task_id'] },
-    run(db, { task_id }) {
+    description: 'Start here: the brief for a research task (the question, the people, what was read already, the sources and their limits, the rules). A long brief comes in parts: read every part it names before you start.',
+    input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, part: PART }, required: ['task_id'] },
+    async run(db, { task_id, part }) {
       const t = activeTask(db, task_id);
-      return { text: t.brief_md };
+      return { text: await inPart(t.brief_md, part, 'This brief', (n) => `get_task, task_id ${task_id}, part ${n}`) };
     },
   },
   {
@@ -288,14 +298,14 @@ export const researcherTools = [
   },
   {
     name: 'get_group',
-    description: 'What an earlier research group found (its summary, findings, open questions and searches without result).',
-    input: { type: 'object', properties: { group: { type: 'string' } }, required: ['group'] },
-    run(db, { group }) {
+    description: 'What an earlier research group found (its summary, findings, open questions and searches without result). A long one comes in parts.',
+    input: { type: 'object', properties: { group: { type: 'string' }, part: PART }, required: ['group'] },
+    async run(db, { group, part }) {
       const vfs = dbVfs(db);
       const md = vfs.text(`research/${String(group).replace(/[^a-z0-9-]/gi, '')}.md`);
       const json = vfs.json(`research/${String(group).replace(/[^a-z0-9-]/gi, '')}.json`);
       if (!md && !json) throw new ToolError(`There is no research group ${group}.`);
-      return { text: (md || JSON.stringify(json, null, 1)).slice(0, 30000) };
+      return { text: await inPart(md || JSON.stringify(json, null, 1), part, 'This report', (n) => `get_group, group ${group}, part ${n}`, 30000) };
     },
   },
   {
