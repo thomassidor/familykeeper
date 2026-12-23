@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.13.0 (2026-12-23)
 
 No database change. The research agents have new tools: run `familykeeper research agents` again, and start a new session.
 
