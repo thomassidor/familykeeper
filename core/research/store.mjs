@@ -149,6 +149,14 @@ export function setLeadFields(db, id, fields) {
   R(db).prepare('UPDATE research_leads SET data = ? WHERE id = ?').run(J(data), id);
 }
 
+/** Say where a lead looks (added to what it says already), and tie it to the sources that names. */
+export function addLeadWhere(db, id, where) {
+  const data = leadData(db, id);
+  const all = [data.where, where].filter(Boolean).join('; ');
+  setLeadFields(db, id, { where: all });
+  linkLeadSources(db, id, `${all} ${data.how || ''} ${data.title || ''}`);
+}
+
 export function setLeadState(db, id, state, { waitUntil = null, note = null } = {}) {
   const data = leadData(db, id);
   if (note) data.stateNote = note;
@@ -178,7 +186,8 @@ export function deleteLead(db, id) {
 }
 
 /** Which registered sources a lead's text names (domains and known names). */
-function sourcesNamed(db, text) {
+/** The registered sources a text names, by name, address or a word of their own: ids. */
+export function sourcesNamed(db, text) {
   const t = String(text).toLowerCase();
   if (!t.trim()) return [];
   return listSources(db).filter((s) => [s.name, ...s.domains, ...(KNOWN_SOURCES.find((k) => k.id === s.id)?.match || [])].some((w) => w && t.includes(w.toLowerCase()))).map((s) => s.id);
