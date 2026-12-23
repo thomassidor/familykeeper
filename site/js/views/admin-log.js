@@ -1,13 +1,12 @@
 // Admin → Change log: every change, who made it and what it was, newest first. Filter by person who
 // made it, by kind of change, or by a person in the tree (#/admin/log?person=<id>). Data: /api/admin/log
-import { html, t, tn, th } from '../util.js';
-import { N_, dateLocale } from '../i18n.js';
+import { html, dayAndTime, t, tn, th } from '../util.js';
+import { N_ } from '../i18n.js';
 import * as D from '../data.js';
-import { api, isLive, ROLE_LABEL } from '../api.js';
+import { api, isLive, roleName } from '../api.js';
 import { personChange, undoHtml, bindUndo } from './person-edit.js';
 import { reloadTree } from '../app.js';
 
-const when = (iso) => (iso ? new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 const KINDS = [['', N_('All changes')], ['person.', N_('People')], ['tree.', N_('The whole tree')], ['photo.', N_('Photos')], ['media.', N_('Files')], ['memory.', N_('Memories and comments')], ['user.', N_('Users')], ['auth.', N_('Sign-in and codes')],
   ['settings.', N_('Settings')], ['files', N_('Data folder')], ['import.', N_('Imports')], ['research.', N_('Research')], ['place.', N_('Places on the map')], ['backup', N_('Backups')]];
 const ACTIONS = {
@@ -32,7 +31,6 @@ const ACTIONS = {
 // memories and comments: what was done to {about} ("a memory of …", "a comment on the photo …")
 const MEMORY = { 'memory.add': N_('wrote {about}'), 'memory.edit': N_('changed {about}'), 'memory.delete': N_('removed {about}'), 'memory.restore': N_('put back {about}') };
 const FIELD = { name: N_('name'), login: N_('user name'), role: N_('role'), note: N_('note') };
-const roleName = (r) => (ROLE_LABEL[r] ? t(ROLE_LABEL[r]) : r);
 // who made a change, when it was not a user (the server names these in English); the shared codes
 // are gone, but older log entries were made with them
 const ACTOR = { crosscheck: N_('The cross-check'), viewer: N_('Shared viewer code'), admin: N_('Shared admin code'), cli: N_('Command line'), server: N_('The server') };
@@ -129,7 +127,7 @@ export async function renderAdminLog(app, params) {
     $('.lg-person').innerHTML = String(filter.person ? html`${th('About {name}', { name: html`<strong>${p ? D.displayName(p) : filter.person}</strong>` })} <button type="button" class="btn btn-small btn-quiet lg-clear">${t('Show everyone')}</button>` : '');
     $('.lg-clear')?.addEventListener('click', () => { filter.person = ''; load(); });
     $('.lg-body').innerHTML = String(rows.length ? html`<table class="dt-table dt-audit lg-table"><thead><tr><th>${t('When')}</th><th>${t('Who')}</th><th>${t('What')}</th></tr></thead><tbody>
-      ${rows.map((r) => html`<tr><td class="lg-when">${when(r.at)}</td><td>${actorName(r.actor, r.actorName)}</td><td>${describe(r)}${undoHtml(r)}</td></tr>`)}</tbody></table>`
+      ${rows.map((r) => html`<tr><td class="lg-when">${dayAndTime(r.at)}</td><td>${actorName(r.actor, r.actorName)}</td><td>${describe(r)}${undoHtml(r)}</td></tr>`)}</tbody></table>`
       : html`<p class="muted">${t('No changes match.')}</p>`);
     $('.lg-more').hidden = !more;
     bindUndo($('.lg-body'), async () => { if (isLive()) await reloadTree(location.hash); else await load(); });

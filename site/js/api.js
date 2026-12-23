@@ -51,8 +51,9 @@ export async function connect() {
   } catch { return false; }
 }
 
-/** The roles' names: show them with t(ROLE_LABEL[role]). */
-export const ROLE_LABEL = { viewer: N_('Viewer'), contributor: N_('Contributor'), admin: N_('Administrator') };
+/** The roles' names: show them with roleName(role). */
+const ROLE_LABEL = { viewer: N_('Viewer'), contributor: N_('Contributor'), admin: N_('Administrator') };
+export const roleName = (r) => (ROLE_LABEL[r] ? t(ROLE_LABEL[r]) : r);
 export const hasServer = () => server;
 export const currentRole = () => me.role;
 /** { role, name, userId, guest, canEdit, live, person, claim } from /api/me. */

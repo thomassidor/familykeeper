@@ -9,8 +9,9 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
-import { mediaStore } from './media-store.mjs';
+import { mediaStore, sha256 } from './media-store.mjs';
+
+export { sha256 };
 
 /** NTFS-like order (case-insensitive by upper case, then ordinal): what the pipeline was built with. */
 export const nameOrder = (a, b) => {
@@ -112,7 +113,6 @@ const MIME = {
   '.md': 'text/markdown', '.htm': 'text/html', '.html': 'text/html', '.txt': 'text/plain', '.ged': 'text/plain', '.svg': 'image/svg+xml',
 };
 const mimeOf = (rel) => MIME[path.extname(rel).toLowerCase()] || 'application/octet-stream';
-export const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 
 /**
  * The data folder inside the database: `files` (path -> sha) over `blobs` (sha -> bytes).

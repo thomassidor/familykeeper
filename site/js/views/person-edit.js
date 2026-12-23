@@ -1,12 +1,11 @@
 // Adding people and changing their details (contributors and admins): the dialogs opened from a
 // person's page. The server checks and stores every change (server/people.mjs) and logs who made it.
-import { html, debounce, tidy, t, th, tn, plural } from '../util.js';
+import { html, debounce, tidy, dayAndTime, t, th, tn, plural } from '../util.js';
 import { N_, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
 import { api, isLive, isAdmin, whoAmI } from '../api.js';
 import { reloadTree } from '../app.js';
 
-const when = (iso) => (iso ? new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 // the server reads English and Danish month names and words (core/person-fields.mjs parseDate)
 const DATE_HINT = N_('For example 1901-03-02, 2 March 1901, 1901 or about 1900');
 
@@ -236,7 +235,7 @@ export async function openEditPerson(p, opener) {
         <span class="pe-spacer"></span>
         ${info.canDelete ? html`<button type="button" class="btn btn-quiet dt-bad pe-delete">${t('Remove person')}</button>` : ''}
       </div>
-      ${info.edited ? html`<p class="muted small">${t('Last changed on the site by {name}, {when}.', { name: info.edited.by || t('someone'), when: when(info.edited.at) })}</p>` : ''}
+      ${info.edited ? html`<p class="muted small">${t('Last changed on the site by {name}, {when}.', { name: info.edited.by || t('someone'), when: dayAndTime(info.edited.at) })}</p>` : ''}
     </form>`, opener, (dlg, close) => {
     const form = dlg.querySelector('form');
     const out = dlg.querySelector('.pe-out');
@@ -507,7 +506,7 @@ export async function openHistory(p, opener) {
   const { history } = await api(`/api/people/${encodeURIComponent(p.id)}/history`);
   modal(t('Changes to {name}', { name: D.displayName(p) }), html`${history.length ? html`<ol class="pe-history">${history.map((r) => {
     const c = personChange(r, p.id);
-    return html`<li><div><strong>${r.actorName}</strong> ${c.what} <span class="muted small">${when(r.at)}</span>${undoHtml(r)}</div>${c.changes}${c.why}</li>`;
+    return html`<li><div><strong>${r.actorName}</strong> ${c.what} <span class="muted small">${dayAndTime(r.at)}</span>${undoHtml(r)}</div>${c.changes}${c.why}</li>`;
   })}</ol>` : html`<p class="muted">${t('No changes made on the site yet.')}</p>`}
     ${isAdmin() ? html`<p class="small"><a href="#/admin/log?person=${encodeURIComponent(p.id)}">${t('Open in the change log')}</a></p>` : ''}`, opener, (dlg, close) => {
     bindUndo(dlg, async () => {

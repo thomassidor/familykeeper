@@ -1,5 +1,5 @@
 // Small shared helpers: escaping, text normalisation, dates.
-import { t, N_, language } from './i18n.js';
+import { t, N_, language, dateLocale } from './i18n.js';
 
 export { t, tn } from './i18n.js';
 
@@ -94,6 +94,10 @@ export function formatDate(d, { short = false } = {}) {
   const q = d.qualifier && QUAL[d.qualifier];
   return q ? `${t(q)} ${parts[0]}` : parts[0];
 }
+
+/** When something was done here (an ISO time), in the reader's own time: the day, or the day and the time. */
+export const shortDay = (iso) => (iso ? new Date(iso).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+export const dayAndTime = (iso) => (iso ? new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 
 export function yearOf(ev) { return ev?.date?.year ?? null; }
 

@@ -13,8 +13,7 @@
 
 import crypto from 'node:crypto';
 import { parseDate, dateInput } from './person-fields.mjs';
-
-const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
+import { bad, nameOf } from './tree-edit.mjs';
 
 /** The events a person's form edits, by type, with their labels (as the site names them). */
 export const PERSON_EVENT_TYPES = [
@@ -194,5 +193,3 @@ export function setSources(ed, id, list, { base = null, why = null, reverts = nu
   ed.audit('person.sources', 'person', id, { name: nameOf(p), changes, before, after: sources, ...(why ? { why } : {}), ...(reverts ? { reverts } : {}) });
   return { id, changes };
 }
-
-const nameOf = (p) => (p ? (p.name?.full || [p.name?.given, p.name?.surname].filter(Boolean).join(' ') || p.id) : null);

@@ -115,21 +115,23 @@ export function upsertLead(db, areaId, l, pos = null) {
   linkLeadSources(db, id, `${rest.where || ''} ${rest.how || ''} ${rest.title || ''}`);
 }
 
-/** Set (or with null, clear) fields of a lead's data, such as its model or effort. */
-export function setLeadFields(db, id, fields) {
+/** A lead's row's `data`: the lead without what has a column of its own. Throws when there is no such lead. */
+function leadData(db, id) {
   const lead = getLead(db, id);
   if (!lead) throw new Error(`no lead ${id}`);
-  const data = { ...lead };
-  for (const k of ['id', 'area', 'state', 'priority', 'waitUntil']) delete data[k];
+  const { id: _id, area, state, priority, waitUntil, ...data } = lead;
+  return data;
+}
+
+/** Set (or with null, clear) fields of a lead's data, such as its model or effort. */
+export function setLeadFields(db, id, fields) {
+  const data = leadData(db, id);
   for (const [k, v] of Object.entries(fields)) { if (v == null || v === '') delete data[k]; else data[k] = v; }
   R(db).prepare('UPDATE research_leads SET data = ? WHERE id = ?').run(J(data), id);
 }
 
 export function setLeadState(db, id, state, { waitUntil = null, note = null } = {}) {
-  const lead = getLead(db, id);
-  if (!lead) throw new Error(`no lead ${id}`);
-  const data = { ...lead };
-  for (const k of ['id', 'area', 'state', 'priority', 'waitUntil']) delete data[k];
+  const data = leadData(db, id);
   if (note) data.stateNote = note;
   R(db).prepare('UPDATE research_leads SET state = ?, wait_until = ?, data = ? WHERE id = ?').run(state, waitUntil, J(data), id);
 }

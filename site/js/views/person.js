@@ -1,14 +1,12 @@
 // Person profile page.
 
-import { html, raw, th, t, tn, tidy, formatDate, dateKey, ageBetween, humanize, cap } from '../util.js';
+import { html, raw, th, t, tn, tidy, formatDate, dateKey, ageBetween, shortDay, humanize, cap } from '../util.js';
 import { N_, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
 import { openLightbox } from '../lightbox.js';
 import { researchPanel, researchTimelineEvents, confidenceBadge, dataNotesPanel, correctionsPanel } from './research.js';
 import * as API from '../api.js';
 import { relationship, toYou } from '../relationship.js';
-
-const shortWhen = (iso) => (iso ? new Date(iso).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
 /** "Added on the site by Anna, 3 Dec 2026 · last changed by Ben, …" */
 /** How this person is related to you (when the site knows who you are), or "This is me". */
@@ -28,12 +26,12 @@ function youLine(p) {
 function editedLine(p) {
   const bits = [];
   if (p.addedBy) {
-    const v = { name: t(p.addedBy.by), date: shortWhen(p.addedBy.at) };
+    const v = { name: t(p.addedBy.by), date: shortDay(p.addedBy.at) };
     bits.push(p.addedBy.by ? (p.addedBy.at ? t('Added on the site by {name}, {date}', v) : t('Added on the site by {name}', v))
       : p.addedBy.at ? t('Added on the site, {date}', v) : t('Added on the site'));
   }
   if (p.edited) {
-    const v = { name: t(p.edited.by), date: shortWhen(p.edited.at) };
+    const v = { name: t(p.edited.by), date: shortDay(p.edited.at) };
     if (bits.length) bits.push(p.edited.by ? t('last changed by {name}, {date}', v) : t('last changed, {date}', v));
     else bits.push(p.edited.by ? t('Changed on the site by {name}, {date}', v) : t('Changed on the site, {date}', v));
   }

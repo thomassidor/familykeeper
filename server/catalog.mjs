@@ -8,9 +8,6 @@ import { mediaId } from '../core/tree-shape.mjs';
 const arr = (x) => (Array.isArray(x) ? x : []);
 const yr = (ev) => ev?.date?.year ?? null;
 
-/** The key a photo is known by everywhere: its media id (core/tree-shape.mjs; same rule as the site). */
-const mediaKey = (m) => mediaId(m);
-
 /**
  * tree: () => { hash, json } (core/materialize.mjs treeJson); vfs: the data folder; exifStore: camera
  * data by content hash ({ has, get, set }, server/service.mjs), optional.
@@ -70,7 +67,7 @@ export function createCatalog({ tree, vfs, exifStore = null }) {
     for (const p of Object.values(T.people)) {
       for (const m of arr(p.media)) {
         if (!m.local || (m.kind && m.kind !== 'photo')) continue;
-        const key = mediaKey(m);
+        const key = mediaId(m);   // the key a photo is known by everywhere (same rule as the site)
         if (!byKey.has(key)) byKey.set(key, { key, m, owners: new Set() });
         byKey.get(key).owners.add(p.id);
       }
@@ -79,7 +76,7 @@ export function createCatalog({ tree, vfs, exifStore = null }) {
     for (const set of Object.values(T.albums || {})) {
       for (const al of arr(set?.albums)) {
         for (const m of arr(al.photos)) {
-          const key = mediaKey(m);
+          const key = mediaId(m);
           if (m.local && key && !byKey.has(key)) byKey.set(key, { key, m, owners: new Set() });
         }
       }

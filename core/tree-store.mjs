@@ -19,7 +19,7 @@
 // shows p.edited = { at, by } and p.addedBy = { at, by } with the name of whoever made it.
 
 import { dbVfs } from './vfs.mjs';
-import { buildTree } from './pipeline.mjs';
+import { buildTree, roundTrip } from './pipeline.mjs';
 import { pipelineOptions } from './materialize.mjs';
 import { attachResearch, clearResearch } from './research/merge.mjs';
 import { finishTree } from './tree-shape.mjs';
@@ -31,7 +31,6 @@ const RESEARCH_TOP = ['people', 'families', 'research'];
 
 const nowIso = () => new Date().toISOString();
 const without = (o, keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
-const roundTrip = (x) => JSON.parse(JSON.stringify(x));
 
 /** JSON with object keys sorted: two trees are the same when these are equal. */
 export const canonical = (x) => JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v));

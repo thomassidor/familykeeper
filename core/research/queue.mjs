@@ -8,15 +8,13 @@
 //   fixRows(db, id)          what an approved tree fix wrote in the change log
 //     -> { views: { <proposal id>: { person, finding?, change?, changed? } }, cards: { <person id>: {…} } }
 
-import { fieldsOf, parseDate, dateInput, FIELD_LABEL } from '../person-fields.mjs';
+import { fieldsOf, parseDate, safeDate, dateInput, FIELD_LABEL } from '../person-fields.mjs';
 import { undoneBy } from '../revert.mjs';
 
 const DATES = new Set(['birthDate', 'deathDate']);
 const arr = (x) => (Array.isArray(x) ? x : []);
 const nameOf = (p, id = null) => p?.name?.full?.replace(/\//g, '').replace(/\s+/g, ' ').trim() || [p?.name?.given, p?.name?.surname].filter(Boolean).join(' ') || id;
 const given = (p, id) => p?.name?.given || nameOf(p, id);
-/** A date as typed ("1914-07-26", "about 1867") as the tree's date object; one it cannot read keeps its text. */
-const dateOf = (s) => { try { return parseDate(s); } catch { return { raw: String(s) }; } };
 const typed = (s) => { try { return dateInput(parseDate(s)); } catch { return String(s ?? '').trim(); } };
 const same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
 const marriageOf = (f) => arr(f?.events).find((e) => e?.type === 'marriage') || null;
@@ -75,7 +73,7 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
     for (const [field, to] of Object.entries(change.fields || {})) {
       if (!(field in FIELD_LABEL)) continue;
       const isDate = DATES.has(field);
-      out.fields.push({ field, date: isDate, from: isDate ? (now[field] ? dateOf(now[field]) : null) : now[field], to: isDate ? (to ? dateOf(to) : null) : to, same: same(now[field], isDate ? typed(to) : to) });
+      out.fields.push({ field, date: isDate, from: isDate ? (now[field] ? safeDate(now[field]) : null) : now[field], to: isDate ? (to ? safeDate(to) : null) : to, same: same(now[field], isDate ? typed(to) : to) });
     }
     const own = familiesOf(p);
     let couple = null;
@@ -86,11 +84,11 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
       out.spouse = { id: sid, name: nameOf(people[sid], sid), sex: people[sid]?.sex || 'U', born: people[sid]?.birth?.date || null, same: Boolean(couple) };
     } else if (change.spouse) {
       const s = change.spouse;
-      out.spouse = { id: null, name: [s.given, s.surname].filter(Boolean).join(' '), sex: s.sex || 'U', born: s.birthDate ? dateOf(s.birthDate) : null, same: false };
+      out.spouse = { id: null, name: [s.given, s.surname].filter(Boolean).join(' '), sex: s.sex || 'U', born: s.birthDate ? safeDate(s.birthDate) : null, same: false };
     } else if (own.length === 1) couple = own[0];
     if (change.marriage) {
       const e = marriageOf(couple), m = change.marriage, place = e?.placeLabel || e?.place || '';
-      out.marriage = { from: e ? { date: e.date || null, place: place || null } : null, to: { date: m.date ? dateOf(m.date) : null, place: m.place || null },
+      out.marriage = { from: e ? { date: e.date || null, place: place || null } : null, to: { date: m.date ? safeDate(m.date) : null, place: m.place || null },
         same: Boolean(e) && (!m.date || same(dateInput(e.date), typed(m.date))) && (!m.place || same(place, m.place)) };
     }
     // a new partner for someone who is the only parent of children in the tree: theirs, or a later partner?
@@ -105,7 +103,7 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
   const changedBy = (p) => {
     const { rows, undone } = fixRows(db, p.id);
     const fields = rows.filter((r) => r.action === 'person.update').flatMap((r) => Object.entries(r.detail.changes || {}))
-      .map(([field, c]) => (DATES.has(field) ? { field, date: true, from: c.from ? dateOf(c.from) : null, to: c.to ? dateOf(c.to) : null } : { field, date: false, from: c.from, to: c.to }));
+      .map(([field, c]) => (DATES.has(field) ? { field, date: true, from: c.from ? safeDate(c.from) : null, to: c.to ? safeDate(c.to) : null } : { field, date: false, from: c.from, to: c.to }));
     const spouse = p.payload?.change?.spouse;
     return { undone, fields, spouse: spouse ? (typeof spouse === 'string' ? nameOf(people[alias(spouse)], spouse) : [spouse.given, spouse.surname].filter(Boolean).join(' ')) : null, marriage: rows.some((r) => r.action === 'family.update') || Boolean(p.payload?.change?.marriage) };
   };

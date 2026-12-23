@@ -22,7 +22,7 @@ import { DatabaseSync } from 'node:sqlite';
 export const MODES = ['inline', 'sidecar', 'folder'];
 export const CHUNK = 1024 * 1024;
 const CHUNK_ABOVE = 8 * 1024 * 1024;
-const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+export const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 const toBuf = (u8) => (u8 == null ? null : Buffer.from(u8.buffer, u8.byteOffset, u8.byteLength));
 const HEX = /^[0-9a-f]{64}$/;
 

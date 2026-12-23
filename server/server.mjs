@@ -405,6 +405,17 @@ function livePerson(id) {
   return svc.catalog.life(id) ? id : null;
 }
 
+/** PATCH or DELETE one photo tag (a person's box in a photo); answers with the photo as it is then. */
+async function changeTag(req, res, tagId, who) {
+  const id = Number(tagId);
+  const key = svc.db.tag(id)?.media_key;
+  if (!key) return json(res, 404, { error: 'Unknown tag' });
+  if (req.method === 'PATCH') svc.updateTag(id, await readJson(req), who.actor);
+  else if (req.method === 'DELETE') svc.deleteTag(id, who.actor);
+  else return json(res, 404, { error: 'Not found' });
+  return json(res, 200, svc.photoDetail(key));
+}
+
 async function api(req, res, rawPath, who) {
   const m = req.method;
   const role = who?.role || null;
@@ -587,13 +598,7 @@ async function api(req, res, rawPath, who) {
         if (!svc.catalog.get(key)) return json(res, 404, { error: 'Unknown photo' });
         return json(res, 200, { id: svc.addTag(key, await readJson(req), who.actor), detail: svc.photoDetail(key) });
       }
-    } else {
-      const id = Number(parts[1]);
-      const key = svc.db.tag(id)?.media_key;
-      if (!key) return json(res, 404, { error: 'Unknown tag' });
-      if (m === 'PATCH') { svc.updateTag(id, await readJson(req), who.actor); return json(res, 200, svc.photoDetail(key)); }
-      if (m === 'DELETE') { svc.deleteTag(id, who.actor); return json(res, 200, svc.photoDetail(key)); }
-    }
+    } else return changeTag(req, res, parts[1], who);
     return json(res, 404, { error: 'Not found' });
   }
 
@@ -727,13 +732,7 @@ async function api(req, res, rawPath, who) {
       finally { running.delete(key); }
     }
   }
-  if (seg[0] === 'tags' && seg[1]) {
-    const id = Number(seg[1]);
-    const key = svc.db.tag(id)?.media_key;
-    if (!key) return json(res, 404, { error: 'Unknown tag' });
-    if (m === 'PATCH') { svc.updateTag(id, await readJson(req), who.actor); return json(res, 200, svc.photoDetail(key)); }
-    if (m === 'DELETE') { svc.deleteTag(id, who.actor); return json(res, 200, svc.photoDetail(key)); }
-  }
+  if (seg[0] === 'tags' && seg[1]) return changeTag(req, res, seg[1], who);
   return json(res, 404, { error: 'Not found' });
 }
 

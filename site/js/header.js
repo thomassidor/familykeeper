@@ -160,7 +160,7 @@ function initials(name) {
 }
 export function initAccount() {
   const me = API.whoAmI();
-  const role = API.ROLE_LABEL[me.role] ? t(API.ROLE_LABEL[me.role]) : me.role;
+  const role = API.roleName(me.role);
   const name = API.isGuest() ? t('Guest') : me.name || role;
   const detail = role;
   account = document.createElement('div');

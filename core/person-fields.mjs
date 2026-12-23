@@ -69,7 +69,8 @@ export function dateInput(d) {
 
 // ---------- changing a person ----------
 
-const safeDate = (s) => { try { return parseDate(s); } catch { return { raw: String(s) }; } };
+/** A date as typed ("1914-07-26", "about 1867") as the tree's date object; one it cannot read keeps its text. */
+export const safeDate = (s) => { try { return parseDate(s); } catch { return { raw: String(s) }; } };
 
 /**
  * Set the date and/or place of the first event of `type` on a person or family (in place): the

@@ -27,7 +27,7 @@ import { cutoffFor } from './research/policy.mjs';
 /** Bump when a change to the pipeline code should rebuild every cached tree. */
 export const PIPELINE_VERSION = 2;
 
-const roundTrip = (x) => JSON.parse(JSON.stringify(x));
+export const roundTrip = (x) => JSON.parse(JSON.stringify(x));
 
 /**
  * @param vfs the data folder
