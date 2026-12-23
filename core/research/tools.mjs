@@ -190,11 +190,12 @@ export const researcherTools = [
       let r;
       try { r = await fetchForTask(db, { taskId: t.id, url: direct, kind: 'image', fetchImpl: ctx.fetchImpl, alias: direct !== url ? url : null }); }
       catch (e) {
-        // the archive is on its pause: note the scan, and verify_round fetches it after the round (savePendingScans).
+        // the archive is on its pause, or a daily limit is used up: note the scan, and verify_round fetches it after
+        // this round or a later one (savePendingScans).
         // It is kept whole: a crop chosen without having seen this image may miss the entry, so it is only a hint
         if (!e.restsUntil) throw e;
         if (!exists) stage(db, t.id, 'image', { name, url, later: direct, meta: { source: url, image: direct !== url ? direct : undefined, description, area: crop || undefined } });
-        return { text: `Not fetched now: the archive rests until ${utc(e.restsUntil)}. The scan is noted as ${name}: it is fetched after the round, whole, and read a second time. Do not wait for it or ask for it again. For a record you have read already on another page (in the browser, say), refer to it in record_finding images: ["${name}"], and cite the page you opened.` };
+        return { text: `Not fetched now: ${e.stop ? 'the requests for the day are used up' : 'the archive rests'} until ${utc(e.restsUntil)}. The scan is noted as ${name}: it is fetched by itself after this round or a later one, whole, and read a second time. Do not wait for it, ask for it again, or leave it as an open question. For a record you have read already on another page (in the browser, say), refer to it in record_finding images: ["${name}"], and cite the page you opened.` };
       }
       if (/html|json|xml|text/i.test(r.contentType)) {
         throw new ToolError(`${r.url} is a web page (${r.contentType.split(';')[0]}), not an image. Open it with fetch_page: the image addresses are in its text (![…](…)) or in its scripts' data; the source's notes in your brief may say how its images are addressed.`);
@@ -595,26 +596,29 @@ const driverTools = [
       const r = round_id ? db.raw.prepare('SELECT * FROM research_rounds WHERE id = ?').get(round_id) : db.raw.prepare("SELECT * FROM research_rounds WHERE status = 'done' ORDER BY id DESC LIMIT 1").get();
       if (!r) throw new ToolError('No finished round.');
       if (r.status === 'running') throw new ToolError(`Round ${r.id} is still running.`);
-      const { checkRound, queueReadings } = await import('./review.mjs');
+      const { checkRound, queueReadings, GIVE_UP } = await import('./review.mjs');
       const c = await checkRound(db, r.id, { again: again === true, fetchImpl: ctx.fetchImpl, by: actorOf(ctx), ...(ctx.verifyWaitMs != null ? { waitMs: ctx.verifyWaitMs } : {}) });
       if (!c.result) {
         const min = Math.ceil((c.secondsLeft || 0) / 60);
         return { text: `Still checking round ${r.id}: ${c.total == null ? 'just started' : `${c.done} of ${c.total} finding(s) done`}${min ? `, up to about ${min} min left within the archives' limits` : ''}. It goes on by itself. Call verify_round with round_id ${r.id} again for the result (now, or in a few minutes); do not go on to the second readings or report before it is there.` };
       }
       const v = c.result;
-      const readings = queueReadings(db, { round: r.id });
+      const readings = queueReadings(db, { round: r.id, saved: v.earlierSaved });
       if (readings.length && subAgents(ctx)) agentsReady(ctx);
       const head = [`Round ${r.id}: ${v.checked} finding(s) checked against their pages, ${v.ok} backed up, ${v.scans.length} on scans, ${v.flagged.length} to check, ${v.unreachable.length} not reachable, ${v.signIn.length} behind the owner's sign-in, ${v.notChecked} without a web source${v.shown.length ? `, ${v.shown.length} backed up when they were recorded` : ''}${v.browser.length ? `, ${v.browser.length} read only in a browser` : ''}.`,
         ...(v.shown.length ? ['Backed up when recorded: the page does not open, or shows something else, now, but its text was compared with the finding when the researcher read it, and has the quote, the name and the year.'] : []),
         ...(v.browser.length ? ['A page read only in a browser is not opened again: without the browser it would show nothing. That says nothing against the finding.'] : []),
         ...v.browser.filter((f) => !f.image && !f.waiting).map((f) => `- ${f.finding} (${f.title}): read only in a browser${f.text ? '; the entry is kept as the researcher copied it, and nobody else has read it' : ', and keeps neither a scan nor the entry\'s words, so nothing has checked it'}`),
         ...(v.scansSaved ? [`${v.scansSaved} scan(s) noted during the round were fetched now.`] : []),
+        ...(v.earlierSaved.length ? [`Scans noted in earlier rounds were fetched now for ${v.earlierSaved.length} finding(s).`] : []),
+        ...(v.earlierWaiting ? [`${v.earlierWaiting} scan(s) noted in earlier rounds are not fetched yet. The check after a later round tries again by itself.`] : []),
+        ...v.givenUp.map((x) => `- ${x.name} (${x.findings.join(', ')}), noted in an earlier round, could not be fetched ${GIVE_UP} times (${x.why}) and is not tried again: tell the owner.`),
         ...(v.scans.length ? ['A scan has no text to compare, which says nothing against the finding: a second reading of its saved image checks it.'] : []),
         ...(v.signIn.length ? ["A page behind the owner's sign-in cannot be opened here, which says nothing against the finding: a second reading of its saved scan checks it."] : []),
         ...v.signIn.filter((f) => !f.image && !f.waiting).map((f) => `- ${f.finding} (${f.title}): read only in the owner's browser and keeps no scan, so nothing has checked it`),
         ...v.scans.filter((f) => !f.image && !f.waiting).map((f) => `- ${f.finding} (${f.title}): cites a scan and keeps no image of it, so nothing has checked it`),
         ...v.scansWaiting.map((x) => `- ${x.name} (${x.findings.join(', ')}): its scan is not fetched yet, so nothing has checked it: ${x.why}`),
-        ...(v.scansWaiting.length ? [`Call verify_round with round_id ${r.id} and again: true ${v.scansWaiting.some((x) => x.until) ? `after ${utc(v.scansWaiting.map((x) => x.until || '').sort().at(-1))}` : 'later'} to fetch what is left; if it still fails, tell the owner.`] : []),
+        ...(v.scansWaiting.length ? [`Call verify_round with round_id ${r.id} and again: true ${v.scansWaiting.some((x) => x.until) ? `after ${utc(v.scansWaiting.map((x) => x.until || '').sort().at(-1))}` : 'later'} to fetch what is left, or leave it: the check after a later round fetches it too.`] : []),
         ...(v.withdrawn ? [`${v.withdrawn} earlier check(s) of these findings no longer hold and were taken off the owner's list.`] : []),
         ...v.flagged.map((f) => `- ${f.finding} (${f.title}): the page does not show ${f.missing.join(', ')}`)];
       // without sub-agents, a second reading and the plan each need a conversation that has not seen the round

@@ -80,43 +80,70 @@ export function isScan(contentType, body) {
   return hex.startsWith('ffd8ff') || hex.startsWith('89504e47') || /^(GIF8|II\*\0|MM\0\*|%PDF|RIFF....WEBP)/s.test(s);
 }
 
+const EARLIER_SCANS = 20;   // at most this many scans of earlier rounds in one check
+export const GIVE_UP = 3;   // a scan of an earlier round whose address gives no image is not asked for more often
+
+/** The research groups with scans that are still to be fetched, other than these. */
+function groupsWaiting(vfs, but) {
+  return vfs.list('research').filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5))
+    .filter((g) => !but.includes(g) && String(vfs.text(`research/${g}.json`)).includes('"pendingImages"')).sort();
+}
+
+/** The task of a round that has asked this address's archive the least: a scan of an earlier round is fetched on its account. */
+function taskWithRoom(db, round, url) {
+  let source = null;
+  try { source = S.sourceForHost(db, new URL(url).hostname)?.id ?? null; } catch { /* fetchForTask says what is wrong */ }
+  return db.raw.prepare(`SELECT t.id, t.round_id FROM research_tasks t WHERE t.round_id = ?
+    ORDER BY (SELECT COUNT(*) FROM source_requests r WHERE r.task_id = t.id AND r.source_id = ?), t.id LIMIT 1`).get(round, source) || null;
+}
+
 /**
- * Fetch the scans that tasks noted while their archive was resting (fetch_image), and put them on their
- * findings, so a second reading can check them. Each counts as its task's request: the pause after an earlier
- * round, the archive's limits and the budget hold. What cannot be fetched now stays noted for another call.
- * Returns { saved, waiting: [{ name, findings, why, until }] }.
+ * Fetch the scans that tasks noted while their archive was resting or a daily limit was used up (fetch_image),
+ * and put them on their findings, so a second reading can check them. Each counts as its task's request: the
+ * pause after an earlier round, the archive's limits and the budget hold. What cannot be fetched now stays
+ * noted for another call. With forRound the groups are of earlier rounds: their scans (at most EARLIER_SCANS)
+ * count as requests of that round, which just used the archive and so is not held up by the pause; one that
+ * gives no image GIVE_UP times is left alone from then on.
+ * Returns { saved, findings (that got a scan), waiting: [{ name, findings, why, until, tries }] }.
  */
-async function savePendingScans(db, groups, { fetchImpl, by = 'verifier', onProgress = null } = {}) {
+async function savePendingScans(db, groups, { fetchImpl, by = 'verifier', onProgress = null, forRound = null } = {}) {
   const vfs = dbVfs(db);
   const findingsOf = (doc) => Object.values(doc?.people || {}).flatMap((p) => p.findings || []);
-  const out = { saved: 0, waiting: [] };
+  const out = { saved: 0, findings: [], waiting: [] };
+  let room = forRound == null ? Infinity : EARLIER_SCANS;
   const todo = groups.map((g) => {
     const doc = vfs.exists(`research/${g}.json`) ? vfs.json(`research/${g}.json`) : null;
-    const images = new Map(findingsOf(doc).flatMap((f) => f.pendingImages || []).map((im) => [im.file, im]));
+    const images = new Map(findingsOf(doc).flatMap((f) => f.pendingImages || [])
+      .filter((im) => forRound == null || (im.tries || 0) < GIVE_UP).map((im) => [im.file, im]).slice(0, room));
+    room -= images.size;
     return { path: `research/${g}.json`, doc, images };
   }).filter((x) => x.images.size);
   let left = todo.flatMap((x) => [...x.images.values()]);
 
   for (const { path, doc, images } of todo) {
-    const task = doc.task != null ? db.raw.prepare('SELECT id, round_id FROM research_tasks WHERE id = ?').get(doc.task) : null;
-    const got = new Map();
+    const own = doc.task != null ? db.raw.prepare('SELECT id, round_id FROM research_tasks WHERE id = ?').get(doc.task) : null;
+    const got = new Map(), bad = new Map();
+    const noImage = (im, why) => { bad.set(im.file, (im.tries || 0) + 1); return new ToolError(why); };
     for (const im of images.values()) {
       onProgress?.(left.map((x) => x.fetch));
       left = left.filter((x) => x !== im);
       try {
+        const task = forRound == null ? own : taskWithRoom(db, forRound, im.fetch);
         const r = await fetchForTask(db, { forTask: task, url: im.fetch, kind: 'image', fetchImpl, alias: im.source !== im.fetch ? im.source : null });
-        if (r.status >= 400) throw new ToolError(`the archive answered HTTP ${r.status}`);
+        if (r.status >= 400) throw noImage(im, `the archive answered HTTP ${r.status}`);
         const meta = await sharp(r.body, { failOn: 'none' }).metadata().catch(() => null);
-        if (!meta?.width) throw new ToolError('its address did not return an image');
+        if (!meta?.width) throw noImage(im, 'its address did not return an image');
         got.set(im.file, { bytes: r.body, width: meta.width, height: meta.height });
       } catch (e) {
-        out.waiting.push({ name: im.file.split('/').at(-1), findings: findingsOf(doc).filter((f) => (f.pendingImages || []).some((x) => x.file === im.file)).map((f) => f.id), why: e.message, until: e.restsUntil || null });
+        out.waiting.push({ name: im.file.split('/').at(-1), findings: findingsOf(doc).filter((f) => (f.pendingImages || []).some((x) => x.file === im.file)).map((f) => f.id), why: e.message, until: e.restsUntil || null, tries: bad.get(im.file) || 0 });
       }
     }
-    if (!got.size) continue;
+    if (!got.size && !bad.size) continue;
     const fresh = vfs.json(path);   // read again: fetching took a while
     for (const f of findingsOf(fresh).filter((x) => x.pendingImages)) {
-      for (const { fetch: _, ...im } of f.pendingImages.filter((x) => got.has(x.file))) (f.images ||= []).push({ ...im, width: got.get(im.file).width, height: got.get(im.file).height });
+      if (f.pendingImages.some((x) => got.has(x.file))) out.findings.push(f.id);
+      for (const im of f.pendingImages) if (bad.has(im.file)) im.tries = bad.get(im.file);
+      for (const { fetch: _, tries: __, ...im } of f.pendingImages.filter((x) => got.has(x.file))) (f.images ||= []).push({ ...im, width: got.get(im.file).width, height: got.get(im.file).height });
       f.pendingImages = f.pendingImages.filter((x) => !got.has(x.file));
       if (!f.pendingImages.length) delete f.pendingImages;
     }
@@ -129,8 +156,9 @@ async function savePendingScans(db, groups, { fetchImpl, by = 'verifier', onProg
 /**
  * Check the findings of a round (or one research group) against the pages they cite.
  * Returns { checked, ok, scans, flagged: [{ group, finding, title, person, missing, urls }], unreachable, signIn, notChecked,
- * scansSaved, scansWaiting }.
- * First it fetches the scans noted for later (savePendingScans).
+ * scansSaved, scansWaiting, earlierSaved, earlierWaiting, givenUp }.
+ * First it fetches the scans noted for later (savePendingScans): those of this round (scansSaved, scansWaiting),
+ * then those earlier rounds left (earlierSaved: the findings that got theirs; earlierWaiting: how many are left).
  * shown: findings whose page cannot be opened now, or shows something else, but whose text backed them up when the
  * researcher read it (sources[].shown, compared by record_finding). browser: findings that rest on a page the task
  * read only in a browser. It is not opened again, as without the browser it would show nothing (text: the
@@ -150,11 +178,20 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
   const tree = JSON.parse(treeJson(db).json);
   const pages = new Map();       // url -> { text } | { error } | { scan: true }
   const refused = new Set();     // sources that refused: not asked again in this run
-  const out = { checked: 0, ok: 0, scans: [], shown: [], browser: [], flagged: [], unreachable: [], signIn: [], notChecked: 0, withdrawn: 0, scansSaved: 0, scansWaiting: [] };
+  const out = { checked: 0, ok: 0, scans: [], shown: [], browser: [], flagged: [], unreachable: [], signIn: [], notChecked: 0, withdrawn: 0, scansSaved: 0, scansWaiting: [], earlierSaved: [], earlierWaiting: 0, givenUp: [] };
   const seconds = (urls) => { let n = 0; for (const u of urls) { try { n += (S.sourceForHost(db, new URL(u).hostname)?.policy || S.DEFAULT_POLICY).minIntervalSec; } catch { /* not a url */ } } return Math.round(n); };
-  const later = await savePendingScans(db, groupsOf(db, { round, group }), { fetchImpl, by, onProgress: onProgress && ((urls) => onProgress({ done: 0, total: null, secondsLeft: seconds(urls) })) });
+  const scanProgress = onProgress && ((urls) => onProgress({ done: 0, total: null, secondsLeft: seconds(urls) }));
+  const own = groupsOf(db, { round, group });
+  const later = await savePendingScans(db, own, { fetchImpl, by, onProgress: scanProgress });
   out.scansSaved = later.saved;
   out.scansWaiting = later.waiting;
+  // and what earlier rounds could not fetch, now that there may be requests free
+  if (round != null) {
+    const earlier = await savePendingScans(db, groupsWaiting(vfs, own), { fetchImpl, by, onProgress: scanProgress, forRound: round });
+    out.earlierSaved = earlier.findings;
+    out.givenUp = earlier.waiting.filter((x) => x.tries >= GIVE_UP);
+    out.earlierWaiting = earlier.waiting.length - out.givenUp.length;
+  }
 
   const ownersOnly = (url) => { try { return ['owner', 'login'].includes(S.sourceForHost(db, new URL(url).hostname)?.access); } catch { return false; } };
   async function page(url) {
@@ -293,18 +330,19 @@ const isoOf = (d) => String(d?.iso || d || '').match(/^\d{4}(-\d{2}(-\d{2})?)?/)
 /**
  * Queue second readings of record images in a round, at most research.readingsPerRound, each finding once. First the
  * findings behind tree fixes that wait for the owner, of any round (one queued in an earlier round and never read
- * moves to this one); then the round's own: those with a proposed correction or a conflict, then the confirmed
- * and probable ones. Returns the open readings of the round: [{ id, finding, earlier (from another round) }].
+ * moves to this one), and those whose scan was fetched only now (saved: their ids); then the round's own: those
+ * with a proposed correction or a conflict, then the confirmed and probable ones. Returns the open readings of the round: [{ id, finding, earlier (from another round) }].
  */
-export function queueReadings(db, { round, max = policy(db).readingsPerRound }) {
+export function queueReadings(db, { round, saved = [], max = policy(db).readingsPerRound }) {
   const vfs = dbVfs(db);
   const have = new Map(db.raw.prepare('SELECT id, finding, status, round_id FROM research_readings ORDER BY id').all().map((r) => [r.finding, r]));
   // the fixes with a worked-out change first, the oldest of each kind before newer ones
   const fixes = S.listProposals(db, 'open').filter((p) => p.kind === 'tree-fix' && p.payload?.finding && /^[a-z0-9-]+$/i.test(p.payload.group || '')).reverse();
   const waits = new Map(fixes.map((p) => [p.payload.finding, p.payload.change ? -2 : -1]));
+  for (const id of saved) if (!waits.has(id)) waits.set(id, -0.5);
   const own = groupsOf(db, { round });
   const items = [], again = [];
-  for (const g of new Set([...own, ...fixes.map((p) => p.payload.group)])) {
+  for (const g of new Set([...own, ...fixes.map((p) => p.payload.group), ...saved.map((id) => id.replace(/-f\d+$/, ''))])) {
     const doc = vfs.exists(`research/${g}.json`) ? vfs.json(`research/${g}.json`) : null;
     for (const [pid, { findings = [] }] of Object.entries(doc?.people || {})) {
       for (const f of findings) {
