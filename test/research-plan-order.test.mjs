@@ -25,6 +25,7 @@ import { callTool } from '../core/research/tools.mjs';
 import { installAgents } from '../core/research/agents.mjs';
 import { tmpdir, startServer, signIn } from './helpers.mjs';
 
+const BIN = path.join(import.meta.dirname, '..', 'bin', 'familykeeper.mjs');
 process.env.FAMILYKEEPER_AGENTS_DIR = tmpdir('agents');
 installAgents(process.env.FAMILYKEEPER_AGENTS_DIR);
 
@@ -217,7 +218,7 @@ test('the site and the command line do both', async (t) => {
   const { createAuth } = await import('../server/auth.mjs');
   const { code } = await createAuth(db).addUser({ name: 'Owner', role: 'admin' });
   db.close();
-  const cli = (...a) => execFileSync(process.execPath, ['bin/familykeeper.mjs', 'research', ...a, '--db', file], { encoding: 'utf8' });
+  const cli = (...a) => execFileSync(process.execPath, [BIN, 'research', ...a, '--db', file], { encoding: 'utf8' });
   assert.match(cli('approve', '--certain', '--dry-run'), new RegExp(`#${sure} [\\s\\S]*1 tree fix\\(es\\)[^\\n]*would be approved`));
   assert.match(cli('schedule'), /start_round with scheduled: true/);
   assert.match(cli('pages', 'nowhere'), /Nothing noted/);
@@ -300,7 +301,7 @@ test('usage reported from another machine is stored for the tasks it belongs to'
   const at = new Date().toISOString(), dir = tmpdir('transcripts');
   fs.mkdirSync(path.join(dir, 's', 'subagents'), { recursive: true });
   fs.writeFileSync(path.join(dir, 's', 'subagents', 'agent-a.jsonl'), JSON.stringify({ type: 'assistant', isSidechain: true, timestamp: at, message: { id: 'm1', role: 'assistant', model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: 't', name: 'mcp__familykeeper__get_task', input: { task_id: id } }], usage: { input_tokens: 10, output_tokens: 1000 } } }));
-  const printed = execFileSync(process.execPath, ['bin/familykeeper.mjs', 'research', 'usage', '--report', '--tasks', String(id), '--transcripts', dir, '--db', path.join(dir, 'none.fkdb')], { encoding: 'utf8' });
+  const printed = execFileSync(process.execPath, [BIN, 'research', 'usage', '--report', '--tasks', String(id), '--transcripts', dir, '--db', path.join(dir, 'none.fkdb')], { encoding: 'utf8' });
   assert.equal(fs.existsSync(path.join(dir, 'none.fkdb')), false, 'no database is opened');
   const report = JSON.parse(printed);
   assert.deepEqual(report, usageReport(dir, { tasks: [id] }));
