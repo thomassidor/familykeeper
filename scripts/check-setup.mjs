@@ -29,6 +29,16 @@ function sh(...cmd) {
 }
 const compose = (...a) => sh('docker', 'compose', ...a);
 const familykeeper = (...a) => compose('exec', '-T', 'familykeeper', 'familykeeper', ...a);
+// a port can still be held for a moment on a busy test machine (443 above all): who holds it is shown, and it is tried again
+async function up() {
+  for (let i = 1; ; i++) {
+    try { return compose('up', '-d'); } catch (e) {
+      if (i >= 6 || !/address already in use/.test(e.out || '')) throw e;
+      console.log(`port taken, attempt ${i}:\n${spawnSync('sudo', ['-n', 'ss', '-tanp', '( sport = :443 or sport = :80 )'], { encoding: 'utf8' }).stdout || ''}`);
+      await new Promise((r) => setTimeout(r, 5000 * i));
+    }
+  }
+}
 const env = (lines) => fs.writeFileSync(path.join(dir, '.env'), `${lines.join('\n')}\n`);
 
 let base = 'http://127.0.0.1:5175';
@@ -66,7 +76,7 @@ try {
   execFileSync('docker', ['tag', image, PUBLISHED]);
 
   say('3. Start it');
-  compose('up', '-d');
+  await up();
   await answers();
 
   say('4. The link, and the owner');
@@ -118,24 +128,24 @@ try {
   say('Afterwards: restore');
   compose('stop', 'familykeeper');
   assert.match(compose('run', '--rm', '-T', 'familykeeper', 'familykeeper', 'restore', `/backups/${saved}`, '--force'), /restored to \/data\/family\.fkdb.*integrity ok/);
-  compose('up', '-d');
+  await up();
   await answers();
   assert.equal((await call('/api/me')).name, 'Peter Sample');
   assert.deepEqual((await call('/api/admin/users')).users.map((u) => u.name), ['Peter Sample'], 'as it was at the backup');
 
   say('7. HTTPS on a name of its own (localhost here, with a certificate Caddy makes itself)');
   env(['DOMAIN=localhost', 'COMPOSE_PROFILES=https']);
-  compose('up', '-d');
+  await up();
   await until('HTTPS', () => execFileSync('curl', ['-fsk', 'https://localhost/login.html'], { encoding: 'utf8' }).includes('I have a code'));
   assert.match(compose('config'), /SITE_URL: https:\/\/localhost\b/);
 
   say('A new site on a server: the link has its address at once; the home network and another port');
   compose('down', '--volumes');
-  compose('up', '-d');
+  await up();
   assert.match(await link(), /^https:\/\/localhost\/login\.html/);
   compose('down', '--volumes');
   env(['LISTEN=0.0.0.0', 'SITE_PORT=5180']);
-  compose('up', '-d');
+  await up();
   base = 'http://127.0.0.1:5180';
   await answers();
   assert.match(await link(), /^http:\/\/localhost:5180\//);
