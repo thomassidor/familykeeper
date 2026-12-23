@@ -1485,13 +1485,22 @@ label.adm-pick { cursor: pointer; }
 
 /* coming up, on this day */
 .days-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
-.days-when { display: inline-block; min-width: 9.5rem; color: var(--muted); font-size: .9rem; }
+.days-list li { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: .6rem; align-items: baseline; }
+.days-when { color: var(--muted); font-size: .9rem; }
 
 /* what's new */
 .wn-day h2 { font-size: 1.05rem; margin: 1.2rem 0 .4rem; color: var(--muted); }
 .wn-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
 .wn-quote { margin: .3rem 0 0 .2rem; padding-left: .7rem; border-left: 3px solid var(--border); white-space: pre-line; color: var(--muted); }
 .wn-unseen { position: relative; }
+.wn-found { margin: .25rem 0 0; padding-left: 1.1rem; font-size: .92rem; }
+.news-dot:not([hidden]) { display: inline-block; width: .55rem; height: .55rem; margin-left: .4rem; border-radius: 50%; background: var(--gold); }
+.two-col > .panel:only-child { grid-column: 1 / -1; }
+.meet-card { display: flex; gap: 1.1rem; align-items: flex-start; color: var(--text); text-decoration: none; }
+.meet-card img { flex: none; width: 120px; aspect-ratio: 4/5; height: auto; object-fit: cover; object-position: 50% 25%; border-radius: var(--radius-sm); background: var(--bg-2); }
+.meet-card strong { font: 600 1.35rem/1.2 var(--serif); }
+.meet-card:hover strong { text-decoration: underline; }
+.meet-text { display: block; margin-top: .5rem; }
 
 /* your account */
 .acct-page .panel { margin-top: 1rem; }

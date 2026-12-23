@@ -6,6 +6,8 @@ import { personCard } from './person.js';
 import { comingUp, onThisDay } from '../days.js';
 import { placeIndex, placeTitle, isVague } from '../map/routes.js';
 import * as API from '../api.js';
+import { lifeBrief } from '../brief.js';
+import { newsLine } from './whats-new.js';
 
 const DAY_FMT = { weekday: 'long', day: 'numeric', month: 'long' };
 const names = (ids) => ids.map((id) => D.person(id)).filter(Boolean);
@@ -26,13 +28,41 @@ function daysSection() {
   return html`<div class="two-col days">
     ${soon.length ? html`<section class="panel" aria-labelledby="h-soon"><h2 id="h-soon">${t('Coming up')}</h2><ul class="days-list">
       ${soon.map((x) => html`<li><span class="days-when">${when(x.on)}</span>
-        ${x.kind === 'birthday' ? th('{name} turns {years}', { name: link(D.person(x.people[0])), years: x.years }) : th('{names}: {nth} wedding anniversary', { names: both(x.people), nth: ordinalYears(x.years) })}</li>`)}</ul>
+        <span>${x.kind === 'birthday' ? th('{name} turns {years}', { name: link(D.person(x.people[0])), years: x.years }) : th('{names}: {nth} wedding anniversary', { names: both(x.people), nth: ordinalYears(x.years) })}</span></li>`)}</ul>
       ${API.hasServer() && API.whoAmI().userId ? html`<p class="small"><a href="#/account">${t('Put birthdays in your calendar')}</a></p>` : ''}</section>` : ''}
     ${past.length ? html`<section class="panel" aria-labelledby="h-otd"><h2 id="h-otd">${t('On this day')}</h2><ul class="days-list">
       ${past.slice(0, 8).map((x) => html`<li><span class="days-when">${x.year}</span>
-        ${x.kind === 'birth' ? th('{name} was born', { name: link(D.person(x.people[0])) }) : x.kind === 'death' ? th('{name} died', { name: link(D.person(x.people[0])) }) : th('{names} married', { names: both(x.people) })}${x.place ? html` <span class="muted">${t('in {place}', { place: tidy(x.place.split(',')[0]) })}</span>` : ''}</li>`)}</ul>
+        <span>${x.kind === 'birth' ? th('{name} was born', { name: link(D.person(x.people[0])) }) : x.kind === 'death' ? th('{name} died', { name: link(D.person(x.people[0])) }) : th('{names} married', { names: both(x.people) })}${x.place ? html` <span class="muted">${t('in {place}', { place: tidy(x.place.split(',')[0]) })}</span>` : ''}</span></li>`)}</ul>
       ${past.length > 8 ? html`<p class="muted small">${t('And {n} more.', { n: past.length - 8 })}</p>` : ''}</section>` : ''}
   </div>`;
+}
+
+/** The person of the day: someone who has died, with a picture or a story, another one each day and the same for everybody. */
+function meetSection(people) {
+  const some = people.filter((p) => D.isDeceased(p) && (D.photos(p).length || p.about) && (p.about || lifeBrief(p).length)).sort((a, b) => (a.id < b.id ? -1 : 1));
+  if (some.length < 5) return '';
+  const now = new Date();
+  const day = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 864e5);
+  // a step with no factor in common with most lengths, so neighbours in the list do not follow each other
+  const p = some[(day * 7919) % some.length];
+  const m = D.primaryPhoto(p);
+  const about = typeof p.about === 'string' ? p.about : Array.isArray(p.about) ? p.about.join('\n') : '';
+  const text = about.trim().split(/\n/)[0] || lifeBrief(p).join(' ');
+  return html`<section class="panel meet" aria-labelledby="h-meet"><h2 id="h-meet">${t('Someone to meet today')}</h2>
+    <a class="meet-card" href="#/person/${encodeURIComponent(p.id)}">${m ? html`<img src="${D.portraitUrl(p, m)}" alt="" width="120" height="150" decoding="async">` : ''}
+      <span><strong>${D.displayName(p)}</strong> <span class="muted">${D.lifeYears(p)}</span><span class="meet-text">${text.length > 260 ? `${text.slice(0, 260).replace(/\s+\S*$/, '')}…` : text}</span></span></a></section>`;
+}
+
+/** The newest things on the site (views/whats-new.js), filled in when the server has answered. */
+async function fillNews(box) {
+  let items = [];
+  try { ({ items } = await API.api('/api/whats-new?days=60')); } catch { /* the page does without */ }
+  if (!box.isConnected) return;
+  const list = items.filter((x) => !['tidied', 'changed'].includes(x.kind)).slice(0, 5);
+  if (!list.length) { box.remove(); return; }
+  box.innerHTML = String(html`<h2 id="h-news">${t("What's new")}</h2>
+    <ul class="wn-list">${list.map((x) => html`<li>${newsLine(x)}</li>`)}</ul>
+    <p><a href="#/whats-new">${t('Everything new →')}</a></p>`);
 }
 
 const barsHtml = (top) => html`${top.map(([name, n]) => html`<li><span class="bar-label">${name}</span><span class="bar" style="--w:${Math.round((n / top[0][1]) * 100)}%"></span><span class="bar-n">${n}</span></li>`)}`;
@@ -146,7 +176,7 @@ export function renderHome(app) {
         ${D.myPerson() ? html`<a class="btn" href="#/person/${encodeURIComponent(D.myPerson().id)}">${t('Your page')}</a>`
           : root ? html`<a class="btn" href="#/person/${encodeURIComponent(root.id)}">${t('Start with {name}', { name: D.givenName(root).split(' ')[0] })}</a>` : ''}
         <a class="btn btn-ghost" href="#/relationship">${t('How are they related?')}</a>
-        <a class="btn btn-ghost" href="#/surnames">${t('Surname index')}</a>
+        <a class="btn btn-ghost" href="#/photos">${t('Browse the photos')}</a>
       </div>
     </div>
     <dl class="stats">
@@ -159,6 +189,10 @@ export function renderHome(app) {
     </dl>
   </section>
 
+  <div class="two-col">
+    ${API.hasServer() ? html`<section class="panel home-news" aria-labelledby="h-news"><h2 id="h-news">${t("What's new")}</h2><p class="muted">${t('Loading…')}</p></section>` : ''}
+    ${meetSection(visible)}
+  </div>
   ${daysSection()}
 
   ${oldest.length ? html`<section class="panel" aria-labelledby="h-oldest"><h2 id="h-oldest">${t('Oldest ancestors')}</h2>
@@ -181,6 +215,8 @@ export function renderHome(app) {
   `);
   document.title = document.body.dataset.siteTitle;
   setupList(app);
+  const news = app.querySelector('.home-news');
+  if (news) fillNews(news);
   const bars = app.querySelector('.bars');
   if (bars) birthPlacesByLocation(bars, visible);
 }

@@ -398,6 +398,13 @@ function sameSite(req) {
 const running = new Set();   // photos being analysed right now
 
 /** A person id as it is now: followed through merges (Duplicates); null when not in the tree. */
+/** What's new in the last `days` days (core/whats-new.mjs). */
+async function newsSince(days, limit = 200) {
+  const { whatsNew } = await import('../core/whats-new.mjs');
+  return whatsNew(svc.db, { since: new Date(Date.now() - days * 864e5).toISOString(), limit, tree: svc.treeObject(), actorName: auth.actorName,
+    personName: (id) => svc.catalog.life(livePerson(id) || id)?.name || null, photoTitle: (k) => svc.catalog.get(k)?.title || null });
+}
+
 /** What waits for a contributor or an admin (core/inbox.mjs). quick: only what counts for the number in the header. */
 async function inboxFor(role, { quick = false } = {}) {
   const { inbox, photosToReview } = await import('../core/inbox.mjs');
@@ -509,9 +516,11 @@ async function api(req, res, rawPath, who) {
   if (!role) return json(res, 401, { error: 'Sign in first.' });
 
   // the number beside To do in the header: what stands still until someone decides (core/inbox.mjs)
+  // and when the newest thing on What's new came that someone else did
   if (urlPath === '/api/inbox' && m === 'GET') {
-    if (!atLeast(role, 'contributor')) return json(res, 200, { waiting: 0 });
-    return json(res, 200, { waiting: (await inboxFor(role, { quick: true })).waiting });
+    const news = (await newsSince(30, 60)).filter((x) => x.kind !== 'tidied' && x.actor !== who.actor);
+    const newest = news.reduce((a, x) => (x.at > a ? x.at : a), '') || null;
+    return json(res, 200, { waiting: atLeast(role, 'contributor') ? (await inboxFor(role, { quick: true })).waiting : 0, newest });
   }
 
   // the to-do page: checks on the tree and what waits elsewhere (contributors and admins)
@@ -540,9 +549,7 @@ async function api(req, res, rawPath, who) {
   if (urlPath === '/api/whats-new' && m === 'GET') {
     const q = new URL(req.url, 'http://x').searchParams;
     const days = Math.min(365, Math.max(1, Number(q.get('days')) || 30));
-    const { whatsNew } = await import('../core/whats-new.mjs');
-    const items = whatsNew(svc.db, { since: new Date(Date.now() - days * 864e5).toISOString(), actorName: auth.actorName,
-      personName: (id) => svc.catalog.life(livePerson(id) || id)?.name || null, photoTitle: (k) => svc.catalog.get(k)?.title || null });
+    const items = await newsSince(days);
     return json(res, 200, { days, items });
   }
 

@@ -99,6 +99,27 @@ test('SMTP: a message goes out; a refused recipient is an error', async (t) => {
   await assert.rejects(sendMail({ ...opts, to: 'bounce@example.com', subject: 's', text: 't' }), /550 no such user/);
 });
 
+test('news: findings by person, upkeep as one line a day, wrong findings left out', async () => {
+  const { whatsNew } = await import('../core/whats-new.mjs');
+  const db = openDb(path.join(tmpdir('news'), 'n.fkdb'));
+  try {
+    const at = '2026-06-10T12:00:00.000Z';
+    db.raw.prepare("INSERT INTO research_tasks (id, status, ended_at) VALUES (1, 'done', ?), (2, 'running', NULL)").run(at);
+    const put = db.raw.prepare("INSERT INTO research_staging (task_id, kind, payload, created_at) VALUES (?, 'finding', ?, ?)");
+    const rec = (task, id, person) => put.run(task, JSON.stringify({ person, finding: { id, title: `Title ${id}` } }), at);
+    rec(1, 'f1', 'A'); rec(1, 'f2', 'A'); rec(1, 'f3', 'OLD'); rec(2, 'f4', 'A');
+    const log = db.raw.prepare('INSERT INTO audit_log (at, actor, action, entity, entity_id, detail) VALUES (?, ?, ?, ?, ?, ?)');
+    log.run('2026-06-10T08:00:00.000Z', 'agent:x', 'person.update', 'person', 'A', '{}');
+    log.run('2026-06-10T08:01:00.000Z', 'user:1', 'person.merge', 'person', 'B', '{}');
+    log.run('2026-06-10T08:02:00.000Z', 'user:1', 'person.update', 'person', 'B', '{}');
+    const found = (id, rejected) => ({ id, ...(rejected ? { rejected } : {}) });
+    const t = { merged: { OLD: 'B' }, people: { A: { id: 'A', research: { findings: [found('f1'), found('f2', true), found('f4')] } }, B: { id: 'B', research: { findings: [found('f3')] } } } };
+    const got = whatsNew(db, { since: '2026-06-01', tree: t });
+    assert.deepEqual(got.map((x) => [x.kind, x.person || x.people.join(), x.count]), [['found', 'A', 1], ['found', 'B', 1], ['changed', 'B', 1], ['tidied', 'B,A', 2]]);
+    assert.deepEqual(got[0].titles, ['Title f1']);
+  } finally { db.close(); }
+});
+
 test('the weekly e-mail, What\'s new, Your account and the calendar link', async (t) => {
   const file = path.join(tmpdir('digest'), 'demo.fkdb');
   const db = openDb(file);

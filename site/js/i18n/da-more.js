@@ -208,7 +208,6 @@ export default {
   '{by} added {who}': '{by} tilføjede {who}',
   '{by} changed details of {who}': '{by} ændrede oplysninger om {who}',
   '{n} changes': '{n} ændringer',
-  '{by} joined two records of {who} into one': '{by} slog to registreringer af {who} sammen til én',
   '{by} added {file} of {people}': '{by} tilføjede {file} af {people}',
   '{by} added {file}': '{by} tilføjede {file}',
   '{by} wrote a memory of {who}': '{by} skrev et minde om {who}',
@@ -424,4 +423,15 @@ export default {
   'Places on the map': 'Steder på kortet',
   'In the tree': 'I træet',
   'Findings': 'Fund',
+  // What's new and the start page
+  'something new': 'noget nyt',
+  'Browse the photos': 'Se billederne',
+  'Someone to meet today': 'Dagens bekendtskab',
+  'Everything new →': 'Alt nyt →',
+  'Someone': 'Nogen',
+  '{who} was added to the tree': '{who} blev føjet til træet',
+  'The research found something about {who}': 'Forskningen fandt noget om {who}',
+  'The research found {n} things about {who}': 'Forskningen fandt {n} ting om {who}',
+  '{n} detail in the tree was put right': '{n} oplysning i træet blev rettet',
+  '{n} details in the tree were put right': '{n} oplysninger i træet blev rettet',
 };

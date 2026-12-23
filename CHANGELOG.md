@@ -18,6 +18,11 @@
   longer leaves out the research.
 - **Pages with the same name have their own.** Research is now **Findings** for the family and **Research runs** under Admin; Places under Admin is **Places on
   the map**. To do moved from Research to Family, as it is about the tree.
+- **What's new tells the family's news.** It has what the research found about someone, and each day starts with memories, files and findings. Records joined
+  and details put right by an agent are one line a day, without names such as "Command line". A dot beside **What's new** says there is something since your
+  last visit. The weekly e-mail tells the same.
+- **The start page changes from day to day.** It shows the newest memories, photos and findings, and someone to meet: another ancestor each day, with their
+  picture and a few lines about them.
 
 ## 0.17.0 (2026-12-23)
 
