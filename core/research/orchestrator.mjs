@@ -26,7 +26,7 @@ import { applyChanges, ChangeRejected } from '../imports.mjs';
 import { policy, personBlocked, livingCutoff, runFor } from './policy.mjs';
 import { isStored, changeTree } from '../tree-store.mjs';
 import { applyChange, checkChange, describeChange } from '../tree-edit.mjs';
-import { runCanary, requestUse, utc } from './fetcher.mjs';
+import { runCanary, requestUse, requestsBack, requestHistory, utc } from './fetcher.mjs';
 import * as S from './store.mjs';
 import { daySpend } from './usage.mjs';
 import { isAgentActor } from './agents.mjs';
@@ -52,15 +52,20 @@ export const roundTasks = (db, roundId) => db.raw.prepare('SELECT * FROM researc
 /** Researchers have a browser (Claude in Chrome) when research.browser is on and Claude Code runs them (not the API runner, not claude.ai). */
 const hasBrowser = (pol, runner) => pol.browser && runner === 'claude-code';
 
+/** When a source's pause after a round ends (from the last request a task made; a test query does not start it), or null. */
+function restUntil(db, s) {
+  if (!s.policy.cooldownSec) return null;
+  const last = db.raw.prepare('SELECT MAX(at) at FROM source_requests WHERE source_id = ? AND task_id IS NOT NULL').get(s.id).at;
+  const until = last ? Date.parse(last) + s.policy.cooldownSec * 1000 : 0;
+  return until > Date.now() ? new Date(until).toISOString() : null;
+}
+
 /** Why a source cannot be used now, or null. browser: the researchers have a browser (sign-in sources usable). */
 function sourceUnavailable(db, s, cooldownSkip = true, browser = false) {
   if (s.access === 'forbidden' || (s.access !== 'open' && !browser)) return `${s.name}: ${s.access === 'owner' ? 'only the owner can search it' : s.access === 'login' ? 'needs a login' : 'off limits'}`;
   if (s.state === 'blocked' && (!s.blocked_until || Date.parse(s.blocked_until) > Date.now() || s.canary)) return `${s.name}: blocked${s.blocked_until ? ` until ${s.blocked_until.slice(0, 10)}` : ''}${s.canary && !s.canary.url ? ' (needs a test query)' : ''}`;
-  if (cooldownSkip && s.policy.cooldownSec) {
-    // the pause after a round runs from the last request a task made (a test query does not start it)
-    const last = db.raw.prepare('SELECT MAX(at) at FROM source_requests WHERE source_id = ? AND task_id IS NOT NULL').get(s.id).at;
-    if (last && Date.parse(last) + s.policy.cooldownSec * 1000 > Date.now()) return `${s.name}: resting until ${new Date(Date.parse(last) + s.policy.cooldownSec * 1000).toISOString().slice(11, 16)} UTC`;
-  }
+  const rest = cooldownSkip && restUntil(db, s);
+  if (rest) return `${s.name}: resting until ${rest.slice(11, 16)} UTC`;
   const day = requestUse(db, { sourceId: s.id, limit: s.policy.dailyCap });
   if (!day.left) return `${s.name}: its ${s.policy.dailyCap} requests a day are used up${day.freeAt(1) ? ` until ${utc(day.freeAt(1))}` : ''}`;
   return null;
@@ -853,7 +858,9 @@ export function overview(db) {
   const suggested = (s) => (needsTestQuery(s) ? { testQueries: testQueries(db, s, { tree: (tree ||= JSON.parse(treeJson(db).json)) }) } : {});
   return {
     schedulePrompt: schedulePrompt({ site: db.setting('research.remote') === '1' ? String(db.setting('site.url') || '').replace(/\/$/, '') || null : null }),
-    paused: pol.paused, mode: pol.mode, budget: pol.budget, requests: budget, spend: daySpend(db),
+    paused: pol.paused, mode: pol.mode, budget: pol.budget, spend: daySpend(db),
+    requests: { ...budget, allAt: requestUse(db, { limit: budget.limit }).freeAt(budget.limit), back: requestsBack(db, { limit: budget.limit }) },
+    history: requestHistory(db),
     unconfirmed: unconfirmed(db).map((p) => ({ id: p.id, kind: p.kind, title: p.title, state: p.state, decided_by: p.decided_by, decided_at: p.decided_at, payload: p.payload })),
     crosschecked: crossChecked(db),
     drift: S.packDrift(db),
@@ -864,7 +871,7 @@ export function overview(db) {
       requests: db.raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE task_id = ?').get(t.id).n, recorded: db.raw.prepare("SELECT COUNT(*) n FROM research_staging WHERE task_id = ? AND kind = 'finding'").get(t.id).n })) },
     rounds: db.raw.prepare('SELECT id, started_at, ended_at, status, runner, trigger, report_md FROM research_rounds ORDER BY id DESC LIMIT 10').all(),
     proposals: S.listProposals(db, 'open').map((p) => (p.payload?.change ? { ...p, changeText: describeChange(p.payload.change) } : p)),
-    sources: S.listSources(db).map((s) => ({ ...s, rules: S.rulesText(s, { browser: pol.browser }), unavailable: sourceUnavailable(db, s, true, pol.browser), ...suggested(s),
+    sources: S.listSources(db).map((s) => ({ ...s, rules: S.rulesText(s, { browser: pol.browser }), unavailable: sourceUnavailable(db, s, true, pol.browser), restUntil: restUntil(db, s), ...suggested(s),
       ...(({ used, left, freeAt }) => ({ requestsToday: used, requestsLeft: left, freeAt: left ? null : freeAt(1) }))(requestUse(db, { sourceId: s.id, limit: s.policy.dailyCap })) })),
     events: S.listEvents(db, 30),
   };

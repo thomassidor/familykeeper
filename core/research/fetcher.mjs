@@ -154,6 +154,25 @@ export function requestUse(db, { sourceId = null, limit, now = Date.now() }) {
   return { used, limit, left, freeAt };
 }
 
+/** How many requests of the daily budget come back in each clock hour from now until all are free: [{ at: the hour's end, n }]. */
+export function requestsBack(db, { limit, now = Date.now() }) {
+  const HOUR = 36e5;
+  const rows = db.raw.prepare('SELECT at FROM source_requests WHERE at > ? ORDER BY at').all(new Date(now - DAY).toISOString())
+    .slice(-limit);   // over a limit that was lowered, the oldest free nothing when they turn 24 hours old
+  if (!rows.length) return [];
+  const end = (iso) => Math.floor((Date.parse(iso) + DAY) / HOUR) * HOUR + HOUR;
+  const out = [];
+  for (let h = Math.floor(now / HOUR) * HOUR + HOUR; h <= end(rows.at(-1).at); h += HOUR) out.push({ at: new Date(h).toISOString(), n: 0 });
+  for (const r of rows) out[(end(r.at) - Date.parse(out[0].at)) / HOUR].n++;
+  return out;
+}
+
+/** Every request ever made: how many, and on which days (UTC). */
+export function requestHistory(db) {
+  const days = db.raw.prepare('SELECT substr(at, 1, 10) day, COUNT(*) requests FROM source_requests GROUP BY day ORDER BY day').all().map((d) => ({ ...d }));
+  return { requests: days.reduce((n, d) => n + d.requests, 0), days };
+}
+
 /**
  * When a source's pause after a round ends for this task, or null. The pause runs from the source's last
  * request in an earlier round (or, for a task outside a round, by another task); requests outside a task
