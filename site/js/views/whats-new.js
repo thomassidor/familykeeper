@@ -41,6 +41,7 @@ export function newsLine(x) {
 // what someone wrote to you (core/notices.mjs)
 const NOTICE = {
   reply: (v) => th('{by} answered you about {what}', v), comment: (v) => th('{by} wrote a comment on {title}', { by: v.by, title: v.what }), ask: (v) => th('{by} asks you about {what}', v),
+  'photo-added': (v) => th('{by} put your photo on the site: {what}', v), 'photo-kept': (v) => th('{by} did not add your photo {what}', v),
   answer: (v) => th('{by} followed your suggestion about {what}', v), kept: (v) => th('{by} looked at your suggestion about {what} and left it as it is', v),
 };
 /** Fill `box` with what is there for the reader; it is taken away when there is nothing. onlyNew: not what was seen. */

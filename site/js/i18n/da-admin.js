@@ -1110,4 +1110,7 @@ export default {
   'Only the site\'s owner can do that.': 'Det kan kun sidens ejer.',
   'This is the site\'s owner. Only they can change how they sign in.': 'Dette er sidens ejer. Kun de kan ændre, hvordan de logger ind.',
   'Choose a password first (Your account): your personal code would stop working too.': 'Vælg først en adgangskode (Din konto): din personlige kode ville også holde op med at virke.',
+  // Photos viewers send
+  'sent a photo': 'sendte et billede',
+  'left out a photo someone sent': 'udelod et billede, som en havde sendt',
 };

@@ -3,7 +3,7 @@
 import { html, debounce, tidy, dayAndTime, t, th, tn, plural } from '../util.js';
 import { N_, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
-import { api, isLive, isAdmin, whoAmI } from '../api.js';
+import { api, isLive, isAdmin, whoAmI, canEdit, mayRemoveFile } from '../api.js';
 import { reloadTree } from '../app.js';
 
 // the server reads English and Danish month names and words (core/person-fields.mjs parseDate)
@@ -529,11 +529,9 @@ export async function openHistory(p, opener) {
 const ACCEPT = '.jpg,.jpeg,.png,.gif,.webp,.mp4,.m4v,.mov,.webm,.ogv,.mp3,.m4a,.wav,.ogg,.pdf,.txt';
 const sizeText = (n) => (n > 1048576 ? `${(n / 1048576).toLocaleString(dateLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(n / 1024))} kB`);
 const myActor = () => `user:${whoAmI().userId}`;
-/** Whether the signed-in person may change or remove a file: an admin, or whoever added it. */
-export const mayChangeFile = (m) => isAdmin() || (m?.origin === 'upload' && m.uploadedByActor && m.uploadedByActor === myActor());
 
 /** A list of people (chips) with a search to add more. Returns { get() } with their ids. */
-function peoplePicker(root, ids, label) {
+export function peoplePicker(root, ids, label) {
   let list = [...new Set(ids)];
   root.innerHTML = String(html`<div class="pe-field"><span>${label}</span><ul class="pp-chips"></ul>
     <input type="search" class="pp-find" autocomplete="off" placeholder="${t('Add someone: type a name')}" aria-label="${t('Add a person')}">
@@ -562,20 +560,22 @@ function peoplePicker(root, ids, label) {
 
 /**
  * Add photos, films, recordings or documents (several files at once): to a person, or, without `p`, photos
- * of anybody (or nobody anyone knows yet) from the Photos page, into `album` when one is given.
+ * of anybody (or nobody anyone knows yet) from the Photos page, into `album` when one is given. A viewer's photos
+ * are sent instead: they wait until a contributor puts them on the site (core/offers.mjs).
  */
 export function openAddMedia(p, opener, { album = null } = {}) {
   const after = p ? `#/person/${encodeURIComponent(p.id)}` : album ? `#/photos?src=site/${encodeURIComponent(album)}` : '#/photos?sort=latest';
-  const albums = p ? [] : D.ownAlbums();
-  modal(p ? t('Add photos or files for {name}', { name: D.displayName(p) }) : t('Add photos'), html`<form class="pe-form pm-form" novalidate>
-      <label class="pe-field"><span>${t('Files')}</span><input type="file" name="files" multiple accept="${ACCEPT}">
-        <small class="muted">${t('Photos, films, sound recordings and documents (PDF). Several at once is fine.')}</small></label>
+  const send = !canEdit();
+  const albums = p || send ? [] : D.ownAlbums();
+  modal(send ? (p ? t('Send photos of {name}', { name: D.displayName(p) }) : t('Send photos')) : p ? t('Add photos or files for {name}', { name: D.displayName(p) }) : t('Add photos'), html`<form class="pe-form pm-form" novalidate>
+      <label class="pe-field"><span>${t('Files')}</span><input type="file" name="files" multiple accept="${send ? '.jpg,.jpeg,.png,.gif,.webp' : ACCEPT}">
+        <small class="muted">${send ? t('Several at once is fine. Someone who looks after the site sees them first, and puts them on.') : t('Photos, films, sound recordings and documents (PDF). Several at once is fine.')}</small></label>
       <ol class="pm-files"></ol>
       <div class="pm-people"></div>
-      ${p ? '' : html`<p class="muted small">${t('Nobody you know? Leave it empty: the photos are shown under “Nobody named”, where someone else may know.')}</p>`}
+      ${p || send ? '' : html`<p class="muted small">${t('Nobody you know? Leave it empty: the photos are shown under “Nobody named”, where someone else may know.')}</p>`}
       ${albums.length ? html`<label class="pe-field"><span>${t('Album')}</span><select name="album"><option value="">${t('No album')}</option>${albums.map((a) => html`<option value="${a.id}" ${a.id === album ? 'selected' : ''}>${a.title}</option>`)}</select></label>` : ''}
       <div class="pe-out" aria-live="polite"></div>
-      <div class="pe-actions"><button type="submit" class="btn btn-primary">${t('Add')}</button><button type="button" class="btn pe-cancel">${t('Cancel')}</button></div>
+      <div class="pe-actions"><button type="submit" class="btn btn-primary">${send ? t('Send') : t('Add')}</button><button type="button" class="btn pe-cancel">${t('Cancel')}</button></div>
     </form>`, opener, (dlg, close) => {
     const form = dlg.querySelector('form'), out = dlg.querySelector('.pe-out'), listEl = form.querySelector('.pm-files');
     const picker = peoplePicker(form.querySelector('.pm-people'), p ? [p.id] : [], p ? t('Who is in them (or whose they are)') : t('Who is in them (optional)'));
@@ -602,16 +602,22 @@ export function openAddMedia(p, opener, { album = null } = {}) {
         r.state.textContent = t('adding…');
         const q = new URLSearchParams({ name: f.name, people: people.join(','), caption: r.caption, date: r.date, ...(form.elements.album?.value ? { album: form.elements.album.value } : {}) });
         try {
-          const res = await fetch(`api/media?${q}`, { method: 'PUT', body: f, credentials: 'same-origin' });
+          const res = await fetch(`api/${send ? 'offers' : 'media'}?${q}`, { method: 'PUT', body: f, credentials: 'same-origin' });
           const data = await res.json().catch(() => null);
           if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
-          r.state.textContent = t('✓ added'); ok++;
+          r.state.textContent = send ? t('✓ sent') : t('✓ added'); ok++;
         } catch (err) { r.state.innerHTML = String(html`<span class="dt-bad">${err.message}</span>`); }
+      }
+      if (ok === files.length && send) {
+        out.innerHTML = String(html`<p class="dt-ok">${tn(ok, 'Thank you! {n} photo is sent. You are told when it is on the site.', 'Thank you! {n} photos are sent. You are told when they are on the site.')}</p>`);
+        dlg.querySelector('.pe-actions').innerHTML = String(html`<button type="button" class="btn btn-primary pe-ok">${t('Close')}</button>`);
+        dlg.querySelector('.pe-ok').addEventListener('click', close);
+        return;
       }
       if (ok === files.length) { await done(dlg, close, after, tn(ok, 'Added {n} file.', 'Added {n} files.')); return; }
       out.innerHTML = String(html`<p>${t('{ok} of {total} added. The others are marked above.', { ok, total: files.length })}</p>`);
       dlg.querySelector('.pe-actions').innerHTML = String(html`<button type="button" class="btn btn-primary pe-ok">${t('Close')}</button>`);
-      dlg.querySelector('.pe-ok').addEventListener('click', async () => { close(); if (ok) await reloadTree(after); });
+      dlg.querySelector('.pe-ok').addEventListener('click', async () => { close(); if (ok && !send) await reloadTree(after); });
     });
   });
 }
@@ -619,7 +625,7 @@ export function openAddMedia(p, opener, { album = null } = {}) {
 /** Change or remove the files on a person that the signed-in person may change; or, without `p`, the one photo `m`. */
 export function openManageMedia(p, opener, { m: one = null } = {}) {
   const after = p ? `#/person/${encodeURIComponent(p.id)}` : D.photoHref(one.id);
-  const items = (p ? p.media || [] : [one]).filter((m) => m?.id && mayChangeFile(m));
+  const items = (p ? p.media || [] : [one]).filter((m) => m?.id);
   const icon = { video: '🎞', audio: '🎙', document: '📄' };
   modal(p ? t('Photos and files of {name}', { name: D.displayName(p) }) : t('Change this photo'), html`<div class="pm-manage">
       ${items.length ? html`<ol class="pm-list">${items.map((m, i) => html`<li class="pm-item" data-i="${i}">
@@ -628,9 +634,9 @@ export function openManageMedia(p, opener, { m: one = null } = {}) {
           <label class="pe-field"><span>${t('What it shows')}</span><textarea name="caption" rows="2" maxlength="2000">${m.caption || m.title || ''}</textarea></label>
           <label class="pe-field"><span>${t('When')}</span><input name="date" value="${m.taken?.raw || ''}" title="${t(DATE_HINT)}"></label>
           <div class="pm-people"></div>
-          <p class="pm-actions"><button class="btn btn-small btn-primary">${t('Save')}</button> <button type="button" class="btn btn-small btn-quiet pm-remove">${t('Remove')}</button>
+          <p class="pm-actions"><button class="btn btn-small btn-primary">${t('Save')}</button>${mayRemoveFile(m) ? html` <button type="button" class="btn btn-small btn-quiet pm-remove">${t('Remove')}</button>` : ''}
             <span class="muted small">${m.uploadedBy ? t('Added by {name}', { name: m.uploadedBy }) : ''}</span> <span class="pm-out small" aria-live="polite"></span></p>
-        </form></li>`)}</ol>` : html`<p class="muted">${t('There are no files here you can change. You can change the ones you added; an admin can change any.')}</p>`}
+        </form></li>`)}</ol>` : html`<p class="muted">${t('There are no files here.')}</p>`}
       <div class="pe-actions"><button type="button" class="btn btn-primary pe-cancel">${t('Close')}</button></div></div>`, opener, (dlg, close) => {
     let changed = false;
     dlg.querySelector('.pe-cancel').addEventListener('click', close);
@@ -649,7 +655,7 @@ export function openManageMedia(p, opener, { m: one = null } = {}) {
         } catch (err) { msg.innerHTML = String(html`<span class="dt-bad">${err.message}</span>`); }
         busy(form, false);
       });
-      li.querySelector('.pm-remove').addEventListener('click', async () => {
+      li.querySelector('.pm-remove')?.addEventListener('click', async () => {
         // a photo nobody is named in is in nobody's History, only in the change log
         const named = p || (m.tagged || []).length;
         if (!confirm(named ? t('Take "{title}" off the tree, from everyone it is on? You can undo it under Your changes.', { title: m.title || t('this file') }) : t('Take "{title}" off the site? An admin can put it back from the change log.', { title: m.title || t('this file') }))) return;

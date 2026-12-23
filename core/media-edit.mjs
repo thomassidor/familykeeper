@@ -92,8 +92,10 @@ export function addMedia(ed, path, info, peopleIds) {
   return entry;
 }
 
-/** Who may change or remove a file: an admin, or whoever uploaded it. */
-export const mayChangeMedia = (entry, who) => Boolean(entry && who && (who.role === 'admin' || (entry.origin === 'upload' && entry.uploadedByActor && entry.uploadedByActor === who.actor)));
+/** Who may correct what a file shows, when it is from and who is in it: contributors and admins. Each change is logged and can be undone. */
+export const mayCorrectMedia = (who) => who?.role === 'contributor' || who?.role === 'admin';
+/** Who may take a file off the site: an admin, or whoever uploaded it. */
+export const mayRemoveMedia = (entry, who) => Boolean(entry && who && (who.role === 'admin' || (entry.origin === 'upload' && entry.uploadedByActor && entry.uploadedByActor === who.actor)));
 
 /** The entry `id` as it is now (from the first person or family that has it), or null. */
 export const mediaEntry = (ed, id) => holders(ed, id)[0]?.entry || null;

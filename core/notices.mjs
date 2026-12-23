@@ -11,7 +11,7 @@
 //   ask(db, who, { to, photo | person, text, label })
 //   mailNotice(db, id, send)              the e-mail for one, when it is wanted
 //
-// kind: reply, comment, ask, answer (a suggestion was followed) or kept (it was not)
+// kind: reply, comment, ask, answer (a suggestion was followed) or kept (it was not), photo-added or photo-kept (a photo they sent)
 
 import { bad } from './tree-edit.mjs';
 import { mailSettings, sendMail } from './smtp.mjs';
@@ -80,7 +80,7 @@ export async function mailNotice(db, id, send = sendMail) {
   const url = (db.setting('site.url') || '').replace(/\/$/, '');
   const from = n.from_name || W.someone, title = db.setting('site.title') || W.familyTree;
   const lines = [W.hello(n.to_name), '', `${W.notice[n.kind](from, n.label)}:`, '', ...String(n.text || '').split('\n').map((l) => `  ${l}`)];
-  if (url) lines.push('', W.seeIt(`${url}/#/${n.subject_kind}/${encodeURIComponent(n.subject)}`));
+  if (url && n.kind !== 'photo-kept') lines.push('', W.seeIt(`${url}/#/${n.subject_kind}/${encodeURIComponent(n.subject)}`));
   lines.push('', '--', W.why(url));
   await send({ ...mail, to: n.email, subject: W.notice[n.kind](from, n.label), text: lines.join('\n'), fromName: title });
   return true;

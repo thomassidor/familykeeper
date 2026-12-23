@@ -403,7 +403,7 @@ function moreMenu(p) {
   const id = encodeURIComponent(p.id);
   return html`<details class="more-menu"><summary class="btn">${t('More')}</summary><div class="more-items">
     ${API.canEdit() ? html`<button type="button" data-add-relative>${t('Add relative')}</button>
-      ${(p.media || []).some(API.mayChangeFile) ? html`<button type="button" data-manage-media>${t('Change or remove files')}</button>` : ''}` : ''}
+      ${(p.media || []).some((m) => m?.id) ? html`<button type="button" data-manage-media>${t('Change or remove files')}</button>` : ''}` : ''}
     ${mayTalk() ? html`<button type="button" data-ask>${t('Ask someone about them')}</button>` : ''}
     <button type="button" data-print>${t('Print this page')}</button>
     <a href="#/book/${id}">${t('Family book')}</a>
@@ -468,7 +468,7 @@ export function renderPerson(app, id) {
           <a class="btn" href="#/tree/${encodeURIComponent(p.id)}">${t('View in tree')}</a>
           ${priv ? '' : html`<a class="btn" href="#/map?person=${encodeURIComponent(p.id)}">${t('Show on map')}</a>`}
           ${API.canEdit() ? html`<button type="button" class="btn" data-edit>${t('Edit details')}</button>
-            <button type="button" class="btn" data-add-media>${t('Add photos or files')}</button>` : ''}
+            <button type="button" class="btn" data-add-media>${t('Add photos or files')}</button>` : API.canSend() ? html`<button type="button" class="btn" data-add-media>${t('Send photos')}</button>` : ''}
           ${mayTalk() && !API.isAdmin() ? html`<button type="button" class="btn" data-suggest>${t('Something wrong?')}</button>` : ''}
           ${moreMenu(p)}
         </div>
@@ -555,10 +555,10 @@ export function renderPerson(app, id) {
   for (const b of app.querySelectorAll('[data-suggest]')) b.addEventListener('click', async () => (await import('./talk.js')).openSuggest(about, b));
   const load = () => import('./person-edit.js');
   app.querySelector('[data-history]')?.addEventListener('click', async (e) => { const b = e.currentTarget; (await load()).openHistory(p, b); });
+  app.querySelector('[data-add-media]')?.addEventListener('click', async (e) => { const b = e.currentTarget; (await load()).openAddMedia(p, b); });
   if (API.canEdit()) {
     app.querySelector('[data-edit]')?.addEventListener('click', async (e) => (await load()).openEditPerson(p, e.currentTarget));
     app.querySelector('[data-add-relative]')?.addEventListener('click', async (e) => (await load()).openAddRelative(p, e.currentTarget));
-    app.querySelector('[data-add-media]')?.addEventListener('click', async (e) => (await load()).openAddMedia(p, e.currentTarget));
     app.querySelector('[data-manage-media]')?.addEventListener('click', async (e) => (await load()).openManageMedia(p, e.currentTarget));
   }
   document.title = `${D.displayName(p)} · ${document.body.dataset.siteTitle || t('Family tree')}`;

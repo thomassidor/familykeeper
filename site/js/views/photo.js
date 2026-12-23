@@ -35,7 +35,7 @@ export function renderPhoto(app, key) {
       ${mark ? html`<a class="btn" href="${D.photoHref(key)}/who">${t('Mark who is in this photo')}</a>` : ''}
       ${talkTo ? html`<button type="button" class="btn" data-ask>${t('Ask someone about it')}</button>` : ''}
       ${talkTo && !API.isAdmin() ? html`<button type="button" class="btn" data-suggest>${t('Something wrong?')}</button>` : ''}
-      <button type="button" class="btn" data-change hidden>${t('Change or remove')}</button>
+      <button type="button" class="btn" data-change hidden>${API.mayRemoveFile(m) ? t('Change or remove') : t('Correct the text or date')}</button>
       ${edit ? html`<label class="pp-album"><span class="sr-only">${t('Put it in an album')}</span><select data-album><option value="">${t('Put it in an album…')}</option>
         ${others.map((a) => html`<option value="+${a.id}">${a.title}</option>`)}<option value="new">${t('New album…')}</option>
         ${inOwn.map((a) => html`<option value="-${a.id}">${t('Take it out of “{title}”', { title: a.title })}</option>`)}</select></label>` : ''}
@@ -61,9 +61,10 @@ export function renderPhoto(app, key) {
     try { await pe.changeAlbum(v.slice(1), v[0] === '+' ? { add: [key] } : { remove: [key] }, D.photoHref(key)); }
     catch (err) { out.innerHTML = String(html`<span class="dt-bad">${err.message}</span>`); e.target.value = ''; }
   });
-  if (edit && m.origin === 'upload') editing().then((pe) => {
+  // a photo that is only in an album from elsewhere is changed there
+  if (edit && m.id && (ph.on.length || m.origin === 'upload')) editing().then((pe) => {
     const b = $('[data-change]');
-    if (!b || !pe.mayChangeFile(m)) return;
+    if (!b) return;
     b.hidden = false;
     b.addEventListener('click', () => pe.openManageMedia(null, b, { m }));
   });

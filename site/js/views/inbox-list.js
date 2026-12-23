@@ -3,6 +3,7 @@ import { html, t, tn } from '../util.js';
 
 const LABEL = {
   suggestions: (n) => tn(n, '{n} suggestion from someone in the family', '{n} suggestions from the family'),
+  offers: (n) => tn(n, '{n} photo from the family to look at', '{n} photos from the family to look at'),
   claims: (n) => tn(n, '{n} person says who they are in the tree', '{n} people say who they are in the tree'),
   research: (n) => tn(n, '{n} question from the research', '{n} questions from the research'),
   decided: (n) => tn(n, '{n} decision an agent made, to confirm', '{n} decisions an agent made, to confirm'),

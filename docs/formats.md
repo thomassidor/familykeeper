@@ -69,6 +69,10 @@ wedding anniversaries); a new one is made on request (`user.calendar.renew`), an
 --no-secrets` leaves it out. Each round of the weekly e-mail is a `digest.sent` row (or
 `digest.failed`, when nothing could be sent) with how many were sent.
 
+**`offers`**: photos viewers sent (`path` under `media/waiting/`, `caption`, `date`, `people` as a JSON list of ids, who and when, `status` open, added or
+declined). Accepted, the file becomes an ordinary upload; declined, it moves to `media/removed/waiting/`. Audit rows: `offer.add`, `offer.decline`,
+and `media.add` for one that was accepted.
+
 ## GEDCOM
 
 GEDCOM 5.5 and 5.5.1, in UTF-8, UTF-16, ANSEL, CP437 or Windows-1252 (read from the `CHAR` line).
