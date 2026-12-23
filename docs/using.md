@@ -130,7 +130,7 @@ says who it is. Other files (films, documents) belong to at least one person.
 **Send or copy the link** there gives an address to send to someone; they sign in to see it.
 
 **Albums.** Contributors make them on **Photos → New album**. **Choose photos** marks several to put in an album or take out; one photo
-at a time also works on the photo's page. An album can hold any photo on the site. Its name and text are changed by whoever made it, or an
+at a time also works on the photo's page. The page also says where the photo comes from and why it is on the site. An album can hold any photo on the site. Its name and text are changed by whoever made it, or an
 admin. Removing an album leaves its photos.
 
 For a whole folder at once, see [setup.md, step 6](setup.md#6-bring-your-photos).

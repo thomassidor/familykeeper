@@ -177,7 +177,7 @@ export function createService(dbFile) {
       }
     }
     return {
-      photo: { ...p, bytes: undefined, exif: catalog.exifOf(p), sourceTaggedNames: p.sourceTagged.map((id) => ({ id, name: name(id) })) },
+      photo: { ...p, bytes: undefined, addedAt: p.uploadedAt || db.raw.prepare('SELECT updated_at FROM files WHERE path = ?').get(p.local)?.updated_at || null, exif: catalog.exifOf(p), sourceTaggedNames: p.sourceTagged.map((id) => ({ id, name: name(id) })) },
       dating: r, tags, manual: set?.source === 'rejected' ? null : set,
       run: run && { id: run.id, at: run.created_at, model: run.model, promptVersion: run.prompt_version, observations: run.observations, usage: run.usage },
       runs: db.runsFor(key),

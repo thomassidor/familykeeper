@@ -4,6 +4,7 @@ import { html, t, th } from '../util.js';
 import { N_, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
 import { api } from '../api.js';
+import { originPanel } from '../photo-origin.js';
 import { aiSetup } from './admin-ai.js';
 
 const STRENGTH_LABEL = { hard: N_('fact'), decisive: N_('decisive'), strong: N_('strong'), medium: N_('medium'), weak: N_('weak') };
@@ -50,6 +51,7 @@ export async function renderAdminPhoto(app, key, { admin = true } = {}) {
         <div class="ap-stagewrap"><div class="ap-stage"><img src="${src}" alt="" draggable="false"><div class="ap-boxes" aria-label="${t('People placed in the photo')}"></div></div></div>
         <div class="ap-editor panel" aria-live="polite"></div>
         <div class="ap-people panel"></div>
+        ${D.photoByKey(key) ? html`<div class="panel">${originPanel(D.photoByKey(key), { addedAt: detail.photo.addedAt })}</div>` : ''}
       </div>
       ${admin ? html`<div class="ap-right">
         <div class="ap-date panel"></div>
