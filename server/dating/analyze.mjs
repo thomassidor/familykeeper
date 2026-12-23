@@ -149,7 +149,7 @@ export function normalizeObservations(obs, refs, size) {
     }
   }
   obs.refs = refs;
-  obs.imageSize = size;
+  obs.imageSize = size ? { width: size.width, height: size.height } : null;   // never the image itself, which prepareImage gives with its size
   return obs;
 }
 

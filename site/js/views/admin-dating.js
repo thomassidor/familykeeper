@@ -275,23 +275,27 @@ export async function renderAdminDating(app, params) {
     if (status.ai?.backend === 'claude-code' ? !confirm(tn(todo.length, 'Send {n} photo to Claude ({model}) for analysis?\nThis counts towards the limits of the Claude plan the server is signed in to.', 'Send {n} photos to Claude ({model}) for analysis?\nThis counts towards the limits of the Claude plan the server is signed in to.', { model: status.model }))
       : !confirm(tn(todo.length, 'Send {n} photo to the Claude API ({model}) for analysis?\nThis costs roughly $0.05–0.20 per photo.', 'Send {n} photos to the Claude API ({model}) for analysis?\nThis costs roughly $0.05–0.20 per photo.', { model: status.model }))) return;
     busy = true; stop = false; render();
-    let n = 0, failed = 0;
-    for (const ph of todo) {
-      if (stop) break;
-      $('.adm-progress').textContent = t('Analysing {n} of {total}…', { n: ++n, total: todo.length });
-      try { await api(`/api/admin/photos/${encodeURIComponent(ph.key)}/analyze`, { method: 'POST' }); }
-      catch (e) {
-        failed++;
-        $('.adm-progress').textContent = e.message;
-        if (e.data?.setup) break;
+    let n = 0, failed = 0, why = '';
+    // an error with data is the server's own answer; one without means that it did not answer (it is down or restarting)
+    const said = (e) => (e.data ? e.message : t('The server did not answer. Wait a minute, then start again.'));
+    try {
+      for (const ph of todo) {
+        if (stop) break;
+        $('.adm-progress').textContent = t('Analysing {n} of {total}…', { n: ++n, total: todo.length });
+        try { await api(`/api/admin/photos/${encodeURIComponent(ph.key)}/analyze`, { method: 'POST' }); }
+        catch (e) {
+          failed++;
+          $('.adm-progress').textContent = said(e);
+          if (e.data?.setup || !e.data) { why = said(e); break; }
+        }
+        photos = await api('/api/admin/photos');
+        render();
       }
-      photos = await api('/api/admin/photos');
-      render();
-    }
+      D.applyOverlay(await api('/api/overlay'));
+    } catch (e) { why ||= said(e); }
     busy = false;
-    $('.adm-progress').textContent = `${[t('{n} analysed', { n: n - failed }), failed ? t('{n} failed', { n: failed }) : ''].filter(Boolean).join(', ')}${stop ? ` ${t('(stopped)')}` : ''}.`;
-    D.applyOverlay(await api('/api/overlay'));
     render();
+    $('.adm-progress').textContent = `${[t('{n} analysed', { n: n - failed }), failed ? t('{n} failed', { n: failed }) : ''].filter(Boolean).join(', ')}${stop ? ` ${t('(stopped)')}` : ''}.${why ? ` ${why}` : ''}`;
   });
   render();
 }

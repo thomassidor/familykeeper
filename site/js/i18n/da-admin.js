@@ -236,6 +236,7 @@ export default {
   '{n} analysed': '{n} analyseret',
   '{n} failed': '{n} mislykkedes',
   '(stopped)': '(stoppet)',
+  'The server did not answer. Wait a minute, then start again.': 'Serveren svarede ikke. Vent et minut, og start så igen.',
 
   // admin-places.js
   'set by hand': 'sat i hånden',
