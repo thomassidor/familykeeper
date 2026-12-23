@@ -498,6 +498,13 @@ export function albumSets() {
   return Object.entries(T.albums && typeof T.albums === 'object' ? T.albums : {}).map(([id, a]) => ({ id, ...a, albums: arr(a?.albums) }));
 }
 
+/** The albums made on this site (core/albums.mjs), without the photos nobody is named in. */
+export const ownAlbums = () => (albumSets().find((s) => s.id === 'site')?.albums || []).filter((a) => a.id !== 'loose');
+/** The page of one photo (views/photo.js). */
+export const photoHref = (key) => `#/photo/${encodeURIComponent(key)}`;
+/** One photo of allPhotos() by its key (mediaKey), or null. */
+export const photoByKey = (key) => photosByKey().get(key) || null;
+
 let photoIdx = null, photoIdxKeys = null, photoIdxVersion = -1;
 /**
  * Every photo in the tree once, from people's pages and from the photo albums (photos nobody is
@@ -512,13 +519,13 @@ export function allPhotos() {
     if (!m?.local || (m.kind && m.kind !== 'photo') || m.notAPhoto) return;
     const key = mediaKey(m) || m.local;
     let ph = map.get(key);
-    if (!ph) map.set(key, ph = { m, key, album, on: [] });
-    else if (album && !ph.album) ph.album = album;
+    if (!ph) map.set(key, ph = { m, key, album, albums: album ? [album] : [], on: [] });
+    else if (album) { ph.album ||= album; if (!ph.albums.some((a) => a.set === album.set && a.id === album.id)) ph.albums.push(album); }
     if (on && !ph.on.includes(on)) ph.on.push(on);
   };
   // a person's copy first: edits on the site are made there
   for (const p of Object.values(T.people)) if (!isPrivate(p)) for (const m of photos(p)) add(m, null, p.id);
-  for (const s of albumSets()) for (const a of s.albums) for (const m of arr(a.photos)) add(m, { set: s.id, id: a.id, title: a.title || a.id }, null);
+  for (const s of albumSets()) for (const a of s.albums) for (const m of arr(a.photos)) add(m, s.id === 'site' && a.id === 'loose' ? null : { set: s.id, id: a.id, title: a.title || a.id }, null);
   photoIdx = [...map.values()];
   photoIdxKeys = map;
   photoIdxVersion = dataVersion;

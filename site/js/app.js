@@ -34,7 +34,8 @@ const VIEWS = {
   account: { load: () => import('./views/account.js') },
   relationship: { load: () => import('./views/relationship.js') },
   faces: { load: () => import('./views/faces.js') },
-  photo: { load: () => import('./views/admin-photo.js'), admin: true },
+  photo: { load: () => import('./views/photo.js') },
+  markPhoto: { load: () => import('./views/admin-photo.js'), admin: true },
 };
 const loaded = new Map();   // view -> its module, once it and its texts are in
 async function loadView(key) {
@@ -91,7 +92,8 @@ function page({ parts, params }) {
     case 'account': return { view: 'account', draw: (v) => v.renderAccount(app), title: t('Your account') };
     case 'relationship': return { view: 'relationship', draw: (v) => v.renderRelationship(app, params), title: t('How are they related?') };
     case 'faces': return { view: 'faces', draw: (v) => v.renderFaces(app), title: t('Who is this?') };
-    case 'photo': return API.canEdit() ? { view: 'photo', draw: (v) => v.renderAdminPhoto(app, arg, { admin: false }), title: t('Photo') }
+    case 'photo': if (parts[2] !== 'who') return { view: 'photo', draw: (v) => v.renderPhoto(app, arg), title: t('Photo') };
+      return API.canEdit() ? { view: 'markPhoto', draw: (v) => v.renderAdminPhoto(app, arg, { admin: false }), title: t('Photo') }
       : { draw: notice(t('Contributors only'), t('Marking people in photos is for contributors and admins.')) };
     case 'admin': return { draw: () => renderAdmin(parts.slice(1), params) };
     default: return { draw: notice(t('Page not found'), html`<a href="#/">${t('Go to the start page')}</a>`), title: t('Page not found') };

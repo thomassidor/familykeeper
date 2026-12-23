@@ -557,18 +557,25 @@ function peoplePicker(root, ids, label) {
   return { get: () => [...list] };
 }
 
-/** Add photos, films, recordings or documents to a person (several files at once). */
-export function openAddMedia(p, opener) {
-  modal(t('Add photos or files for {name}', { name: D.displayName(p) }), html`<form class="pe-form pm-form" novalidate>
+/**
+ * Add photos, films, recordings or documents (several files at once): to a person, or, without `p`, photos
+ * of anybody (or nobody anyone knows yet) from the Photos page, into `album` when one is given.
+ */
+export function openAddMedia(p, opener, { album = null } = {}) {
+  const after = p ? `#/person/${encodeURIComponent(p.id)}` : album ? `#/photos?src=site/${encodeURIComponent(album)}` : '#/photos?sort=latest';
+  const albums = p ? [] : D.ownAlbums();
+  modal(p ? t('Add photos or files for {name}', { name: D.displayName(p) }) : t('Add photos'), html`<form class="pe-form pm-form" novalidate>
       <label class="pe-field"><span>${t('Files')}</span><input type="file" name="files" multiple accept="${ACCEPT}">
         <small class="muted">${t('Photos, films, sound recordings and documents (PDF). Several at once is fine.')}</small></label>
       <ol class="pm-files"></ol>
       <div class="pm-people"></div>
+      ${p ? '' : html`<p class="muted small">${t('Nobody you know? Leave it empty: the photos are shown under “Nobody named”, where someone else may know.')}</p>`}
+      ${albums.length ? html`<label class="pe-field"><span>${t('Album')}</span><select name="album"><option value="">${t('No album')}</option>${albums.map((a) => html`<option value="${a.id}" ${a.id === album ? 'selected' : ''}>${a.title}</option>`)}</select></label>` : ''}
       <div class="pe-out" aria-live="polite"></div>
       <div class="pe-actions"><button type="submit" class="btn btn-primary">${t('Add')}</button><button type="button" class="btn pe-cancel">${t('Cancel')}</button></div>
     </form>`, opener, (dlg, close) => {
     const form = dlg.querySelector('form'), out = dlg.querySelector('.pe-out'), listEl = form.querySelector('.pm-files');
-    const picker = peoplePicker(form.querySelector('.pm-people'), [p.id], t('Who is in them (or whose they are)'));
+    const picker = peoplePicker(form.querySelector('.pm-people'), p ? [p.id] : [], p ? t('Who is in them (or whose they are)') : t('Who is in them (optional)'));
     dlg.querySelector('.pe-cancel').addEventListener('click', close);
     const input = form.querySelector('[name=files]');
     input.addEventListener('change', () => {
@@ -583,14 +590,14 @@ export function openAddMedia(p, opener) {
       const files = [...input.files];
       if (!files.length) { out.innerHTML = String(html`<p class="dt-bad">${t('Choose one or more files first.')}</p>`); return; }
       const people = picker.get();
-      if (!people.length) { out.innerHTML = String(html`<p class="dt-bad">${t('Say who is in them: at least one person.')}</p>`); return; }
+      if (p && !people.length) { out.innerHTML = String(html`<p class="dt-bad">${t('Say who is in them: at least one person.')}</p>`); return; }
       const rows = [...listEl.querySelectorAll('.pm-file')].map((li) => ({ caption: li.querySelector('[name=caption]').value, date: li.querySelector('[name=date]').value, state: li.querySelector('.pm-state') }));
       busy(form, true); out.innerHTML = '';
       let ok = 0;
       for (let i = 0; i < files.length; i++) {
         const f = files[i], r = rows[i];
         r.state.textContent = t('adding…');
-        const q = new URLSearchParams({ name: f.name, people: people.join(','), caption: r.caption, date: r.date });
+        const q = new URLSearchParams({ name: f.name, people: people.join(','), caption: r.caption, date: r.date, ...(form.elements.album?.value ? { album: form.elements.album.value } : {}) });
         try {
           const res = await fetch(`api/media?${q}`, { method: 'PUT', body: f, credentials: 'same-origin' });
           const data = await res.json().catch(() => null);
@@ -598,19 +605,20 @@ export function openAddMedia(p, opener) {
           r.state.textContent = t('✓ added'); ok++;
         } catch (err) { r.state.innerHTML = String(html`<span class="dt-bad">${err.message}</span>`); }
       }
-      if (ok === files.length) { await done(dlg, close, `#/person/${encodeURIComponent(p.id)}`, tn(ok, 'Added {n} file.', 'Added {n} files.')); return; }
+      if (ok === files.length) { await done(dlg, close, after, tn(ok, 'Added {n} file.', 'Added {n} files.')); return; }
       out.innerHTML = String(html`<p>${t('{ok} of {total} added. The others are marked above.', { ok, total: files.length })}</p>`);
       dlg.querySelector('.pe-actions').innerHTML = String(html`<button type="button" class="btn btn-primary pe-ok">${t('Close')}</button>`);
-      dlg.querySelector('.pe-ok').addEventListener('click', async () => { close(); if (ok) await reloadTree(`#/person/${encodeURIComponent(p.id)}`); });
+      dlg.querySelector('.pe-ok').addEventListener('click', async () => { close(); if (ok) await reloadTree(after); });
     });
   });
 }
 
-/** Change or remove the files on a person that the signed-in person may change. */
-export function openManageMedia(p, opener) {
-  const items = (p.media || []).filter((m) => m?.id && mayChangeFile(m));
+/** Change or remove the files on a person that the signed-in person may change; or, without `p`, the one photo `m`. */
+export function openManageMedia(p, opener, { m: one = null } = {}) {
+  const after = p ? `#/person/${encodeURIComponent(p.id)}` : D.photoHref(one.id);
+  const items = (p ? p.media || [] : [one]).filter((m) => m?.id && mayChangeFile(m));
   const icon = { video: '🎞', audio: '🎙', document: '📄' };
-  modal(t('Photos and files of {name}', { name: D.displayName(p) }), html`<div class="pm-manage">
+  modal(p ? t('Photos and files of {name}', { name: D.displayName(p) }) : t('Change this photo'), html`<div class="pm-manage">
       ${items.length ? html`<ol class="pm-list">${items.map((m, i) => html`<li class="pm-item" data-i="${i}">
         <div class="pm-thumb">${m.kind === 'photo' || !m.kind ? html`<img src="${D.thumbUrl(m, 'sm')}" alt="" loading="lazy">` : html`<span aria-hidden="true">${icon[m.kind] || '📄'}</span>`}</div>
         <form class="pe-form pm-edit" novalidate>
@@ -623,11 +631,11 @@ export function openManageMedia(p, opener) {
       <div class="pe-actions"><button type="button" class="btn btn-primary pe-cancel">${t('Close')}</button></div></div>`, opener, (dlg, close) => {
     let changed = false;
     dlg.querySelector('.pe-cancel').addEventListener('click', close);
-    dlg.addEventListener('close', () => { if (changed) reloadTree(`#/person/${encodeURIComponent(p.id)}`); });
+    dlg.addEventListener('close', () => { if (changed) reloadTree(after); });
     dlg.querySelectorAll('.pm-item').forEach((li) => {
       const m = items[+li.dataset.i];
       const form = li.querySelector('form'), msg = li.querySelector('.pm-out');
-      const picker = peoplePicker(li.querySelector('.pm-people'), (m.tagged || [p.id]).filter((id) => D.person(id)), t('Who is in it'));
+      const picker = peoplePicker(li.querySelector('.pm-people'), (m.tagged || (p ? [p.id] : [])).filter((id) => D.person(id)), t('Who is in it'));
       const url = `/api/media?id=${encodeURIComponent(m.id)}`;
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -647,3 +655,44 @@ export function openManageMedia(p, opener) {
     });
   });
 }
+
+/** Make an album, or change the name and text of `album` (or remove it). `add`: ids of photos to put in a new one. */
+export function openAlbum(album, opener, { add = [] } = {}) {
+  modal(album ? t('Change the album') : t('New album'), html`<form class="pe-form" novalidate>
+      <label class="pe-field"><span>${t('Name')}</span><input name="title" maxlength="120" value="${album?.title || ''}" placeholder="${t('e.g. A week at the lake, 1958')}" required></label>
+      <label class="pe-field"><span>${t('About it (optional)')}</span><textarea name="about" rows="3" maxlength="2000">${album?.about || ''}</textarea></label>
+      <div class="pe-out" aria-live="polite"></div>
+      <div class="pe-actions"><button type="submit" class="btn btn-primary">${album ? t('Save') : t('Make the album')}</button><button type="button" class="btn pe-cancel">${t('Cancel')}</button>
+        ${album ? html`<button type="button" class="btn btn-quiet pe-remove">${t('Remove the album')}</button>` : ''}</div></form>`, opener, (dlg, close) => {
+    const form = dlg.querySelector('form'), out = dlg.querySelector('.pe-out');
+    dlg.querySelector('.pe-cancel').addEventListener('click', close);
+    const send = async (fn, hash) => {
+      busy(form, true); out.innerHTML = '';
+      try { const r = await fn(); close(); await reloadTree(typeof hash === 'function' ? hash(r) : hash); }
+      catch (err) { out.innerHTML = String(html`<p class="dt-bad">${err.message}</p>`); busy(form, false); }
+    };
+    const href = (id) => `#/photos?src=site/${encodeURIComponent(id)}`;
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const body = { title: form.elements.title.value, about: form.elements.about.value };
+      send(async () => {
+        if (album) return api(`/api/albums/${encodeURIComponent(album.id)}`, { method: 'PATCH', body });
+        const r = await api('/api/albums', { method: 'POST', body });
+        if (add.length) await api(`/api/albums/${encodeURIComponent(r.album.id)}`, { method: 'PATCH', body: { add } });
+        return r;
+      }, (r) => href(r.album.id));
+    });
+    dlg.querySelector('.pe-remove')?.addEventListener('click', () => {
+      if (confirm(t('Remove the album “{title}”? Its photos stay on the site. An admin can put the album back.', { title: album.title }))) send(() => api(`/api/albums/${encodeURIComponent(album.id)}`, { method: 'DELETE' }), '#/photos');
+    });
+    form.elements.title.focus();
+  });
+}
+
+/** Put photos in an album or take them out, then draw the page again. */
+export async function changeAlbum(id, change, hash) {
+  await api(`/api/albums/${encodeURIComponent(id)}`, { method: 'PATCH', body: change });
+  await reloadTree(hash);
+}
+/** Whether the signed-in person may change an album's name or remove it: whoever made it, or an admin. */
+export const mayChangeAlbum = (a) => isAdmin() || Boolean(a?.byActor && a.byActor === myActor());

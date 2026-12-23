@@ -6,6 +6,9 @@
 //   uploadPath(name, sha)                 where an upload is kept: media/uploads/ab/abcdef012345-name.jpg
 //   addMedia(ed, vfs, entry, people)      put a stored file on those people; audit media.add
 //   updateMedia(ed, id, change)           caption, date, who is in it; audit media.update
+// A photo nobody is named in yet is on no one: its entry is in the tree's `loosePhotos` (core/albums.mjs)
+// until someone is named. Other files belong to somebody.
+//
 //   removeMedia(ed, vfs, id)              take it off everyone; the file moves to media/removed/; audit media.delete
 //   undoMedia(ed, vfs, row)               put back what a media.* row changed (core/revert.mjs)
 //
@@ -36,14 +39,16 @@ const LIMIT = { caption: 2000, date: 100 };
 
 /** The people and families whose media lists have the entry `id`, with the entry and its place. */
 function holders(ed, id) {
-  return ed.mediaHolders(id).map(({ kind, owner }) => {
+  const loose = (ed.doc('loosePhotos') || []).findIndex((m) => m?.id === id);
+  return [...ed.mediaHolders(id).map(({ kind, owner }) => {
     const x = kind === 'person' ? ed.person(owner) : ed.family(owner);
     const pos = (x?.media || []).findIndex((m) => m?.id === id);
     return pos < 0 ? null : { kind, owner, pos, entry: x.media[pos] };
-  }).filter(Boolean);
+  }).filter(Boolean), ...(loose < 0 ? [] : [{ kind: 'loose', owner: null, pos: loose, entry: ed.doc('loosePhotos')[loose] }])];
 }
 const people = (hs) => hs.filter((h) => h.kind === 'person').map((h) => h.owner);
 const put = (ed, kind, owner, fn) => {
+  if (kind === 'loose') { const l = fn(ed.doc('loosePhotos') || []); ed.setDoc('loosePhotos', l.length ? l : undefined); return; }
   const x = kind === 'person' ? ed.person(owner) : ed.family(owner);
   ed.putMedia(kind, owner, fn(x.media || []));
 };
@@ -57,9 +62,9 @@ function dateOf(v) {
   if (!s) return null;
   try { return { ...parseDate(s), origin: 'site' }; } catch (e) { throw bad(`The date: ${e.message}`); }
 }
-function checkPeople(ed, list) {
+function checkPeople(ed, list, kind) {
   const ids = [...new Set((Array.isArray(list) ? list : []).map(String).filter(Boolean))];
-  if (!ids.length) throw bad('Say who is in it, or whose it is: at least one person.');
+  if (!ids.length && kind !== 'photo') throw bad('Say whose it is: at least one person.');
   if (ids.length > 100) throw bad('At most 100 people on one file.');
   for (const id of ids) if (!ed.person(id)) throw bad(`There is no person ${id} in the tree.`, 404);
   return ids;
@@ -70,7 +75,7 @@ function checkPeople(ed, list) {
  * Returns the entry.
  */
 export function addMedia(ed, path, info, peopleIds) {
-  const ids = checkPeople(ed, peopleIds);
+  const ids = checkPeople(ed, peopleIds, info.kind);
   if (holders(ed, path).length) throw bad('That file is on the tree already.', 409);
   const caption = cleanText(info.caption, 'caption');
   const taken = dateOf(info.date) || (info.cameraDate ? { ...parseDate(info.cameraDate.slice(0, 10)), origin: 'camera' } : null);
@@ -82,6 +87,7 @@ export function addMedia(ed, path, info, peopleIds) {
     ...(info.name ? { fileName: String(info.name).slice(0, 200) } : {}),
   };
   for (const id of ids) put(ed, 'person', id, (m) => [...m, entry]);
+  if (!ids.length) put(ed, 'loose', null, (m) => [...m, entry]);
   ed.audit('media.add', 'media', path, { title: entry.title, kind: entry.kind, people: ids, names: ids.map((x) => nameOf(ed.person(x))), entry });
   return entry;
 }
@@ -108,14 +114,16 @@ export function updateMedia(ed, id, change, { reverts = null, exact = null } = {
     }
     if ('date' in change && cleanText(change.date, 'date') !== (before.taken?.raw || '')) { const d = dateOf(change.date); if (d) after.taken = d; else delete after.taken; }
   }
-  const ids = 'people' in change ? checkPeople(ed, change.people) : peopleBefore;
+  const ids = 'people' in change ? checkPeople(ed, change.people, before.kind || 'photo') : peopleBefore;
   after.tagged = ids;
   if (JSON.stringify(before) === JSON.stringify(after) && JSON.stringify(ids) === JSON.stringify(peopleBefore)) return { id, unchanged: true };
+  const loose = !ids.length && !hs.some((h) => h.kind === 'family');
   for (const h of hs) {
-    if (h.kind === 'person' && !ids.includes(h.owner)) put(ed, 'person', h.owner, (m) => m.filter((x) => x?.id !== id));
+    if (h.kind === 'loose' ? !loose : h.kind === 'person' && !ids.includes(h.owner)) put(ed, h.kind, h.owner, (m) => m.filter((x) => x?.id !== id));
     else put(ed, h.kind, h.owner, (m) => m.map((x) => (x?.id === id ? after : x)));
   }
   for (const pid of ids) if (!peopleBefore.includes(pid)) put(ed, 'person', pid, (m) => [...m, after]);
+  if (loose && !hs.some((h) => h.kind === 'loose')) put(ed, 'loose', null, (m) => [...m, after]);
   ed.audit('media.update', 'media', id, { title: after.title, before, after, peopleBefore, people: ids, names: ids.map((x) => nameOf(ed.person(x))), ...(reverts ? { reverts } : {}) });
   return { id, entry: after };
 }
@@ -163,8 +171,7 @@ export function undoMedia(ed, vfs, row, { reverts }) {
       vfs.remove(d.moved);
     }
     for (const h of d.holders || []) {
-      const x = h.kind === 'person' ? ed.person(h.owner) : ed.family(h.owner);
-      if (!x) continue;
+      if (h.kind !== 'loose' && !(h.kind === 'person' ? ed.person(h.owner) : ed.family(h.owner))) continue;
       put(ed, h.kind, h.owner, (m) => { const out = [...m]; out.splice(Math.min(h.pos, out.length), 0, d.entry); return out; });
     }
     ed.audit('media.add', 'media', id, { title: d.title, kind: d.entry.kind, people: people(d.holders || []), names: d.names, entry: d.entry, restored: true, reverts });

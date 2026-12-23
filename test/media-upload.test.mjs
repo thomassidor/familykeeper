@@ -116,3 +116,75 @@ test('undoing an upload takes it off again', () => {
     assert.ok(vfs.exists('media/removed/uploads/aa/x.txt'), 'kept, in case the undo is undone');
   });
 });
+
+test('photos nobody is named in, and albums made on the site', async (t) => {
+  const file = path.join(tmpdir('albums'), 'demo.fkdb');
+  const db = openDb(file);
+  loadDemo(db);
+  storeTree(db, { actor: 'cli' });
+  const { createAuth } = await import('../server/auth.mjs');
+  const auth = createAuth(db);
+  const code = {};
+  for (const [k, role] of [['viewer', 'viewer'], ['carl', 'contributor'], ['cleo', 'contributor'], ['admin', 'admin']]) code[k] = (await auth.addUser({ name: k, role })).code;
+  db.close();
+  const s = await startServer(file);
+  t.after(() => s.stop());
+  const who = {};
+  for (const k of Object.keys(code)) who[k] = await signIn(s.base, code[k]);
+  const call = async (as, method, p, body) => {
+    const raw = Buffer.isBuffer(body);
+    const r = await fetch(`${s.base}${p}`, { method, headers: { Cookie: who[as], ...(body && !raw ? { 'Content-Type': 'application/json' } : {}) }, body: raw ? body : body && JSON.stringify(body) });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  };
+  const site = async () => (await call('admin', 'GET', '/data/tree.json')).body.albums?.site?.albums || [];
+  const loose = async () => ((await site()).find((a) => a.id === 'loose')?.photos || []).map((m) => m.id);
+  const undo = async (action) => {
+    const { body } = await call('admin', 'GET', '/api/admin/log?limit=20');
+    const row = body.log.find((r) => r.action === action);
+    return call('admin', 'POST', `/api/revert/${row.id}`);
+  };
+  assert.deepEqual(await site(), []);
+
+  const up = await call('carl', 'PUT', '/api/media?name=who.jpg&caption=On+the+pier', jpegWithDate());
+  assert.equal(up.status, 200);
+  const id = up.body.entry.id;
+  assert.deepEqual(await loose(), [id]);
+  assert.equal((await call('carl', 'PUT', '/api/media?name=letter.pdf', Buffer.from('%PDF-1.4'))).status, 400);   // a document is somebody's
+
+  // naming someone puts it on them; taking the last name off makes it loose again
+  assert.equal((await call('carl', 'PATCH', `/api/media?id=${encodeURIComponent(id)}`, { people: ['I1'] })).status, 200);
+  assert.deepEqual(await loose(), []);
+  let tree = (await call('admin', 'GET', '/data/tree.json')).body;
+  assert.ok(tree.people.I1.media.some((m) => m.id === id));
+  assert.equal((await undo('media.update')).status, 200);
+  assert.deepEqual(await loose(), [id]);
+
+  // an album holds photos by id, wherever they are
+  const mine = tree.people.I1.media.find((m) => m.id !== id && m.local).id;
+  assert.equal((await call('viewer', 'POST', '/api/albums', { title: 'No' })).status, 403);
+  const a = (await call('carl', 'POST', '/api/albums', { title: 'The pier' })).body.album;
+  assert.equal((await call('cleo', 'POST', '/api/albums', { title: 'the PIER' })).status, 409);
+  assert.equal((await call('cleo', 'PATCH', `/api/albums/${a.id}`, { add: [id, mine] })).status, 200);
+  assert.equal((await call('cleo', 'PATCH', `/api/albums/${a.id}`, { add: ['nope'] })).status, 404);
+  assert.equal((await call('cleo', 'PATCH', `/api/albums/${a.id}`, { title: 'Mine now' })).status, 403);
+  const photos = async () => ((await site()).find((x) => x.id === a.id)?.photos || []).map((m) => m.id);
+  assert.deepEqual(await photos(), [id, mine]);
+
+  // a removed photo leaves the album, and comes back to it
+  assert.equal((await call('carl', 'DELETE', `/api/media?id=${encodeURIComponent(id)}`)).status, 200);
+  assert.deepEqual(await photos(), [mine]);
+  assert.equal((await undo('media.delete')).status, 200);
+  assert.deepEqual([await photos(), await loose()], [[id, mine], [id]]);
+
+  assert.equal((await call('cleo', 'DELETE', `/api/albums/${a.id}`)).status, 403);
+  assert.equal((await call('carl', 'DELETE', `/api/albums/${a.id}`)).status, 200);
+  assert.deepEqual(await photos(), []);
+  assert.equal((await undo('album.delete')).status, 200);
+  assert.deepEqual(await photos(), [id, mine]);
+  const next = (await call('carl', 'POST', '/api/albums', { title: 'Another' })).body.album;
+  assert.notEqual(next.id, a.id);
+
+  const news = (await call('viewer', 'GET', '/api/whats-new?days=2')).body.items;
+  assert.equal(news.find((x) => x.kind === 'file').files[0].id, id);
+  assert.deepEqual(news.filter((x) => x.kind === 'album').map((x) => x.title).sort(), ['Another', 'The pier']);
+});

@@ -81,7 +81,7 @@ export async function renderFaces(app) {
     if (!li) return;
     const f = byId.get(Number(li.dataset.id));
     if (e.target.closest('.fc-face')) {
-      if (canEdit()) { location.hash = `#/photo/${encodeURIComponent(f.key)}`; return; }
+      if (canEdit()) { location.hash = `#/photo/${encodeURIComponent(f.key)}/who`; return; }
       openLightbox([{ src: D.mediaUrl(f.photo), m: f.photo, title: f.photo.title || t('Photo'), caption: String(html`<strong class="lb-title">${f.photo.title || ''}</strong>`) }], 0, e.target.closest('.fc-face'));
       return;
     }

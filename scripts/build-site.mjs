@@ -160,8 +160,13 @@ for (const set of Object.values(obj(out.albums))) {
       const n = arr(m.tagged).filter((id) => out.people[id]);
       return { ...m, tagged: n };
     });
-    if (MODE === 'public') al.photos = al.photos.filter((m) => m.tagged.length && !m.tagged.some((id) => livingIds.has(id)));
+    if (MODE === 'public') {
+      al.photos = al.photos.filter((m) => m.tagged.length && !m.tagged.some((id) => livingIds.has(id)))
+        .map((m) => { const { uploadedBy, uploadedByActor, fileName, ...rest } = m; return m.origin === 'upload' ? rest : m; });
+      delete al.by; delete al.byActor;   // who made an album on the site names the family's own accounts
+    }
   }
+  if (MODE === 'public' && set?.albums) set.albums = arr(set.albums).filter((al) => al.photos.length);
 }
 
 // research working notes (open questions, negative searches) stay out of public builds;

@@ -23,6 +23,11 @@
   last visit. The weekly e-mail tells the same.
 - **The start page changes from day to day.** It shows the newest memories, photos and findings, and someone to meet: another ancestor each day, with their
   picture and a few lines about them.
+- **Every photo has its own page and address**, with who is in it, its albums and the comments, and a button that sends or copies the link. What's new
+  links to the photo a comment is about.
+- **Photos nobody can name.** Contributors add photos on the Photos page, also when nobody knows who is in them; they wait under *Nobody named*.
+- **Albums made on the site.** Give an album a name and a text, choose photos for it, or add new ones straight to it. Any photo can be in an album.
+- **Photos on a phone:** the search field stays, the other choices are behind **Filters**.
 
 ## 0.17.0 (2026-12-23)
 

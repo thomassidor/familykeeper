@@ -20,10 +20,11 @@ import { livingCutoff } from './research/policy.mjs';
 import { currentEvents, restoreEvents } from './person-events.mjs';
 import { undoMerge } from './merge-people.mjs';
 import { undoMedia } from './media-edit.mjs';
+import { undoAlbum } from './albums.mjs';
 import { dbVfs } from './vfs.mjs';
 import { undoMemory, memoryRow } from './memories.mjs';
 
-const TREE = new Set(['person.update', 'person.events', 'person.sources', 'person.add', 'person.link', 'person.unlink', 'person.delete', 'person.merge', 'person.parents', 'family.update', 'media.add', 'media.update', 'media.delete']);
+const TREE = new Set(['album.add', 'album.update', 'album.delete', 'person.update', 'person.events', 'person.sources', 'person.add', 'person.link', 'person.unlink', 'person.delete', 'person.merge', 'person.parents', 'family.update', 'media.add', 'media.update', 'media.delete']);
 const PHOTO = new Set(['photo.tag.add', 'photo.tag.update', 'photo.tag.delete', 'photo.date.set', 'photo.date.reject', 'photo.date.clear']);
 const PLACE = new Set(['place.set', 'place.reset']);
 const MEMORY = new Set(['memory.add', 'memory.edit', 'memory.delete', 'memory.restore']);
@@ -120,6 +121,11 @@ function treeRevert(db, ed, row, d, opts, lines) {
     case 'media.add': case 'media.update': case 'media.delete': {
       undoMedia(ed, dbVfs(db), row, opts);
       lines.push(`"${d.title || row.entity_id}": ${row.action === 'media.add' ? 'taken off the tree again' : row.action === 'media.update' ? 'back as it was' : 'back on the tree'}`);
+      return;
+    }
+    case 'album.add': case 'album.update': case 'album.delete': {
+      undoAlbum(ed, row, opts);
+      lines.push(`The album "${d.title || row.entity_id}": ${row.action === 'album.add' ? 'removed again' : row.action === 'album.update' ? 'back as it was' : 'back'}`);
       return;
     }
     case 'person.parents': {

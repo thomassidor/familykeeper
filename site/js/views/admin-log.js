@@ -7,7 +7,7 @@ import { api, isLive, roleName } from '../api.js';
 import { personChange, undoHtml, bindUndo } from './person-edit.js';
 import { reloadTree } from '../app.js';
 
-const KINDS = [['', N_('All changes')], ['person.', N_('People')], ['tree.', N_('The whole tree')], ['photo.', N_('Photos')], ['media.', N_('Files')], ['memory.', N_('Memories and comments')], ['user.', N_('Users')], ['auth.', N_('Sign-in and codes')],
+const KINDS = [['', N_('All changes')], ['person.', N_('People')], ['tree.', N_('The whole tree')], ['photo.', N_('Photos')], ['media.', N_('Files')], ['album.', N_('Albums')], ['memory.', N_('Memories and comments')], ['user.', N_('Users')], ['auth.', N_('Sign-in and codes')],
   ['settings.', N_('Settings')], ['files', N_('Data folder')], ['import.', N_('Imports')], ['research.', N_('Research')], ['place.', N_('Places on the map')], ['backup', N_('Backups')]];
 const ACTIONS = {
   'tree.store': N_('moved the tree into the database'), 'tree.store.file': N_('kept a research file'), 'tree.export': N_('exported the tree as GEDCOM'),
@@ -22,6 +22,7 @@ const ACTIONS = {
   'place.set': N_('placed on the map'), 'place.reset': N_('took off the map, to be looked up again'), 'place.geocode.done': N_('looked up places'),
   'duplicates.dismiss': N_('marked two people as not the same person'), 'checks.ok': N_('marked a check as right'),
   'media.add': N_('added a file'), 'media.update': N_('changed a file'), 'media.delete': N_('removed a file'),
+  'album.add': N_('made an album'), 'album.update': N_('changed an album'), 'album.delete': N_('removed an album'),
   'user.add': N_('added a user'), 'user.update': N_('changed a user'), 'user.disable': N_('turned off a user'), 'user.enable': N_('turned on a user'), 'user.code.reset': N_('made a new code for a user'), 'user.sign-in': N_('chose a user name and password'), 'user.sign-in.reset': N_('started the sign-in of a user over'), 'auth.setup': N_('signed in with a setup code'),
   'user.mail': N_('changed their weekly e-mail'), 'user.calendar.renew': N_('made a new calendar link'),
   'digest.sent': N_('sent the weekly e-mail'), 'digest.failed': N_('could not send the weekly e-mail'),
@@ -65,6 +66,7 @@ function describe(r) {
     const list = names.length > 4 ? t('{names} and {n} more', { names: names.slice(0, 4).join(', '), n: names.length - 4 }) : names.join(', ');
     return html`${d.restored ? t('put back a file') : what}: “${d.title || r.entity_id}”${names.length ? html` <span class="muted">(${list})</span>` : ''}`;
   }
+  if (r.entity === 'album') return html`${d.restored ? t('put back an album') : what}: “${d.title || r.entity_id}”`;
   if (r.entity === 'check') return html`${what}${d.text ? html`: <span class="muted">${d.text}</span>` : html`: <code>${r.entity_id}</code>`}`;
   if (r.entity === 'memory') {
     const about = d.kind === 'person'

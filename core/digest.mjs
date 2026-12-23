@@ -57,7 +57,8 @@ export function digestFor(db, { tree, user, now = new Date(), actorName = (a) =>
       const t = x.kind === 'added' ? (x.auto ? W.addedToTree(x.name) : W.added(x.by, x.name))
         : x.kind === 'found' ? W.found(x.name, x.count, x.titles[0])
         : x.kind === 'changed' ? W.changed(x.by, x.name)
-        : x.kind === 'file' ? W.file(x.by, x.fileKind === 'photo', x.title, (x.people || []).map(name).filter(Boolean))
+        : x.kind === 'file' ? W.file(x.by, x.fileKind === 'photo', x.title, (x.people || []).slice(0, 8).map(name).filter(Boolean), x.count)
+        : x.kind === 'album' ? W.album(x.by, x.title)
         : x.kind === 'memory' ? W.memory(x.by, x.about === 'person' ? x.name : null, x.text)
         : x.kind === 'named' ? W.named(x.by, x.name) : null;
       if (t) lines.push(`  ${t}`);
