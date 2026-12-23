@@ -1,8 +1,14 @@
 # Data formats
 
 Everything familykeeper knows lives in one SQLite file: the database. Inside it, a *data folder*
-holds files under paths like `sources/family.ged` or `media/photos/…`. The tree the site shows is
-built from those files every time one of them changes, in this order:
+holds files under paths like `sources/family.ged` or `media/photos/…`. The tree itself is in tables, and is changed on the
+site.
+
+**On a new site only some of these formats are used:** GEDCOM (once, to start with), research groups, and packs. Enrichment files, external
+trees, additions, corrections and adapters are for [a tree still built from files](data.md#a-tree-still-built-from-files): a database
+from before version 0.2.0, or one with adapters. The demo family is made from them too.
+
+Such a tree is built from its files every time one of them changes, in this order:
 
 1. **GEDCOM** (`sources/*.ged`, or the file named by the setting `pipeline.gedcom`).
 2. **Media files**: each `OBJE`/`FILE` in the GEDCOM is linked to a file in the data folder
@@ -15,7 +21,7 @@ built from those files every time one of them changes, in this order:
 Every file is checked before it is stored: a file that does not match its format is refused, with
 the reasons, and nothing changes. `familykeeper import … --dry-run` shows what a file would change.
 
-Once the tree is kept in the database (`familykeeper tree store`, see the README), steps 1 to 5 and
+Once the tree is kept in the database, as on every new site, steps 1 to 5 and
 the additions and corrections of step 6 no longer run: their result is stored as rows and changed on
 the site. Only the research groups and photo-dating results are still attached from the files, on
 every build. Files of the other kinds are then refused.

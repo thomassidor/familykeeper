@@ -6,8 +6,9 @@ in to, with updating and restoring a backup. This page is for what that one leav
 - [a machine with Node, without Docker](#on-a-machine-with-node);
 - [building the container yourself](#building-the-container-yourself), or running it [on a hosting platform](#on-a-hosting-platform);
 - a site [under a path of a domain](#under-a-path-of-a-domain), or [a public demo](#a-public-demo);
-- [settings for a site online](#settings-for-a-site-online), [backups that leave the machine](#backups-that-leave-the-machine)
-  and [the restore drill](#the-restore-drill).
+- [settings for a site online](#settings-for-a-site-online), and [the weekly e-mail](#the-weekly-e-mail);
+- [backups that leave the machine](#backups-that-leave-the-machine), [updating](#updating), and
+  [the restore drill](#the-restore-drill).
 
 `familykeeper …` stands for `npx familykeeper …` in familykeeper's folder, or with Docker for
 `docker compose exec familykeeper familykeeper …`.
@@ -157,17 +158,40 @@ docker run --rm --read-only --tmpfs /tmp --cap-drop ALL -p 127.0.0.1:5175:5175 \
 familykeeper config set site.url https://family.example.org   # links in e-mails and calendar feeds
 familykeeper config set site.title "The Example family"
 familykeeper config set site.locale da                          # the interface in Danish (the default is English)
-familykeeper config set research.remote 1                       # research from claude.ai and Claude Code anywhere, at <site.url>/mcp
 ```
 
-With `research.remote` on (not for a site under a path), the proxy must pass `/mcp`, `/oauth/…` and `/.well-known/oauth-…` through
+**Research from claude.ai** or from Claude Code on another machine ([research.md](research.md#from-claudeai-the-claude-apps-or-another-computer))
+needs `research.remote`. With it on (not for a site under a path), the proxy must pass `/mcp`, `/oauth/…` and `/.well-known/oauth-…` through
 like the rest of the site. Claude reaches them from Anthropic's servers, so they must be reachable from
 the internet, not only from a VPN. A research tool call can take a minute or two, waiting for an archive's
 next free slot.
 
-For the weekly e-mail, set `mail.host`, `mail.port`, `mail.user` and `mail.from`, then
-`familykeeper mail password` (it reads the password without showing it) and
-`familykeeper mail test you@example.org`. The README has the details.
+**Who is believed about a visitor's address.** After wrong passwords a visitor has to wait, so behind a proxy the server must
+know who is who. `--trust-proxy`, or `TRUST_PROXY`, says whose `X-Forwarded-For` to believe:
+
+| value | believed |
+|---|---|
+| `loopback` | a proxy on the same machine (the default) |
+| `private` | also the private networks: a proxy that reaches a container |
+| `none` | nobody |
+| a list of addresses, with commas | those |
+
+## The weekly e-mail
+
+It goes out through a mail account of yours, to everyone who asked for it under **Your account**:
+
+```sh
+familykeeper config set mail.host smtp.example.org
+familykeeper config set mail.user family@example.org    # the account; mail.from when the sender is another address
+familykeeper mail password                              # asks for the password, and keeps it as a secret
+familykeeper mail test you@example.org                  # sends a test
+familykeeper digest                                     # shows the e-mail as it would go out now
+```
+
+- The port is 587 with STARTTLS; for a server that wants TLS from the start (port 465), set `mail.secure` to `tls`. `mail.port` sets another.
+- `site.url` must be set, for the links in it.
+- It goes out on Sundays at 8, server time: `digest.day` (0 is Sunday) and `digest.hour` change that. A week with nothing to tell sends nothing.
+- The password can only be set on the command line, never on the site.
 
 ## Backups that leave the machine
 

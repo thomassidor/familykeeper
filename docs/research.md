@@ -1,0 +1,254 @@
+# Research by Claude
+
+familykeeper can let Claude look for your family in archives: parish registers, censuses, emigration records. It works in **rounds**. A
+round takes a few questions from a plan, gives each to a research agent, and brings back findings with their sources. The rules are kept
+by the program around the agents, not left to them.
+
+- [How it works](#how-it-works)
+- [The first round](#the-first-round)
+- [What waits for you](#what-waits-for-you)
+- [How findings are checked](#how-findings-are-checked)
+- [The plan](#the-plan)
+- [Archives and their rules](#archives-and-their-rules)
+- [Rounds on a schedule](#rounds-on-a-schedule)
+- [From claude.ai, the Claude apps, or another computer](#from-claudeai-the-claude-apps-or-another-computer)
+- [Settings](#settings), and [commands](#commands)
+- [A single task without rounds](#a-single-task-without-rounds)
+
+## How it works
+
+| word | meaning |
+|---|---|
+| **area** | a part of the family history with questions of its own, such as one branch |
+| **lead** | one question that records can answer, small enough for one task: *Find the baptism of Thomas Hartwell, Bristol, about 1842* |
+| **round** | a few leads worked on at the same time, one agent each |
+| **finding** | what a record says about a person, with its source and how sure it is: *confirmed*, *probable* or *possible* |
+| **tree fix** | a proposed correction to the tree, which waits for you |
+
+What always holds:
+
+- **Only you change the tree.** A finding shows on the person's page; the tree changes when you approve a tree fix.
+- **No research about living people.** Someone born less than 100 years ago with no death recorded counts as possibly living.
+- **Archives are treated politely.** Each one's limits hold for all agents together, and every request is logged.
+- **Agents never** sign in, type a password, accept terms or solve a CAPTCHA.
+- **Other people's trees are only a hint.** A finding that rests on them is never more than *possible*, and proposes no tree fix.
+
+You need Claude, in one of two ways: **Claude Code** on a Claude plan, which is what the rest of this page assumes, or the **Claude API**, paid by
+use (`familykeeper research round --runner api`, or the button on Admin → Research).
+
+## The first round
+
+This is for Claude Code on the computer that has the database. Is the site online, or do you use claude.ai? Do step 1 there, then see
+[further down](#from-claudeai-the-claude-apps-or-another-computer).
+
+1. **Add the archives of your region**, with their rules. The packs are `general`, `dk` (Denmark) and `pl` (Poland):
+
+   ```sh
+   familykeeper research pack general
+   ```
+
+   Other sites can be used too; a new one starts with careful limits.
+
+2. **Install the agents** in the folder you will start Claude Code in, and give Claude Code the tools:
+
+   ```sh
+   familykeeper research agents
+   claude mcp add familykeeper -- node /path/to/familykeeper/bin/familykeeper.mjs mcp --db /path/to/family.fkdb
+   ```
+
+   The agents go in `.claude/agents` next to `familykeeper.json`, or in the current folder without one. They have only the research tools: no shell, no other way to the web. No round starts
+   without them. Start a new Claude Code session afterwards. After an update of familykeeper, run `research agents` again when the
+   changelog says so.
+
+3. **Ask Claude for a plan.** A new site has none. For example:
+
+   > Make an area in the family research for the Hartwells of Bristol. I want to know where they came from before 1840. Then write
+   > three leads for it.
+
+   Look at them on **Admin → Research → Plan**. (`familykeeper research area "The Hartwells of Bristol"` makes an area without Claude.)
+
+4. **Ask Claude to run a round.** It starts an agent for each task, has the findings checked, and lets a planner suggest what to do next.
+
+5. **Answer what waits for you** on **Admin → Research**.
+
+`familykeeper research status` says what the next round would take, and why something waits.
+
+## What waits for you
+
+**Needs you**, on **Admin → Research**, lists questions for you. Each opens to who it is about, the record, the tree's value next to
+the record's, and what each answer does.
+
+- **A tree fix** changes the tree when you approve it, with the same checks and change log as an edit on the site. You can correct it
+  first.
+- **A finding to check**: when you call it wrong, it is marked as wrong on the person's page, and later rounds are told.
+- **A new website**: one you say no to is not opened again.
+- **Changes to the plan**, and **questions only you can answer**. What you write goes into the briefs of later rounds.
+
+**How sure is a tree fix?** Plain rules (no AI) give an opinion, field by field: *certain* or not, and why. Certain takes all of these:
+
+- two independent records that agree (a scan and an index of one baptism are one);
+- a second reading of the image with the same value, and no finding that says otherwise;
+- a person recorded as dead;
+- an empty field, or the same date made more precise.
+
+A partner, a marriage, or another value than the tree has is never certain. The opinion decides nothing, but one button makes every
+fix that is certain, each judged again right before.
+
+**Answered without you.** After each round the same kind of rules take off the list what is answered already, such as a fix the
+tree has, or a suggested lead like one in the plan. Each keeps its reason and can be put back. This never changes the tree.
+
+**Decided by Claude.** If you let Claude approve or reject something for you, it stands, but is listed until you confirm it, undo it, or take the
+decision back. A command that Claude Code runs counts as Claude's. Agents can't confirm their own decisions.
+
+## How findings are checked
+
+After a round:
+
+1. **The verifier** opens every page that a finding cites again, and checks that it shows the quote, the person's name and the year.
+   It is plain code, so it can't be talked into agreeing. A finding its page does not back up waits for you.
+2. **A second reading.** A scan has no text to compare. So another agent sees the image and the person's name, not the finding, and writes down
+   what the entry says. Code compares the two, and a difference waits for you with both readings. This is done in rounds with Claude Code, for up to
+   `research.readingsPerRound` (24) findings a round, first those behind tree fixes that wait.
+3. **The planner** reads the round and the plan, and suggests which leads are done, new leads, and questions for you.
+
+For a round in Claude Code, the session does this by itself (`verify_round`, `plan_round`). A round with the API does the first and the third
+(turn them off with `research.review`). By hand: `familykeeper research verify <round>`, and `research review <round>`, which also plans.
+
+A page behind your own sign-in can't be opened again by the verifier. For a record read in your browser, the second reading is the
+only check.
+
+## The plan
+
+Ask Claude to change it: *write a lead to find …*, *drop the lead about …*, *make an area for …*, *put the research plan in order*. That
+applies at once and is in the change log. What researchers and the planner come up with by themselves waits for you.
+
+- Leads have a priority: 1 is taken first. Of two alike, the one about the root person's direct ancestors goes first.
+- After every `research.tidyEveryRounds` (5) rounds the planner goes through the whole plan: it sets priorities, merges leads that ask
+  the same, and moves what only you can decide to *Needs you*.
+- A lead can have its own model or effort: `familykeeper research lead <id> model <model>` or `effort <level>`.
+
+**How much runs by itself** is the mode, on Admin → Research or with `familykeeper research mode`:
+
+| mode | rounds | changes to the plan | tree fixes |
+|---|---|---|---|
+| `manual` (default) | you start each one | wait for you | wait for you |
+| `supervised` | also on a schedule | wait for you | wait for you |
+| `autonomous` | also on a schedule | apply at once | wait for you |
+
+`familykeeper research pause` stops everything: no new rounds, and running tasks are told to finish.
+
+## Archives and their rules
+
+**Admin → Research → Sources** (or `familykeeper research sources`) shows every archive with its limits: seconds between requests,
+requests per task and a day, how many tasks at once, and the pause after a round.
+
+- **An archive that refuses is left alone.** One refusal (403) is about that page. A second within an hour blocks the archive, and its tasks stop.
+- **Some archives serve made-up data** after too many searches. A pack can say how to tell, and such an answer blocks the archive too. It is
+  used again only after a *test query*, a search with a known answer, shows what it should. Its entry under Sources suggests searches that gave a sure
+  finding there before; choose one, or write your own under **Change**. When the test fails, the archive rests another day.
+- **A book is read once.** Agents note which pages they read and the family names on them, and later tasks see it
+  (`familykeeper research pages <words>`).
+
+**Sites that need your sign-in, or that the tools can't read.** With `familykeeper research browser on`, agents in Claude Code may also use
+Claude in Chrome, in the session you already have there. The same limits hold and every page is noted. They still never sign in, and
+sites that are off limits stay so.
+
+**Pages made by JavaScript** are read with a browser on the server, when there is one: the optional `playwright-core` package and Chrome or
+Edge, or the one `research.browserPath` names.
+
+Your own archives go in a pack: [formats.md](formats.md#packs-packs).
+
+## Rounds on a schedule
+
+A Claude session that starts by itself can run a round, for example every night. Set the mode to `supervised` or `autonomous` first. The text
+to give it is on **Admin → Research**, under **Rounds on a schedule** (or `familykeeper research schedule`):
+
+- **In the Claude app:** make a scheduled task in the folder where the agents are installed, with that text. The computer must be on
+  and the app open.
+- **With cron or the Task Scheduler:** `claude -p "$(familykeeper research schedule)"` in that folder.
+
+The session needs the `familykeeper` tools, and leave to use them without asking. No round starts while research is paused, in manual
+mode, with too little of the day's requests left, or once `research.planLimitPercent` of your Claude plan is used (when the session
+can see it).
+
+## From claude.ai, the Claude apps, or another computer
+
+A site online can offer the same tools at `<site.url>/mcp`. It needs `site.url` with https, at the root of its domain:
+
+```sh
+familykeeper config set research.remote 1
+```
+
+- **In claude.ai or a Claude app:** add a custom connector with the address `https://family.example.org/mcp`.
+- **In Claude Code:** `claude mcp add --transport http familykeeper https://family.example.org/mcp`, then `/mcp` to sign in. Keep the
+  name `familykeeper`: the agents' tools are named after it.
+
+Claude sends you to the site, where you sign in and allow the app. Only admins can, and the page says which app it is. The app can read the
+whole tree, living people included, and works in the name of the admin who allowed it. It stops when that admin is no longer one, is turned off, or gets a new password. **Admin → Users**
+lists the connected apps; Disconnect ends one at once.
+
+How a round runs depends on the app:
+
+- **Claude Code** works as on the computer with the database: one agent per task, at the same time. Install the agents in the folder it starts in, with
+  `familykeeper research agents` from a copy of familykeeper there. What the agents used is known only on that computer; the session
+  passes it on (`familykeeper research usage --report --tasks 12,13`).
+- **claude.ai** has no agents of its own, so a round is one task, done in the conversation. You then get the prompts for the second
+  readings and the plan, each for a new conversation, so that Claude does them without having seen the findings. There is no browser.
+
+The server fetches the pages, so they are asked for from its address. A call can take a minute or two, waiting for an archive's next free slot.
+
+**A copy of the database on your computer?** Put `"liveSite": "https://family.example.org"` in the `familykeeper.json` that names it.
+`familykeeper mcp` then refuses to run there, so no research ends up in the copy by mistake.
+
+## Settings
+
+With `familykeeper config set`, or on **Admin → Data → Settings**:
+
+| setting | default | what it does |
+|---|---|---|
+| `research.language` | `English` | the language findings are written in |
+| `research.budget.tasksPerRound` | 3 | leads in one round |
+| `research.budget.requestsPerRound`, `….requestsPerDay` | 300, 800 | requests to all archives together |
+| `research.budget.usdPerTask`, `….usdPerRound`, `….usdPerDay` | 3, 10, 25 | the most a round with the Claude API may cost, in dollars |
+| `research.model`, `research.effort` | `ai.model`, `high` | the model researchers run on, and how hard they think |
+| `research.droppedTopics` | | what you don't want asked about again, one per line |
+| `research.forbiddenDomains` | | sites that are never opened, with commas |
+| `research.exceptions` | | people to research although they may be living, from historical records only: `[{"person":"I12","note":"…"}]` |
+| `research.planLimitPercent` | | no new round once this much of your Claude plan is used |
+| `research.newLeadsPerTask`, `research.newLeadsPerRound` | 3, 6 | new leads suggested by a researcher and by the planner |
+| `research.staleTaskMinutes` | 90 | a task whose agent went quiet for this long is ended, with what it recorded |
+
+## Commands
+
+```sh
+familykeeper research status                 # what the next round takes, what waits and why
+familykeeper research plan                   # the areas and leads
+familykeeper research round --runner api     # run a round here with the Claude API
+
+familykeeper research queue                  # what waits for you
+familykeeper research approve 12             # or: reject 12 --note "…"
+familykeeper research approve 14 birthDate=1871-03-02   # a tree fix, with your own correction
+familykeeper research approve --certain --dry-run       # the tree fixes the rules are certain of
+familykeeper research opinions               # what the rules think of each, and how often you agreed
+familykeeper research confirm                # what Claude decided;  confirm 12, or confirm --all
+familykeeper research crosscheck --dry-run   # what is answered already;  --undo 12 puts one back
+
+familykeeper research verify 7               # check round 7's findings again
+familykeeper research readings 7             # its second readings
+familykeeper research usage                  # record what Claude Code used, from its transcripts
+familykeeper research requests               # every request that was made
+familykeeper research source <id> --interval 30         # change an archive's limits
+```
+
+## A single task without rounds
+
+An agent can also work in a folder, without a plan:
+
+```sh
+familykeeper research brief hartwell-1881 --people I1,I2 --out /tmp/hartwell-1881
+#   the agent reads TASK.md and BRIEF.md there, and writes hartwell-1881.json, .md and images/
+familykeeper research import /tmp/hartwell-1881 --dry-run
+familykeeper research import /tmp/hartwell-1881
+```
+
+The format is in [formats.md](formats.md#research).
