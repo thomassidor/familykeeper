@@ -9,6 +9,7 @@ dist
 *.media
 familykeeper.json
 adapters
+leak-check
 website
 import
 backups

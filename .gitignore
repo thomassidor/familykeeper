@@ -20,3 +20,6 @@ familykeeper.json
 
 # your own adapters stay private (see docs/formats.md)
 adapters/
+
+# the words of your own that leak-check looks for (see docs/own-setup.md)
+/leak-check/
