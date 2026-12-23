@@ -111,7 +111,7 @@ export default {
   'No matches': 'Ingen resultater',
   'Could not load the family tree': 'Stamtræet kunne ikke hentes',
   'The data file {file} could not be loaded ({error}).': 'Datafilen {file} kunne ikke hentes ({error}).',
-  'If you opened {file} directly from disk, start the preview server instead: {command}.': 'Hvis du har åbnet {file} direkte fra disken, så start i stedet forhåndsvisningsserveren: {command}.',
+  'If you opened {file} directly from disk, start the server instead: {command}.': 'Hvis du har åbnet {file} direkte fra disken, så start i stedet serveren: {command}.',
   '{surname} family tree': 'Slægten {surname}',
   'Dev preview': 'Udviklingsvisning',
   'Dev preview: unfiltered data': 'Udviklingsvisning: ufiltrerede data',

@@ -348,7 +348,7 @@ function languageSwitch() {
     console.error(e);
     app.innerHTML = String(html`<section class="panel"><h1>${t('Could not load the family tree')}</h1>
       <p>${th('The data file {file} could not be loaded ({error}).', { file: html`<code>data/tree.json</code>`, error: e?.message || e })}</p>
-      <p>${th('If you opened {file} directly from disk, start the preview server instead: {command}.', { file: html`<code>index.html</code>`, command: html`<code>node scripts/serve.mjs</code>` })}</p></section>`);
+      <p>${th('If you opened {file} directly from disk, start the server instead: {command}.', { file: html`<code>index.html</code>`, command: html`<code>familykeeper serve</code>` })}</p></section>`);
     return;
   }
   const root = D.person(D.rootId());
