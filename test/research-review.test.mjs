@@ -4,6 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import http from 'node:http';
+import { applyChanges } from '../core/imports.mjs';
 import { openDb } from '../core/db.mjs';
 import { dbVfs } from '../core/vfs.mjs';
 import * as S from '../core/research/store.mjs';
@@ -180,6 +181,36 @@ test('without the Claude API, Claude Code plans: plan_round gives it the materia
 
   // with no task run on the Claude API, the status speaks of no bill
   assert.match((await callTool(db, 'research_status', {})).text, /a measure, not a bill/);
+  db.close();
+});
+
+test('a long brief, and a long report of an earlier group, come in parts that together are the whole text', async () => {
+  const db = demo();
+  const r = await O.startRound(db, { max: 1 }), id = r.tasks[0].id;
+  const get = async (tool, input) => callTool(db, tool, input);
+  const short = (await get('get_task', { task_id: id })).text;
+  assert.equal(short, O.getTask(db, id).brief_md, 'a brief that fits comes as it is');
+
+  const line = (i) => `- rule ${i}: read the page before you cite it, and say which page it was`;
+  const long = Array.from({ length: 1400 }, (_, i) => line(i)).join('\n');
+  assert.ok(long.length > 2 * PLAN_PART_CHARS);
+  db.raw.prepare('UPDATE research_tasks SET brief_md = ? WHERE id = ?').run(long, id);
+  applyChanges(db, [{ path: 'research/long-group.md', bytes: Buffer.from(long) }], { actor: 'cli', action: 'research.import' });
+  for (const [tool, input, max] of [['get_task', { task_id: id }, PLAN_PART_CHARS], ['get_group', { group: 'long-group' }, 30000]]) {
+    const first = (await get(tool, input)).text;
+    const n = Number(/comes in (\d+) parts/.exec(first.slice(0, 200))?.[1]);   // said at the top, where a cut-off answer still shows it
+    assert.ok(n >= 3, `${tool} is split`);
+    assert.match(first.slice(0, 200), /Read them all before you do anything else/);
+    let all = '';
+    for (let i = 1; i <= n; i++) {
+      const p = (await get(tool, { ...input, part: i })).text;
+      assert.ok(p.length < max + 500, `${tool} part ${i} fits`);
+      assert.equal(new RegExp(`Now read part ${i + 1} with ${tool}, .*part ${i + 1}\\.`).test(p), i < n, `${tool} part ${i} says where to read on`);
+      all += `${p.split('\n').filter((l) => l.startsWith('- rule')).join('\n')}\n`;
+    }
+    assert.equal(all.trimEnd(), long, `${tool} leaves nothing out`);
+    for (const part of [0, n + 1]) assert.equal((await get(tool, { ...input, part })).isError, true);
+  }
   db.close();
 });
 

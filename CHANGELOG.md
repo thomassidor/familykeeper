@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.1 (2026-12-23)
+
+- **A research task's instructions always reach the researcher whole.** Claude Code sets aside an answer over 50,000 characters, so a long brief was
+  cut off after its first page, before the rules. It now comes in parts, and says so at the top. The same goes for the report of an earlier research
+  group, which stopped at 30,000 characters without a word. Run `familykeeper research agents` again to give the agents the new text.
+
 ## 0.19.0 (2026-12-23)
 
 - **Research runs starts with when research can go on, and what is done so far.** It says whether a round can start now or when, how many requests
