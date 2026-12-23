@@ -594,6 +594,8 @@ body.tree-mode main { flex: 1; min-height: 0; }
 .conf-confirmed { color: var(--confirmed); }
 .conf-probable { color: var(--data-note); }
 .conf-possible { color: #8a8fa0; border-style: dashed; }
+.conf-none { color: var(--muted); border-style: dotted; }
+.conf-doubt { color: #fff; background: var(--bad); border-color: var(--bad); }
 .findings { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .6rem; }
 .finding { padding: .7rem .85rem; border-radius: var(--radius-sm); background: var(--bg-2); border-left: 3px solid var(--line, #8884); transition: box-shadow .3s; }
 .finding.flash { box-shadow: 0 0 0 3px #e6c88a; }
@@ -1176,8 +1178,19 @@ label.adm-pick { cursor: pointer; }
 .q-answer.main:hover { background: var(--accent-2); border-color: var(--accent-2); }
 .q-answer.main small { color: inherit; opacity: .88; }
 .q-answer[disabled] { opacity: .5; cursor: wait; }
-.q-opinion { margin: .9rem 0; padding: .1rem .9rem; border-left: 3px solid var(--border); }
-.q-opinion ul { margin: .3rem 0; padding-left: 1.2rem; }
+.q-certain { margin: 0 0 .9rem; padding: .65rem .9rem; border-left: 4px solid var(--border); background: var(--bg-2); border-radius: var(--radius-sm); font-size: .95rem; }
+.q-certain.c-sure { border-left-color: var(--confirmed); } .q-certain.c-strong { border-left-color: var(--probable); }
+.q-certain.c-unsure { border-left-color: #8a8fa0; } .q-certain.c-doubt { border-left-color: var(--bad); }
+.q-certain h4 { margin: 0; font: 600 1rem var(--sans); }
+.q-certain h4 .conf { margin-left: .35rem; }
+.q-certain > p { margin: .3rem 0 0; }
+.q-certain > ul { list-style: none; margin: .4rem 0 0; padding: 0; display: grid; gap: .2rem; }
+.q-certain > ul > li { display: grid; grid-template-columns: 1.1rem 1fr; }
+.q-certain > ul > li > span { font-weight: 700; color: var(--muted); }
+.q-certain .is-for > span { color: var(--confirmed); } .q-certain .is-against > span { color: var(--bad); }
+.q-certain .q-notes { margin: .5rem 0 0; }
+.q-certain .q-notes ul { margin: .3rem 0; padding-left: 1.2rem; }
+.q-sub .conf { margin-right: .35rem; }
 .q-tidy { margin: 1.25rem 0 0; max-width: 46rem; scroll-margin-top: 6rem; }
 .rs-tests ul { padding-left: 1.2rem; }
 .rs-prompt { width: 100%; box-sizing: border-box; font: inherit; font-size: .85rem; }

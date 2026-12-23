@@ -11,7 +11,7 @@ import { storeTree } from '../core/tree-store.mjs';
 import { applyChanges } from '../core/imports.mjs';
 import { fieldsOf } from '../core/person-fields.mjs';
 import { revert } from '../core/revert.mjs';
-import { queueViews } from '../core/research/queue.mjs';
+import { queueViews, certaintyOf } from '../core/research/queue.mjs';
 import { callTool } from '../core/research/tools.mjs';
 import { planBrief } from '../core/research/review.mjs';
 import * as O from '../core/research/orchestrator.mjs';
@@ -214,4 +214,47 @@ test('the limits on Admin → Research are saved together, or not at all, and ea
   const log = openDb(file);
   t.after(() => log.close());
   assert.deepEqual(log.raw.prepare("SELECT entity_id FROM audit_log WHERE entity_id LIKE 'research.budget%'").all().map((x) => x.entity_id), ['research.budget.requestsPerDay'], 'a value that stays the same is no change');
+});
+
+test('one verdict on how certain an item is, and what speaks for and against it', () => {
+  const f = { confidence: 'confirmed', images: [{}], sources: [{ url: 'https://a' }, { url: 'https://a' }, { url: 'https://b' }] };
+  const codes = (c) => c.checks.map((x) => `${x.sign}${x.code}`);
+  const agrees = { agree: true, compared: ['date', 'name'] }, differs = { agree: false, differs: ['the year'] };
+
+  let c = certaintyOf(f, {}, agrees);
+  assert.deepEqual([c.level, codes(c)], ['sure', ['+reading-agrees', '-sources']]);
+  assert.deepEqual([c.checks[0].what, c.checks[1].n], [['date', 'name'], 2], 'a source named twice is one');
+  assert.deepEqual(codes(certaintyOf(f, {}, { agree: true, compared: [] })), ['-reading-silent', '-sources'], 'agreeing on nothing is no support');
+  assert.deepEqual(codes(certaintyOf(f)), ['-no-reading', '-sources']);
+  assert.deepEqual(codes(certaintyOf({ ...f, images: [] })), ['-no-image', '-sources']);
+
+  // a check that found something wrong goes before the researcher's rating, which is still told
+  c = certaintyOf(f, {}, differs);
+  assert.deepEqual([c.level, c.claimed, codes(c)[0]], ['doubt', 'sure', '!reading-differs']);
+  assert.equal(codes(certaintyOf(f, {}, { agree: false, unreadable: true }))[0], '!reading-missing');
+  assert.equal(certaintyOf(f, { missing: ['name'] }).level, 'doubt');
+  assert.equal(certaintyOf(f, { missing: ['name'] }, agrees).level, 'sure', 'a scan the page check could not read, read by a second reader');
+  const opinion = (reasons, records, part = 'birthDate') => ({ opinion: { parts: [{ part, reasons, records }] } });
+  assert.deepEqual([certaintyOf(f, opinion(['conflict'], 2), agrees).level, codes(certaintyOf(f, opinion([], 2), agrees))], ['doubt', ['+reading-agrees', '+records']]);
+  assert.deepEqual(codes(certaintyOf(f, opinion(['family'], 0, 'relative'), agrees)), ['+reading-agrees', '-sources'], 'the rules count no records for a relative');
+
+  assert.deepEqual(codes(certaintyOf(f, opinion(['reading-silent'], 1), agrees)), ['-reading-partly', '-records'], 'the same record, but not the value for the tree');
+  c = certaintyOf(f, opinion(['reading-differs'], 1), agrees);
+  assert.deepEqual([c.level, codes(c)], ['doubt', ['!reading-differs', '-records']]);
+
+  // weak sources are said, and do not make a doubt of what was called unsure
+  c = certaintyOf({ confidence: 'possible', secondaryOnly: true, notOpened: true });
+  assert.deepEqual([c.level, codes(c)], ['unsure', ['!trees-only', '!not-opened', '-no-image']]);
+  assert.equal(certaintyOf(null, {}), null, 'nothing to go by');
+
+  // on the queue: from the stored second reading, the latest one
+  const db = stored('queue-certainty');
+  const fix = add(db, 'tree-fix', { person: 'I1', finding: 'g1-f1', group: 'g1', change: { fields: { deathDate: '1914-07-26' } } });
+  const lead = add(db, 'question', { question: 'Who?' });
+  const read = (r) => db.raw.prepare("INSERT INTO research_readings (round_id, group_id, finding, person, image, status, result, created_at) VALUES (1, 'g1', 'g1-f1', 'I1', 'x', 'done', ?, '')").run(JSON.stringify(r));
+  read(differs);
+  assert.equal(look(db).views[fix].certainty.level, 'doubt');
+  read(agrees);
+  assert.equal(look(db).views[fix].certainty.level, 'sure');
+  assert.equal(look(db).views[lead].certainty, undefined, 'a question has none');
 });

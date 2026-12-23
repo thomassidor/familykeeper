@@ -87,7 +87,17 @@ the record's, and what each answer does.
 - **A new website**: one you say no to is not opened again.
 - **Changes to the plan**, and **questions only you can answer**. What you write goes into the briefs of later rounds.
 
-**How sure is a tree fix?** Plain rules (no AI) give an opinion, field by field: *certain* or not, and why. Certain takes all of these:
+**How certain is it?** Every finding to check and every tree fix has one verdict, on the list and when you open it:
+
+- **Sure match**, **strong match** or **unsure** is the researcher's own rating.
+- **In doubt**: a check found something that does not fit, whatever the researcher said: a second reader read something else or did not find
+  the entry, the web page does not show it, or another finding says otherwise.
+- **Not rated**: no research finding is attached, for example when you asked for the change yourself.
+
+**How certain is this?**, inside the item, lists what speaks for it (✓) and against it (!), and what is not known (–): whether a second
+reader, who did not see the answer, read the same; how many separate records say so; and whether it rests on other people's trees.
+
+**When are the fixed rules certain of a tree fix?** Plain rules (no AI) give an opinion, field by field: *certain* or not, and why. Certain takes all of these:
 
 - two independent records that agree (a scan and an index of one baptism are one);
 - a second reading of the image with the same value, and no finding that says otherwise;
