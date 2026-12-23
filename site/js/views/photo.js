@@ -6,6 +6,7 @@ import * as D from '../data.js';
 import * as API from '../api.js';
 import { photoCaption } from './person.js';
 import { openLightbox } from '../lightbox.js';
+import { originPanel } from '../photo-origin.js';
 
 const editing = () => import('./person-edit.js');
 
@@ -41,6 +42,7 @@ export function renderPhoto(app, key) {
         ${inOwn.map((a) => html`<option value="-${a.id}">${t('Take it out of “{title}”', { title: a.title })}</option>`)}</select></label>` : ''}
       <span class="pp-out small" aria-live="polite"></span>
     </div>
+    ${originPanel(ph)}
   </article>`);
   const $ = (s) => app.querySelector(s), out = $('.pp-out');
   document.title = `${title} · ${document.body.dataset.siteTitle || t('Family tree')}`;

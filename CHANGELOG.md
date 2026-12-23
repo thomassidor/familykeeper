@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.1 (2026-12-23)
+
+- **A photo says where it comes from, and why it is here.** Its page, and the page for dating it, name the source with a link to the original page,
+  the album and the photo's place in it, who shared it, and the people it is here for. A photo with nobody named says that it came along with
+  its album, and shows the photos beside it that do have a name or a caption, and who is named most often in the album.
+
 ## 0.20.0 (2026-12-23)
 
 - **Questions you can answer.** The research may only ask what the family knows, has at home or must decide, or what has to be paid for. It
