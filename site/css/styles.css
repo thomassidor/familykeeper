@@ -1499,7 +1499,7 @@ label.adm-pick { cursor: pointer; }
 .fc-body p { margin: 0 0 .35rem; }
 .fc-search { display: grid; gap: .2rem; font-size: .9rem; }
 .fc-search input { width: 100%; }
-.fc-actions { display: flex; gap: .4rem; flex-wrap: wrap; }
+.fc-actions { margin-top: .5rem; display: flex; gap: .4rem; flex-wrap: wrap; }
 .ap-grid.ap-solo { grid-template-columns: minmax(0, 1fr); max-width: 60rem; margin-inline: auto; }
 
 /* memories and comments */

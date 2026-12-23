@@ -1,7 +1,8 @@
 // "Who is this?": one photo at a time, with the faces on it that have no name yet, or one that waits for a check
 // (server: /api/faces). Anyone signed in can answer, with one tap: a contributor's answer names the face, a viewer's
 // is a suggestion that a contributor checks. The likely names come from the tree, with the reason. Every answer can be undone.
-import { html, debounce, N_, t, th, tn } from '../util.js';
+import { html, debounce, t, th, tn } from '../util.js';
+import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 import { api, helps, isGuest } from '../api.js';
 import { openLightbox } from '../lightbox.js';
