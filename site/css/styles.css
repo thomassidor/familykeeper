@@ -1279,9 +1279,17 @@ label.adm-pick { cursor: pointer; }
 .pe-changes strong { color: var(--text); font-weight: 600; }
 
 /* ---------- Admin → Users, Change log ---------- */
-.us-reveal:empty { display: none; }
-.us-reveal { margin: 0 clamp(.75rem, 3vw, 2rem); }
-.us-code { border-top-color: var(--accent); }
+/* wider than a phone: it scrolls by itself, as a page wider than the screen puts a window over it off to the side */
+.us-list, .us-apps { overflow-x: auto; position: relative; }
+.us-invite { width: min(36rem, calc(100vw - 1.5rem)); }
+.us-invite h2:focus { outline: none; }
+.us-steps { margin: 0 0 .9rem; display: grid; gap: .9rem; list-style: none; counter-reset: step; }
+.us-steps > li { counter-increment: step; position: relative; padding-left: 2.4rem; }
+.us-steps > li::before { content: counter(step); position: absolute; left: 0; top: -.1rem; width: 1.7rem; height: 1.7rem; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-text); font-weight: 700; font-size: .9rem; }
+.us-steps p { margin: .25rem 0 0; }
+.us-steps .us-do { margin-top: .5rem; }
+.us-other { margin: 0 0 1rem; }
+.us-other summary { cursor: pointer; color: var(--muted); }
 .us-code-text { letter-spacing: .06em; }
 .us-name { width: 100%; min-width: 9rem; font-weight: 600; }
 .setup-list ol { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .8rem; }

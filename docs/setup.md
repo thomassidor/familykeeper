@@ -188,7 +188,7 @@ sudo chown 1000 backups        # or the folder BACKUP_DIR names
 ## 9. Invite the family
 
 On **Admin → Users**, add someone with a name and a user name, and choose what they may do: a *Viewer* sees everything,
-a *Contributor* also adds and changes people, an *Administrator* everything. You get a link. Send it to them in a private message: it opens the site,
+a *Contributor* also adds and changes people, an *Administrator* everything. Press **Add and get a link to send**. The site sends no message itself: copy the link and send it to them in a private message. It opens the site,
 where they choose their own password. It works once, for a day; **Reset sign-in** makes a new one, also when someone
 forgets their password.
 
