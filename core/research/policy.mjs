@@ -5,6 +5,7 @@
 // Claude Code may also read pages in a browser (Claude in Chrome), each page claimed through the tools
 // first, including sites that need a sign-in the owner already has there.
 
+import { DEFAULT_MODEL } from 'keeperkit/llm';
 import { KNOWN_SOURCES } from './store.mjs';
 
 export const MODES = ['manual', 'supervised', 'autonomous'];
@@ -38,9 +39,9 @@ const DEFAULTS = {
   'research.tidyEveryRounds': '5',
 };
 
-const DEFAULT_MODEL = 'claude-opus-5-5';
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
+/** What the settings do, for the settings list on Admin → Data. */
 export const POLICY_HELP = {
   'research.mode': 'manual: an admin starts each round; supervised: rounds run, plan changes wait for approval; autonomous: rounds keep running until paused or out of budget.',
   'research.paused': '1 stops all research: no new rounds, and running tasks are told to finish.',
@@ -52,7 +53,7 @@ export const POLICY_HELP = {
   'research.browser': '1 lets researchers run by Claude Code also use a browser (Claude in Chrome), for sites that need JavaScript or a sign-in the owner already has there. Each page is claimed with browser_visit first, so the archive limits and the record of what was read still hold.',
   'research.review': '1 (default): after a round run here with the Claude API, re-open every page its findings cite to check they show what the findings say (within the archive limits), and let a planner propose lead states, new leads and questions. 0: neither.',
   'research.browserPath': 'A Chrome or Edge executable for rendering pages (fetch_page render: true). Default: an installed Chrome, then Edge.',
-  'research.model': 'The model researchers run on (a Claude model id). Default: ai.model, else claude-opus-5-5. A lead can name its own (familykeeper research lead <id> model <id>). Claude Code rounds pass it to each sub-agent as opus, sonnet, haiku or fable.',
+  'research.model': `The model researchers run on (a Claude model id). Default: ai.model, else ${DEFAULT_MODEL}. A lead can name its own (familykeeper research lead <id> model <id>). Claude Code rounds pass it to each sub-agent as opus, sonnet, haiku or fable.`,
   'research.effort': 'How hard researchers think: low, medium, high (default), xhigh or max. A lead can set its own (familykeeper research lead <id> effort <level>).',
   'research.budget.tokensPerTask': 'A task budget for researchers run with the Claude API, in tokens they read or write (at least 20000; 0: none). The model sees the countdown and finishes in time; it does not cut a task off.',
   'research.newLeadsPerTask': 'At most this many of a task\'s open questions become new-lead proposals (the rest stay in its research group, where the planner reads them). Questions like a lead that exists or is proposed are never proposed again.',

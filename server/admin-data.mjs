@@ -17,6 +17,8 @@ import { storagePaths } from '../core/media-store.mjs';
 import { isSecretKey } from '../core/db.mjs';
 import { cleanRel } from '../core/vfs.mjs';
 import { kindOf } from '../core/validate.mjs';
+import { POLICY_HELP } from '../core/research/policy.mjs';
+import { DEFAULT_MODEL } from 'keeperkit/llm';
 import { adapters } from '../core/adapters.mjs';
 import { folderProblem } from '../core/explain.mjs';
 
@@ -28,7 +30,7 @@ const KNOWN_SETTINGS = {
   'site.historyPacks': 'History shown beside the timeline: a JSON list of packs from packs/history (default ["world"]).',
   'tree.rootPerson': 'The id of the person the tree starts from (the home page and the "direct line" views).',
   'privacy.assumeDeceasedAfterYears': 'Someone born more than this many years ago, with no death recorded, is taken to have died (default 100).',
-  'ai.model': 'The Claude model for photo dating and the research runner (default claude-opus-5-5).',
+  'ai.model': `The Claude model for photo dating and the research runner (default ${DEFAULT_MODEL}).`,
   'ai.backend': 'How the site asks Claude to read place names and photos: api (the Claude API), claude-code (the Claude Code command on the server, on a Claude plan) or auto (default: the API when it has credentials, else Claude Code).',
   'ai.familyContext': 'A few lines about where the family lived and when, given to the photo-dating AI.',
   'pipeline.gedcom': 'Which GEDCOM file in sources/ the tree is built from (when there are several).',
@@ -49,6 +51,7 @@ const KNOWN_SETTINGS = {
   'digest.day': 'The day the weekly e-mail goes out: 0 = Sunday … 6 = Saturday (default 0).',
   'digest.hour': 'The hour it goes out, server time (default 8).',
   'storage.media': 'Where media bytes are kept (inline, sidecar, folder). Change it with: familykeeper storage move <mode>.',
+  ...POLICY_HELP,
   ...Object.assign({}, ...adapters().map((a) => a.settings || {})),
 };
 

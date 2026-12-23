@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { DEFAULT_MODEL } from 'keeperkit/llm';
 import * as z from 'zod/v4';
 import { askSiteAi } from '../llm.mjs';
 
@@ -21,7 +22,7 @@ const DEFAULT_FAMILY_CONTEXT = 'The photos run from the late 1800s to today.';
 /** The system prompt, with the family context from the setting ai.familyContext. */
 export const systemPrompt = ({ familyContext } = {}) => TEMPLATE.replace('{{familyContext}}', (familyContext || DEFAULT_FAMILY_CONTEXT).trim());
 const PROMPT_VERSION = 'dating-v2';
-export const MODEL = process.env.DATING_MODEL || 'claude-opus-5-5';
+export const MODEL = process.env.DATING_MODEL || DEFAULT_MODEL;
 
 // ---------- answer format ----------
 const int = () => z.number().int().nullable();

@@ -35,9 +35,8 @@ import { isAgentActor } from './agents.mjs';
 import { recordPlannerUsage } from './usage.mjs';
 import { afterRound } from './crosscheck.mjs';
 import { refreshOpinions } from './opinion.mjs';
-import { createLlm } from 'keeperkit/llm';
+import { DEFAULT_MODEL, createLlm } from 'keeperkit/llm';
 
-const PLANNER_MODEL = 'claude-opus-5-5';
 const LEAD_STATES = ['ready', 'waiting', 'needs-human', 'done', 'dropped'];
 
 
@@ -583,7 +582,7 @@ export function planParts(text, max = PLAN_PART_CHARS, first = max) {
  * client.beta.messages.stream). Returns { proposals: [ids], rejected: [why …], usage }.
  */
 export async function planAfterRound(db, round, { client, model = null, by = 'planner' } = {}) {
-  model ||= PLANNER_MODEL;   // a runner passes null when no model was chosen
+  model ||= DEFAULT_MODEL;   // a runner passes null when no model was chosen
   if (!client) throw new O.OrchestratorError('The planner needs the Claude API (ANTHROPIC_API_KEY).');
   const brief = planBrief(db, round);
   // the answer is held to the plan's schema; one that is not a plan is an error (logged), not an empty plan

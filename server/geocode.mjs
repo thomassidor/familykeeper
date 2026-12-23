@@ -14,6 +14,7 @@
 //     ai / search / sleep: replaceable for tests
 
 import { collectPlaces, placeRows, setPlace } from '../core/places.mjs';
+import { DEFAULT_MODEL } from 'keeperkit/llm';
 import * as z from 'zod/v4';
 import { aiError, askSiteAi } from './llm.mjs';
 import fs from 'node:fs';
@@ -28,7 +29,6 @@ const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
 const MIN_INTERVAL_MS = 1100;
 const BATCH = 50;
 const PROMPT_VERSION = 'places-v2';
-const DEFAULT_MODEL = 'claude-opus-5-5';
 
 // how far (km) OpenStreetMap's answer may lie from Claude's estimate, by kind of place
 const TRUST_KM = { exact: 40, town: 60, area: 250, country: 1500 };
