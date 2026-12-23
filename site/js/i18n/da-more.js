@@ -544,4 +544,15 @@ export default {
   'With the changes you made here. You can undo it in the change log.': 'Med de rettelser, du har lavet her. Du kan fortryde det i ændringsloggen.',
   'No, leave it out': 'Nej, lad den være',
   'The life story of {who} is here to read': 'Livshistorien om {who} er klar til at læse',
+  // Memories told by voice
+  'Tell it by voice': 'Fortæl det med stemmen',
+  'Stop recording': 'Stop optagelsen',
+  'Discard the recording': 'Kassér optagelsen',
+  'Choose a sound file': 'Vælg en lydfil',
+  'No microphone was found.': 'Der blev ikke fundet en mikrofon.',
+  'The site is not allowed to use the microphone.': 'Siden har ikke lov til at bruge mikrofonen.',
+  'Nothing was recorded.': 'Der blev ikke optaget noget.',
+  'Stop the recording first.': 'Stop optagelsen først.',
+  '{name} tells it': '{name} fortæller',
+  'A recording to listen to': 'En optagelse at lytte til',
 };
