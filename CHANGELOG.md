@@ -57,6 +57,9 @@
 - **A contributor can be given more than the others**, without making them an admin: *looks after the tree* (duplicates, places on the map and photo
   dates) or *runs the research*. It is a switch per person on **Admin → Users**.
 - **Contributors can download the tree as GEDCOM**, on **Your account**.
+- **A public build no longer shows a photo that someone living was marked in on the site.** It went by the names the tree had with a photo, and not by those
+  given on *Who is this?* or by drawing a box, so such a photo could be published. If you publish a site made with `build --public`, build it
+  again.
 
 ## 0.17.0 (2026-12-23)
 

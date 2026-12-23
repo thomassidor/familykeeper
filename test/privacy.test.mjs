@@ -64,3 +64,28 @@ test('a public build hides everything about people who may be living', () => {
     fs.rmSync(out, { recursive: true, force: true });
   }
 });
+
+test('a photo someone marked a living person in, on the site, stays out of a public build', () => {
+  const dbFile = path.join(tmpdir('privacy-marked'), 'demo.fkdb');
+  const db = openDb(dbFile);
+  loadDemo(db);
+  db.close();
+  const rel = `.cache/test-public-marked-${process.pid}`, out = path.join(ROOT, rel);
+  const build = () => {
+    execFileSync(process.execPath, [path.join(ROOT, 'bin/familykeeper.mjs'), 'build', '--public', '--no-thumbs', '--out', rel, '--db', dbFile], { stdio: 'pipe' });
+    return JSON.parse(fs.readFileSync(path.join(out, 'data/tree.json'), 'utf8'));
+  };
+  try {
+    const tree = build(), people = Object.values(tree.people);
+    const living = people.find((p) => p.redacted).id;
+    const [a, b, c] = [...new Map(people.flatMap((p) => arr(p.media)).filter((m) => m.local && m.id && (!m.kind || m.kind === 'photo')).map((m) => [m.id, m])).values()];
+    const db2 = openDb(dbFile);
+    const tag = (key, status) => db2.addTag(key, { person_id: living, x: 0.1, y: 0.1, w: 0.2, h: 0.2, source: 'manual', status });
+    tag(a.id, 'confirmed'); tag(b.id, 'suggested'); tag(c.id, 'rejected');
+    db2.close();
+    const text = JSON.stringify(build()), has = (m) => [text.includes(m.local), fs.existsSync(path.join(out, 'data', m.local))];
+    assert.deepEqual([has(a), has(b), has(c)], [[false, false], [false, false], [true, true]], 'named or perhaps: out, also as a file; not them: in');
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+});
