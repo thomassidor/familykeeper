@@ -297,6 +297,12 @@ const MIGRATIONS = [
     db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_login ON users(login)');
     db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_setup_lookup ON users(setup_lookup)');
   } },
+  // photos the server analysed (0.13.0 and before) kept the whole picture in their run, as a list of numbers next
+  // to its size: megabytes each, read for every photo at once, until the server ran out of memory
+  { version: 14, name: 'no pictures in dating runs', sql: [
+    `UPDATE dating_runs SET observations = json_remove(observations, '$.imageSize.buffer')
+     WHERE CASE WHEN json_valid(observations) THEN json_type(observations, '$.imageSize.buffer') END IS NOT NULL`,
+  ] },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
 
