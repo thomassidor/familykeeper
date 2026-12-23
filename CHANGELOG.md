@@ -4,6 +4,8 @@
 
 - **A PDF that wasn't searched no longer looks like a search without result.** The researchers' page tool can't read a PDF or an image, but asked to find a
   word in one it answered that no line has it. It now says that nothing was searched, and how to read the file instead.
+- **A question for the family is no longer lost over a missing detail.** When the planner's question had no steps, it was set aside as "research, not for the
+  owner". The planner now hears what was missing and can send it again.
 
 ## 0.20.6 (2026-12-23)
 

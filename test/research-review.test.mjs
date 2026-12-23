@@ -280,6 +280,9 @@ test('the planner does not ask a question again, answered or not', async () => {
   const out = (await ask('Will you keep the archive subscription after the trial ends in January?')).text;
   assert.match(out, /0 proposal\(s\)/);
   assert.match(out, /asked before/);
+  // set aside with the real reason, so that it can be put right
+  const bare = await callTool(db, 'propose_plan', { round_id: r.round, questions: [{ question: 'Does the family have letters from the old country?', only: 'has' }] });
+  assert.match(bare.text, /letters from the old country\?": Say in steps what they do/);
   db.close();
 });
 

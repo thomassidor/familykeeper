@@ -575,7 +575,7 @@ const tidyInstructions = (tool) => `You keep the plan of a family's genealogy re
 const PLAN_SYSTEM = planInstructions(null);
 export const PLAN_INPUT = PLAN_TOOL.input_schema;
 /** The fields of the answer in a line: a client that read the tool before an update still shows the old ones. */
-export const PLAN_FIELDS = `Its lists, each of objects: ${Object.entries(PLAN_INPUT.properties).map(([k, v]) => `${k} (${Object.entries(v.items.properties).map(([f, d]) => `${f}${v.items.required.includes(f) ? '' : '?'}${d.enum ? `: ${d.enum.join('|')}` : ''}`).join(', ')})`).join('; ')}. If the tool shows you no archives, this session read it before an update and would leave them out: give each as an item of leadStates instead, with the lead's state as it is and a why of only "Archive: " and the where.`;
+export const PLAN_FIELDS = `Its lists, each of objects: ${Object.entries(PLAN_INPUT.properties).map(([k, v]) => `${k} (${Object.entries(v.items.properties).map(([f, d]) => `${f}${v.items.required.includes(f) ? '' : '?'}${d.enum ? `: ${d.enum.join('|')}` : ''}`).join(', ')})`).join('; ')}. A question with only has or pays needs steps. If the tool shows you no archives, this session read it before an update and would leave them out: give each as an item of leadStates instead, with the lead's state as it is and a why of only "Archive: " and the where.`;
 /** Archives given that way: { archives, leadStates } with each where it belongs. */
 function archivesGiven(input) {
   const list = (x) => (Array.isArray(x) ? x : []), whereOf = (x) => String(x?.why || '').match(/^\s*Archive:\s*(\S[\s\S]*)/i)?.[1];
@@ -801,7 +801,7 @@ export function applyPlan(db, round, input, { by = 'planner', model = null, usag
     if (!q || isDropped(q)) continue;
     if (asked.some((a) => norm(a) === norm(q) || similarText(a, q))) { rejected.push(`question "${q.slice(0, 80)}": asked before`); continue; }
     let ask;
-    try { ask = checkQuestion(x); } catch (e) { if (!(e instanceof ToolError)) throw e; rejected.push(`question "${q.slice(0, 80)}": ${x.only ? 'research, not for the owner' : 'does not say why only the owner can answer'}`); continue; }
+    try { ask = checkQuestion(x); } catch (e) { if (!(e instanceof ToolError)) throw e; rejected.push(`question "${q.slice(0, 80)}": ${e.message} Send only this one again when that can be put right`); continue; }
     asked.push(q);
     ids.push(S.addProposal(db, { kind: 'question', title: q.slice(0, 200), payload: { ...ask, from: 'planner', round } }));
   }
