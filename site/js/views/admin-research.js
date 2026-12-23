@@ -4,7 +4,7 @@
 // Data: /api/admin/research (server/research.mjs); changes: server/admin-research.mjs.
 import { html, raw, esc, plural, t, th } from '../util.js';
 import { N_, tn, dateLocale } from '../i18n.js';
-import { api } from '../api.js';
+import { api, isAdmin } from '../api.js';
 import { tabBar, tabPanel, bindTabs } from '../tabs.js';
 import { queueParts, bindQueue, keepTyped } from './admin-research-queue.js';
 
@@ -383,6 +383,12 @@ export async function renderAdminResearch(app, tab) {
     setTimeout(() => { out.hidden = true; }, 6000);
   };
   bindQueue(app.querySelector('.rs'), act);
+  // the limits, the mode and the sources are the admins' to change
+  if (!isAdmin()) {
+    app.querySelectorAll('select[data-act="mode"]').forEach((x) => { x.disabled = true; });
+    app.querySelectorAll('.rs-src-form').forEach((x) => { (x.closest('details') || x).hidden = true; });
+    app.querySelectorAll('.rs-tests').forEach((x) => { x.hidden = true; });
+  }
   app.querySelectorAll('[data-test]').forEach((b) => b.addEventListener('click', () => act(() => api(`/api/admin/research/sources/${encodeURIComponent(b.dataset.test)}`, { method: 'PUT', body: { canary: { url: b.dataset.url, mustMatch: b.closest('li').querySelector('input').value.split(',').map((x) => x.trim()).filter(Boolean) } } }), t('Saved. The next round tries it before it uses the website.'))));
   app.querySelector('.rs').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-act]');

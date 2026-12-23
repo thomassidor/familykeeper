@@ -65,7 +65,7 @@ Nothing worth keeping yet, and you want to start again with another file? Stop t
 ## Taking it with you
 
 ```sh
-familykeeper export gedcom family.ged     # the tree as GEDCOM 5.5.1, for any genealogy program (also on Admin → Data)
+familykeeper export gedcom family.ged     # the tree as GEDCOM 5.5.1, for any genealogy program (also on Admin → Data, and for contributors on Your account)
 familykeeper export-files everything/     # all files in the data folder, photos included, and the tree as tree.json
 ```
 

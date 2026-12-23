@@ -355,7 +355,6 @@ export default {
   '"Without sign-in secrets" leaves out the code hashes and session key, for a copy you hand to someone else. Restore with {restore}.': '"Uden loginhemmeligheder" udelader kodernes hash og sessionsnøglen, til en kopi du giver til en anden. Gendan med {restore}.',
   'The tree is kept in the database since {when}: people are added and changed on their own pages, and every change is in the {log}. The imported files stay in the data folder as the record of where the tree came from; a new GEDCOM import would no longer change it.': 'Træet ligger i databasen siden {when}: personer tilføjes og ændres på deres egne sider, og hver ændring står i {log}. De importerede filer bliver i datamappen som et vidnesbyrd om, hvor træet kom fra; en ny GEDCOM-import ville ikke længere ændre det.',
   'change log': 'ændringsloggen',
-  'Download the tree as GEDCOM': 'Hent træet som GEDCOM',
   'For another genealogy program: people, names, events, notes, photo references and families. Research findings stay here.': 'Til et andet slægtsprogram: personer, navne, begivenheder, noter, billedhenvisninger og familier. Fund fra slægtsforskningen bliver her.',
   'Import a new GEDCOM export': 'Importér en ny GEDCOM-eksport',
   'Replaces the imported tree. Corrections, people added by research, research findings, photo tags and dates stay; the preview shows anything that no longer attaches.': 'Erstatter det importerede træ. Rettelser, personer tilføjet af slægtsforskningen, fund, markeringer på billeder og datoer bliver; forhåndsvisningen viser alt, der ikke længere kan kobles på.',
@@ -1113,4 +1112,8 @@ export default {
   // Photos viewers send
   'sent a photo': 'sendte et billede',
   'left out a photo someone sent': 'udelod et billede, som en havde sendt',
+  // What a contributor can be given besides
+  'changed what a user looks after': 'ændrede, hvad en bruger passer',
+  'looks after the tree: duplicates, places on the map and photo dates': 'passer træet: dubletter, steder på kortet og billeddatoer',
+  'runs the research: its plan, its rounds and what it asks': 'styrer forskningen: planen, runderne og det den spørger om',
 };

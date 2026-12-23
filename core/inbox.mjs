@@ -3,27 +3,28 @@
 // decided (a person who says who they are, a research question, a name someone gave a face), and `time`, what
 // can be put right whenever there is time (the page adds the checks on the tree itself, core/checks.mjs).
 //
-//   inbox({ admin, suggestions, offers, claims, research, decided, faces, duplicates, places, photos })
+//   inbox({ admin, looksAfter, runsResearch, suggestions, offers, claims, research, decided, faces, duplicates, places, photos })
 //     -> { waiting, rows: [{ id, tier: 'answer' | 'time', n, href }] }   rows with nothing in them are left out
+//        looksAfter, runsResearch: what a contributor was given besides (server/auth.mjs RIGHTS); an admin has both
 //   photosToReview(photos)   how many photos have a date to look at
 
 import { photoNeedsReview } from '../site/js/life.js';
 
 export const photosToReview = (photos) => photos.filter(photoNeedsReview).length;
 
-export function inbox({ admin = false, suggestions = 0, offers = 0, claims = 0, research = 0, decided = 0, faces = {}, duplicates = 0, places = {}, photos = 0 }) {
+export function inbox({ admin = false, looksAfter = admin, runsResearch = admin, suggestions = 0, offers = 0, claims = 0, research = 0, decided = 0, faces = {}, duplicates = 0, places = {}, photos = 0 }) {
   const rows = [
     ['suggestions', 'answer', suggestions, '#/todo'],
     ['offers', 'answer', offers, '#/todo'],
     admin && ['claims', 'answer', claims, '#/admin/users'],
-    admin && ['research', 'answer', research, '#/admin/research'],
+    runsResearch && ['research', 'answer', research, '#/admin/research'],
     ['faces-check', 'answer', faces.toCheck || 0, '#/faces'],
-    admin && ['decided', 'answer', decided, '#/admin/research'],
-    admin && ['duplicates', 'time', duplicates, '#/admin/duplicates'],
+    runsResearch && ['decided', 'answer', decided, '#/admin/research'],
+    looksAfter && ['duplicates', 'time', duplicates, '#/admin/duplicates'],
     ['faces-name', 'time', faces.unnamed || 0, '#/faces'],
-    admin && ['places-missing', 'time', places.missing || 0, '#/admin/places?show=missing'],
-    admin && ['places-waiting', 'time', places.waiting || 0, '#/admin/places'],
-    admin && ['photos', 'time', photos, '#/admin/dating'],
+    looksAfter && ['places-missing', 'time', places.missing || 0, '#/admin/places?show=missing'],
+    looksAfter && ['places-waiting', 'time', places.waiting || 0, '#/admin/places'],
+    looksAfter && ['photos', 'time', photos, '#/admin/dating'],
   ].filter((r) => r && r[2] > 0).map(([id, tier, n, href]) => ({ id, tier, n, href }));
   return { waiting: rows.filter((r) => r.tier === 'answer').reduce((s, r) => s + r.n, 0), rows };
 }

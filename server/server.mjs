@@ -30,7 +30,7 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { createService } from './service.mjs';
-import { createAuth, createLimiter, atLeast } from './auth.mjs';
+import { createAuth, createLimiter, atLeast, may } from './auth.mjs';
 import { cookie, isSecure, limitKey, parseCookies, proxyTrust } from 'keeperkit/http';
 import { createPeopleApi } from './people.mjs';
 import { isStored, startEmptyTree } from '../core/tree-store.mjs';
@@ -409,17 +409,19 @@ async function newsSince(days, limit = 200) {
 }
 
 /** What waits for a contributor or an admin (core/inbox.mjs). quick: only what counts for the number in the header. */
-async function inboxFor(role, { quick = false } = {}) {
+async function inboxFor(who, { quick = false } = {}) {
   const { inbox, photosToReview } = await import('../core/inbox.mjs');
-  const admin = role === 'admin';
+  const admin = who.role === 'admin', tree = may(who, 'tree'), research = may(who, 'research');
   const f = svc.faces();
   const { openCount } = await import('../core/suggestions.mjs');
-  const have = { admin, suggestions: openCount(svc.db), offers: offerCount(svc.db), faces: { toCheck: f.toCheck.length, unnamed: f.unnamed.length } };
-  if (admin) {
+  const have = { admin, looksAfter: tree, runsResearch: research, suggestions: openCount(svc.db), offers: offerCount(svc.db), faces: { toCheck: f.toCheck.length, unnamed: f.unnamed.length } };
+  if (admin) have.claims = auth.listUsers().filter((u) => u.claim && !u.disabledAt).length;
+  if (research) {
     const [{ listProposals }, { unconfirmed }] = await Promise.all([import('../core/research/store.mjs'), import('../core/research/orchestrator.mjs')]);
-    have.claims = auth.listUsers().filter((u) => u.claim && !u.disabledAt).length;
     have.research = listProposals(svc.db, 'open').length;
     have.decided = unconfirmed(svc.db).length;
+  }
+  if (tree) {
     if (!quick) {
       const { findDuplicates, dismissedPairs } = await import('../core/merge-people.mjs');
       const { listPlaces, placeSummary } = await import('../core/places.mjs');
@@ -484,6 +486,7 @@ async function api(req, res, rawPath, who) {
     // person: the user's own person in the tree (followed through merges); claim: the one they said is
     // them, waiting for an admin
     return json(res, 200, { role, name: who.name, userId: who.userId, ...(who.guest ? { guest: true } : {}), canEdit: atLeast(role, 'contributor') && isStored(svc.db), live: LIVE,
+      ...(who.rights?.length ? { rights: who.rights } : {}),
       ...(role === 'viewer' && !who.guest && isStored(svc.db) ? { canSend: true } : {}),   // photos that wait for a contributor (core/offers.mjs)
       ...(role === 'admin' && setupOpen(svc.db) ? { setupOpen: true } : {}),   // the start page's list of what is left to set up
       person: livePerson(who.person), claim: livePerson(who.claim) });
@@ -525,7 +528,7 @@ async function api(req, res, rawPath, who) {
   if (urlPath === '/api/inbox' && m === 'GET') {
     const news = (await newsSince(30, 60)).filter((x) => x.kind !== 'tidied' && x.actor !== who.actor);
     const newest = news.reduce((a, x) => (x.at > a ? x.at : a), '') || null;
-    return json(res, 200, { waiting: atLeast(role, 'contributor') ? (await inboxFor(role, { quick: true })).waiting : 0, newest, forYou: who.userId && !who.guest ? (await import('../core/notices.mjs')).unseen(svc.db, who.userId) : 0 });
+    return json(res, 200, { waiting: atLeast(role, 'contributor') ? (await inboxFor({ ...who, role }, { quick: true })).waiting : 0, newest, forYou: who.userId && !who.guest ? (await import('../core/notices.mjs')).unseen(svc.db, who.userId) : 0 });
   }
 
   // the to-do page: checks on the tree and what waits elsewhere (contributors and admins)
@@ -544,7 +547,7 @@ async function api(req, res, rawPath, who) {
     const { treeStatus } = await import('../core/materialize.mjs');
     return json(res, 200, {
       kinds: C.CHECK_KINDS, items,
-      inbox: await inboxFor(role),
+      inbox: await inboxFor({ ...who, role }),
       warnings: role === 'admin' ? treeStatus(svc.db)?.warnings || [] : [],
       admin: role === 'admin',
     });
@@ -621,12 +624,19 @@ async function api(req, res, rawPath, who) {
       before: rows.length === 100 ? rows.at(-1).id : null });
   }
 
+  // the tree as a GEDCOM file, for another genealogy program: contributors and admins
+  if (urlPath === '/api/export.ged' && m === 'GET') {
+    if (!atLeast(role, 'contributor') || who.guest) return json(res, 403, { error: 'Only contributors and admins can download the tree.' });
+    dataApi ||= createDataApi({ svc, config: CONFIG, auth, live: LIVE, json, headers: BASE_HEADERS });
+    return dataApi(req, res, ['data', 'export.ged'], new URLSearchParams(), who);
+  }
+
   // undo one logged change (core/revert.mjs, which says who may): everyone their own memories, contributors their own
   // changes to the tree too, admins any
   if (parts[0] === 'revert' && parts[1] && m === 'POST') {
     const { revert } = await import('../core/revert.mjs');
     const q = new URL(req.url, 'http://x').searchParams;
-    const r = revert(svc.db, parts[1], { actor: who.actor, role, dryRun: q.get('dryRun') === '1' });
+    const r = revert(svc.db, parts[1], { actor: who.actor, role, rights: who.rights, dryRun: q.get('dryRun') === '1' });
     svc.invalidate();
     return json(res, 200, r);
   }
@@ -702,8 +712,11 @@ async function api(req, res, rawPath, who) {
   }
 
   if (parts[0] !== 'admin' || parts.length < 2) return json(res, 404, { error: 'Not found' });
-  if (role !== 'admin') return json(res, 403, { error: 'Only for admins.' });
   const seg = parts.slice(1);
+  // one gate for everything under /api/admin: admins, and a contributor for the part they were given (server/auth.mjs RIGHTS)
+  const right = { duplicates: 'tree', places: 'tree', photos: 'tree', 'photo-dates': 'tree', tags: 'tree', research: 'research' }[seg[0]];
+  const helper = seg[0] === 'status' ? may(who, 'tree') || may(who, 'research') : Boolean(right) && may(who, right);
+  if (role !== 'admin' && !helper) return json(res, 403, { error: 'Only for admins.' });
   const query = new URL(req.url, 'http://x').searchParams;
 
   if (seg[0] === 'data') {
@@ -749,7 +762,7 @@ async function api(req, res, rawPath, who) {
       aiCredentials: !ai.problem,   // whether Claude can be asked, either way
       ai,
       model: svc.db.setting('ai.model') || (await import('./dating/analyze.mjs')).MODEL,
-      backups: backupState(svc.db),
+      ...(role === 'admin' ? { backups: backupState(svc.db) } : {}),
     });
   }
   if (seg[0] === 'research' && m !== 'GET') {

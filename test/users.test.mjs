@@ -78,7 +78,7 @@ test('codes and sessions made before keeperkit still work, and no secret column 
 
   const auth = createAuth(db);
   assert.equal((await auth.signIn(code.toUpperCase()))?.name, 'Old Ada');
-  assert.deepEqual(auth.principalFromRequest({ headers: { cookie } }), { role: 'admin', setup: false, userId: id, name: 'Old Ada', actor: `user:${id}`, login: null, hasPassword: false, hasCode: true, person: null, claim: null });
+  assert.deepEqual(auth.principalFromRequest({ headers: { cookie } }), { role: 'admin', setup: false, userId: id, name: 'Old Ada', actor: `user:${id}`, login: null, hasPassword: false, hasCode: true, person: null, claim: null, rights: [] });
   const shown = JSON.stringify([auth.listUsers(), auth.getUser(id)]);
   for (const secretValue of ['cal-key-secret-123', 'ada@example.com', h.slice(0, 20), lookup]) assert.equal(shown.includes(secretValue), false, secretValue);
   // the new columns are left out of a shareable backup too
@@ -278,6 +278,46 @@ test('a downloaded backup leaves no media copies behind, and the page says when 
   await r.arrayBuffer();
   for (let i = 0; i < 50 && leftovers().length; i++) await new Promise((ok) => setTimeout(ok, 20));
   assert.deepEqual(leftovers(), [], 'the temporary backup and its sidecar copy are removed');
+});
+
+test('a contributor can be given the care of the tree, or the research, and nothing else', async () => {
+  const [ada, cleo, vera] = [await signIn(codes.Ada), await signIn(codes.Cleo), await signIn(codes.Vera)];
+  const users = (await (await req('/api/admin/users', { cookie: ada })).json()).users;
+  const id = users.find((u) => u.name === 'Cleo').id, vid = users.find((u) => u.name === 'Vera').id;
+  const give = (who, rights) => req(`/api/admin/users/${who}`, { cookie: ada, method: 'PATCH', body: { rights } });
+  const get = async (c, p) => (await req(`/api/admin/${p}`, { cookie: c })).status;
+  const all = ['duplicates', 'places', 'photos', 'status', 'research', 'users', 'data', 'log'];
+  const seen = async (c) => { const out = []; for (const p of all) if (await get(c, p) === 200) out.push(p); return out; };
+
+  assert.deepEqual(await seen(cleo), []);
+  assert.equal((await req(`/api/admin/users/${id}`, { cookie: cleo, method: 'PATCH', body: { rights: ['tree'] } })).status, 403, 'nobody gives it to themselves');
+  assert.equal((await give(id, ['tree', 'nonsense'])).status, 200);
+  assert.deepEqual(await seen(cleo), ['duplicates', 'places', 'photos', 'status']);
+  assert.equal((await (await req('/api/admin/status', { cookie: cleo })).json()).backups, undefined, 'the backups are the admins\' business');
+  assert.deepEqual((await (await req('/api/me', { cookie: cleo })).json()).rights, ['tree']);
+
+  // a photo date they set is theirs to undo
+  const [ph] = await (await req('/api/admin/photos', { cookie: cleo })).json();
+  assert.equal((await req(`/api/admin/photos/${encodeURIComponent(ph.key)}/date`, { cookie: cleo, method: 'PUT', body: { year: 1931 } })).status, 200);
+  const set = (await (await req('/api/me/changes', { cookie: cleo })).json()).log.find((x) => x.action === 'photo.date.set');
+  assert.equal(set.canUndo, true);
+  assert.equal((await req(`/api/revert/${set.id}`, { cookie: cleo, method: 'POST' })).status, 200);
+
+  await give(id, ['research']);
+  assert.deepEqual(await seen(cleo), ['status', 'research']);
+  for (const p of ['mode', 'budget', 'sources/x']) assert.equal((await req(`/api/admin/research/${p}`, { cookie: cleo, method: 'PUT', body: { mode: 'autonomous' } })).status, 403, p);
+
+  // it goes with being a contributor
+  await give(vid, ['tree', 'research']);
+  assert.deepEqual(await seen(vera), []);
+  await give(id, []);
+  assert.deepEqual(await seen(cleo), []);
+
+  // the tree as a file is for every contributor
+  const ged = await req('/api/export.ged', { cookie: cleo });
+  assert.equal(ged.status, 200);
+  assert.match(await ged.text(), /^\uFEFF?0 HEAD/);
+  assert.equal((await req('/api/export.ged', { cookie: vera })).status, 403);
 });
 
 test('the owner cannot be shut out by another admin, and hands the site on', async () => {

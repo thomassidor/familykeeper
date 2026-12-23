@@ -567,4 +567,8 @@ export default {
   'Leave this photo out? Tell {name} why, if you like.': 'Udelade billedet? Fortæl {name} hvorfor, hvis du vil.',
   '{by} put your photo on the site: {what}': '{by} har lagt dit billede på siden: {what}',
   '{by} did not add your photo {what}': '{by} har ikke tilføjet dit billede {what}',
+  // The tree in another program
+  'Download the tree as GEDCOM': 'Hent træet som GEDCOM',
+  'The tree in another program': 'Træet i et andet program',
+  'A GEDCOM file has everybody in the tree with their dates, places and sources, and opens in any genealogy program. It has living people too: keep it in the family.': 'En GEDCOM-fil har alle i træet med datoer, steder og kilder og kan åbnes i alle slægtsprogrammer. Den har også nulevende: behold den i familien.',
 };

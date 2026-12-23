@@ -1,7 +1,7 @@
 // The admin start page: what each admin page is for, one click away.
 import { html, t, tn } from '../util.js';
 import { N_ } from '../i18n.js';
-import { api } from '../api.js';
+import { api, may } from '../api.js';
 import { inboxLists } from './inbox-list.js';
 
 const PAGES = [
@@ -14,12 +14,15 @@ const PAGES = [
   ['#/admin/dating', N_('Photo dating'), N_('Every photo on one timeline, with the years it was probably taken in.')],
 ];
 
+// what a page needs, when a contributor can be given it (api.js may)
+const NEEDS = { '#/admin/places': 'tree', '#/admin/duplicates': 'tree', '#/admin/dating': 'tree', '#/admin/research': 'research' };
+
 export function renderAdminHome(app) {
   app.innerHTML = String(html`<section class="adm-page">
     <header class="adm-head"><h1 tabindex="-1">${t('Admin')}</h1></header>
     <div class="adm-warn" aria-live="polite"></div>
     <div class="adm-inbox panel"><p class="muted">${t('Checking…')}</p></div>
-    <ul class="adm-home">${PAGES.map(([href, title, text]) => html`<li><a class="panel adm-card" href="${href}">
+    <ul class="adm-home">${PAGES.filter(([href]) => may(NEEDS[href] || 'admin')).map(([href, title, text]) => html`<li><a class="panel adm-card" href="${href}">
       <strong>${t(title)}</strong><span class="muted">${t(text)}</span></a></li>`)}</ul>
   </section>`);
   // what needs an admin now: backups that are missing, stale or failing

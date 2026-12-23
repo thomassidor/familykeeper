@@ -4,7 +4,7 @@
 import { html, t, th } from '../util.js';
 import { N_ } from '../i18n.js';
 import * as D from '../data.js';
-import { api, whoAmI, roleName } from '../api.js';
+import { api, whoAmI, roleName, helps, isGuest } from '../api.js';
 
 export async function renderAccount(app) {
   const me = whoAmI();
@@ -15,6 +15,9 @@ export async function renderAccount(app) {
     <section class="panel" aria-labelledby="ac-p"><h2 id="ac-p">${t('You in the tree')}</h2><div class="ac-person"></div></section>
     <section class="panel" aria-labelledby="ac-c"><h2 id="ac-c">${t('Birthdays in your calendar')}</h2><div class="ac-cal"></div></section>
     <section class="panel" aria-labelledby="ac-m"><h2 id="ac-m">${t('E-mail')}</h2><div class="ac-mail"></div></section>
+    ${helps() && !isGuest() ? html`<section class="panel" aria-labelledby="ac-g"><h2 id="ac-g">${t('The tree in another program')}</h2>
+      <p>${t('A GEDCOM file has everybody in the tree with their dates, places and sources, and opens in any genealogy program. It has living people too: keep it in the family.')}</p>
+      <p><a class="btn" href="api/export.ged" download>${t('Download the tree as GEDCOM')}</a></p></section>` : ''}
   </section>`);
   const $ = (s) => app.querySelector(s);
 

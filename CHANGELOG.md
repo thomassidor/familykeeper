@@ -54,6 +54,9 @@
   the sender is told. Before, a viewer had no way to give the family a photo.
 - **Contributors can correct what any photo shows, its date and who is in it**, not only on photos they added themselves. Each correction is in the log
   and can be undone. Removing a photo is still for whoever added it, or an admin.
+- **A contributor can be given more than the others**, without making them an admin: *looks after the tree* (duplicates, places on the map and photo
+  dates) or *runs the research*. It is a switch per person on **Admin → Users**.
+- **Contributors can download the tree as GEDCOM**, on **Your account**.
 
 ## 0.17.0 (2026-12-23)
 

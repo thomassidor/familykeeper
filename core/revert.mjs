@@ -56,7 +56,8 @@ export function revertable(db, row, who, undone = null) {
     return by ? { ok: false, reason: `This change was undone already (change #${by}).`, undoneBy: by } : { ok: true };
   }
   if (!who || !atLeast(who.role, 'contributor')) return { ok: false, reason: 'Only contributors and admins can undo changes.' };
-  if (who.role !== 'admin' && (row.actor !== who.actor || !(TREE.has(row.action) || row.action.startsWith('photo.tag.')))) return { ok: false, reason: 'You can undo your own changes to the tree and the people you marked in photos; an admin can undo any change.' };
+  const looksAfter = who.rights?.includes('tree');   // photo dates and places too (server/auth.mjs RIGHTS)
+  if (who.role !== 'admin' && (row.actor !== who.actor || !(TREE.has(row.action) || row.action.startsWith('photo.tag.') || (looksAfter && REVERTABLE.has(row.action))))) return { ok: false, reason: 'You can undo your own changes to the tree and the people you marked in photos; an admin can undo any change.' };
   if (TREE.has(row.action) && !isStored(db)) return { ok: false, reason: 'The tree is not kept in the database.' };
   const by = (undone || undoneBy(db, [row.id])).get(row.id);
   if (by) return { ok: false, reason: `This change was undone already (change #${by}).`, undoneBy: by };
@@ -69,10 +70,10 @@ class DryRun extends Error {}
  * Undo the logged change `id`. who: { actor, role }. dryRun: check and say what it would do, change
  * nothing. Returns { id, kind, lines[] }. Throws (status 400/404/409) with a readable reason.
  */
-export function revert(db, id, { actor = 'cli', role = 'admin', dryRun = false } = {}) {
+export function revert(db, id, { actor = 'cli', role = 'admin', rights = [], dryRun = false } = {}) {
   const row = parse(db.raw.prepare('SELECT * FROM audit_log WHERE id = ?').get(Number(id)));
   if (!row) throw bad(`There is no change #${id} in the log.`, 404);
-  const ok = revertable(db, row, { actor, role });
+  const ok = revertable(db, row, { actor, role, rights });
   if (!ok.ok) throw bad(ok.reason, ok.undoneBy ? 409 : 403);
   const opts = { reverts: row.id };
   const d = row.detail || {};

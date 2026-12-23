@@ -83,6 +83,11 @@ export function createUsersApi({ svc, auth, json, readJson, connect = null }) {
         if (Object.keys(changes).length) db.audit(who.actor, 'user.update', 'user', a, { name: updated.name, changes });
         if (before.role === 'admin' && updated.role !== 'admin') connect?.disconnectAll(a, 'no longer an admin', who.actor);
         let after = updated;
+        if ('rights' in body) {
+          const r = auth.setRights(a, body.rights);
+          after = r.after;
+          if (r.before.rights.join() !== after.rights.join()) db.audit(who.actor, 'user.rights', 'user', a, { name: after.name, from: r.before.rights, to: after.rights });
+        }
         if ('person' in body && ((body.person || null) !== before.person || before.claim)) {
           after = auth.setPerson(a, body.person ? String(body.person) : null).after;
           db.audit(who.actor, 'user.person', 'user', a, { name: after.name, person: after.person, personName: after.person ? svc.catalog.life(after.person)?.name : null, confirmed: before.claim || null });
