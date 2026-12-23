@@ -553,7 +553,7 @@ const PLAN_TOOL = {
       waitUntil: { type: 'string', description: 'With state "waiting": YYYY-MM-DD.' }, why: { type: 'string' } }, required: ['lead', 'state', 'why'] } },
     newLeads: { type: 'array', items: { type: 'object', properties: {
       area: { type: 'string', description: 'An area id from the plan.' }, title: { type: 'string' }, why: { type: 'string' },
-      where: { type: 'string', description: 'The archive or record series to search.' }, people: { type: 'array', items: { type: 'string' } },
+      where: { type: 'string', description: 'The archive or site to search, by its name, and the record series. A round takes the lead when that archive can be used, so always give it when you know it.' }, people: { type: 'array', items: { type: 'string' } },
       priority: { type: 'integer', enum: [1, 2, 3], description: '1 is taken first; 3 if left out.' } }, required: ['area', 'title', 'why'] } },
     merges: { type: 'array', description: 'Leads that ask the same as another lead: each is dropped, and the other takes over its people and reasons.', items: { type: 'object', properties: {
       lead: { type: 'string', description: 'The lead to drop.' }, into: { type: 'string', description: 'The lead that stays: the clearer one.' } }, required: ['lead', 'into'] } },

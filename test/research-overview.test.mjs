@@ -5,6 +5,7 @@ import path from 'node:path';
 import { openDb } from '../core/db.mjs';
 import { requestsBack, requestHistory, requestUse } from '../core/research/fetcher.mjs';
 import { overview } from '../core/research/orchestrator.mjs';
+import { upsertSource } from '../core/research/store.mjs';
 import { loadDemo } from '../core/demo.mjs';
 import { storeTree } from '../core/tree-store.mjs';
 import { periods, restingSources, nextStart, researchTop } from '../site/js/views/admin-research-overview.js';
@@ -57,7 +58,22 @@ test('an archive that rests is back when the last of its reasons ends', () => {
   assert.match(nextStart({ ...o, next: [{}], requests: { enoughAt: later(1) } }, rest), /next round can start/);
   assert.match(nextStart({ ...o, next: [{}], paused: true }, rest), /paused/);
   assert.match(nextStart({ ...o, round: { id: 7 } }, rest), /Round 7/);
+  assert.match(nextStart({ ...o, next: [{}], moreAt: later(2) }, rest), /start now, with one lead\. More are ready/);
+  assert.match(nextStart({ ...o, next: [{}, {}], moreAt: later(2) }, rest), /with 2 leads/);
 });
+
+test('the overview shows what each archive that was used today has left', () => {
+  const db = base('room');
+  loadDemo(db); storeTree(db, { actor: 'cli' });
+  upsertSource(db, { id: 'made-up', name: 'Made-up archive', url: 'https://made-up.example/', domains: ['made-up.example'], state: 'ok', policy: { minIntervalSec: 10, maxPerTask: 30, maxParallelTasks: 1, cooldownSec: 0, dailyCap: 300 } });
+  const s = overview(db).sources.find((x) => x.id === 'made-up');
+  ask(db, new Date(Date.now() - 36e5).toISOString(), s.policy.dailyCap - 1, s.id);
+  const page = String(researchTop(overview(db), []));
+  assert.match(page, /What each archive has left today/);
+  assert.match(page, new RegExp(`1 of ${s.policy.dailyCap.toLocaleString('en')} left`));
+  assert.match(page, /too few for a task/);
+  assert.ok(!/undefined|NaN|Invalid/.test(page));
+  db.close?.();});
 
 test('through time: days, then weeks, months and years, quiet ones included', () => {
   const g = (researchedAt, findings) => ({ researchedAt, findings });
