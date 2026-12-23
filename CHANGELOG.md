@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.0 (2026-12-23)
 
 No database change. The researchers' instructions change, but not their tools: installed agents keep working.
 
