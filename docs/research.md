@@ -29,6 +29,7 @@ What always holds:
 
 - **Only you change the tree.** A finding shows on the person's page; the tree changes when you approve a tree fix.
 - **No research about living people.** Someone born less than 100 years ago with no death recorded counts as possibly living.
+  So does someone without a birth year, unless their marriage or their children's dates show that they were born earlier.
 - **Archives are treated politely.** Each one's limits hold for all agents together, and every request is logged.
 - **Agents never** sign in, type a password, accept terms or solve a CAPTCHA.
 - **Other people's trees are only a hint.** A finding that rests on them is never more than *possible*, and proposes no tree fix.

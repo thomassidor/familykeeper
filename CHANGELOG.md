@@ -2,6 +2,8 @@
 
 ## 0.20.2 (2026-12-23)
 
+- **Someone who had a child in 1906 is no longer taken for a living person.** Without a birth year or a death of their own, people an import had marked
+  as possibly living were closed to research, however old their children were. Their marriage and their descendants' dates now count too.
 - **The planner says which archive a lead needs.** Older leads often named none, so a round guessed from the research they follow from, and
   could take one whose archive had no requests left. The planner now gets a list of those leads after each round, and fills in where they look.
 

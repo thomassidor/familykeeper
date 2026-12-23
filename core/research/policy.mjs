@@ -141,9 +141,32 @@ export function earliestBirth(tree, id) {
 }
 
 /**
+ * The latest year a person without a birth year can have been born: 13 years before they married, or before a child of
+ * theirs was born, baptised or died (and so on through their descendants). null when no relative has a year.
+ */
+export function latestBirth(tree, id, seen = new Set()) {
+  if (seen.has(id)) return null;
+  seen.add(id);
+  // "after 1906" sets no latest year
+  const years = (events) => (events || []).map((e) => (e?.date?.qualifier === 'after' ? null : e?.date?.year)).filter(Boolean);
+  const bounds = [];
+  for (const f of Object.values(tree.families || {})) {
+    if (f.husband !== id && f.wife !== id) continue;
+    for (const y of years((f.events || []).filter((e) => e.type === 'marriage'))) bounds.push(y - 13);
+    for (const c of f.children || []) {
+      const p = tree.people[c];
+      const known = years([p?.birth, p?.death, ...(p?.events || [])]);
+      const born = known.length ? Math.min(...known) : latestBirth(tree, c, seen);
+      if (born) bounds.push(born - 13);
+    }
+  }
+  return bounds.length ? Math.min(...bounds) : null;
+}
+
+/**
  * Is research about this person allowed? Returns null if yes, else the reason. With the tree, a person
  * without a birth year is judged by their relatives' years too (a child of someone born in 1950 may be
- * living, whatever the import said).
+ * living, whatever the import said; someone who had a child in 1900 is not).
  */
 export function personBlocked(pol, person, tree = null) {
   if (!person) return null;
@@ -152,8 +175,9 @@ export function personBlocked(pol, person, tree = null) {
   const dead = person.isDeceased || person.death?.date || person.burial?.date;
   if (dead) return null;
   if (born && born < pol.livingCutoffYear) return null;
+  const earliest = tree && !born ? earliestBirth(tree, person.id) : null, latest = tree && !born ? latestBirth(tree, person.id) : null;
+  if (latest && latest < pol.livingCutoffYear && !(earliest > latest)) return null;
   if (born || person.probablyLiving) return `${person.name?.full || person.id} may be living (born ${born ?? 'unknown'}, no death record): research about living people is not allowed`;
-  const earliest = tree ? earliestBirth(tree, person.id) : null;
   if (earliest && earliest >= pol.livingCutoffYear) return `${person.name?.full || person.id} may be living (no birth year, but by their relatives born ${earliest} or later, and no death record): research about living people is not allowed`;
   return null;
 }
