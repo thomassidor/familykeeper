@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.13.1 (2026-12-23)
 
 The database changes (schema 14), once and by itself at the first start: a backup from before it is needed to go back to 0.13.0.
 
