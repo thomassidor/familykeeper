@@ -4,10 +4,11 @@ import { html, raw, th, t, tn, tidy, formatDate, dateKey, ageBetween, shortDay, 
 import { N_, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
 import { openLightbox } from '../lightbox.js';
-import { researchPanel, researchTimelineEvents, confidenceBadge, dataNotesPanel, correctionsPanel } from './research.js';
+import { researchPanel, researchTimelineEvents, confidenceBadge, recordNotes } from './research.js';
 import * as API from '../api.js';
 import { relationship, toYou } from '../relationship.js';
 import { couldBeYou } from '../life.js';
+import { lifeBrief } from '../brief.js';
 
 /** How this person is related to you (when the site knows who you are), or "This is me". */
 function youLine(p) {
@@ -254,12 +255,12 @@ export function photosInOrder(p) {
     .map((x) => x.m);
 }
 
-const GALLERY_FIRST = 24;   // more than this: the rest behind "Show all"
+const GALLERY_FIRST = 12;   // more than this (and a few): the rest behind "Show all"; styles.css hides them
 
 function gallery(p) {
   const ph = photosInOrder(p);
   if (!ph.length) return '';
-  const more = ph.length > GALLERY_FIRST + 6;
+  const more = ph.length > GALLERY_FIRST + 3;
   return html`<section class="panel person-photos" aria-labelledby="h-photos"><h2 id="h-photos">${t('Photos')} <span class="muted">(${ph.length})</span></h2>
     <ul class="gallery${more ? ' gallery-cut' : ''}">${ph.map((m, i) => {
       const n = arr(m.tagged).length;
@@ -386,6 +387,34 @@ function contactSection(p) {
   </dl></section>`;
 }
 
+/** What is done less often, under one button: adding a relative, the files, and everything to print. */
+function moreMenu(p) {
+  const id = encodeURIComponent(p.id);
+  return html`<details class="more-menu"><summary class="btn">${t('More')}</summary><div class="more-items">
+    ${API.canEdit() ? html`<button type="button" data-add-relative>${t('Add relative')}</button>
+      ${(p.media || []).some(API.mayChangeFile) ? html`<button type="button" data-manage-media>${t('Change or remove files')}</button>` : ''}` : ''}
+    <button type="button" data-print>${t('Print this page')}</button>
+    <a href="#/book/${id}">${t('Family book')}</a>
+    <a href="#/poster/${id}">${t('Pedigree poster')}</a>
+  </div></details>`;
+}
+
+/** The life in a few sentences, for someone nobody has written about. */
+function briefSection(p) {
+  if (arr(p.about).length || (typeof p.about === 'string' && p.about.trim())) return '';
+  const lines = lifeBrief(p);
+  return lines.length ? html`<p class="person-brief">${lines.join(' ')}</p>` : '';
+}
+
+/** Links to the parts of a page with many of them. */
+function onThisPage(p) {
+  const photos = D.photos(p).length, findings = arr(p.research?.findings).length;
+  if (photos + findings < 6) return '';
+  const to = [photos ? ['h-photos', t('Photos')] : null, ['h-family', t('Family')], ['h-timeline', t('Life events')],
+    API.hasServer() ? ['h-mem', t('Memories')] : null, findings ? ['h-research', t('Research')] : null].filter(Boolean);
+  return html`<nav class="on-page no-print" aria-label="${t('On this page')}">${to.map(([h, label]) => html`<button type="button" class="chip" data-jump="${h}">${label}</button>`)}</nav>`;
+}
+
 export function renderPerson(app, id) {
   const p = D.person(id);
   if (!p) {
@@ -423,27 +452,27 @@ export function renderPerson(app, id) {
         ${!priv && occupation ? html`<p class="muted">${tidy(occupation)}</p>` : ''}
         ${editedLine(p)}
         ${youLine(p)}
-        <div class="actions">
+        <div class="actions no-print">
           <a class="btn" href="#/tree/${encodeURIComponent(p.id)}">${t('View in tree')}</a>
           ${priv ? '' : html`<a class="btn" href="#/map?person=${encodeURIComponent(p.id)}">${t('Show on map')}</a>`}
           ${API.canEdit() ? html`<button type="button" class="btn" data-edit>${t('Edit details')}</button>
-            <button type="button" class="btn" data-add-relative>${t('Add relative')}</button>
             <button type="button" class="btn" data-add-media>${t('Add photos or files')}</button>` : ''}
+          ${moreMenu(p)}
         </div>
-        <p class="print-links small no-print"><button type="button" class="linkish" data-print>${t('Print this page')}</button> · <a href="#/book/${encodeURIComponent(p.id)}">${t('Family book')}</a> · <a href="#/poster/${encodeURIComponent(p.id)}">${t('Pedigree poster')}</a></p>
         ${outLinks.length ? html`<p class="out-links muted small">${th('Also on {links}', { links: html`${outLinks.map((l, i) => html`${i ? (i === outLinks.length - 1 ? ` ${t('and')} ` : ', ') : ''}<a href="${l.url}" target="_blank" rel="noopener noreferrer">${l.label}<span aria-hidden="true"> ↗</span></a>`)}` })}</p>` : ''}
       </div>
     </header>
-    ${dataNotesPanel(p)}
-    ${correctionsPanel(p)}
     ${priv ? html`<p class="notice">${t('This person is probably living. Their details are hidden in the public version of this site.')}</p>` : ''}
-    ${priv ? familySection(p) : html`<div class="person-grid">
+    ${priv ? '' : briefSection(p)}
+    ${priv ? '' : onThisPage(p)}
+    ${priv ? familySection(p) : html`${gallery(p)}<div class="person-grid">
       <div class="col-main">
         ${addedFromSection(p)}
         ${aboutSection(p)}
         ${timeline(p)}
         ${API.hasServer() ? html`<section class="panel memories" aria-labelledby="h-mem"><h2 id="h-mem">${t('Memories')}</h2><div class="mem-body" data-person="${p.id}"><p class="muted">${t('Loading…')}</p></div></section>` : ''}
         ${researchPanel(p)}
+        ${recordNotes(p)}
       </div>
       <div class="col-side">
         ${familySection(p)}
@@ -453,8 +482,7 @@ export function renderPerson(app, id) {
         ${sourcesSection(p)}
         ${contactSection(p)}
       </div>
-    </div>
-    ${gallery(p)}`}
+    </div>`}
   </article>`);
 
   const memEl = app.querySelector('.mem-body[data-person]');
@@ -476,6 +504,24 @@ export function renderPerson(app, id) {
     const el = document.getElementById(`finding-${a.dataset.finding}`);
     if (el) { el.closest('details')?.setAttribute('open', ''); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); }
   }));
+  const menu = app.querySelector('.more-menu');
+  // opened near the edge of the screen, the menu moves in from it
+  menu?.addEventListener('toggle', () => {
+    const list = menu.querySelector('.more-items');
+    list.style.left = '';
+    const over = menu.open ? list.getBoundingClientRect().right - (document.documentElement.clientWidth - 8) : 0;
+    if (over > 0) list.style.left = `${-over}px`;
+  });
+  // a choice closes the menu; so do Escape and a click beside it
+  menu?.addEventListener('click', (e) => { if (e.target.closest('.more-items a, .more-items button')) menu.open = false; });
+  menu?.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.open) { menu.open = false; menu.querySelector('summary').focus(); } });
+  menu?.addEventListener('focusout', (e) => { if (e.relatedTarget && !menu.contains(e.relatedTarget)) menu.open = false; });
+  app.querySelector('.person')?.addEventListener('click', (e) => { if (menu?.open && !menu.contains(e.target)) menu.open = false; });
+  app.querySelectorAll('[data-jump]').forEach((b) => {
+    const h = document.getElementById(b.dataset.jump);
+    if (!h) { b.remove(); return; }
+    b.addEventListener('click', () => { h.tabIndex = -1; h.focus({ preventScroll: true }); h.scrollIntoView({ block: 'start' }); });
+  });
   app.querySelector('[data-print]')?.addEventListener('click', () => print());
   app.querySelector('[data-this-is-me]')?.addEventListener('click', async (e) => {
     const b = e.currentTarget;
@@ -496,11 +542,7 @@ export function renderPerson(app, id) {
     app.querySelector('[data-add-relative]')?.addEventListener('click', async (e) => (await load()).openAddRelative(p, e.currentTarget));
     app.querySelector('[data-history]')?.addEventListener('click', async (e) => (await load()).openHistory(p, e.currentTarget));
     app.querySelector('[data-add-media]')?.addEventListener('click', async (e) => (await load()).openAddMedia(p, e.currentTarget));
-    // "Change or remove" beside the photos, when some of them are this person's to change
-    if ((p.media || []).some(API.mayChangeFile)) {
-      app.querySelector('[data-add-media]')?.insertAdjacentHTML('afterend', String(html`<button type="button" class="btn" data-manage-media>${t('Change or remove files')}</button>`));
-      app.querySelector('[data-manage-media]')?.addEventListener('click', async (e) => (await load()).openManageMedia(p, e.currentTarget));
-    }
+    app.querySelector('[data-manage-media]')?.addEventListener('click', async (e) => (await load()).openManageMedia(p, e.currentTarget));
   }
   document.title = `${D.displayName(p)} · ${document.body.dataset.siteTitle || t('Family tree')}`;
 }

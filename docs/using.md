@@ -31,6 +31,10 @@ occupation (*born in Bristol*, *worked as carpenter*), and the site's own pages.
 **In the tree**, ancestors are above, descendants below, brothers and sisters to the left and partners to the right. Drag,
 pinch or scroll to move and zoom; the keyboard works too. In the full tree, point at someone to light up all their ancestors.
 
+**A person's page** opens with who they were: the written story, or a few sentences made from the tree when nobody has written one.
+Then photos, family, life events and memories. What the research found is folded at the end, with its sources. Printing, the family book, the
+poster and adding a relative are under **More**.
+
 **English or Danish**: `site.locale` sets the site's language (`da` for Danish). Anyone can switch for themselves at the foot of
 any page. The sign-in page, the weekly e-mail and the calendar come in Danish too.
 
