@@ -264,3 +264,21 @@ too: `familykeeper check --media --db /tmp/drill.fkdb`.
 
 Everyone's codes and sign-ins still work, unless the backup was made with `--no-secrets`. In that
 case, make new setup codes with `familykeeper user reset-sign-in <id>` (`familykeeper user list` shows the ids).
+
+## Counting which pages are used
+
+To see whether the family uses the site, and which parts, familykeeper can count page views with
+tallykeeper, a small analytics server by familykeeper's maker, which you host yourself. It is off until you turn it on:
+
+1. Add the site in tallykeeper's dashboard.
+2. Forward `/_tk/*` on the site's address to tallykeeper, as its guide to tracking a site shows.
+   Everything else still goes to familykeeper. You do not need its snippet.
+3. Turn it on:
+
+```sh
+familykeeper config set site.countPages 1
+```
+
+Each page view is only a kind of page: `/person`, `/photos`, `/map` and so on, never which person or photo, what was searched for, or who is signed
+in. tallykeeper adds the time, the country, the kind of browser and device, and a code that changes every day. In a small family that can still
+suggest who it was, so tell them: **Your account** says what is counted while it is on. Browsers that ask not to be tracked are not counted.

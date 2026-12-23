@@ -1499,7 +1499,7 @@ label.adm-pick { cursor: pointer; }
 .fc-body p { margin: 0 0 .35rem; }
 .fc-search { display: grid; gap: .2rem; font-size: .9rem; }
 .fc-search input { width: 100%; }
-.fc-actions { display: flex; gap: .4rem; flex-wrap: wrap; }
+.fc-actions { margin-top: .5rem; display: flex; gap: .4rem; flex-wrap: wrap; }
 .ap-grid.ap-solo { grid-template-columns: minmax(0, 1fr); max-width: 60rem; margin-inline: auto; }
 
 /* memories and comments */
@@ -1620,3 +1620,5 @@ label.adm-pick { cursor: pointer; }
 .td-offers .pm-thumb img { width: 9rem; height: 9rem; }
 @media (max-width: 40rem) { .td-offers > li { grid-template-columns: 1fr; } }
 .us-rights { display: grid; gap: .2rem; margin-top: .4rem; max-width: 16rem; }
+.us-rights label { display: flex; align-items: flex-start; gap: .4rem; text-align: left; }
+.us-rights input { flex: none; width: auto; margin: .2rem 0 0; }

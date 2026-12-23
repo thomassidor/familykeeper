@@ -36,3 +36,9 @@ test('every picture has an alt text and its size', () => {
     assert.match(img, /\sheight="\d+"/, img);
   }
 });
+
+test('opening the demo is counted, from every link to it', () => {
+  const links = [...html.matchAll(/<a\b[^>]*href="demo\/"[^>]*>/g)].map((m) => m[0]);
+  assert.ok(links.length >= 3);
+  for (const a of links) assert.match(a, /\sdata-tk-event="Demo opened"/, a);
+});

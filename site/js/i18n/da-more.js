@@ -588,4 +588,8 @@ export default {
   'Open the photo': 'Åbn billedet',
   'Noted: it is not {name}.': 'Noteret: det er ikke {name}.',
   'Noted: you don\'t know. It comes last next time.': 'Noteret: du ved det ikke. Det kommer sidst næste gang.',
+  // What the site counts
+  'What the site counts': 'Hvad siden tæller',
+  'The site counts which kinds of pages are opened, such as a person or the photos, with the time, the country and the kind of browser and device. It does not note who you are, which person or photo you looked at, or what you searched for.': 'Siden tæller, hvilke slags sider der bliver åbnet, for eksempel en person eller billederne, sammen med tidspunktet, landet og typen af browser og enhed. Den noterer ikke, hvem du er, hvilken person eller hvilket billede du så på, eller hvad du søgte efter.',
+  'Those who run the site use it to see what is worth improving. Nothing is stored in your browser for it. If your browser asks sites not to track you, you are not counted.': 'De, der driver siden, bruger det til at se, hvad der er værd at forbedre. Der bliver ikke gemt noget i din browser til det. Hvis din browser beder sider om ikke at spore dig, bliver du ikke talt med.',
 };

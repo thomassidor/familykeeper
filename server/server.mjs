@@ -488,6 +488,7 @@ async function api(req, res, rawPath, who) {
     return json(res, 200, { role, name: who.name, userId: who.userId, ...(who.guest ? { guest: true } : {}), canEdit: atLeast(role, 'contributor') && isStored(svc.db), live: LIVE,
       ...(who.rights?.length ? { rights: who.rights } : {}),
       ...(role === 'viewer' && !who.guest && isStored(svc.db) ? { canSend: true } : {}),   // photos that wait for a contributor (core/offers.mjs)
+      ...(!who.guest && svc.db.setting('site.countPages') === '1' ? { countPages: true } : {}),   // site/js/pagecount.js
       ...(role === 'admin' && setupOpen(svc.db) ? { setupOpen: true } : {}),   // the start page's list of what is left to set up
       person: livePerson(who.person), claim: livePerson(who.claim) });
   }

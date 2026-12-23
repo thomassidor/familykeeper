@@ -28,7 +28,7 @@
     <div class="top">
       <p class="brand"><picture><source srcset="mark-on-dark.svg" media="(prefers-color-scheme: dark)"><img src="mark.svg" alt="" width="52" height="30"></picture> familykeeper</p>
       <nav aria-label="Main">
-        <a href="demo/">Demo</a>
+        <a href="demo/" data-tk-event="Demo opened">Demo</a>
         <a href="#start">Set it up</a>
         <a href="https://github.com/thomassidor/familykeeper#documentation">Documentation</a>
         <a href="https://github.com/thomassidor/familykeeper">GitHub</a>
@@ -37,7 +37,7 @@
     <h1>Your family's history, kept by your family.</h1>
     <p class="lede">A private website for the family: the tree, life stories, photos and films, a map of where everyone lived and moved, and a timeline through it all, behind a sign-in. Behind that, a workbench for dating old photos and doing research that names its sources. <strong>Everything lives in one SQLite file</strong>, on a machine you choose.</p>
     <p class="cta">
-      <a class="button" href="demo/">Try the demo family</a>
+      <a class="button" href="demo/" data-tk-event="Demo opened">Try the demo family</a>
       <a class="button ghost" href="#start">Set it up</a>
     </p>
     <figure class="shot hero-shot">
@@ -191,7 +191,7 @@
 <section class="wrap" id="start">
   <p class="eyebrow">Get started</p>
   <h2>Set it up on your own machine</h2>
-  <p class="intro">To only look, <a href="demo/">open the live demo</a>: no sign-in, and nothing you do there is kept. For your own family you need a machine that stays on, at home or rented, and <a href="https://docs.docker.com/get-started/get-docker/">Docker</a>. Four commands start it; the last one shows a link, and the rest is in the browser.</p>
+  <p class="intro">To only look, <a href="demo/" data-tk-event="Demo opened">open the live demo</a>: no sign-in, and nothing you do there is kept. For your own family you need a machine that stays on, at home or rented, and <a href="https://docs.docker.com/get-started/get-docker/">Docker</a>. Four commands start it; the last one shows a link, and the rest is in the browser.</p>
   <pre class="term" aria-label="Starting familykeeper"><span class="p">$</span> mkdir -p familykeeper/import familykeeper/backups &amp;&amp; cd familykeeper
 <span class="p">$</span> curl -fO https://raw.githubusercontent.com/thomassidor/familykeeper/main/compose.yaml
 <span class="p">$</span> docker compose up -d

@@ -5,6 +5,7 @@ import * as D from './data.js';
 import * as API from './api.js';
 import { searchTexts } from './textsearch.js';
 import * as Header from './header.js';
+import { countPage } from './pagecount.js';
 import { setLanguage, startLanguage, chosenLanguage, loadAdminTexts, translatePage, language, chooseLanguage, LANGUAGES, dateLocale } from './i18n.js';
 
 const app = document.getElementById('app');
@@ -121,6 +122,7 @@ function route() {
   // a fixed, non-scrolling page only where the view scrolls inside itself (trees, the dating timeline)
   document.body.classList.toggle('tree-mode', full && !(view === 'admin' && arg !== 'dating'));
   Header.markCurrent(view, arg);
+  countPage(view, { on: API.whoAmI().countPages });
   const seq = ++shown;
   closeSuggest();
   if (document.activeElement !== input) input.value = '';   // a search typed earlier does not follow you around

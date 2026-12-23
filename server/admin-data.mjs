@@ -41,6 +41,7 @@ const KNOWN_SETTINGS = {
   'backup.everyHours': 'How often the server makes a scheduled backup, in hours (default 24).',
   'backup.keep': 'How many scheduled backups to keep in backup.dir; the oldest go (default 14).',
   'site.url': 'The address the family opens the site at (https://…), for links in e-mails and the calendar, and for research from Claude.',
+  'site.countPages': '1 counts which kinds of pages are opened (a person, the photos, the map; never which one, or by whom) with tallykeeper, behind /_tk/ on this address. Default: off.',
   'research.remote': '1 lets an admin connect Claude (claude.ai, the Claude apps, or Claude Code on any machine) to run research here, at <site.url>/mcp; each app is allowed on a page of its own and listed on Admin → Users. Needs site.url with https. 0 (default): off.',
   'mail.host': 'The mail server the weekly e-mail is sent through (e.g. smtp.example.com). Empty: no e-mail.',
   'mail.port': 'Its port (default 587, or 465 with mail.secure = tls).',
