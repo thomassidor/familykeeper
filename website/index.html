@@ -15,18 +15,30 @@
 <meta property="og:url" content="https://familykeeper.thomassidor.com/">
 <meta property="og:title" content="familykeeper">
 <meta property="og:description" content="A private website for your family's history: the tree, the stories, the photos and the places, kept by the family in one file.">
-<meta property="og:image" content="https://familykeeper.thomassidor.com/img/map.webp">
+<meta property="og:image" content="https://familykeeper.thomassidor.com/img/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
+<a class="skip" href="#what">Skip to content</a>
 
 <header class="hero">
   <div class="wrap">
-    <p class="brand"><picture><source srcset="mark-on-dark.svg" media="(prefers-color-scheme: dark)"><img src="mark.svg" alt="" width="52" height="30"></picture> familykeeper</p>
+    <div class="top">
+      <p class="brand"><picture><source srcset="mark-on-dark.svg" media="(prefers-color-scheme: dark)"><img src="mark.svg" alt="" width="52" height="30"></picture> familykeeper</p>
+      <nav aria-label="Main">
+        <a href="demo/">Demo</a>
+        <a href="#start">Set it up</a>
+        <a href="https://github.com/thomassidor/familykeeper#documentation">Documentation</a>
+        <a href="https://github.com/thomassidor/familykeeper">GitHub</a>
+      </nav>
+    </div>
     <h1>Your family's history, kept by your family.</h1>
     <p class="lede">A private website for the family: the tree, life stories, photos and films, a map of where everyone lived and moved, and a timeline through it all, behind a sign-in. Behind that, a workbench for dating old photos and doing research that names its sources. <strong>Everything lives in one SQLite file</strong>, on a machine you choose.</p>
     <p class="cta">
-      <a class="button" href="https://github.com/thomassidor/familykeeper">Source on GitHub</a>
-      <a class="button ghost" href="demo/">Try the demo family</a>
+      <a class="button" href="demo/">Try the demo family</a>
+      <a class="button ghost" href="#start">Set it up</a>
     </p>
     <figure class="shot hero-shot">
       <picture>
@@ -34,7 +46,7 @@
         <img src="img/map.webp" alt="The map of the made-up demo family: lines from Bristol, Uppsala and Kecskemét across the Atlantic to Ohio, with a slider through the years 1841 to today" width="1440" height="911">
       </picture>
     </figure>
-    <p class="note">Every picture here is the made-up demo family that comes with it. <a href="demo/">Look around in it</a> as a guest, or <a href="#start">run it yourself</a>.</p>
+    <p class="note">Every picture here is the made-up demo family. The demo is that same family, live: no sign-in, and nothing you do there is kept.</p>
   </div>
 </header>
 
@@ -63,12 +75,25 @@
     </article>
     <article>
       <h3>Memories and comments</h3>
-      <p>Everyone writes down what they remember on a person's page, and comments under a photo. Birthdays come up on the start page, in a calendar link and a weekly e-mail.</p>
+      <p>Everyone writes down what they remember on a person's page, and comments under a photo. Birthdays come up on the start page, in your own calendar and in a weekly e-mail.</p>
     </article>
     <article>
       <h3>On paper too</h3>
       <p>Every page prints cleanly. Make a family book of someone's ancestors or descendants, or a pedigree poster to print large.</p>
     </article>
+  </div>
+</section>
+
+<section class="wrap feature phones">
+  <div class="txt">
+    <p class="eyebrow">On the phone</p>
+    <h2>In your pocket at the family party</h2>
+    <p>The whole site works in the browser of a phone, so nobody has to install anything. You send a link, they choose a password, and they are in: looking up a cousin, naming a face in a photo, writing down a story while it is being told.</p>
+  </div>
+  <div class="phone-row">
+    <figure class="phone"><picture><source srcset="img/phone-home-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/phone-home.webp" alt="The start page on a phone: the Hartwell family, with the number of people, generations and photos" width="600" height="1200" loading="lazy"></picture></figure>
+    <figure class="phone"><picture><source srcset="img/phone-person-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/phone-person.webp" alt="William Hartwell's page on a phone, with his portrait, dates and family" width="600" height="1200" loading="lazy"></picture></figure>
+    <figure class="phone"><picture><source srcset="img/phone-photos-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/phone-photos.webp" alt="All photos on a phone, oldest first, with filters for person, decade and source" width="600" height="1200" loading="lazy"></picture></figure>
   </div>
 </section>
 
@@ -153,12 +178,12 @@
     <div>
       <p class="eyebrow">One file</p>
       <h2>A backup is one file</h2>
-      <p>The tree, the photos and films, the sign-in codes (as hashes), the research and the change log all live in one SQLite database. Give it a folder on another disk and the server writes a checked, dated backup there every day and keeps the last fourteen. A big photo collection can live next to it instead.</p>
+      <p>The tree, the photos and films, the passwords (as hashes), the research and the change log all live in one SQLite database. Give it a folder on another disk and the server writes a checked, dated backup there every day and keeps the last fourteen. A big photo collection can live next to it instead.</p>
     </div>
     <div>
       <p class="eyebrow">Private</p>
       <h2>Only for the family</h2>
-      <p>The site is behind a sign-in and shows everything, living people included. If you want a public version for distant relatives, a separate build leaves out contact details and shows anyone who may be living only as <em>Living</em>.</p>
+      <p>The site is behind a sign-in and shows everything, living people included. It runs on your machine, and no account with anyone is needed. If you want a public version for distant relatives, a separate build leaves out contact details and shows anyone who may be living only as <em>Living</em>.</p>
     </div>
   </div>
 </section>
@@ -177,7 +202,7 @@
   <ol class="steps">
     <li>
       <h3>Your own family</h3>
-      <p>Open the link and choose your password. Then import the GEDCOM file of the tree you have, and its photos, or add the first person on the start page.</p>
+      <p>Open the link and choose your password. Then import the GEDCOM file of the tree you have, and its photos, or add the first person.</p>
     </li>
     <li>
       <h3>An address and backups</h3>
@@ -192,11 +217,25 @@
   <p class="after">Nine steps, also for Windows and a NAS, with what you should see and what to do when it goes wrong. Without Docker: <a href="https://github.com/thomassidor/familykeeper/blob/main/docs/deploying.md">the other ways</a>.</p>
 </section>
 
+<section class="wrap" id="questions">
+  <p class="eyebrow">Questions</p>
+  <h2>Before you start</h2>
+  <dl class="faq">
+    <div><dt>What does it cost?</dt><dd>Nothing: it is open source. You need a machine for it, which can be one you have at home, or a small rented server. A domain name is optional.</dd></div>
+    <div><dt>Do I have to be a programmer?</dt><dd>No. You copy a few commands from the guide, and after that everything is in the browser.</dd></div>
+    <div><dt>I keep my tree in another program. Can I go on doing that?</dt><dd>You bring the tree over once, and from then on the family changes it on the site. You can download it as GEDCOM at any time, to look at it in another program or to move away.</dd></div>
+    <div><dt>Does it need an AI?</dt><dd>No. The tree, photos, map and everything else for the family work without one. If you connect Claude, it helps with finding places, dating photos and research. It is asked only when an admin says so, and the documentation lists <a href="https://github.com/thomassidor/familykeeper/blob/main/docs/photo-dating.md#connecting-claude">what it is sent</a>.</dd></div>
+    <div><dt>Who can see my family?</dt><dd>Only the people you give an account. Before you have one yourself, the site shows nothing to anyone.</dd></div>
+    <div><dt>What if I stop?</dt><dd>Everything is in one file that is yours: the tree goes out as GEDCOM, and the photos as the files they were.</dd></div>
+  </dl>
+</section>
+
 </main>
 
 <footer class="foot">
   <div class="wrap">
     <p><picture><source srcset="mark-on-dark.svg" media="(prefers-color-scheme: dark)"><img src="mark.svg" alt="" width="38" height="22"></picture> familykeeper is open source (MIT): <a href="https://github.com/thomassidor/familykeeper">github.com/thomassidor/familykeeper</a></p>
+    <p>Documentation: <a href="https://github.com/thomassidor/familykeeper/blob/main/docs/setup.md">setting it up</a>, <a href="https://github.com/thomassidor/familykeeper/blob/main/docs/using.md">using it</a>, <a href="https://github.com/thomassidor/familykeeper/blob/main/SECURITY.md">security</a>, <a href="https://github.com/thomassidor/familykeeper/blob/main/CHANGELOG.md">what's new</a>.</p>
     <p>Made by <a href="https://thomassidor.com/">Thomas</a>. Fonts: Cormorant Garamond and Hanken Grotesk (SIL OFL).</p>
   </div>
 </footer>
