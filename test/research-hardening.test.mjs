@@ -16,6 +16,7 @@ import * as O from '../core/research/orchestrator.mjs';
 import { fetchForTask, ToolError, resultMismatch, fetchOnce } from '../core/research/fetcher.mjs';
 import { callTool } from '../core/research/tools.mjs';
 import { queueReadings, compareReading, subjectOf, recompareReadings, verifyFindings, isScan } from '../core/research/review.mjs';
+import { certaintyOf } from '../core/research/queue.mjs';
 import { AGENTS, installAgents, agentProblems, cliActor, isAgentActor } from '../core/research/agents.mjs';
 import { policy, personBlocked, earliestBirth, latestBirth } from '../core/research/policy.mjs';
 import { similarText } from '../core/text.mjs';
@@ -333,6 +334,29 @@ test("a finding that rests on somebody else's entry is read as that entry", asyn
   // the made-up page lacks the year, so a page check was open; the reading on it agrees
   const check = S.listProposals(db).find((p) => p.kind === 'check-finding' && p.payload.secondReading === open.id);
   assert.deepEqual([check.payload.readingAgrees, check.payload.differs, check.payload.missing], [true, [], ['year']]);
+  db.close();
+});
+
+test('a second reader who is shown a portrait raises no doubt about the finding', async () => {
+  const db = demo();
+  const r = await O.startRound(db, { max: 1 });
+  const id = r.tasks[0].id;
+  await callTool(db, 'fetch_page', { task_id: id, url: `${base}/record/12` });
+  await callTool(db, 'fetch_image', { task_id: id, url: `${base}/scan/12.png`, name: 'portrait.jpg', view: 'none' });
+  await callTool(db, 'record_finding', { task_id: id, person_id: 'I1', title: 'A portrait of her', kind: 'fact', confidence: 'probable', images: ['portrait.jpg'], sources: [{ title: 'Local archive', url: `${base}/record/12` }] });
+  await callTool(db, 'finish_task', { task_id: id, outcome: 'answered', summary: 'Found it.' });
+  await callTool(db, 'verify_round', {}, { agentsDir: AGENT_DIR });
+  const [open] = queueReadings(db, { round: r.round });
+  assert.match((await callTool(db, 'get_reading', { reading_id: open.id })).text, /- picture: true when/);
+  const checks = () => S.listProposals(db).filter((p) => p.kind === 'check-finding').map((p) => [p.title, p.payload.secondReading]);
+  const before = checks();
+  // as text: from a session that read the tools before the field was there
+  assert.ok((await callTool(db, 'record_reading', { reading_id: open.id, found: false, picture: 'true' })).stop);
+  assert.deepEqual(checks(), before);
+  const result = JSON.parse(db.raw.prepare('SELECT result FROM research_readings WHERE id = ?').get(open.id).result);
+  assert.deepEqual([result.picture, result.differs], [true, []]);
+  assert.deepEqual(certaintyOf({ confidence: 'probable' }, {}, result).checks.filter((c) => c.code.startsWith('reading')), []);
+  assert.equal(certaintyOf({ confidence: 'probable' }, {}, compareReading({}, {}, { found: false })).checks.some((c) => c.code === 'reading-missing'), true);
   db.close();
 });
 

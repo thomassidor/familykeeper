@@ -423,6 +423,7 @@ The entry may be near left ${area.left}, top ${area.top}, width ${area.width}, h
 
 Answer with record_reading (reading_id ${r.id}):
 - found: whether you found an entry that could be theirs, or one that names them
+- picture: true when the image is no record at all but a photo or drawing (a portrait, a house) with no writing about anybody; found is then false
 - name: the name as written; event: what the entry records (baptism, birth, marriage, death, burial, census, …)
 - date: the date of that event, as written (raw) and as YYYY-MM-DD, YYYY-MM or YYYY (iso)
 - otherDates: every other date the entry gives, each with what it is (a birth with a baptism, a burial
@@ -444,13 +445,15 @@ export function sharesName(person, text) {
 
 /**
  * Compare a reading with its finding. Returns { agree: bool, differs: [what], unreadable: bool, compared:
- * [date | name | place] } (compared: what both of them give, so what an agreement rests on).
+ * [date | name | place], picture? } (compared: what both of them give, so what an agreement rests on;
+ * picture: the image is a photo with nothing to read, so nothing was compared).
  * Date: the years must match, and the full dates where both have them, for the finding's own date or one it proposes
  * for the tree (a baptism entry that gives the birth date backs a birth date); name: a given name or surname
  * of the person (accents and case aside) must be in the name read, or, for a fact or a relative whose
  * finding does not say whose entry it is, in the name of somebody the entry names; place: the places must share a word.
  */
 export function compareReading(finding, person, reading) {
+  if (reading?.picture && !reading.found) return { agree: false, differs: [], unreadable: false, picture: true, compared: [] };
   if (!reading?.found) return { agree: false, differs: ['not found on the image'], unreadable: true, compared: [] };
   const differs = [], compared = [];
   // an entry gives several dates (birth and baptism, death and burial), and a finding about a relative
@@ -490,6 +493,7 @@ const readingWords = (result) => (result.agree ? 'a second reading of its image 
  * With no check open, a reading that differs opens one.
  */
 function readingToCheck(db, r, f, reading, result) {
+  if (result.picture) return;   // a portrait or a view, with nothing to read: that says nothing about the finding
   const open = S.listProposals(db, 'open').find((p) => p.kind === 'check-finding' && p.payload?.finding === f.id);
   const about = { reading, differs: result.differs, readingAgrees: result.agree, image: r.image, secondReading: r.id };
   if (open) {
@@ -513,7 +517,7 @@ export function recordReading(db, id, reading, { by = 'agent:reader' } = {}) {
   const result = f ? compareReading(f, subjectOf(f, tree.people[r.person], tree), reading) : { agree: false, differs: ['the finding is gone'], unreadable: true, compared: [] };
   db.raw.prepare("UPDATE research_readings SET status = 'done', reading = ?, result = ?, read_at = ? WHERE id = ?").run(JSON.stringify(reading), JSON.stringify(result), new Date().toISOString(), r.id);
   if (f) readingToCheck(db, r, f, reading, result);
-  S.logEvent(db, 'verify', `Second reading of ${r.finding}: ${result.agree ? 'agrees with the finding' : result.differs.join(', ')}.`, { roundId: r.round_id });
+  S.logEvent(db, 'verify', `Second reading of ${r.finding}: ${result.agree ? 'agrees with the finding' : result.picture ? 'a picture with nothing to read' : result.differs.join(', ')}.`, { roundId: r.round_id });
   db.audit(by, 'research.reading', 'research', r.finding, { reading: r.id, agree: result.agree, differs: result.differs });
   if (!readingsOf(db, r.round_id).some((x) => x.status === 'open')) afterRound(db, r.round_id);
   refreshOpinions(db);

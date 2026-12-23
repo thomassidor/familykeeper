@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.8 (2026-12-24)
+
+- **A portrait no longer puts a doubt on your list.** A finding's image is read a second time by somebody who doesn't know what it should say. When the image was a
+  photo with nothing to read, that counted as "did not find the entry", and the finding waited for you as doubtful. Now it says nothing either way.
+
 ## 0.20.7 (2026-12-23)
 
 - **A PDF that wasn't searched no longer looks like a search without result.** The researchers' page tool can't read a PDF or an image, but asked to find a
