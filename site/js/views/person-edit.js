@@ -310,7 +310,8 @@ export function openAddFirstPerson(opener) {
   });
 }
 
-export function openAddRelative(p, opener) {
+/** from: someone a research finding names: { finding (its id), rel, fields }, to fill in the form with. */
+export function openAddRelative(p, opener, from = null) {
   const spouseFams = D.spouseFamilies(p);
   const parentFams = (p.childOf || []).map((id) => D.family(id)).filter(Boolean);
   const famLabel = (fam) => { const sp = D.spouseIn(fam, p); return sp ? t('with {name}', { name: D.displayName(sp) }) : t('with no other parent recorded'); };
@@ -321,8 +322,9 @@ export function openAddRelative(p, opener) {
   // a father or mother already in the tree is not offered again; the first open relation is picked
   const { father, mother } = D.parents(p);
   const taken = { father: father && D.displayName(father), mother: mother && D.displayName(mother), parent: father && mother ? 'both' : null };
-  const first = RELATIONS.find(([v]) => !taken[v])?.[0];
+  const first = RELATIONS.find(([v]) => !taken[v] && (!from || v === from.rel))?.[0] || RELATIONS.find(([v]) => !taken[v])?.[0];
   modal(t('Add a relative of {name}', { name }), html`<form class="pe-form" novalidate>
+      ${from ? html`<p class="muted">${t('Filled in from the record. Check it, and add what is missing.')}</p>${from.rel !== first ? html`<p class="dt-bad">${t('{name} has a parent like this in the tree already. Look at them first: it may be the same person.', { name })}</p>` : ''}` : ''}
       <div class="pe-grid">
         <label class="pe-field" for="pe-rel"><span>${t('The new person is {name}\'s', { name })}</span>
           <select id="pe-rel" name="rel">${RELATIONS.map(([v, l]) => html`<option value="${v}" ${taken[v] ? 'disabled' : ''} ${v === first ? 'selected' : ''}>${!taken[v] ? t(l) : v === 'parent' ? t('{relation} (both are in the tree)', { relation: t(l) }) : t('{relation} ({name} is in the tree)', { relation: t(l), name: taken[v] })}</option>`)}</select></label>
@@ -340,7 +342,7 @@ export function openAddRelative(p, opener) {
           <p class="pe-picked muted small" aria-live="polite"></p>
         </div>
       </div>
-      <div class="pe-new">${fieldsHtml({ sex: 'M', surname: '' }, { idPrefix: 'pn', isNew: true })}</div>
+      <div class="pe-new">${fieldsHtml({ sex: 'M', surname: '', ...from?.fields }, { idPrefix: 'pn', isNew: true })}</div>
       <div class="pe-out" aria-live="polite"></div>
       <div class="pe-actions"><button type="submit" class="btn btn-primary">${t('Add')}</button><button type="button" class="btn pe-cancel">${t('Cancel')}</button></div>
     </form>`, opener, (dlg, close) => {
@@ -353,6 +355,7 @@ export function openAddRelative(p, opener) {
     const find = form.querySelector('#pe-find'), found = form.querySelector('#pe-found'), picked = form.querySelector('.pe-picked');
     let existing = null;
     dlg.querySelector('.pe-cancel').addEventListener('click', close);
+    if (from) form.querySelector('#pn-surname').dataset.touched = '1';   // the record's surname, not the family's
 
     const relation = () => RELATIONS.find((r) => r[0] === rel.value);
     function update() {
@@ -427,7 +430,7 @@ export function openAddRelative(p, opener) {
         ...(as === 'parent' && kind !== 'birth' ? { family: 'new' } : {}) };
       const mode = form.querySelector('[name=mode]:checked').value;
       if (mode === 'existing' && !existing) { out.innerHTML = String(html`<p class="dt-bad">${t('Find and pick the person first.')}</p>`); return; }
-      const body = mode === 'existing' ? { existing, relation: relationBody } : { fields: readFields(form), relation: relationBody };
+      const body = { ...(mode === 'existing' ? { existing } : { fields: readFields(form) }), relation: relationBody, ...(from ? { finding: from.finding } : {}) };
       busy(form, true);
       try {
         const r = await api('/api/people', { method: 'POST', body });

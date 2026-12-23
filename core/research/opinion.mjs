@@ -8,10 +8,10 @@
 //                                   without one, worked out now from what was known when they were decided
 //
 // opinion: { at, sure, parts: [{ part, to, sure, reasons: [code], records, findings: [id], readings: [id] }] }
-//   part: a field of the person, "spouse" or "marriage"; records: how many independent records say so.
+//   part: a field of the person, "spouse", "marriage" or "relative"; records: how many independent records say so.
 //
 // A field is certain when all of this holds, and each thing that fails is a reason:
-//   family           never: a partner or a marriage (parents and merges are not tree-fix changes at all)
+//   family           never: a partner, a marriage, a parent or a child (merges are not tree-fix changes at all)
 //   living           never: the person is not recorded as dead
 //   replaces         never: the tree has another value. Only an empty field, or the same date made more
 //                    precise (1861 or about 1861 -> 1861-07-13), can be certain
@@ -213,7 +213,7 @@ function judge(ev, payload, { skip = [], before = null, dead = null } = {}) {
   const now = fieldsOf(person);
   const who = { id, person, finding: payload.finding, dead: dead ?? now.deceased };
   const parts = Object.entries(change.fields || {}).filter(([k]) => !skip.includes(k)).map(([k, v]) => judgeField(ev, { ...who, from: before ? before(k, now[k]) : now[k] }, k, v));
-  for (const k of ['spouse', 'marriage']) if (change[k] && !skip.includes(k)) parts.push({ part: k, to: change[k], sure: false, reasons: ['family'], records: 0, findings: [], readings: [] });
+  for (const k of ['spouse', 'marriage', 'relative']) if (change[k] && !skip.includes(k)) parts.push({ part: k, to: change[k], sure: false, reasons: ['family'], records: 0, findings: [], readings: [] });
   return parts.length ? { sure: parts.every((x) => x.sure), parts } : null;
 }
 
@@ -232,7 +232,7 @@ export function refreshOpinions(db, { id = null, strict = false } = {}) {
     let n = 0;
     for (const p of open) {
       const c = views[p.id]?.change;
-      const o = judge(ev, p.payload, { skip: c ? [...c.fields.filter((x) => x.same).map((x) => x.field), ...['spouse', 'marriage'].filter((k) => c[k]?.same)] : [] });
+      const o = judge(ev, p.payload, { skip: c ? [...c.fields.filter((x) => x.same).map((x) => x.field), ...['spouse', 'marriage', 'relative'].filter((k) => c[k]?.same)] : [] });
       if (bare(o) === bare(p.payload.opinion)) continue;
       // only this key, and only while it waits: a decision keeps the opinion it was made with
       db.raw.prepare("UPDATE proposals SET payload = json_set(payload, '$.opinion', json(?)) WHERE id = ? AND state = 'open'").run(JSON.stringify(o && { at: new Date().toISOString(), ...o }), p.id);
@@ -271,7 +271,7 @@ function outcome(p, part, undone) {
   if (p.state === 'rejected') return 'rejected';
   if (!p.payload.applied) return 'own';
   if (undone) return 'undone';
-  const c = p.payload.change || {}, v = ['spouse', 'marriage'].includes(part.part) ? c[part.part] : c.fields?.[part.part];
+  const c = p.payload.change || {}, v = ['spouse', 'marriage', 'relative'].includes(part.part) ? c[part.part] : c.fields?.[part.part];
   return JSON.stringify(v) === JSON.stringify(part.to) ? 'approved' : 'changed';
 }
 

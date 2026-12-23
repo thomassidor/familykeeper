@@ -4,6 +4,7 @@
 import { html, tidy, formatDate, cap, humanize, t, th, tn, plural } from '../util.js';
 import { N_ } from '../i18n.js';
 import * as D from '../data.js';
+import * as API from '../api.js';
 import { openLightbox } from '../lightbox.js';
 import { tabBar, tabPanel, bindTabs } from '../tabs.js';
 
@@ -36,6 +37,7 @@ export function findingDate(d) {
 
 /** A relative's birth/death as written by the researcher: ISO dates become readable, anything else is kept. */
 export function fmtLoose(v) {
+  if (v && typeof v === 'object') { const d = findingDate(v); return d ? formatDate(d) : ''; }
   const t = String(v ?? '').trim();
   const d = /^\d{3,4}(-\d{1,2}){0,2}$/.test(t) ? findingDate({ iso: t }) : null;
   return d ? formatDate(d) : t;
@@ -83,7 +85,7 @@ export function imageCaption(im, f) {
   const d = findingDate(typeof im.date === 'string' ? { iso: im.date } : im.date) || findingDate(f?.date);
   return html`<strong class="lb-title">${im.caption || f?.title || t('Image')}</strong>
     <span class="lb-meta">${[d ? formatDate(d) : null, f?.title && f.title !== im.caption ? t('Research: {title}', { title: f.title }) : null].filter(Boolean).join(' · ')}</span>
-    <span class="lb-credit muted">${im.sourceUrl ? html`<a href="${im.sourceUrl}" target="_blank" rel="noopener noreferrer">${t('View at the source')}</a>` : ''}${im.rights ? ` · ${im.rights}` : ''}</span>`;
+    <span class="lb-credit muted">${im.sourceUrl ? html`<a href="${im.sourceUrl}" target="_blank" rel="noopener noreferrer">${t('View at the source')}</a>` : ''}${im.pageLocal && API.isLive() ? html`${im.sourceUrl ? ' · ' : ''}<a href="${D.mediaUrl({ local: im.pageLocal })}" target="_blank" rel="noopener">${t('The whole page')}</a>` : ''}${im.rights ? ` · ${im.rights}` : ''}</span>`;
 }
 /** Open finding images in the photo viewer (call once per rendered page). */
 export function bindFindingImages(root) {
@@ -174,6 +176,20 @@ export function researchPanel(p) {
   </section>`;
 }
 
+/** What a record calls a relative -> the relation in the add form (person-edit.js), or null for one it does not have, such as a grandfather. */
+const RELATION = { father: 'father', mother: 'mother', parent: 'parent', husband: 'partner', wife: 'partner', spouse: 'partner', partner: 'partner',
+  son: 'son', daughter: 'daughter', child: 'child', brother: 'brother', sister: 'sister', sibling: 'sibling' };
+const relationOf = (word) => RELATION[/^\s*([a-z]+)\s*(?:$|[(,;])/i.exec(word || '')?.[1]?.toLowerCase()] || null;
+
+/** A finding's relative as the add form's fields: the last word of the name is the surname. */
+const formFields = (r) => {
+  const words = String(r.name).trim().split(/\s+/);
+  const date = (d) => (!d ? '' : typeof d === 'object' ? d.iso || d.raw || '' : String(d));
+  const w = String(r.relation || '').toLowerCase();
+  return { given: r.given || (words.length > 1 ? words.slice(0, -1).join(' ') : words[0]), surname: r.surname || (words.length > 1 ? words.at(-1) : ''),
+    sex: r.sex || (/^(father|son|husband|brother)\b/.test(w) ? 'M' : /^(mother|daughter|wife|sister)\b/.test(w) ? 'F' : 'U'), birthDate: date(r.birth), deathDate: date(r.death), deceased: Boolean(r.death) };
+};
+
 /** People named in records who are not in the tree yet, grouped by the tree person they were found through. */
 function newPeopleRows(people) {
   const rows = [];
@@ -190,13 +206,13 @@ function newPeopleRows(people) {
   }
   return rows;
 }
-function newPeopleSection(rows) {
+function newPeopleSection(rows, canAdd = false) {
   const by = new Map();
   for (const x of rows) { if (!by.has(x.p.id)) by.set(x.p.id, []); by.get(x.p.id).push(x); }
   return html`<section class="panel"><h2>${t('New people found in records')} <span class="muted">(${rows.length})</span></h2>
     <p class="muted small">${t('Named in parish registers and censuses, but not in the tree yet. Grouped by the person they were found through.')}</p>
     ${[...by.values()].map((list) => html`<details class="context"><summary><a href="#/person/${encodeURIComponent(list[0].p.id)}">${D.displayName(list[0].p)}</a> <span class="muted">(${D.lifeYears(list[0].p)}) · ${plural(list.length, 'person', 'people')}</span></summary>
-      <ul class="new-people">${list.map(({ f, r }) => html`<li>${confidenceBadge(f.confidence)} <strong>${r.name}</strong> <span class="muted">${cap(r.relation || t('relative'))}${r.birth || r.death ? html` · ${lifeOf(r)}` : ''}</span></li>`)}</ul></details>`)}
+      <ul class="new-people">${list.map(({ f, r }) => html`<li>${confidenceBadge(f.confidence)} <strong>${r.name}</strong> <span class="muted">${cap(r.relation || t('relative'))}${r.birth || r.death ? html` · ${lifeOf(r)}` : ''}</span>${canAdd && relationOf(r.relation) && !f.rejected ? html` <button type="button" class="btn btn-small" data-add-found="${f.id}">${t('Add to the tree')}</button>` : ''}</li>`)}</ul></details>`)}
   </section>`;
 }
 
@@ -250,7 +266,7 @@ export function renderResearch(app, tab) {
       <label class="research-find">${t('Find a person')} <input type="search" data-find autocomplete="off"></label>
       <div class="cards" data-cards>${D.sortByBirth(people).map(personCard)}</div>
       <p class="muted" data-none hidden>${t('No one by that name.')}</p></section>`,
-    new: newRows.length ? newPeopleSection(newRows) : '',
+    new: newRows.length ? newPeopleSection(newRows, API.canEdit() && API.hasServer()) : '',
     background: html`<section class="panel"><h2>${t('Historical background')} <span class="muted">(${context.length})</span></h2>${context.map((c) => html`<details class="context"><summary>${c.title}</summary>
       <div class="prose">${paragraphs(c.text)}</div>
       ${peopleLinks(c.appliesTo).length ? html`<p class="muted small">${th('About: {people}', { people: peopleLinks(c.appliesTo) })}</p>` : ''}
@@ -294,6 +310,10 @@ export function renderResearch(app, tab) {
   </article>`);
 
   if (app.querySelector('.page-tabs')) bindTabs(app, { ids, base: '#/research' });
+  app.querySelectorAll('[data-add-found]').forEach((b) => b.addEventListener('click', async () => {
+    const x = newRows.find(({ f }) => f.id === b.dataset.addFound);
+    if (x) (await import('./person-edit.js')).openAddRelative(x.p, b, { finding: x.f.id, rel: relationOf(x.r.relation), fields: formFields(x.r) });
+  }));
   const find = app.querySelector('[data-find]');
   find?.addEventListener('input', () => {
     const q = find.value.trim().toLowerCase();

@@ -80,6 +80,9 @@ the record's, and what each answer does.
 
 - **A tree fix** changes the tree when you approve it, with the same checks and change log as an edit on the site. You can correct it
   first.
+- **Someone to add to the tree**: a parent or child the records name. For a child you say who the other parent is. You can also add them
+  yourself with **Add to the tree**, on **Research → New people**, which fills in the form from the record. To have someone put on the list,
+  ask Claude: *propose Oswin Quarrel as the father of …* (`propose_change`). The tree changes when you approve it.
 - **A finding to check**: when you call it wrong, it is marked as wrong on the person's page, and later rounds are told.
 - **A new website**: one you say no to is not opened again.
 - **Changes to the plan**, and **questions only you can answer**. What you write goes into the briefs of later rounds.
@@ -91,7 +94,7 @@ the record's, and what each answer does.
 - a person recorded as dead;
 - an empty field, or the same date made more precise.
 
-A partner, a marriage, or another value than the tree has is never certain. The opinion decides nothing, but one button makes every
+A partner, a parent, a child, a marriage, or another value than the tree has is never certain. The opinion decides nothing, but one button makes every
 fix that is certain, each judged again right before.
 
 **Answered without you.** After each round the same kind of rules take off the list what is answered already, such as a fix the
@@ -106,8 +109,11 @@ After a round:
 
 1. **The verifier** opens every page that a finding cites again, and checks that it shows the quote, the person's name and the year.
    It is plain code, so it can't be talked into agreeing. A finding its page does not back up waits for you.
+   The text is also compared when the researcher reads it. So a page that is gone later, or shows something else, still counts.
+   A page read only in a browser is not opened again, since it would show nothing: that is said, not held against the finding.
 2. **A second reading.** A scan has no text to compare. So another agent sees the image and the person's name, not the finding, and writes down
-   what the entry says. Code compares the two, and a difference waits for you with both readings. This is done in rounds with Claude Code, for up to
+   what the entry says. When the image is a part of a page, the whole page is kept too, for the year and the parish in its headings.
+   Code compares the two, and a difference waits for you with both readings. This is done in rounds with Claude Code, for up to
    `research.readingsPerRound` (24) findings a round, first those behind tree fixes that wait.
 3. **The planner** reads the round and the plan, and suggests which leads are done, new leads, and questions for you.
 
@@ -143,7 +149,7 @@ applies at once and is in the change log. What researchers and the planner come 
 requests per task and a day, how many tasks at once, and the pause after a round.
 
 - **An archive that refuses is left alone.** One refusal (403) is about that page. A second within an hour blocks the archive, and its tasks stop.
-- **Some archives serve made-up data** after too many searches. A pack can say how to tell, and such an answer blocks the archive too. It is
+- **Some archives serve made-up data** after too many searches. A pack can say how to tell, and such an answer blocks the archive too, when a researcher gets it. An empty page does not, and neither does the check after a round. It is
   used again only after a *test query*, a search with a known answer, shows what it should. Its entry under Sources suggests searches that gave a sure
   finding there before; choose one, or write your own under **Change**. When the test fails, the archive rests another day.
 - **A book is read once.** Agents note which pages they read and the family names on them, and later tasks see it

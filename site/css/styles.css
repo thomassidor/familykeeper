@@ -615,6 +615,7 @@ details.context:first-of-type { border-top: 0; }
 .data-notes { padding-left: 1.1rem; }
 .data-notes li { margin: .5rem 0; }
 .notice.data-note { border-top-color: var(--data-note); }
+.new-people .btn { margin-left: .4rem; }
 .new-people { list-style: none; padding: 0; margin: .4rem 0 0; display: grid; gap: .3rem; }
 /* #/research: a summary on top, then tabs */
 .research-page > .page-tabs { margin: 0 0 1.25rem; }

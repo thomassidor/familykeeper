@@ -87,7 +87,7 @@
 //                                                (.claude/agents next to familykeeper.json)
 //   familykeeper research approve <id> [field=value …] [--no-apply]   an approved tree fix corrects the tree:
 //                                                with the change the researcher proposed, or the one given here;
-//                                                --family new|<id>: where its spouse goes (a family of their own,
+//                                                --family new|<id>: where its spouse or relative goes (a family of their own,
 //                                                or that family of the person's, as its children's other parent)
 //   familykeeper research approve --certain [--dry-run]   every waiting tree fix the plain rules are certain of
 //   familykeeper research pause | resume | mode manual|supervised|autonomous
@@ -738,7 +738,7 @@ async function researchCommand(d, [sub, a, b, ...more]) {
       const round = a ? Number(a) : null;
       if (round == null && !opt('group')) throw new Error(`usage: familykeeper research ${sub} <round> | --group <group>`);
       const v = await R.verifyFindings(d, { round, group: opt('group'), by: actor });
-      console.log(`${v.checked} finding(s) checked: ${v.ok} backed up by their pages, ${v.scans.length} on scans (no text to compare), ${v.flagged.length} to check, ${v.unreachable.length} not reachable, ${v.signIn.length} behind the owner's sign-in, ${v.notChecked} without a web source.${v.scansSaved ? ` ${v.scansSaved} noted scan(s) fetched.` : ''}${v.withdrawn ? ` ${v.withdrawn} earlier check(s) withdrawn.` : ''}`);
+      console.log(`${v.checked} finding(s) checked: ${v.ok} backed up by their pages, ${v.scans.length} on scans (no text to compare), ${v.flagged.length} to check, ${v.unreachable.length} not reachable, ${v.signIn.length} behind the owner's sign-in, ${v.notChecked} without a web source${v.shown.length ? `, ${v.shown.length} backed up when they were recorded` : ''}${v.browser.length ? `, ${v.browser.length} read only in a browser` : ''}.${v.scansSaved ? ` ${v.scansSaved} noted scan(s) fetched.` : ''}${v.withdrawn ? ` ${v.withdrawn} earlier check(s) withdrawn.` : ''}`);
       for (const x of v.scansWaiting) console.log(`  ${x.findings.join(', ')}  ${x.name}: scan not fetched yet: ${x.why}`);
       for (const f of v.flagged) console.log(`  ${f.finding}  ${f.title}: the page does not show ${f.missing.join(', ')}`);
       if (sub === 'review') {

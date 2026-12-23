@@ -110,7 +110,9 @@ export function attachResearch(tree, { vfs, livingCutoff = 1926, aliases = null,
           const rel = String(im?.file || '').replace(/\\/g, '/').replace(/^\.?\/?(data\/)?(research\/)?/, '');
           const local = rel ? path.posix.normalize(`${DIR}/${rel}`) : '';
           if (!rel || !local.startsWith(`${DIR}/`) || !vfs.exists(local)) { warnings.push(`${group}/${f.id}: image not found: ${im?.file}`); continue; }
-          images.push({ ...im, local });
+          // the whole page a crop was cut from, when it was kept
+          const page = im.page ? path.posix.normalize(`${DIR}/${im.page}`) : null;
+          images.push({ ...im, local, ...(page?.startsWith(`${DIR}/`) && vfs.exists(page) ? { pageLocal: page } : {}) });
           imageCount++;
         }
         res.findings.push({ ...f, images, group, ...(resolved.has(f.id) ? { conflictResolved: resolved.get(f.id) } : {}) });

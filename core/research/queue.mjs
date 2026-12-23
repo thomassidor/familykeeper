@@ -10,6 +10,7 @@
 
 import { fieldsOf, parseDate, safeDate, dateInput, FIELD_LABEL } from '../person-fields.mjs';
 import { undoneBy } from '../revert.mjs';
+import { relativeLike, sameName } from '../tree-edit.mjs';
 
 const DATES = new Set(['birthDate', 'deathDate']);
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -61,7 +62,7 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
     return { id: f.id, title: f.title, kind: f.kind || null, eventType: f.eventType || null, date: f.date || null, place: f.place || null, description: f.description || null, quote: f.quote || null,
       confidence: f.confidence || null, secondaryOnly: Boolean(f.secondaryOnly), notOpened: arr(f.unverifiedSources).length > 0, conflictsWith: f.conflictsWith || null,
       sources: arr(f.sources).map(({ title, url, citation, repository }) => ({ title, url, citation, repository })),
-      images: images.map(({ local, caption, kind, sourceUrl, rights }) => ({ local, caption, kind, sourceUrl, rights })) };
+      images: images.map(({ local, page, caption, kind, sourceUrl, rights }) => ({ local, ...(page && vfs.exists(`research/${page}`) ? { pageLocal: `research/${page}` } : {}), caption, kind, sourceUrl, rights })) };
   };
 
   /** What a proposed change would do: each value in the tree next to the record's. */
@@ -69,7 +70,7 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
     const id = alias(personId), p = people[id];
     if (!p || !change) return null;
     const now = fieldsOf(p);
-    const out = { fields: [], spouse: null, marriage: null, families: [] };
+    const out = { fields: [], spouse: null, marriage: null, relative: null, families: [] };
     for (const [field, to] of Object.entries(change.fields || {})) {
       if (!(field in FIELD_LABEL)) continue;
       const isDate = DATES.has(field);
@@ -95,7 +96,20 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
     if (out.spouse && !out.spouse.same && !change.family) {
       out.families = own.filter((f) => !(f.husband && f.wife) && arr(f.children).length).map((f) => ({ id: f.id, children: f.children.map((c) => given(people[c], c)) }));
     }
-    out.same = [...out.fields, out.spouse, out.marriage].filter(Boolean).every((x) => x.same);
+    if (change.relative) {
+      // a parent or child: who they are, whether the tree has them there, and who else in it they could be
+      const { as, person: who } = change.relative, known = typeof who === 'string' ? alias(who) : null, k = people[known];
+      if (known) card(who);
+      const get = { person: (x) => people[x] || null, family: (x) => families[x] || null };
+      const there = relativeLike(get, p, as, known || who);
+      out.relative = { as, id: known, name: known ? nameOf(k, known) : [who.given, who.surname].filter(Boolean).join(' '), sex: (known ? k?.sex : who.sex) || 'U',
+        born: known ? k?.birth?.date || null : who.birthDate ? safeDate(who.birthDate) : null, died: known ? k?.death?.date || null : who.deathDate ? safeDate(who.deathDate) : null, same: Boolean(there),
+        now: [...new Set((as === 'parent' ? arr(p.childOf) : arr(p.spouseIn)).map((x) => families[x]).filter(Boolean).flatMap((f) => (as === 'parent' ? [f.husband, f.wife] : arr(f.children))))].filter((x) => people[x]).map((x) => nameOf(people[x], x)),
+        alike: known || there ? [] : Object.entries(people).filter(([x, q]) => x !== id && sameName(fieldsOf(q), who)).slice(0, 3).map(([x, q]) => ({ id: x, name: nameOf(q, x), born: q.birth?.date?.year || null, died: q.death?.date?.year || null })) };
+      // whose child, when the person has families: with which partner, or somebody who is not in the tree
+      if (as === 'child' && !there && !change.family) out.families = own.map((f) => ({ id: f.id, partner: people[partnerIn(f, id)] ? nameOf(people[partnerIn(f, id)]) : null, children: arr(f.children).filter((c) => people[c]).map((c) => given(people[c], c)) }));
+    }
+    out.same = [...out.fields, out.spouse, out.marriage, out.relative].filter(Boolean).every((x) => x.same);
     return out;
   };
 
@@ -104,8 +118,9 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
     const { rows, undone } = fixRows(db, p.id);
     const fields = rows.filter((r) => r.action === 'person.update').flatMap((r) => Object.entries(r.detail.changes || {}))
       .map(([field, c]) => (DATES.has(field) ? { field, date: true, from: c.from ? safeDate(c.from) : null, to: c.to ? safeDate(c.to) : null } : { field, date: false, from: c.from, to: c.to }));
-    const spouse = p.payload?.change?.spouse;
-    return { undone, fields, spouse: spouse ? (typeof spouse === 'string' ? nameOf(people[alias(spouse)], spouse) : [spouse.given, spouse.surname].filter(Boolean).join(' ')) : null, marriage: rows.some((r) => r.action === 'family.update') || Boolean(p.payload?.change?.marriage) };
+    const spouse = p.payload?.change?.spouse, relative = p.payload?.change?.relative?.person;
+    const called = (x) => (x ? (typeof x === 'string' ? nameOf(people[alias(x)], x) : [x.given, x.surname].filter(Boolean).join(' ')) : null);
+    return { undone, fields, spouse: called(spouse), relative: called(relative), marriage: rows.some((r) => r.action === 'family.update') || Boolean(p.payload?.change?.marriage) };
   };
 
   const views = {};

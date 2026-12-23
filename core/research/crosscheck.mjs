@@ -59,7 +59,7 @@ export function sameLead(a, b) {
 
 /** Does the change name something, and only parts the tree can be compared on? (An empty one is not "in the tree already".) */
 const comparable = (change, view) => {
-  const n = view.fields.length + (view.spouse ? 1 : 0) + (view.marriage ? 1 : 0);
+  const n = view.fields.length + (view.spouse ? 1 : 0) + (view.marriage ? 1 : 0) + (view.relative ? 1 : 0);
   return n > 0 && view.fields.length === Object.keys(change.fields || {}).length;
 };
 
