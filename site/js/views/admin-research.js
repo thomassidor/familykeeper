@@ -290,6 +290,13 @@ export async function renderAdminResearch(app, tab) {
         ${o.paused && log.status?.note ? html`<p>${log.status.note}</p>` : ''}
         ${o.requests ? html`<p class="small">${th('Requests in the last 24 hours: {used} (the daily budget, all sources together; a round needs {need} free).', { used: html`<strong>${t('{used} of {limit}', { used: o.requests.used, limit: o.requests.limit })}</strong>`, need: o.requests.need })}${o.requests.enoughAt ? html` <strong>${t('Enough are free for a round at {when}.', { when: when(o.requests.enoughAt) })}</strong>` : ''}</p>` : ''}
         <details class="rs-how"><summary>${t('How rounds work')}</summary><p class="muted small">${MODE_HELP[o.mode] ? t(MODE_HELP[o.mode]) : ''} ${th('A round takes up to {tasks} ready leads; it runs here with the Claude API (up to ${perTask} a task, ${perRound} a round, ${perDay} a day), or from Claude Code with {cmd}.', { tasks: o.budget.tasksPerRound, perTask: o.budget.usdPerTask, perRound: o.budget.usdPerRound, perDay: o.budget.usdPerDay, cmd: html`<code>familykeeper mcp</code>` })}</p></details>
+        <details class="rs-how"><summary>${t('Change the limits')}</summary><form class="rs-src-form rs-limits">
+          <label>${t('Requests a day (all sources)')} <input name="requestsPerDay" type="number" min="1" max="100000" required value="${o.budget.requestsPerDay}"></label>
+          <label>${t('Requests per round')} <input name="requestsPerRound" type="number" min="1" max="100000" required value="${o.budget.requestsPerRound}"></label>
+          <label>${t('Leads per round')} <input name="tasksPerRound" type="number" min="1" max="100000" required value="${o.budget.tasksPerRound}"></label>
+          <p class="wide muted small">${t('Each source keeps its own limits as well, under Sources.')}</p>
+          <button class="btn">${t('Save')}</button>
+        </form></details>
         <div class="rs-out" role="status"></div>
       </div>
 
@@ -388,7 +395,12 @@ export async function renderAdminResearch(app, tab) {
     else if (a === 'stop') act(() => api(`/api/admin/research/tasks/${id}/stop`, { method: 'POST', body: {} }), t('Task {id} stopped.', { id }));
   });
   app.querySelector('select[data-act="mode"]')?.addEventListener('change', (e) => act(() => api('/api/admin/research/mode', { method: 'PUT', body: { mode: e.target.value } }), t('Mode: {mode}.', { mode: modeName(e.target.value) })));
-  app.querySelectorAll('.rs-src-form').forEach((f) => f.addEventListener('submit', (e) => {
+  app.querySelector('.rs-limits').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries([...new FormData(e.target)].map(([k, v]) => [k, Number(v)]));
+    act(() => api('/api/admin/research/budget', { method: 'PUT', body }), t('Saved.'));
+  });
+  app.querySelectorAll('.rs-src-form[data-src]').forEach((f) => f.addEventListener('submit', (e) => {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(f));
     const body = { access: v.access, state: v.state, policy: {} };
