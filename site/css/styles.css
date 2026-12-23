@@ -1505,13 +1505,6 @@ label.adm-pick { cursor: pointer; }
 .rel-you { margin: .3rem 0 0; font-weight: 600; color: var(--accent-2); }
 .rel-you a, .rel-you .linkish { font-weight: 400; }
 
-/* told by voice */
-.mem-voice { margin: 0 0 .3rem; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
-.mem-voice audio, .voice-took audio { height: 2.4rem; max-width: 100%; }
-.mem-voice-box, .voice-took { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
-.voice-stop::before { content: ""; display: inline-block; width: .6rem; height: .6rem; margin-right: .4rem; border-radius: 50%; background: #d64545; }
-.voice-time { font-variant-numeric: tabular-nums; }
-
 /* how are they related */
 .rel-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; margin: 1rem 0; }
 .rel-who { display: grid; gap: .25rem; position: relative; }

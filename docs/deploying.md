@@ -80,8 +80,6 @@ user `familykeeper` in `/srv/familykeeper/app`.
 
 - Caddy tells familykeeper the visitor's address and that the visit came over HTTPS, so sign-in limits
   count each visitor and the sign-in cookie is marked secure.
-- If you send a `Permissions-Policy` header, let it say `microphone=(self)`, or nobody can tell a memory by voice (they can still choose
-  a sound file).
 - The server listens on 127.0.0.1 only (the default), so nothing reaches it except through Caddy.
 
 On Windows, run the same `serve` command as a service (for example with NSSM, or a Task Scheduler task

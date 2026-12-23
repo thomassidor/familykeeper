@@ -53,8 +53,7 @@ The table `memories` holds what the family writes on the site: a memory about a 
 key). `author_actor` is the user (`user:<id>`); `author_name` the user's name when it was written
 (on older rows written with a shared code, `author_actor` is the role and `author_name` the name the
 writer gave). A removed one keeps its row with `deleted_at`, so the removal can be undone. Memories of
-a person merged into another (`doc.merged`) show on the person kept. `audio` is the path of a recording (`media/voice/…`) for one told by
-voice, and `audio_seconds` its length; its `body` may be empty. Audit rows: `memory.add`,
+a person merged into another (`doc.merged`) show on the person kept. Audit rows: `memory.add`,
 `memory.edit`, `memory.delete`, `memory.restore`.
 
 ### Users in the tree

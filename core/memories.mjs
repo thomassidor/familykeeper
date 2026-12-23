@@ -3,8 +3,7 @@
 // keeps the row (deleted_at), so it can be undone from the change log.
 //
 //   memoriesFor(db, kind, subjects)        the live ones, oldest first
-//   addMemory(db, who, { kind, subject, body, label, audio, seconds }, opts)   -> id; audio: the path of a recording,
-//                                          and then the text may be empty
+//   addMemory(db, who, { kind, subject, body, label }, opts)   -> id
 //   editMemory(db, who, id, body, opts) / removeMemory(db, who, id, opts)
 //
 // Audit: memory.add / memory.edit / memory.delete / memory.restore, entity 'memory', with the subject,
@@ -14,13 +13,11 @@ import { bad } from './tree-edit.mjs';
 import { fold } from './text.mjs';
 
 const MAX_MEMORY = 5000;
-/** The kinds of recording a browser makes, or a phone sends. */
-export const VOICE_TYPES = { 'audio/webm': 'webm', 'video/webm': 'webm', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/m4a': 'm4a', 'audio/aac': 'm4a', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/ogg': 'ogg', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav' };
 const KINDS = new Set(['person', 'photo']);
 const now = () => new Date().toISOString();
-const cleanBody = (body, { optional = false } = {}) => {
+const cleanBody = (body) => {
   const b = String(body ?? '').replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').trim();
-  if (!b && !optional) throw bad('Write something first.');
+  if (!b) throw bad('Write something first.');
   if (b.length > MAX_MEMORY) throw bad(`Keep it under ${MAX_MEMORY} characters.`);
   return b;
 };
@@ -42,12 +39,8 @@ export function shownMemory(db, r, who = null) {
     id: r.id, kind: r.subject_kind, subject: r.subject, body: r.body, author: authorOf(db, r),
     at: r.created_at, edited: r.updated_at || null, mine: Boolean(who && r.author_actor === who.actor),
     canChange: mayChangeMemory(r, who), replyTo: r.reply_to || null,
-    ...(r.audio ? { audio: r.audio, seconds: r.audio_seconds || null } : {}),
   };
 }
-
-/** May this recording be played: is it of a memory that is shown? An admin may play a removed one, to decide on putting it back. */
-export const audioShown = (db, path, role) => Boolean(db.raw.prepare(`SELECT 1 FROM memories WHERE audio = ? ${role === 'admin' ? '' : 'AND deleted_at IS NULL'} LIMIT 1`).get(path));
 
 /** The author or an admin. */
 const mayChangeMemory = (r, who) => Boolean(who && (who.role === 'admin' || r.author_actor === who.actor));
@@ -71,18 +64,18 @@ export function searchMemories(db, q, { limit = 50 } = {}) {
   return out;
 }
 
-export function addMemory(db, who, { kind, subject, body, label = null, replyTo = null, audio = null, seconds = null }, opts = {}) {
+export function addMemory(db, who, { kind, subject, body, label = null, replyTo = null }, opts = {}) {
   if (!KINDS.has(kind)) throw bad('A memory is about a person or a photo.');
   if (!subject) throw bad('Say who or which photo it is about.');
-  const text = cleanBody(body, { optional: Boolean(audio) });
+  const text = cleanBody(body);
   // an answer to an answer belongs to the one that started it
   const to = replyTo == null ? null : memoryRow(db, replyTo);
   if (replyTo != null && (!to || to.deleted_at || to.subject_kind !== kind)) throw bad('What you are answering is not there any more.', 404);
   const author = who.name || null;
   const at = now();
-  const id = Number(db.raw.prepare('INSERT INTO memories (subject_kind, subject, body, author_actor, author_name, created_at, reply_to, audio, audio_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(kind, String(subject), text, who.actor, author, at, to ? to.reply_to || to.id : null, audio, audio ? seconds : null).lastInsertRowid);
-  db.audit(who.actor, 'memory.add', 'memory', String(id), { kind, subject: String(subject), label, body: text, author, ...(audio ? { audio } : {}), ...(to ? { replyTo: to.reply_to || to.id } : {}), ...(opts.reverts ? { reverts: opts.reverts } : {}) });
+  const id = Number(db.raw.prepare('INSERT INTO memories (subject_kind, subject, body, author_actor, author_name, created_at, reply_to) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(kind, String(subject), text, who.actor, author, at, to ? to.reply_to || to.id : null).lastInsertRowid);
+  db.audit(who.actor, 'memory.add', 'memory', String(id), { kind, subject: String(subject), label, body: text, author, ...(to ? { replyTo: to.reply_to || to.id } : {}), ...(opts.reverts ? { reverts: opts.reverts } : {}) });
   return id;
 }
 
@@ -90,10 +83,9 @@ export function editMemory(db, who, id, body, { label = null, reverts = null } =
   const r = memoryRow(db, id);
   if (!r || r.deleted_at) throw bad('That memory is not there any more.', 404);
   if (!reverts && !mayChangeMemory(r, who)) throw bad('Only the person who wrote it, or an admin, can change it.', 403);
-  const text = cleanBody(body, { optional: Boolean(r.audio) });
+  const text = cleanBody(body);
   if (text === r.body) return false;
-  // the first words put with a recording are not an edit
-  db.raw.prepare('UPDATE memories SET body = ?, updated_at = ? WHERE id = ?').run(text, r.audio && !r.body && !r.updated_at ? null : now(), r.id);
+  db.raw.prepare('UPDATE memories SET body = ?, updated_at = ? WHERE id = ?').run(text, now(), r.id);
   db.audit(who.actor, 'memory.edit', 'memory', String(r.id), { kind: r.subject_kind, subject: r.subject, label, before: r.body, after: text, author: authorOf(db, r), ...(reverts ? { reverts } : {}) });
   return true;
 }

@@ -60,7 +60,7 @@ export function digestFor(db, { tree, user, now = new Date(), actorName = (a) =>
         : x.kind === 'file' ? W.file(x.by, x.fileKind === 'photo', x.title, (x.people || []).slice(0, 8).map(name).filter(Boolean), x.count)
         : x.kind === 'album' ? W.album(x.by, x.title)
         : x.kind === 'story' ? W.story(x.name)
-        : x.kind === 'memory' ? W.memory(x.by, x.about === 'person' ? x.name : null, x.text || W.voice)
+        : x.kind === 'memory' ? W.memory(x.by, x.about === 'person' ? x.name : null, x.text)
         : x.kind === 'named' ? W.named(x.by, x.name) : null;
       if (t) lines.push(`  ${t}`);
     }

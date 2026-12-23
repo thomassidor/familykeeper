@@ -138,9 +138,6 @@ When was it taken? Admins find out on **Photo dating**: see [photo-dating.md](ph
 Everyone, viewers too, can write a memory on a person's page and a comment under a photo. You can change or remove your own. An
 admin can remove any, and a removal can be undone from the change log.
 
-**Tell it by voice** records you in the browser, up to 20 minutes. Listen to it, then send it, with or without words beside it. Nothing is
-sent before that. The browser asks once whether the site may use the microphone; if it can't, choose a sound file instead.
-
 **Answer** under a memory or a comment starts a conversation. Everyone in it is told of the next answer, and whoever added a photo or wrote about
 it is told of a new comment.
 

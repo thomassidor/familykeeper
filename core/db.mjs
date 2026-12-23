@@ -339,11 +339,6 @@ const MIGRATIONS = [
     add('memories', 'reply_to', 'INTEGER');               // the memory or comment it answers
     add('users', 'notify', 'INTEGER NOT NULL DEFAULT 0'); // e-mail me what is for me
   } },
-  { version: 16, name: 'memories told by voice', sql: [], js(db) {
-    const has = new Set(db.prepare('PRAGMA table_info(memories)').all().map((c) => c.name));
-    if (!has.has('audio')) db.exec('ALTER TABLE memories ADD COLUMN audio TEXT');   // the recording's path in the media store
-    if (!has.has('audio_seconds')) db.exec('ALTER TABLE memories ADD COLUMN audio_seconds INTEGER');
-  } },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
 

@@ -29,10 +29,10 @@ export function notify(db, userId, { kind, from, subjectKind, subject, label = n
     .run(id, now(), kind, subjectKind, String(subject), label, from.actor, from.name || null, text == null ? null : String(text).slice(0, MAX_TEXT), memory).lastInsertRowid);
 }
 
-export const noticesFor = (db, userId, { limit = 30 } = {}) => db.raw.prepare(`SELECT n.*, u.name user_name, m.body memory_body, m.audio FROM notices n
+export const noticesFor = (db, userId, { limit = 30 } = {}) => db.raw.prepare(`SELECT n.*, u.name user_name, m.body memory_body FROM notices n
     LEFT JOIN users u ON n.from_actor = 'user:' || u.id LEFT JOIN memories m ON m.id = n.memory_id
     WHERE n.user_id = ? AND (n.memory_id IS NULL OR m.deleted_at IS NULL) ORDER BY n.id DESC LIMIT ?`).all(Number(userId), limit)
-  .map((n) => ({ id: n.id, at: n.at, kind: n.kind, about: n.subject_kind, subject: n.subject, label: n.label, from: n.user_name || n.from_name || 'Someone', text: n.memory_id ? n.memory_body : n.text, ...(n.audio ? { voice: true } : {}), seen: Boolean(n.seen_at) }));
+  .map((n) => ({ id: n.id, at: n.at, kind: n.kind, about: n.subject_kind, subject: n.subject, label: n.label, from: n.user_name || n.from_name || 'Someone', text: n.memory_id ? n.memory_body : n.text, seen: Boolean(n.seen_at) }));
 export const unseen = (db, userId) => db.raw.prepare('SELECT COUNT(*) n FROM notices n LEFT JOIN memories m ON m.id = n.memory_id WHERE n.user_id = ? AND n.seen_at IS NULL AND (n.memory_id IS NULL OR m.deleted_at IS NULL)').get(Number(userId)).n;
 export const markSeen = (db, userId) => db.raw.prepare('UPDATE notices SET seen_at = ? WHERE user_id = ? AND seen_at IS NULL').run(now(), Number(userId)).changes;
 
@@ -79,7 +79,7 @@ export async function mailNotice(db, id, send = sendMail) {
   const W = mailWords(db.setting('site.locale'));
   const url = (db.setting('site.url') || '').replace(/\/$/, '');
   const from = n.from_name || W.someone, title = db.setting('site.title') || W.familyTree;
-  const lines = [W.hello(n.to_name), '', `${W.notice[n.kind](from, n.label)}:`, '', ...String(n.text || (n.memory_id ? W.voice : '')).split('\n').map((l) => `  ${l}`)];
+  const lines = [W.hello(n.to_name), '', `${W.notice[n.kind](from, n.label)}:`, '', ...String(n.text || '').split('\n').map((l) => `  ${l}`)];
   if (url) lines.push('', W.seeIt(`${url}/#/${n.subject_kind}/${encodeURIComponent(n.subject)}`));
   lines.push('', '--', W.why(url));
   await send({ ...mail, to: n.email, subject: W.notice[n.kind](from, n.label), text: lines.join('\n'), fromName: title });
