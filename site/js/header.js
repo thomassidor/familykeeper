@@ -193,11 +193,11 @@ let askedAt = 0;
 export function refreshInbox(now = false) {
   if (!account || (!now && Date.now() - askedAt < 60_000)) return;
   askedAt = Date.now();
-  API.api('/api/inbox').then(({ waiting, newest }) => {
+  API.api('/api/inbox').then(({ waiting, newest, forYou }) => {
     // the first visit marks everything as seen: a new reader has no old news
     let seen = null;
     try { seen = localStorage.getItem('fk.whatsNewSeen'); if (!seen && newest) localStorage.setItem('fk.whatsNewSeen', newest); } catch { seen = '9999'; }
-    const news = Boolean(seen && newest && newest > seen);
+    const news = Boolean(forYou || (seen && newest && newest > seen));
     for (const el of header.querySelectorAll('.news-dot')) el.hidden = !news;
     for (const el of header.querySelectorAll('.count-dot')) {
       el.hidden = !waiting;

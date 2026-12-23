@@ -178,14 +178,16 @@ export function createAuth(db, { cookiePath = '/' } = {}) {
   }
   // ---------- e-mail digest and calendar link ----------
   /** { email, digest } for the user's own settings page. */
-  function mailOf(id) { const u = st.byId.get(Number(id)); return u ? { email: u.email || null, digest: Boolean(u.digest) } : null; }
-  function setMail(id, { email, digest }) {
+  function mailOf(id) { const u = st.byId.get(Number(id)); return u ? { email: u.email || null, digest: Boolean(u.digest), notify: Boolean(u.notify) } : null; }
+  function setMail(id, { email, digest, notify }) {
     const u = must(id);
     const e = email == null ? u.email : String(email).trim().slice(0, 200) || null;
     if (e && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(e)) throw Object.assign(new Error('That does not look like an e-mail address.'), { status: 400 });
     const want = digest == null ? Boolean(u.digest) : Boolean(digest);
+    const tell = notify == null ? Boolean(u.notify) : Boolean(notify);
+    if (tell && !e) throw Object.assign(new Error('Give an e-mail address for the e-mails.'), { status: 400 });
     if (want && !e) throw Object.assign(new Error('Give an e-mail address for the weekly e-mail.'), { status: 400 });
-    db.raw.prepare('UPDATE users SET email = ?, digest = ? WHERE id = ?').run(e, want ? 1 : 0, u.id);
+    db.raw.prepare('UPDATE users SET email = ?, digest = ?, notify = ? WHERE id = ?').run(e, want ? 1 : 0, tell ? 1 : 0, u.id);
     return mailOf(u.id);
   }
   /** Who gets the weekly e-mail: active users who asked for it. */

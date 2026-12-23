@@ -303,6 +303,41 @@ const MIGRATIONS = [
     `UPDATE dating_runs SET observations = json_remove(observations, '$.imageSize.buffer')
      WHERE CASE WHEN json_valid(observations) THEN json_type(observations, '$.imageSize.buffer') END IS NOT NULL`,
   ] },
+  // people talking to each other: answers to a memory or comment, what is there for one user
+  // (core/notices.mjs), and what readers say is wrong (core/suggestions.mjs)
+  { version: 15, name: 'answers, notices and suggestions', sql: [
+    `CREATE TABLE IF NOT EXISTS notices (
+       id INTEGER PRIMARY KEY,
+       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+       at TEXT NOT NULL,
+       kind TEXT NOT NULL,
+       subject_kind TEXT NOT NULL CHECK (subject_kind IN ('person', 'photo')),
+       subject TEXT NOT NULL,
+       label TEXT,
+       from_actor TEXT NOT NULL,
+       from_name TEXT,
+       text TEXT,
+       seen_at TEXT)`,
+    'CREATE INDEX IF NOT EXISTS notices_user ON notices (user_id, seen_at)',
+    `CREATE TABLE IF NOT EXISTS suggestions (
+       id INTEGER PRIMARY KEY,
+       subject_kind TEXT NOT NULL CHECK (subject_kind IN ('person', 'photo')),
+       subject TEXT NOT NULL,
+       label TEXT,
+       body TEXT NOT NULL,
+       author_actor TEXT NOT NULL,
+       author_name TEXT,
+       created_at TEXT NOT NULL,
+       status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done', 'declined')),
+       answer TEXT,
+       answered_by TEXT,
+       answered_at TEXT)`,
+    'CREATE INDEX IF NOT EXISTS suggestions_status ON suggestions (status)',
+  ], js(db) {
+    const add = (table, col, type) => { if (!db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = ?`).get(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`); };
+    add('memories', 'reply_to', 'INTEGER');               // the memory or comment it answers
+    add('users', 'notify', 'INTEGER NOT NULL DEFAULT 0'); // e-mail me what is for me
+  } },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
 

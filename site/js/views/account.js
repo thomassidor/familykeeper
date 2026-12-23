@@ -14,7 +14,7 @@ export async function renderAccount(app) {
     <section class="panel" aria-labelledby="ac-s"><h2 id="ac-s" tabindex="-1">${t('Signing in')}</h2><div class="ac-sign"></div></section>
     <section class="panel" aria-labelledby="ac-p"><h2 id="ac-p">${t('You in the tree')}</h2><div class="ac-person"></div></section>
     <section class="panel" aria-labelledby="ac-c"><h2 id="ac-c">${t('Birthdays in your calendar')}</h2><div class="ac-cal"></div></section>
-    <section class="panel" aria-labelledby="ac-m"><h2 id="ac-m">${t('The weekly e-mail')}</h2><div class="ac-mail"></div></section>
+    <section class="panel" aria-labelledby="ac-m"><h2 id="ac-m">${t('E-mail')}</h2><div class="ac-mail"></div></section>
   </section>`);
   const $ = (s) => app.querySelector(s);
 
@@ -36,6 +36,7 @@ export async function renderAccount(app) {
       <form class="ac-mailform pe-grid">
         <label class="pe-field wide" for="ac-email"><span>${t('Your e-mail address')}</span><input id="ac-email" name="email" type="email" autocomplete="email" maxlength="200" value="${st.email || ''}"></label>
         <label class="wide ac-check"><input type="checkbox" name="digest" ${st.digest ? 'checked' : ''}> ${t('Send me the weekly e-mail')}</label>
+        <label class="wide ac-check"><input type="checkbox" name="notify" ${st.notify ? 'checked' : ''}> ${t('E-mail me when someone answers me or asks me something')}</label>
         <div class="wide"><button class="btn btn-primary">${t('Save')}</button> <span class="ac-out" aria-live="polite">${msg}</span></div>
       </form>`
       : html`<p class="muted">${t('The site cannot send e-mail yet: an admin sets that up (the mail settings).')}</p>`);
@@ -89,7 +90,7 @@ export async function renderAccount(app) {
     e.preventDefault();
     const f = e.target;
     try {
-      st = await api('/api/me/account', { method: 'PUT', body: { email: f.email.value, digest: f.digest.checked } });
+      st = await api('/api/me/account', { method: 'PUT', body: { email: f.email.value, digest: f.digest.checked, notify: f.notify.checked } });
       drawMail(`✓ ${t('Saved')}`);
     } catch (err) { $('.ac-out').textContent = err.message; }
   });

@@ -3,7 +3,9 @@
 // people with no dates or linked to no one. Before them, what waits on other pages (core/inbox.mjs):
 // first what stands still until someone decides, then what can be done whenever there is time. Each
 // links to where it is fixed; a check that is right as it is can be marked so.
-import { html, t, tn } from '../util.js';
+import { html, t, tn, dayAndTime } from '../util.js';
+import * as D from '../data.js';
+import { refreshInbox } from '../header.js';
 import { N_ } from '../i18n.js';
 import { api } from '../api.js';
 import { inboxLists } from './inbox-list.js';
@@ -32,15 +34,26 @@ export async function renderTodo(app) {
   app.innerHTML = String(html`<section class="panel todo-page" aria-labelledby="td-h"><h1 id="td-h" tabindex="-1">${t('To do')}</h1>
     <p class="muted">${t('Everything that waits for you, the most important first.')}</p>
     <div class="td-body"><p class="muted">${t('Checking…')}</p></div></section>`);
-  let st = await api('/api/checks');
+  let [st, { items: asked }] = await Promise.all([api('/api/checks'), api('/api/suggestions')]);
+  let answering = null;   // { id, status }: a suggestion being answered
   const root = app.querySelector('.todo-page');
   const shown = new Map();
 
+  const suggestions = () => html`<section class="td-else" aria-labelledby="td-s"><h2 id="td-s">${t('Suggestions from the family')}</h2>
+    <ol class="td-sugg">${asked.map((x) => html`<li data-s="${x.id}">
+      <p><strong>${x.author}</strong> · ${x.kind === 'person' ? html`<a href="#/person/${encodeURIComponent(x.subject)}">${x.label || x.subject}</a>` : html`<a href="${D.photoHref(x.subject)}">${x.label ? `“${x.label}”` : t('a photo')}</a>`} <span class="muted small">${dayAndTime(x.at)}</span></p>
+      <blockquote class="wn-quote">${x.body}</blockquote>
+      ${answering?.id === x.id ? html`<form class="td-answer"><label for="td-a">${answering.status === 'done' ? t('It is put right. A few words to {name} (optional)', { name: x.author }) : t('Left as it is. Tell {name} why (optional)', { name: x.author })}</label>
+        <textarea id="td-a" name="answer" rows="2" maxlength="3000"></textarea><p><button class="btn btn-small btn-primary">${t('Send')}</button> <button type="button" class="btn btn-small btn-quiet" data-s-cancel>${t('Cancel')}</button></p></form>`
+        : html`<p><button type="button" class="btn btn-small" data-s-answer="done">${t('I have put it right')}</button> <button type="button" class="btn btn-small btn-quiet" data-s-answer="declined">${t('Leave it as it is')}</button></p>`}</li>`)}</ol></section>`;
+
   function draw() {
     const groups = ORDER.map((k) => [k, st.items.filter((x) => x.kind === k)]).filter(([, l]) => l.length);
-    const { waiting, later } = inboxLists(st.inbox);
+    // the suggestions stand on this page itself
+    const { waiting, later } = inboxLists({ ...st.inbox, rows: st.inbox.rows.filter((r) => r.id !== 'suggestions') });
     root.querySelector('.td-body').innerHTML = String(html`
-      ${waiting}${later}
+      ${asked.length ? suggestions() : ''}
+      ${asked.length && !st.inbox.rows.some((r) => r.tier === 'answer' && r.id !== 'suggestions') ? '' : waiting}${later}
       <h2>${t('In the tree')}</h2>
       <p class="muted">${t('What in the tree may need putting right. Each is a hint, not a mistake for certain: when it is right as it is, say so and it goes away.')}</p>
       ${groups.length ? groups.map(([k, list]) => html`<details class="td-group" ${k === 'no-dates' || k === 'alone' ? '' : 'open'} data-kind="${k}">
@@ -56,7 +69,20 @@ export async function renderTodo(app) {
         <ul class="td-list">${st.warnings.map((w) => html`<li>${w}</li>`)}</ul></details>` : ''}`);
   }
 
+  root.addEventListener('submit', async (e) => {
+    if (!e.target.matches('.td-answer')) return;
+    e.preventDefault();
+    try {
+      await api(`/api/suggestions/${answering.id}`, { method: 'PATCH', body: { status: answering.status, answer: e.target.answer.value } });
+      asked = asked.filter((x) => x.id !== answering.id);
+      answering = null;
+      draw(); refreshInbox(true);
+    } catch (err) { alert(err.message); }
+  });
   root.addEventListener('click', async (e) => {
+    const sa = e.target.closest('[data-s-answer]');
+    if (sa) { answering = { id: Number(sa.closest('[data-s]').dataset.s), status: sa.dataset.sAnswer }; draw(); root.querySelector('#td-a').focus(); return; }
+    if (e.target.closest('[data-s-cancel]')) { answering = null; draw(); return; }
     const more = e.target.closest('[data-more]');
     if (more) { shown.set(more.dataset.more, Infinity); draw(); return; }
     const okb = e.target.closest('[data-ok]');

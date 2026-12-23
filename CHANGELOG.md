@@ -28,6 +28,10 @@
 - **Photos nobody can name.** Contributors add photos on the Photos page, also when nobody knows who is in them; they wait under *Nobody named*.
 - **Albums made on the site.** Give an album a name and a text, choose photos for it, or add new ones straight to it. Any photo can be in an album.
 - **Photos on a phone:** the search field stays, the other choices are behind **Filters**.
+- **Answers.** Memories and comments can be answered. You are told when someone answers you, or comments on a photo you added or wrote about.
+- **Ask someone in the family** about a photo or a person: they see the question when they visit, and you are told when they answer.
+- **Something wrong?** Viewers can say what should be different about a person or a photo. It waits on To do, and they get an answer.
+- **For you**, on the start page and What's new, has all of that; by e-mail too for those who turn it on under Your account.
 
 ## 0.17.0 (2026-12-23)
 

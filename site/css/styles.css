@@ -1525,6 +1525,13 @@ label.adm-pick { cursor: pointer; }
 .wn-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
 .wn-quote { margin: .3rem 0 0 .2rem; padding-left: .7rem; border-left: 3px solid var(--border); white-space: pre-line; color: var(--muted); }
 .wn-unseen { position: relative; }
+.mem-answers { margin: .6rem 0 0; padding-left: .5rem; }
+.mem-answer { margin-top: .5rem; }
+.mem-answer textarea, .td-answer textarea { width: 100%; }
+.td-sugg { list-style: none; margin: 0 0 1.5rem; padding: 0; display: grid; gap: 1.1rem; }
+.td-sugg p { margin: .3rem 0; }
+.wn-you:not([hidden]) { margin-bottom: 1.5rem; }
+.home-you { margin-bottom: 1.25rem; border-color: var(--gold); }
 .wn-found { margin: .25rem 0 0; padding-left: 1.1rem; font-size: .92rem; }
 .news-dot:not([hidden]) { display: inline-block; width: .55rem; height: .55rem; margin-left: .4rem; border-radius: 50%; background: var(--gold); }
 .two-col > .panel:only-child { grid-column: 1 / -1; }
