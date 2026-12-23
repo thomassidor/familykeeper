@@ -139,7 +139,7 @@ export const researcherTools = [
       const key = `${t.id} ${render ? 'render ' : ''}${normUrl(url)}`;
       let page = offset || find || format === 'source' ? pageCache.get(key) : null;
       if (!page) {
-        let r, raw = null, text;
+        let r, raw = null, text, unread = false;
         if (render) {
           r = await renderForTask(db, { taskId: t.id, url });
           raw = r.html;
@@ -154,14 +154,17 @@ export const researcherTools = [
             raw = r.body.toString('utf8');
             try { text = JSON.stringify(JSON.parse(raw), null, 1); } catch { text = raw; }
           } else if (/text|javascript|ecmascript/.test(ct)) text = raw = r.body.toString('utf8');
-          else if (/^image\//.test(ct)) text = `This address is an image (${ct}, ${r.body.length} bytes). Use fetch_image to look at it and keep it.`;
+          else if ((unread = true) && /^image\//.test(ct)) text = `This address is an image (${ct}, ${r.body.length} bytes). Use fetch_image to look at it and keep it.`;
+          else if (/pdf/.test(ct) || r.body.subarray(0, 5).toString('latin1') === '%PDF-') text = `This address is a PDF (${r.body.length} bytes), which this tool cannot read. If your brief allows the browser, open it there (browser_visit first) and read it on screen; otherwise leave an open question that names it.`;
           else text = `This address returned ${ct || 'unknown content'} (${r.body.length} bytes), which cannot be shown as text.`;
         }
-        page = { status: r.status, url: r.url, text, raw, loginRequired: r.loginRequired, source: r.source.name };
+        page = { status: r.status, url: r.url, text, raw, unread, loginRequired: r.loginRequired, source: r.source.name };
         cachePage(key, page);
       }
       const head = `${page.url} — HTTP ${page.status} (${page.source})${page.loginRequired ? '\nThis page asks for a password. Research never signs in: if it matters, leave an open question that names the page.' : ''}\n\n`;
       const body = format === 'source' ? (page.raw ?? page.text) : page.text;
+      // "no line contains" would pass for a search without result
+      if (find && page.unread) return { text: `${head}${page.text}\n\nNothing was searched for "${find}": this says nothing about whether it is there. Do not record it as a search without result.` };
       if (find) {
         const f = findLines(body, find);
         return { text: `${head}${f.n ? `${f.n} line(s) contain "${find}"${f.n > 60 ? ' (the first 60; narrow the words to see others)' : ''}:\n\n${f.text}` : `No line contains "${find}".`}` };

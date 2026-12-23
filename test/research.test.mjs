@@ -73,6 +73,7 @@ before(async () => {
     if (req.url.startsWith('/scan/')) { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(png); }
     if (req.url === '/refuse') { res.writeHead(429, { 'Content-Type': 'text/plain' }); return res.end('Too Many Requests'); }
     if (req.url === '/captcha') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<p>Unusual traffic from your network. Please solve the CAPTCHA.</p>'); }
+    if (req.url === '/book.pdf') { res.writeHead(200, { 'Content-Type': 'application/pdf' }); return res.end('%PDF-1.7 made up'); }
     if (req.url === '/login') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<main><form><input name="u"><input type="password" name="p"></form></main>'); }
     if (req.url === '/canary') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<main>Results: Example, parish of Demo</main>'); }
     // a menu the page fills from data in a script, as many archive pages do
@@ -200,6 +201,16 @@ test('a page that says "too many requests" or shows a CAPTCHA counts as a refusa
   const c = await callTool(db, 'fetch_page', { task_id: id, url: `${base}/captcha` });
   assert.ok(c.isError && !c.stop, 'the task goes on without this archive');
   assert.equal(S.getSource(db, 'demo-archive').state, 'blocked');
+  db.close();
+});
+
+test('looking for a word in a PDF says that nothing was searched, not that the word is not there', async () => {
+  const { db } = demo();
+  const id = (await O.startRound(db, { max: 1 })).tasks[0].id;
+  const r = await callTool(db, 'fetch_page', { task_id: id, url: `${base}/book.pdf`, find: 'Sample' });
+  assert.match(r.text, /is a PDF[\s\S]*Nothing was searched for "Sample"/);
+  assert.doesNotMatch(r.text, /No line contains/);
+  assert.match((await callTool(db, 'fetch_page', { task_id: id, url: `${base}/record/12`, find: 'Zebra' })).text, /No line contains "Zebra"/);
   db.close();
 });
 
