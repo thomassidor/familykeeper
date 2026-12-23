@@ -189,3 +189,29 @@ test('the site: the queue comes with its cards, a lead goes back with the ownerâ
   const [, lead] = await call('/leads/will', 'PUT', { state: 'ready', answer: '  The copy came. ' });
   assert.deepEqual([lead.state, lead.ownerNote], ['ready', 'The copy came.']);
 });
+
+test('the limits on Admin â†’ Research are saved together, or not at all, and each change is in the log', async (t) => {
+  const file = path.join(tmpdir('queue-limits'), 'demo.fkdb');
+  const db = stored('queue-limits', file);
+  const { createAuth } = await import('../server/auth.mjs');
+  const auth = createAuth(db);
+  const { code } = await auth.addUser({ name: 'Owner', role: 'admin' });
+  const { code: viewer } = await auth.addUser({ name: 'Viewer', role: 'viewer' });
+  db.close();
+  const srv = await startServer(file);
+  t.after(() => srv.stop());
+  const Cookie = await signIn(srv.base, code);
+  const put = async (body, cookie = Cookie) => { const r = await fetch(`${srv.base}/api/admin/research/budget`, { method: 'PUT', headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); return [r.status, await r.json().catch(() => null)]; };
+  const now = async () => (await (await fetch(`${srv.base}/api/admin/research`, { headers: { Cookie } })).json()).orchestrator;
+
+  const [status, budget] = await put({ requestsPerDay: 1500, requestsPerRound: 300 });
+  assert.deepEqual([status, budget.requestsPerDay, budget.requestsPerRound], [200, 1500, 300]);
+  assert.deepEqual([(await now()).budget.requestsPerDay, (await now()).requests.limit], [1500, 1500], 'the next round goes by it');
+  for (const bad of [{ requestsPerRound: 0 }, { requestsPerRound: 2.5 }, { tasksPerRound: 'many' }, { requestsPerDay: 1e9 }, { mode: 5 }]) assert.equal((await put({ requestsPerDay: 900, ...bad }))[0], 400, JSON.stringify(bad));
+  assert.equal((await now()).budget.requestsPerDay, 1500, 'nothing of a refused change is saved');
+  assert.equal((await put({ requestsPerDay: 5 }, await signIn(srv.base, viewer)))[0], 403);
+
+  const log = openDb(file);
+  t.after(() => log.close());
+  assert.deepEqual(log.raw.prepare("SELECT entity_id FROM audit_log WHERE entity_id LIKE 'research.budget%'").all().map((x) => x.entity_id), ['research.budget.requestsPerDay'], 'a value that stays the same is no change');
+});

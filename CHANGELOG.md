@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **The research limits can be changed on Admin → Research**, under **Change the limits**: requests a day for all sources together, requests
+  per round and leads per round. Before, they were only in the list on Admin → Data.
+
 ## 0.15.0 (2026-12-23)
 
 No database change. The researchers' instructions change, but not their tools: installed agents keep working.
