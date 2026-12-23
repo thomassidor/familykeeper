@@ -1,11 +1,13 @@
 // What's new: the family's recent changes from the audit log, in words for everyone (the site's
-// What's new page and the e-mail digest). Only what a reader cares about: people added or changed,
-// files added, memories and comments written, people named in photos, records merged. Changes that
-// were undone, and the undoing itself, are left out; several changes by one person to one record on
-// one day are one line.
+// What's new page, the start page and the e-mail digest). Only what a reader cares about: memories and
+// comments written, files added, what the research found, people added, people named in photos and details
+// changed by someone in the family. Upkeep (records joined, details put right by an agent or from the command
+// line) is one line a day. Changes that were undone, and the undoing itself, are left out; several changes by
+// one person to one record on one day are one line. Each day has the best news first.
 //
-//   whatsNew(db, { since, until, limit, actorName, personName, photoTitle })
-//     -> [{ day: 'YYYY-MM-DD', at, kind, by, person?, people?, photo?, title?, text?, count }]
+//   whatsNew(db, { since, until, limit, tree, actorName, personName, photoTitle })
+//     -> [{ day: 'YYYY-MM-DD', at, kind, by, actor, auto?, person?, people?, photo?, title?, titles?, text?, count }]
+//   tree: with it, findings are only told when they are (still) in the tree and not marked wrong
 
 import { undoneBy } from './revert.mjs';
 
@@ -17,22 +19,30 @@ const KIND = {
   'photo.tag.add': 'named', 'photo.tag.update': 'named',
 };
 
-export function whatsNew(db, { since = null, until = null, limit = 200, actorName = (a) => a, personName = (id) => id, photoTitle = () => null } = {}) {
+/** The order of a day's news: what someone wrote or added first, upkeep last. */
+const ORDER = ['memory', 'file', 'found', 'added', 'named', 'changed', 'tidied'];
+
+export function whatsNew(db, { since = null, until = null, limit = 200, tree = null, actorName = (a) => a, personName = (id) => id, photoTitle = () => null } = {}) {
   const from = since || new Date(Date.now() - 30 * 864e5).toISOString();
   const rows = db.raw.prepare(`SELECT * FROM audit_log WHERE at >= ? AND at <= ? AND action IN (${ACTIONS.map(() => '?').join(',')})
     AND json_extract(detail, '$.reverts') IS NULL ORDER BY id DESC LIMIT 2000`).all(from, until || '9999', ...ACTIONS);
   const undone = undoneBy(db, rows.map((r) => r.id));
-  const out = [], seen = new Map();
+  const out = [], seen = new Map(), upkeep = new Map();
   for (const r of rows) {
     if (undone.has(r.id)) continue;
     const d = r.detail ? JSON.parse(r.detail) : {};
     const kind = KIND[r.action];
-    const item = { day: r.at.slice(0, 10), at: r.at, kind, by: actorName(r.actor), count: 1 };
+    const auto = !/^user:\d+$/.test(r.actor || '');   // the command line or an agent, not someone in the family
+    const item = { day: r.at.slice(0, 10), at: r.at, kind, by: actorName(r.actor), actor: r.actor, count: 1, ...(auto ? { auto } : {}) };
     if (kind === 'added' || kind === 'changed' || kind === 'merged') {
       const id = r.entity === 'person' ? r.entity_id : null;
       if (!id) continue;
+      if (kind === 'merged' || (kind === 'changed' && auto)) {
+        const same = upkeep.get(item.day);
+        if (same) { same.count++; if (!same.people.includes(id)) same.people.push(id); } else upkeep.set(item.day, { ...item, kind: 'tidied', people: [id] });
+        continue;
+      }
       Object.assign(item, { person: id, name: personName(id) || d.name || id });
-      if (kind === 'merged') item.text = d.merged?.name || null;
     } else if (kind === 'file') {
       Object.assign(item, { title: d.title || null, people: (d.people || []).slice(0, 8), photo: r.entity_id, fileKind: d.kind || null });
     } else if (kind === 'memory') {
@@ -51,7 +61,29 @@ export function whatsNew(db, { since = null, until = null, limit = 200, actorNam
       seen.set(key, item);
     }
     out.push(item);
-    if (out.length >= limit) break;
   }
-  return out;
+  out.push(...findingsFound(db, { from, until, tree, personName }), ...upkeep.values());
+  return out.sort((a, b) => b.day.localeCompare(a.day) || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || b.at.localeCompare(a.at)).slice(0, limit);
+}
+
+/** What the research recorded about each person, one line a day: { kind: 'found', person, titles, count }. */
+function findingsFound(db, { from, until, tree, personName }) {
+  const rows = db.raw.prepare(`SELECT s.payload, t.ended_at at FROM research_staging s JOIN research_tasks t ON t.id = s.task_id
+    WHERE s.kind = 'finding' AND t.status = 'done' AND t.ended_at >= ? AND t.ended_at <= ? ORDER BY s.id LIMIT 2000`).all(from, until || '9999');
+  const by = new Map();
+  for (const r of rows) {
+    const { person: was, finding } = JSON.parse(r.payload);
+    const person = tree?.merged?.[was] || was;
+    if (tree) {
+      const p = tree.people?.[person];
+      const now = (p?.research?.findings || []).find((f) => f.id === finding.id);
+      if (!now || now.rejected || p.redacted) continue;
+    }
+    const day = r.at.slice(0, 10), key = `${day}|${person}`;
+    const x = by.get(key) || by.set(key, { day, at: r.at, kind: 'found', by: null, actor: null, auto: true, person, name: personName(person) || person, titles: [], count: 0 }).get(key);
+    x.count++;
+    if (r.at > x.at) x.at = r.at;
+    if (x.titles.length < 3 && finding.title) x.titles.push(finding.title);
+  }
+  return [...by.values()];
 }

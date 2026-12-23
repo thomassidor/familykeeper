@@ -176,7 +176,7 @@ export function initAccount() {
         <span class="acct-text"><span class="acct-name">${name}</span><span class="acct-role">${detail}</span></span></div>
       ${me.userId ? html`<a class="acct-admin acct-me" href="#/account">${ICON.me}${t('Your account')}</a>` : ''}
       ${API.canEdit() ? html`<a class="acct-new" href="#/todo">${ICON.todo}${t('To do')}<span class="count-dot" hidden></span></a>` : ''}
-      <a class="acct-new" href="#/whats-new">${ICON.news}${t("What's new")}</a>
+      <a class="acct-new" href="#/whats-new">${ICON.news}${t("What's new")}<span class="news-dot" hidden><span class="sr-only">${t('something new')}</span></span></a>
       <div class="acct-theme"></div>
       <button class="acct-out" type="button">${ICON.out}${API.isGuest() ? t('Leave the demo') : t('Sign out')}</button>
     </div>`);
@@ -189,16 +189,21 @@ export function initAccount() {
 
 // ---------- what waits for an answer: a number beside To do ----------
 let askedAt = 0;
-/** Ask how much waits (contributors and admins), at most once a minute; `now` asks at once, after something was decided. */
+/** Ask how much waits (contributors and admins) and whether there is news, at most once a minute; `now` asks at once, after something was decided. */
 export function refreshInbox(now = false) {
-  if (!account || !API.canEdit() || (!now && Date.now() - askedAt < 60_000)) return;
+  if (!account || (!now && Date.now() - askedAt < 60_000)) return;
   askedAt = Date.now();
-  API.api('/api/inbox').then(({ waiting }) => {
+  API.api('/api/inbox').then(({ waiting, newest }) => {
+    // the first visit marks everything as seen: a new reader has no old news
+    let seen = null;
+    try { seen = localStorage.getItem('fk.whatsNewSeen'); if (!seen && newest) localStorage.setItem('fk.whatsNewSeen', newest); } catch { seen = '9999'; }
+    const news = Boolean(seen && newest && newest > seen);
+    for (const el of header.querySelectorAll('.news-dot')) el.hidden = !news;
     for (const el of header.querySelectorAll('.count-dot')) {
       el.hidden = !waiting;
       el.textContent = waiting > 99 ? '99+' : String(waiting);
       el.setAttribute('aria-label', tn(waiting, '{n} waiting', '{n} waiting'));
     }
-    account.querySelector('.acct-dot').hidden = !waiting;
+    account.querySelector('.acct-dot').hidden = !waiting && !news;
   }).catch(() => {});
 }

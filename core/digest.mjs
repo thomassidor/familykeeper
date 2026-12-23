@@ -43,7 +43,7 @@ export function digestFor(db, { tree, user, now = new Date(), actorName = (a) =>
   const url = (db.setting('site.url') || '').replace(/\/$/, '');
   const name = (id) => nameOf(tree.people?.[tree.merged?.[id] || id]) || null;
   const soon = comingUp(tree, { from: now, days });
-  const news = whatsNew(db, { since: new Date(now - days * 864e5).toISOString(), until: now.toISOString(), actorName, personName: name, limit: 40 });
+  const news = whatsNew(db, { since: new Date(now - days * 864e5).toISOString(), until: now.toISOString(), tree, actorName, personName: name, limit: 40 });
   const lines = [W.hello(user.name), '', W.thisWeek(title)];
   if (soon.length) {
     lines.push('', W.comingUp, '');
@@ -54,9 +54,9 @@ export function digestFor(db, { tree, user, now = new Date(), actorName = (a) =>
   if (news.length) {
     lines.push('', W.newOnSite, '');
     for (const x of news.slice(0, 25)) {
-      const t = x.kind === 'added' ? W.added(x.by, x.name)
+      const t = x.kind === 'added' ? (x.auto ? W.addedToTree(x.name) : W.added(x.by, x.name))
+        : x.kind === 'found' ? W.found(x.name, x.count, x.titles[0])
         : x.kind === 'changed' ? W.changed(x.by, x.name)
-        : x.kind === 'merged' ? W.merged(x.by, x.name)
         : x.kind === 'file' ? W.file(x.by, x.fileKind === 'photo', x.title, (x.people || []).map(name).filter(Boolean))
         : x.kind === 'memory' ? W.memory(x.by, x.about === 'person' ? x.name : null, x.text)
         : x.kind === 'named' ? W.named(x.by, x.name) : null;
