@@ -1,5 +1,5 @@
-// The research plan by hand: reading it, and writing or editing one lead, for the owner's Claude
-// (the tools list_leads and save_lead). A lead written here goes straight into the plan, since the owner
+// The research plan by hand: reading it, and writing or editing one lead or area, for the owner's Claude
+// (the tools list_leads, save_lead and save_area). A lead written here goes straight into the plan, since the owner
 // asked for it; what researchers and the planner come up with goes to the owner's queue instead
 // (orchestrator.mjs, review.mjs), and their agents do not have these tools (agents.mjs).
 
@@ -23,15 +23,25 @@ const clean = (v, k) => {
   return s;
 };
 const realDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s;
-const areaList = (db) => S.listAreas(db).map((a) => `${a.id} (${a.title})`).join('; ') || 'none yet';
+const areaList = (db) => S.listAreas(db).map((a) => `${a.id} (${a.title})`).join('; ') || 'none yet (save_area makes one)';
 const working = (db, id) => db.raw.prepare("SELECT id FROM research_tasks WHERE lead_id = ? AND status IN ('ready', 'running')").get(id)?.id || null;
 const openNewLeads = (db) => S.listProposals(db, 'open').filter((p) => p.kind === 'new-lead');
 
-function newId(db, title) {
+/** An id made of the title's first words; `taken(id)` says whether something has it already. */
+function newId(title, fallback, taken) {
   const words = fold(title).split(' ').filter(Boolean);
-  let base = (words.shift() || 'lead').slice(0, 40);
+  let base = (words.shift() || fallback).slice(0, 40);
   for (const w of words) { if (base.length + 1 + w.length > 40) break; base += `-${w}`; }
-  for (let n = 1; ; n++) { const id = n === 1 ? base : `${base}-${n}`; if (!S.getLead(db, id)) return id; }
+  for (let n = 1; ; n++) { const id = n === 1 ? base : `${base}-${n}`; if (!taken(id)) return id; }
+}
+
+/** The ids given, each once; refused when one is not in the tree. */
+function peopleIn(tree, ids) {
+  if (!Array.isArray(ids)) fail('people is a list of ids from the tree.');
+  const people = [...new Set(ids.map(String))];
+  const unknown = people.filter((id) => !Object.hasOwn(tree.people, id));
+  if (unknown.length) fail(`Not in the tree: ${unknown.join(', ')}. search_tree finds the ids.`);
+  return people;
 }
 
 /** One lead in full, as text. */
@@ -109,11 +119,8 @@ export function saveLead(db, x, { by = 'owner' } = {}) {
 
   const pol = policy(db);
   if (x.people !== undefined) {
-    if (!Array.isArray(x.people)) fail('people is a list of ids from the tree.');
     const tree = JSON.parse(treeJson(db).json);
-    next.people = [...new Set(x.people.map(String))];
-    const unknown = next.people.filter((id) => !Object.hasOwn(tree.people, id));
-    if (unknown.length) fail(`Not in the tree: ${unknown.join(', ')}. search_tree finds the ids.`);
+    next.people = peopleIn(tree, x.people);
     const blocked = next.people.map((id) => personBlocked(pol, tree.people[id], tree));
     if (blocked.length && blocked.every(Boolean)) fail(`${blocked[0]}.`);
   }
@@ -133,12 +140,45 @@ export function saveLead(db, x, { by = 'owner' } = {}) {
 
   const changed = ['area', ...TEXTS, 'people', 'priority', 'state', 'waitUntil', 'stateNote'].filter((k) => JSON.stringify(next[k] ?? null) !== JSON.stringify(old?.[k] ?? null));
   if (!changed.length) return { id: old.id, created: false, changed };
-  const id = old?.id || newId(db, next.title);
+  const id = old?.id || newId(next.title, 'lead', (x) => S.getLead(db, x));
   db.transaction(() => {
     S.upsertLead(db, next.area, { ...next, id }, old ? null : 999);
     db.audit(by, old ? 'research.lead.edit' : 'research.lead.add', 'lead', id, old
       ? { title: next.title, changes: Object.fromEntries(changed.map((k) => [k, { from: old[k] ?? null, to: next[k] ?? null }])) }
       : { title: next.title, area: next.area, state: next.state, priority: next.priority });
+  });
+  return { id, created: !old, changed };
+}
+
+/** What an area is about, and how far it is: as the plan page shows them (site/js/views/admin-research.js). */
+export const AREA_KINDS = ['branch', 'person', 'event', 'theme'];
+export const AREA_STATES = ['open', 'active', 'stuck', 'parked', 'done'];
+
+/**
+ * Write a new area of the plan (no x.area) or change one (x.area: only the fields given change; '' clears
+ * the question). Every lead belongs to an area, so this is where a new site's research starts.
+ * x: { area, title, question, kind, people, status }. Returns { id, created, changed: [field] }.
+ */
+export function saveArea(db, x, { by = 'owner' } = {}) {
+  const old = x.area ? S.getArea(db, x.area) || fail(`There is no area ${x.area}. The areas: ${areaList(db)}.`) : null;
+  const next = old ? { ...old } : { kind: 'branch', status: 'open' };
+  for (const k of ['title', 'question']) if (x[k] !== undefined) next[k] = clean(x[k], k) || null;
+  if (!next.title) fail('An area needs a title: a family branch, a person, an event or a theme.');
+  if (x.kind !== undefined && !AREA_KINDS.includes(x.kind)) fail(`kind is one of ${AREA_KINDS.join(', ')}.`);
+  if (x.status !== undefined && !AREA_STATES.includes(x.status)) fail(`status is one of ${AREA_STATES.join(', ')}.`);
+  for (const k of ['kind', 'status']) if (x[k] !== undefined) next[k] = x[k];
+  if (x.people !== undefined) next.people = peopleIn(JSON.parse(treeJson(db).json), x.people);
+  const twin = S.listAreas(db).find((a) => a.id !== old?.id && fold(a.title) === fold(next.title));
+  if (twin) fail(`The plan has the area ${twin.id} (${twin.title}) already.`);
+
+  const changed = ['title', 'question', 'kind', 'status', 'people'].filter((k) => JSON.stringify(next[k] ?? null) !== JSON.stringify(old?.[k] ?? null));
+  if (!changed.length) return { id: old.id, created: false, changed };
+  const id = old?.id || newId(next.title, 'area', (a) => S.getArea(db, a));
+  db.transaction(() => {
+    S.upsertArea(db, { ...next, id }, old ? null : S.listAreas(db).length);
+    db.audit(by, old ? 'research.area.edit' : 'research.area.add', 'area', id, old
+      ? { title: next.title, changes: Object.fromEntries(changed.map((k) => [k, { from: old[k] ?? null, to: next[k] ?? null }])) }
+      : { title: next.title, kind: next.kind });
   });
   return { id, created: !old, changed };
 }

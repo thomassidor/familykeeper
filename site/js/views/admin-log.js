@@ -15,6 +15,7 @@ const ACTIONS = {
   'tree.store': N_('moved the tree into the database'), 'tree.store.file': N_('kept a research file'), 'tree.export': N_('exported the tree as GEDCOM'),
   'files.upload': N_('uploaded a file'), 'files.remove': N_('removed a file'), 'files.put': N_('stored a file'), 'import.gedcom': N_('imported a GEDCOM'), 'media.link': N_('put photos on their people'), 'setup.done': N_('hid the setup list'), 'research.import': N_('stored research'),
   'research.lead.add': N_('wrote a research lead'), 'research.lead.edit': N_('changed a research lead'), 'research.lead.state': N_('changed the state of a research lead'),
+  'research.area.add': N_('added an area to the research plan'), 'research.area.edit': N_('changed an area of the research plan'),
   'research.crosscheck': N_('took off the research list, as answered already'), 'research.crosscheck.undo': N_('put back on the research list'),
   'backup.scheduled': N_('made a scheduled backup'), 'backup.failed': N_('could not make a scheduled backup'), 'backup': N_('made a backup'),
   'settings.set': N_('changed a setting'), 'settings.unset': N_('removed a setting'), 'auth.code.change': N_('changed a shared code'), 'auth.code.off': N_('turned off a shared code'),
