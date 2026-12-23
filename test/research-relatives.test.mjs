@@ -90,6 +90,23 @@ test('a child of someone with a family: the answer says who the other parent is'
   db.close();
 });
 
+test('brothers and sisters proposed one by one, each in a family of their own, can end up in one', () => {
+  const { db, father, fid } = stored('relative-siblings');
+  const child = (given) => ({ relative: { as: 'child', person: { given, surname: 'Quarrel', deceased: true } }, family: 'new' });
+  const [a, b, c] = ['Una', 'Ulf', 'Ursel'].map((n) => O.proposeChange(db, { person: father, change: child(n), by: 'agent:claude-code' }).id);
+  const v = look(db)[a].change;
+  assert.deepEqual([v.newFamily, v.families.map((f) => f.id)], [true, [fid]], 'the family with a partner is offered too');
+  const una = O.decide(db, a, true, { by: 'admin' }).applied;
+  // the second: with the first, or on their own?
+  assert.ok(look(db)[b].change.families.some((f) => f.id === una.family && !f.partner && f.children.join() === 'Una'));
+  refused(() => O.decide(db, b, true, { by: 'admin' }), /has children with no other parent in the tree: Una Quarrel\. Say whether this one belongs with them/);
+  assert.equal(S.getProposal(db, b).state, 'open');
+  const ulf = O.decide(db, b, true, { by: 'admin', family: una.family }).applied;
+  assert.deepEqual(tree(db).families[una.family].children, [una.relative, ulf.relative]);
+  assert.notEqual(O.decide(db, c, true, { by: 'admin', family: 'new' }).applied.family, una.family, 'the owner can still say new');
+  db.close();
+});
+
 test('someone added by hand since is taken off the list; a namesake elsewhere is shown', () => {
   const { db, orphan, father } = stored('relative-same');
   const a = S.addProposal(db, { kind: 'tree-fix', title: 'x', payload: { person: orphan, finding: 'g1-f1', group: 'g1', change: { relative: OSWIN } } });

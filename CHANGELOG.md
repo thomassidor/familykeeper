@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.4 (2026-12-23)
+
+- **Children found by research can go in the same family.** When research proposed several children of one person, each "in a family of their own",
+  approving them made a family for every child. The page now asks for each one: with the children who have no other parent in the tree, with a
+  partner who is, or in a family of their own.
+
 ## 0.20.3 (2026-12-23)
 
 - **A blocked archive no longer ends the task.** When an archive refused a request or answered with made-up data, every task that had used it was

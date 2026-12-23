@@ -701,6 +701,14 @@ export function decide(db, proposalId, approve, { by = 'admin', note = null, cha
   // family: where the change's spouse or relative goes ('new', or a family id), when the owner says so on approving
   const base = approve && p.kind === 'tree-fix' && apply ? (change || p.payload?.change || null) : null;
   const fix = base && family ? { ...base, family } : base;
+  // a child proposed in a family of their own, when the person has children with no other parent in the tree (their
+  // brothers and sisters, approved before them, as a rule): the owner says whether they belong together
+  const parent = fix?.family === 'new' && !family && !change && fix.relative?.as === 'child' ? p.payload?.person : null;
+  if (parent && isStored(db)) {
+    const tree = JSON.parse(treeJson(db).json);
+    const alone = (tree.people[parent]?.spouseIn || []).find((id) => { const f = tree.families[id]; return f && !(f.husband && f.wife) && f.children?.length; });
+    if (alone) throw new OrchestratorError(`${tree.people[parent].name?.full || parent} has children with no other parent in the tree: ${tree.families[alone].children.map((c) => tree.people[c]?.name?.full || c).join(', ')}. Say whether this one belongs with them (family ${alone}) or in a family of their own (family new).`);
+  }
   if (family && !fix?.spouse && !fix?.relative) throw new OrchestratorError('A family goes only with approving a tree fix that adds a spouse or a relative.');
   if (fix) {
     try { checkChange(fix); } catch (e) { throw new OrchestratorError(e.message); }

@@ -140,7 +140,9 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
         now: [...new Set((as === 'parent' ? arr(p.childOf) : arr(p.spouseIn)).map((x) => families[x]).filter(Boolean).flatMap((f) => (as === 'parent' ? [f.husband, f.wife] : arr(f.children))))].filter((x) => people[x]).map((x) => nameOf(people[x], x)),
         alike: known || there ? [] : Object.entries(people).filter(([x, q]) => x !== id && sameName(fieldsOf(q), who)).slice(0, 3).map(([x, q]) => ({ id: x, name: nameOf(q, x), born: q.birth?.date?.year || null, died: q.death?.date?.year || null })) };
       // whose child, when the person has families: with which partner, or somebody who is not in the tree
-      if (as === 'child' && !there && !change.family) out.families = own.map((f) => ({ id: f.id, partner: people[partnerIn(f, id)] ? nameOf(people[partnerIn(f, id)]) : null, children: arr(f.children).filter((c) => people[c]).map((c) => given(people[c], c)) }));
+      // (a proposed "new" is asked too: a brother or sister approved just before may be in that family by now)
+      if (as === 'child' && !there && (!change.family || change.family === 'new')) out.families = own.map((f) => ({ id: f.id, partner: people[partnerIn(f, id)] ? nameOf(people[partnerIn(f, id)]) : null, children: arr(f.children).filter((c) => people[c]).map((c) => given(people[c], c)) }));
+      out.newFamily = change.family === 'new';
     }
     out.same = [...out.fields, out.spouse, out.marriage, out.relative].filter(Boolean).every((x) => x.same);
     return out;
