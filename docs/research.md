@@ -83,6 +83,9 @@ the record's, and what each answer does.
 - **Someone to add to the tree**: a parent or child the records name. For a child you say who the other parent is. You can also add them
   yourself with **Add to the tree**, on **Research → New people**, which fills in the form from the record. To have someone put on the list,
   ask Claude: *propose Oswin Quarrel as the father of …* (`propose_change`). The tree changes when you approve it.
+- **A life story**: ask Claude *write the life story of Thomas Hartwell*, or *who has the most to tell and no life story yet?* Claude
+  writes from what the site knows alone, and puts a small number after what rests on a finding. Read it, change the words if you like,
+  and put it on the page. Claude writes none about people who may be living.
 - **A finding to check**: when you call it wrong, it is marked as wrong on the person's page, and later rounds are told.
 - **A new website**: one you say no to is not opened again.
 - **Changes to the plan**, and **questions only you can answer**. What you write goes into the briefs of later rounds.

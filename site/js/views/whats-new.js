@@ -29,6 +29,7 @@ export function newsLine(x) {
       return html`${people.length ? th('{by} added {file} of {people}', { by, file, people: names }) : th('{by} added {file}', { by, file })}${thumbs.length
         ? html`<span class="wn-thumbs">${thumbs.map((ph) => html`<a href="${D.photoHref(ph.key)}"><img src="${D.thumbUrl(ph.m, 'sm')}" alt="${ph.m.caption || ph.m.title || t('Photo')}" loading="lazy" width="72" height="72"></a>`)}</span>` : ''}`;
     }
+    case 'story': return th('The life story of {who} is here to read', { who: who(x.person, x.name) });
     case 'album': return th('{by} made the album {title}', { by, title: html`<a href="#/photos?src=site/${encodeURIComponent(x.album)}">${quoted(x.title)}</a>` });
     case 'memory': return html`${x.about === 'person' ? th('{by} wrote a memory of {who}', { by, who: who(x.subject, x.name) })
       : x.name ? th('{by} wrote a comment on {title}', { by, title: photo(x.subject, quoted(x.name)) }) : th('{by} wrote a comment on {title}', { by, title: photo(x.subject, t('a photo')) })}<blockquote class="wn-quote">${x.text}</blockquote>`;

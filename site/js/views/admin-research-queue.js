@@ -11,6 +11,7 @@ import { html, formatDate, tidy, plural, t } from '../util.js';
 import { N_, tn, dateLocale, language } from '../i18n.js';
 import { api } from '../api.js';
 import * as D from '../data.js';
+import { storyHtml, storyPlain } from '../story.js';
 import { loadTree } from '../data.js';
 import { refreshOverlay } from '../app.js';
 import { linkIds, findingDate, sourcesList, bindFindingImages, imageCaption } from './research.js';
@@ -27,7 +28,7 @@ const FIELD = {
   given: [N_('the given names'), N_('Given names')], surname: [N_('the surname'), N_('Surname')], marriedSurname: [N_('the married surname'), N_('Married surname')],
   nickname: [N_('the nickname'), N_('Nickname')], sex: [N_('the sex'), N_('Sex')], birthDate: [N_('the birth date'), N_('Birth date')], birthPlace: [N_('the birthplace'), N_('Birthplace')],
   deathDate: [N_('the death date'), N_('Death date')], deathPlace: [N_('the place of death'), N_('Place of death')], deceased: [N_('whether they have died'), N_('Has died')],
-  occupation: [N_('the occupation'), N_('Occupation')], about: [N_('the text about them'), N_('About')],
+  occupation: [N_('the occupation'), N_('Occupation')], about: [N_('the text about them'), N_('About')], story: [N_('the life story'), N_('Life story')],
 };
 // how certain an item is (certaintyOf in core/research/queue.mjs): the badge, its colour, and what it means
 const SURE = {
@@ -113,6 +114,7 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
     if (x.date) return v ? formatDate(v) : '';
     if (x.field === 'sex') return v === 'M' ? t('male') : v === 'F' ? t('female') : t('unknown');
     if (x.field === 'deceased') return v ? t('yes') : t('no');
+    if (x.field === 'about' || x.field === 'story') return brief(v || '', 200);
     return x.field === 'birthPlace' || x.field === 'deathPlace' ? tidy(v) : v || '';
   };
   const compare = (rows, [left, right], sure = true) => (rows.length ? html`<dl class="q-compare${sure ? '' : ' even'}">${rows.map(([label, a, b]) => html`${label ? html`<dt>${label}</dt>` : ''}<dd><small>${left}</small><strong>${a || t('nothing')}</strong></dd><dd><small>${right}</small><strong>${b || t('nothing')}</strong></dd>`)}</dl>` : '');
@@ -172,6 +174,16 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
   const textBox = (id, label) => html`<label class="q-text">${label}<textarea class="q-ta" id="q-ta-${id}" rows="3" maxlength="4000"></textarea></label>`;
 
   // ---------- one kind at a time: { ask, sub, body } ----------
+  /** A life story to read, put right and approve. */
+  const story = (p, v, { from, to }, name, personPage) => ({
+    ask: from ? t('Is this new life story of {name} good?', { name }) : t('Is this life story of {name} good?', { name }), sub: brief(storyPlain(to), 140),
+    body: html`${who(v.people)}
+      <div class="q-story-text prose">${storyHtml(D.person(p.payload.person), to)}</div>
+      ${from ? html`<details class="q-notes"><summary>${t('The life story on the page now')}</summary>${storyHtml(D.person(p.payload.person), from)}</details>` : ''}
+      <details class="q-notes"><summary>${t('Change the text first')}</summary><label class="q-text">${t('The life story')}<textarea class="q-story" id="q-story-${p.id}" rows="14" maxlength="20000">${to}</textarea></label></details>
+      ${answers(button('approve', p.id, t('Yes, put it on the page'), t('With the changes you made here. You can undo it in the change log.'), true), button('reject', p.id, t('No, leave it out'), t('Nothing in the tree changes.')))}
+      <p class="q-line"><a href="${personPage}">${t('Open {name}’s page', { name })}</a></p>`,
+  });
   const treeFix = (p, v) => {
     const x = p.payload || {}, c = news(v.change), f = v.finding, name = nameOf(x.person);
     // a marriage to a partner the tree has: say which one
@@ -184,6 +196,7 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
         body: html`${who(v.people)}${conflict ? html`<p>${rich(conflict)}</p>` : f?.description ? html`<p>${rich(f.description)}</p>` : ''}${certainty(v.certainty)}${evidence(f, x)}${notes(conflict && f?.description, x.note, x.reason, x.why)}
           ${answers(button('approve', p.id, t('Yes, I’ll correct it myself'), x.person ? t('It leaves this list. Nothing changes until you edit the person’s page.') : t('It leaves this list. Nothing changes until you edit the people yourself.'), true), button('reject', p.id, t('No, keep the tree as it is'), t('Nothing in the tree changes.')))}` };
     }
+    if (!c.same && c.fields.length === 1 && c.fields[0].field === 'story' && !c.spouse && !c.marriage && !c.relative) return story(p, v, c.fields[0], name, personPage);
     const n = c.fields.length, one = n === 1 && !c.spouse && !c.marriage && !c.relative ? c.fields[0] : null;
     const rows = changeRows(c, x.person), rel = c.relative && !c.relative.same ? c.relative : null;
     const ask = rel ? t(RELATIVE_ASK[rel.as][rel.sex] || RELATIVE_ASK[rel.as].U, { relative: rel.name, name }) : c.spouse && !c.spouse.same
@@ -386,7 +399,7 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
 /** What is open and typed in the page, by id; call the result once it is drawn again. */
 export function keepTyped(root) {
   const open = [...root.querySelectorAll('details[open][id]')].map((d) => d.id);
-  const typed = [...root.querySelectorAll('textarea.q-ta')].filter((x) => x.value).map((x) => [x.id, x.value]);
+  const typed = [...root.querySelectorAll('textarea.q-ta, textarea.q-story')].filter((x) => x.value !== x.defaultValue).map((x) => [x.id, x.value]);
   return () => {
     root.querySelectorAll('details[id]').forEach((d) => { if (open.includes(d.id)) d.open = true; });
     for (const [id, v] of typed) { const x = root.querySelector(`#${CSS.escape(id)}`); if (x) x.value = v; }
@@ -411,7 +424,7 @@ export function bindQueue(root, act) {
     if (a === 'answer' && !text) { box.focus(); box.placeholder = t('Write your answer here first'); return; }
     card.querySelectorAll('.q-answers button').forEach((x) => { x.disabled = true; });
     const go = (fn, msg) => act(fn, msg, card);
-    if (a === 'approve') go(() => decide(id, 'approve', family ? { family } : {}), said);
+    if (a === 'approve') go(() => decide(id, 'approve', { ...(family ? { family } : {}), ...(card.querySelector('.q-story') ? { story: card.querySelector('.q-story').value } : {}) }), said);
     else if (a === 'reject') go(() => decide(id, 'reject', text ? { note: text } : {}), said);
     else if (a === 'accept-only') go(() => decide(id, 'approve', { apply: false }), said);
     else if (a === 'answer') go(() => decide(id, 'approve', { note: text }), t('Thank you. The next research round gets your answer.'));

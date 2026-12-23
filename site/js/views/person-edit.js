@@ -85,6 +85,9 @@ function fieldsHtml(f, { idPrefix = 'pe', isNew = false, events = false } = {}) 
     ${events ? '' : text('occupation', t('Occupation'), { wide: true, hint: isNew ? t('Added to the life events.') : t('The latest occupation in the life events: change it here, or empty it to take it out.') })}
     <label class="pe-field wide" for="${id('about')}"><span>${t('About')}</span>
       <textarea id="${id('about')}" name="about" rows="5">${f.about || ''}</textarea></label>
+    ${isNew ? '' : html`<label class="pe-field wide" for="${id('story')}"><span>${t('Life story')}</span>
+      <textarea id="${id('story')}" name="story" rows="${f.story ? 12 : 4}" maxlength="20000" aria-describedby="${id('story')}-hint">${f.story || ''}</textarea>
+      <small id="${id('story')}-hint" class="muted">${t('Their life as a story, in paragraphs. An id in square brackets, such as [smith-1880-f2], shows as a small number that leads to that finding.')}</small></label>`}
   </div>`;
 }
 
@@ -92,7 +95,7 @@ function readFields(form) {
   const fd = new FormData(form);
   const out = {};
   // only the fields the form has (the edit form has no occupation field: occupations are life events)
-  for (const k of ['given', 'surname', 'marriedSurname', 'nickname', 'birthDate', 'birthPlace', 'deathDate', 'deathPlace', 'occupation', 'about']) if (fd.has(k)) out[k] = String(fd.get(k) ?? '');
+  for (const k of ['given', 'surname', 'marriedSurname', 'nickname', 'birthDate', 'birthPlace', 'deathDate', 'deathPlace', 'occupation', 'about', 'story']) if (fd.has(k)) out[k] = String(fd.get(k) ?? '');
   out.sex = String(fd.get('sex') || 'U');
   out.deceased = fd.get('deceased') === 'on';
   if ((out.deathDate || '').trim() || (out.deathPlace || '').trim()) out.deceased = true;
@@ -443,7 +446,7 @@ export function openAddRelative(p, opener, from = null) {
 // ---------- history ----------
 
 const FIELD = { given: N_('given names'), surname: N_('surname'), marriedSurname: N_('married surname'), nickname: N_('nickname'), sex: N_('sex'), birthDate: N_('birth date'),
-  birthPlace: N_('birth place'), deathDate: N_('death date'), deathPlace: N_('death place'), deceased: N_('has died'), occupation: N_('occupation'), about: N_('about'),
+  birthPlace: N_('birth place'), deathDate: N_('death date'), deathPlace: N_('death place'), deceased: N_('has died'), occupation: N_('occupation'), about: N_('about'), story: N_('life story'),
   marriage: N_('marriage'), engagement: N_('engagement'), divorce: N_('divorce') };
 const show = (v) => (v === true ? t('yes') : v === false ? t('no') : v === '' || v == null ? t('(empty)') : String(v).length > 80 ? `${String(v).slice(0, 80)}…` : String(v));
 

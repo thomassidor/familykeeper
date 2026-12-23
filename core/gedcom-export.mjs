@@ -119,6 +119,7 @@ export function treeToGedcom(tree, { title = null, now = new Date() } = {}) {
     if (p.isDeceased && !events.some((e) => e?.type === 'death')) L.push('1 DEAT Y');
     const about = Array.isArray(p.about) ? p.about.join('\n\n') : p.about;
     if (about) L.push(...textLines(1, 'NOTE', about));
+    if (p.story) L.push(...textLines(1, 'NOTE', p.story.replace(/\s*\[(?=[a-z0-9-]*[a-z])[a-z0-9][a-z0-9-]*-f?\d+\]/gi, '')));   // without the finding ids, which mean nothing elsewhere
     for (const note of p.notes || []) { const t = typeof note === 'string' ? note : note?.text; if (t) L.push(...textLines(1, 'NOTE', t)); }
     for (const s of p.sources || []) L.push(...source(1, s));
     for (const m of p.media || []) L.push(...media(m));

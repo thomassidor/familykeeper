@@ -6,6 +6,7 @@ import * as D from '../data.js';
 import { openLightbox } from '../lightbox.js';
 import { researchPanel, researchTimelineEvents, confidenceBadge, recordNotes } from './research.js';
 import * as API from '../api.js';
+import { storyHtml } from '../story.js';
 import { relationship, toYou } from '../relationship.js';
 import { couldBeYou } from '../life.js';
 import { lifeBrief } from '../brief.js';
@@ -276,6 +277,11 @@ function gallery(p) {
     ${more ? html`<p class="gallery-more"><button type="button" class="btn" data-show-all-photos aria-expanded="false">${t('Show all {n} photos', { n: ph.length })}</button></p>` : ''}</section>`;
 }
 
+function storySection(p) {
+  if (!p.story) return '';
+  return html`<section class="panel prose life-story" aria-labelledby="h-story"><h2 id="h-story">${t('Life story')}</h2>${storyHtml(p, p.story)}</section>`;
+}
+
 function aboutSection(p) {
   const about = typeof p.about === 'string' ? p.about.trim() : Array.isArray(p.about) ? p.about.join('\n\n').trim() : '';
   const notes = arr(p.notes).filter((n) => typeof n === 'string' && n.trim());
@@ -407,7 +413,7 @@ function moreMenu(p) {
 
 /** The life in a few sentences, for someone nobody has written about. */
 function briefSection(p) {
-  if (arr(p.about).length || (typeof p.about === 'string' && p.about.trim())) return '';
+  if (p.story || arr(p.about).length || (typeof p.about === 'string' && p.about.trim())) return '';
   const lines = lifeBrief(p);
   return lines.length ? html`<p class="person-brief">${lines.join(' ')}</p>` : '';
 }
@@ -475,6 +481,7 @@ export function renderPerson(app, id) {
     ${priv ? familySection(p) : html`${gallery(p)}<div class="person-grid">
       <div class="col-main">
         ${addedFromSection(p)}
+        ${storySection(p)}
         ${aboutSection(p)}
         ${timeline(p)}
         ${API.hasServer() ? html`<section class="panel memories" aria-labelledby="h-mem"><h2 id="h-mem">${t('Memories')}</h2><div class="mem-body" data-person="${p.id}"><p class="muted">${t('Loading…')}</p></div></section>` : ''}

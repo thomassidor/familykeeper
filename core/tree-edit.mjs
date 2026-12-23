@@ -16,7 +16,7 @@
 
 import crypto from 'node:crypto';
 import { fieldsOf, diffFields, applyFields, setEvent, parseDate, FIELD_LABEL } from './person-fields.mjs';
-import { fold } from './text.mjs';
+import { fold, shortTitle } from './text.mjs';
 
 export const RELATIONS = ['parent', 'partner', 'child', 'sibling'];
 /** What a tree fix can add someone as; a partner is its spouse. */
@@ -372,7 +372,7 @@ export function checkChange(change) {
 export function describeChange(change) {
   if (!change) return '';
   const parts = [];
-  for (const [k, v] of Object.entries(change.fields || {})) parts.push(`${FIELD_LABEL[k] || k}: ${v === '' ? '(none)' : v}`);
+  for (const [k, v] of Object.entries(change.fields || {})) parts.push(`${FIELD_LABEL[k] || k}: ${v === '' ? '(none)' : ['about', 'story'].includes(k) ? shortTitle(v, 100) : v}`);
   if (typeof change.spouse === 'string') parts.push(`spouse: ${change.spouse}`);
   else if (change.spouse) parts.push(`new spouse: ${[change.spouse.given, change.spouse.surname].filter(Boolean).join(' ')}${change.spouse.birthDate ? ` (born ${change.spouse.birthDate})` : ''}`);
   if (change.relative) {

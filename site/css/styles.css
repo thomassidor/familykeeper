@@ -1532,6 +1532,9 @@ label.adm-pick { cursor: pointer; }
 .td-sugg p { margin: .3rem 0; }
 .wn-you:not([hidden]) { margin-bottom: 1.5rem; }
 .home-you { margin-bottom: 1.25rem; border-color: var(--gold); }
+.life-story p, .q-story-text p { max-width: 70ch; }
+.story-ref { line-height: 0; }
+.story-ref a { text-decoration: none; padding: 0 .15em; }
 .sr-part { margin-top: 1.75rem; }
 .sr-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .9rem; }
 .sr-list p { margin: .2rem 0 0; color: var(--muted); max-width: 75ch; }

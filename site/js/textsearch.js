@@ -6,6 +6,7 @@
 //   excerpt(text, query) a piece of the text around the first word found
 import { fold } from './util.js';
 import * as D from './data.js';
+import { storyPlain } from './story.js';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
 const wordsOf = (q) => fold(q).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
@@ -24,7 +25,7 @@ function build() {
   }
   for (const p of D.allPeople()) {
     if (D.isPrivate(p)) continue;
-    const story = [].concat(p.about || [], arr(p.notes)).filter((x) => typeof x === 'string').join('\n');
+    const story = [].concat(storyPlain(p.story) || [], p.about || [], arr(p.notes)).filter((x) => typeof x === 'string').join('\n');
     if (story.trim()) index.stories.push({ hay: plain(story), p, text: story });
     for (const f of arr(p.research?.findings)) {
       if (f.rejected) continue;
