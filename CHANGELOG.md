@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.0 (2026-12-23)
 
 - **A relative's death is no longer shown as the person's own.** A research finding on someone's page can be about the death or
   birth of their grandparent. It was listed among their own life events, and put them on the map and the timeline at that
