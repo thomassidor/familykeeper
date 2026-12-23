@@ -5,16 +5,23 @@
 //                                                      it on those people. A JPEG's camera date is used
 //                                                      when no date is given.
 //                                                      A photo may name nobody; &album=<id> puts it in an album.
-//   PATCH  /api/media?id=<path>     { caption?, date?, people? }   change it (whoever uploaded it, or an admin)
-//   DELETE /api/media?id=<path>     take it off the tree (the file is kept under media/removed/, so it can be undone)
+//   PATCH  /api/media?id=<path>     { caption?, date?, people? }   change it (contributors and admins)
+//   DELETE /api/media?id=<path>     take it off the tree (whoever uploaded it, or an admin; the file is kept under media/removed/, so it can be undone)
 //
 //   POST   /api/albums   { title, about? }             make an album (core/albums.mjs)
 //   PATCH  /api/albums/<id>  { title?, about?, add?, remove? }   add and remove: photo ids
 //   DELETE /api/albums/<id>
+//
+// A viewer's photos wait for a contributor (core/offers.mjs):
+//   PUT    /api/offers?name=&caption=&date=&people=   the photo's bytes: everyone signed in
+//   GET    /api/offers              { items }          those waiting: a viewer's own, or all for who decides
+//   POST   /api/offers/<id>  { add: true, caption?, date?, people? } | { add: false, answer? }   contributors and admins
 
 import { changeTree, readTree, isStored } from '../core/tree-store.mjs';
-import { uploadKind, uploadPath, addMedia, updateMedia, removeMedia, mediaEntry, mayChangeMedia } from '../core/media-edit.mjs';
+import { uploadKind, uploadPath, addMedia, updateMedia, removeMedia, mediaEntry, mayCorrectMedia, mayRemoveMedia } from '../core/media-edit.mjs';
 import { addAlbum, updateAlbum, removeAlbum } from '../core/albums.mjs';
+import { MAX_OFFER_BYTES, addOffer, openOffers, acceptOffer, declineOffer, mayStillOffer } from '../core/offers.mjs';
+import { mailLater } from './talk-api.mjs';
 import { exif } from './exif.mjs';
 
 export function createMediaApi({ svc, json, readJson }) {
@@ -43,7 +50,40 @@ export function createMediaApi({ svc, json, readJson }) {
     }
     return null;
   }
+  /** /api/offers… */
+  async function offersApi(req, res, query, who, parts) {
+    const m = req.method, db = svc.db, vfs = svc.vfs, helps = who.role !== 'viewer';
+    if (!who.userId || who.guest) return json(res, 403, { error: 'A guest cannot send photos.' });
+    if (m === 'GET' && parts.length === 1) return json(res, 200, { items: openOffers(db, { actor: helps ? null : who.actor }) });
+    if (!isStored(db)) return json(res, 409, { error: 'Files are added on the site once the tree is kept in the database (familykeeper tree store).' });
+    if (m === 'PUT' && parts.length === 1) {
+      const name = String(query.get('name') || '').slice(0, 200);
+      if (uploadKind(name) !== 'photo') return json(res, 415, { error: `"${name || 'This file'}" is not a photo (jpg, png, gif or webp).` });
+      const people = [...new Set(String(query.get('people') || '').split(',').map((s) => s.trim()).filter(Boolean))].slice(0, 100);
+      const missing = readTree(db, (ed) => people.filter((id) => !ed.person(id)));
+      if (missing.length) return json(res, 400, { error: `There is no person ${missing[0]} in the tree.` });
+      mayStillOffer(db, who);
+      if (Number(req.headers['content-length']) > MAX_OFFER_BYTES) return json(res, 413, { error: `The photo is larger than ${MAX_OFFER_BYTES / 1048576} MB.` });
+      const up = await vfs.store.putStream(req, { maxBytes: MAX_OFFER_BYTES });
+      if (!up.size) { vfs.store.dropOrphans(); return json(res, 400, { error: 'The file is empty.' }); }
+      try { return json(res, 200, { id: addOffer(db, vfs, who, { name, sha: up.sha, caption: query.get('caption') || '', date: query.get('date') || '', people }) }); }
+      catch (e) { vfs.store.dropOrphans(); throw e; }
+    }
+    if (m === 'POST' && parts.length === 2) {
+      if (!helps) return json(res, 403, { error: 'Only contributors and admins can add photos.' });
+      const b = (await readJson(req)) || {};
+      if (!b.add) { mailLater(db, declineOffer(db, vfs, who, parts[1], { answer: b.answer })); return json(res, 200, { ok: true }); }
+      const o = openOffers(db).find((x) => x.id === Number(parts[1])), sha = o && vfs.meta(o.path)?.sha256;
+      const cameraDate = sha && /\.jpe?g$/i.test(o.name) ? exif(vfs.store.get(sha))?.taken || null : null;
+      const r = acceptOffer(db, vfs, who, parts[1], { caption: b.caption, date: b.date, people: b.people, cameraDate });
+      svc.invalidate();
+      mailLater(db, r.notice);
+      return json(res, 200, { entry: r.entry });
+    }
+    return null;
+  }
   return async function mediaApi(req, res, query, who, parts = ['media']) {
+    if (parts[0] === 'offers') return offersApi(req, res, query, who, parts);
     if (parts[0] === 'albums') return albumsApi(req, res, parts, who);
     const m = req.method, db = svc.db, vfs = svc.vfs;
     if (!isStored(db)) return json(res, 409, { error: 'Files are added on the site once the tree is kept in the database (familykeeper tree store).' });
@@ -78,8 +118,8 @@ export function createMediaApi({ svc, json, readJson }) {
     if (!id) return json(res, 400, { error: 'Which file: ?id=<path>' });
     const current = readTree(db, (ed) => mediaEntry(ed, id));
     if (!current) return json(res, 404, { error: 'That file is not on the tree.' });
-    if (!mayChangeMedia(current, who)) return json(res, 403, { error: 'Only whoever added this file, or an admin, can change or remove it.' });
     if (m === 'PATCH') {
+      if (!mayCorrectMedia(who)) return json(res, 403, { error: 'Only contributors and admins can change a file.' });
       const b = (await readJson(req)) || {};
       const change = Object.fromEntries(['caption', 'date', 'people'].filter((k) => k in b).map((k) => [k, b[k]]));
       const r = changeTree(db, who.actor, (ed) => updateMedia(ed, id, change));
@@ -87,6 +127,7 @@ export function createMediaApi({ svc, json, readJson }) {
       return json(res, 200, r);
     }
     if (m === 'DELETE') {
+      if (!mayRemoveMedia(current, who)) return json(res, 403, { error: 'Only whoever added this file, or an admin, can remove it.' });
       const r = changeTree(db, who.actor, (ed) => removeMedia(ed, vfs, id));
       svc.invalidate();
       return json(res, 200, r);

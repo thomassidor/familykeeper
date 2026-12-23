@@ -38,6 +38,7 @@ import { explain, folderProblem } from '../core/explain.mjs';
 import { createSetupApi, setupOpen, siteUrlFromEnv } from './setup.mjs';
 import { createUsersApi } from './admin-users.mjs';
 import { resolveConfig } from '../core/config.mjs';
+import { offerCount, offeredBy } from '../core/offers.mjs';
 import { createDataApi } from './admin-data.mjs';
 import { cleanRel } from '../core/vfs.mjs';
 import { siteConfig } from '../core/site-config.mjs';
@@ -129,7 +130,7 @@ function resolveFile(urlPath) {
 // /data/<path> when live: the tree and the data folder from the database. `?thumb=sm|md|lg` asks for a
 // smaller copy of a photo (server/thumbs.mjs); the photo itself when none can be made. With `&face=<tag id>`
 // it is the face marked there, when someone confirmed it (site/js/data.js portraitUrl).
-async function sendData(req, res, urlPath, thumb, face = null, role = null) {
+async function sendData(req, res, urlPath, thumb, face = null, { role = null, actor = null } = {}) {
   const rel = cleanRel(urlPath.slice('/data/'.length));
   if (!rel) return send(res, 403, 'Forbidden');
   const type = TYPES[path.extname(rel).toLowerCase()] || 'application/octet-stream';
@@ -146,8 +147,9 @@ async function sendData(req, res, urlPath, thumb, face = null, role = null) {
     return sendBytes(req, res, { etag: p.etag, type, size: p.body.length, body: () => p.body, key: 'places.json' });
   }
   const meta = svc.vfs.meta(rel);
-  // a file that was taken off the tree is for admins alone
-  if (!meta || (rel.startsWith('media/removed/') && role !== 'admin')) return send(res, 404, 'Not found');
+  // a file that was taken off the tree is for admins alone; a photo that waits, for its sender and those who decide
+  if (!meta || (rel.startsWith('media/removed/') && role !== 'admin')
+    || (rel.startsWith('media/waiting/') && !atLeast(role, 'contributor') && offeredBy(svc.db, rel) !== actor)) return send(res, 404, 'Not found');
   const size = thumbs.sizes[thumb];
   if (size) {
     const box = face ? svc.faceBox(face, rel) : null;
@@ -412,7 +414,7 @@ async function inboxFor(role, { quick = false } = {}) {
   const admin = role === 'admin';
   const f = svc.faces();
   const { openCount } = await import('../core/suggestions.mjs');
-  const have = { admin, suggestions: openCount(svc.db), faces: { toCheck: f.toCheck.length, unnamed: f.unnamed.length } };
+  const have = { admin, suggestions: openCount(svc.db), offers: offerCount(svc.db), faces: { toCheck: f.toCheck.length, unnamed: f.unnamed.length } };
   if (admin) {
     const [{ listProposals }, { unconfirmed }] = await Promise.all([import('../core/research/store.mjs'), import('../core/research/orchestrator.mjs')]);
     have.claims = auth.listUsers().filter((u) => u.claim && !u.disabledAt).length;
@@ -482,6 +484,7 @@ async function api(req, res, rawPath, who) {
     // person: the user's own person in the tree (followed through merges); claim: the one they said is
     // them, waiting for an admin
     return json(res, 200, { role, name: who.name, userId: who.userId, ...(who.guest ? { guest: true } : {}), canEdit: atLeast(role, 'contributor') && isStored(svc.db), live: LIVE,
+      ...(role === 'viewer' && !who.guest && isStored(svc.db) ? { canSend: true } : {}),   // photos that wait for a contributor (core/offers.mjs)
       ...(role === 'admin' && setupOpen(svc.db) ? { setupOpen: true } : {}),   // the start page's list of what is left to set up
       person: livePerson(who.person), claim: livePerson(who.claim) });
   }
@@ -680,8 +683,9 @@ async function api(req, res, rawPath, who) {
   }
 
   // photos, films and documents added on a person's page: contributors and admins
-  if ((parts[0] === 'media' && parts.length === 1) || parts[0] === 'albums') {
-    if (!atLeast(role, 'contributor')) return json(res, 403, { error: 'Only contributors and admins can add files.' });
+  // (a viewer's photos wait for one of them: /api/offers)
+  if ((parts[0] === 'media' && parts.length === 1) || parts[0] === 'albums' || parts[0] === 'offers') {
+    if (parts[0] !== 'offers' && !atLeast(role, 'contributor')) return json(res, 403, { error: 'Only contributors and admins can add files.' });
     mediaApi ||= (await import('./media-api.mjs')).createMediaApi({ svc, json, readJson });
     const handled = await mediaApi(req, res, new URL(req.url, 'http://x').searchParams, { ...who, role }, parts);
     if (handled !== null) return handled;
@@ -832,7 +836,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 401, 'Sign in first.');
     }
     if (urlPath === '/login.html') return send(res, 302, '', { Location: `${BASE}/` });
-    if (LIVE && urlPath.startsWith('/data/')) return await sendData(req, res, urlPath, query.get('thumb'), query.get('face'), role);
+    if (LIVE && urlPath.startsWith('/data/')) return await sendData(req, res, urlPath, query.get('thumb'), query.get('face'), { role, actor: who?.actor });
     return sendFile(req, res, urlPath);
   } catch (e) {
     console.error(e);

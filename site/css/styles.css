@@ -1603,3 +1603,8 @@ label.adm-pick { cursor: pointer; }
   .poster-view { border: 0; max-height: none; overflow: visible; }
   .poster-view img { max-width: 100%; }
 }
+/* photos the family sent, on To do */
+.td-offers { list-style: none; margin: 0 0 1.5rem; padding: 0; display: grid; gap: 1.1rem; }
+.td-offers > li { display: grid; grid-template-columns: 9rem 1fr; gap: 1rem; align-items: start; }
+.td-offers .pm-thumb img { width: 9rem; height: 9rem; }
+@media (max-width: 40rem) { .td-offers > li { grid-template-columns: 1fr; } }

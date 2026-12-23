@@ -222,7 +222,6 @@ export default {
   'What it shows': 'Hvad det viser',
   'When': 'Hvornår',
   'Added by {name}': 'Tilføjet af {name}',
-  'There are no files here you can change. You can change the ones you added; an admin can change any.': 'Der er ingen filer her, du kan ændre. Du kan ændre dem, du selv har tilføjet; en administrator kan ændre alle.',
   'Who is in it': 'Hvem er med',
   'Nothing to change.': 'Intet at ændre.',
   '✓ Saved': '✓ Gemt',

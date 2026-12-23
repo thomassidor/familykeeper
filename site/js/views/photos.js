@@ -43,9 +43,9 @@ function index() {
 export function renderPhotos(app, params) {
   const all = index();
   const sets = D.albumSets();
-  const edit = API.canEdit() && API.hasServer(), own = D.ownAlbums();
+  const edit = API.canEdit() && API.hasServer(), send = API.canSend(), own = D.ownAlbums();
   if (!all.length) {
-    app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${t('Photos')}</h1><p>${t('No photos yet.')}</p>${edit ? html`<p><button type="button" class="btn btn-primary" data-add>${t('Add photos')}</button></p>` : ''}</section>`);
+    app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${t('Photos')}</h1><p>${t('No photos yet.')}</p>${edit ? html`<p><button type="button" class="btn btn-primary" data-add>${t('Add photos')}</button></p>` : send ? html`<p><button type="button" class="btn btn-primary" data-add>${t('Send photos')}</button></p>` : ''}</section>`);
     app.querySelector('[data-add]')?.addEventListener('click', async (e) => (await import('./person-edit.js')).openAddMedia(null, e.target));
     document.title = `${t('Photos')} · ${document.body.dataset.siteTitle || t('Family tree')}`;
     return;
@@ -69,6 +69,7 @@ export function renderPhotos(app, params) {
   app.innerHTML = String(html`<section class="panel photos-page">
     <h1 tabindex="-1">${t('Photos')}</h1>
     <p class="muted">${tn(all.length, '{n} photo. The photos also appear on the pages of the people tagged in them.', '{n} photos. The photos also appear on the pages of the people tagged in them.')}</p>
+    ${send ? html`<div class="photo-tools"><button type="button" class="btn btn-primary" data-add>${t('Send photos')}</button></div>` : ''}
     ${edit ? html`<div class="photo-tools"><button type="button" class="btn btn-primary" data-add>${t('Add photos')}</button>
       <button type="button" class="btn" data-new-album>${t('New album')}</button>
       <button type="button" class="btn" data-pick aria-pressed="false">${t('Choose photos')}</button></div>` : ''}
@@ -225,6 +226,7 @@ export function renderPhotos(app, params) {
     drawPicked();
   };
   const withDialogs = (fn) => async (e) => { try { await fn(await import('./person-edit.js'), e); } catch (err) { alert(err.message); } };
+  if (send) app.querySelector('[data-add]').addEventListener('click', withDialogs((pe, e) => pe.openAddMedia(null, e.target)));
   if (edit) {
     app.querySelector('[data-add]').addEventListener('click', withDialogs((pe, e) => pe.openAddMedia(null, e.target, { album: /^site\/(.+)$/.exec(val('src'))?.[1] || null })));
     app.querySelector('[data-new-album]').addEventListener('click', withDialogs((pe, e) => pe.openAlbum(null, e.target, { add: [...picked] })));

@@ -65,10 +65,12 @@ export const isGuest = () => Boolean(me.guest);
 export const helps = () => me.role === 'contributor' || me.role === 'admin';
 /** They add people and change details too, once the tree is kept in the database (the server says so). */
 export const canEdit = () => helps() && me.canEdit !== false;
+/** Viewers send photos, which wait for a contributor. */
+export const canSend = () => Boolean(me.canSend);
 /** Whether an edit shows at once (the server reads the tree from the database) or after the next build. */
 export const isLive = () => Boolean(me.live);
-/** Whether the signed-in person may change or remove a file: an admin, or whoever added it (as in person-edit.js). */
-export const mayChangeFile = (m) => isAdmin() || (m?.origin === 'upload' && Boolean(m.uploadedByActor) && m.uploadedByActor === `user:${me.userId}`);
+/** Take it off the site: an admin, or whoever added it. (What it shows, when and who is in it: canEdit().) */
+export const mayRemoveFile = (m) => isAdmin() || (m?.origin === 'upload' && Boolean(m.uploadedByActor) && m.uploadedByActor === `user:${me.userId}`);
 export async function signOut() {
   await fetch(at('/api/logout'), { method: 'POST', credentials: 'same-origin' });
   location.href = at('/login.html');

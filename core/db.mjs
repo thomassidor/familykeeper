@@ -339,6 +339,24 @@ const MIGRATIONS = [
     add('memories', 'reply_to', 'INTEGER');               // the memory or comment it answers
     add('users', 'notify', 'INTEGER NOT NULL DEFAULT 0'); // e-mail me what is for me
   } },
+  // photos viewers send, waiting for a contributor (core/offers.mjs)
+  { version: 16, name: 'photos that wait for a yes', sql: [
+    `CREATE TABLE IF NOT EXISTS offers (
+       id INTEGER PRIMARY KEY,
+       path TEXT NOT NULL,
+       name TEXT NOT NULL,
+       caption TEXT,
+       date TEXT,
+       people TEXT,
+       author_actor TEXT NOT NULL,
+       author_name TEXT,
+       created_at TEXT NOT NULL,
+       status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'added', 'declined')),
+       answer TEXT,
+       answered_by TEXT,
+       answered_at TEXT)`,
+    'CREATE INDEX IF NOT EXISTS offers_status ON offers (status)',
+  ] },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
 

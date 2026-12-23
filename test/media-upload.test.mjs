@@ -78,7 +78,8 @@ test('over HTTP: contributors add files to people; the uploader or an admin chan
 
   // change: someone else's upload, no; the uploader, yes (people too)
   const patch = (cookie, body) => call(`/api/media?id=${encodeURIComponent(entry.id)}`, cookie, { method: 'PATCH', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
-  assert.equal((await patch(c2, { caption: 'Mine now' })).status, 403);
+  assert.equal((await patch(c2, { caption: 'Mine now' })).status, 200, 'any contributor corrects what a file shows');
+  assert.equal((await patch(c1, { caption: 'The picnic by the lake' })).status, 200);
   assert.equal((await patch(c1, { caption: 'The picnic by the lake', people: ['I1', 'I7'] })).status, 200);
   t1 = await tree();
   assert.ok(!t1.people.I2.media.some((m) => m.id === entry.id), 'taken off I2');

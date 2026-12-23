@@ -45,7 +45,7 @@ any page. The sign-in page, the weekly e-mail and the calendar come in Danish to
 
 | role | may |
 |---|---|
-| **Viewer** | see the whole site, write memories and comments, ask someone in the family, suggest a change, answer *Who is this?* |
+| **Viewer** | see the whole site, write memories and comments, ask someone in the family, suggest a change, send photos, answer *Who is this?* |
 | **Contributor** | also add and change people and family links, add photos and files, make albums, say who is in a photo, answer suggestions, and undo their own changes |
 | **Admin** | also manage users, photo dates, places, research, data and settings, remove any memory or comment, and undo any change |
 | **Owner** | the admin the other admins cannot shut out: see below |
@@ -114,8 +114,11 @@ Everyone undoes their own memories and comments, contributors their other change
 
 **Add them** on a person's page with **Add photos or files**, or photos of anybody on **Photos → Add photos**: several at once, each with what it
 shows, when, and who is in it.
-Without a date, a JPEG's camera date is used. The file shows on the page of everyone in it. Whoever added a file, or an admin, changes
-or removes it with **Change or remove files**.
+Without a date, a JPEG's camera date is used. The file shows on the page of everyone in it. Contributors correct what a file
+shows, when it is from and who is in it with **Change or remove files**; whoever added it, or an admin, can also remove it.
+
+**Viewers send photos**, on a person's page or on **Photos → Send photos**, up to 40 MB each. They are not on the site yet: they wait on
+**To do**, where a contributor puts them on the site, corrected if need be, or leaves them out. The sender is told either way.
 
 **Nobody knows who it is?** Add the photo on **Photos** and leave *Who is in them* empty. It is under *Person: Nobody named* until someone
 says who it is. Other files (films, documents) belong to at least one person.
