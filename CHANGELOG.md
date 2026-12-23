@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.5 (2026-12-23)
+
+- **The same person is not asked about twice.** When a later round proposed somebody again with more about them, such as a birth date, both waited for
+  the owner. The older one now leaves the list by itself; Admin → Research runs shows what was taken off, and it can be put back.
+
 ## 0.20.4 (2026-12-23)
 
 - **Children found by research can go in the same family.** When research proposed several children of one person, each "in a family of their own",

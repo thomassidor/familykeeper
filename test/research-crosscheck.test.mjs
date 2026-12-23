@@ -9,7 +9,7 @@ import { loadDemo } from '../core/demo.mjs';
 import { treeJson } from '../core/materialize.mjs';
 import { storeTree } from '../core/tree-store.mjs';
 import { applyChanges } from '../core/imports.mjs';
-import { crossCheck, undoCrossCheck, crossChecked, sameLead } from '../core/research/crosscheck.mjs';
+import { covers, crossCheck, undoCrossCheck, crossChecked, sameLead } from '../core/research/crosscheck.mjs';
 import { applyPlan } from '../core/research/review.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import * as S from '../core/research/store.mjs';
@@ -66,6 +66,30 @@ test('a plan change the plan has, and a tree fix the tree has, are answered; the
   assert.equal(people(db), was, 'the tree is never touched');
   assert.equal(O.unconfirmed(db).length, 0, 'nothing for the owner to confirm');
   assert.deepEqual(crossCheck(db).items, []);
+});
+
+test('a relative proposed again with more about them takes the place of the older item; other people and dates do not', () => {
+  const tf = (id, person, relative, more = {}) => ({ id, payload: { person, confidence: 'confirmed', change: { relative: { as: 'parent', person: relative } }, ...more } });
+  const carl = { given: 'Carl Martin', surname: 'Sample', sex: 'M' };
+  const full = { given: 'Carl Martinus', surname: 'Sample', sex: 'M', birthDate: '1850-05-05', birthPlace: 'Milton' };
+  assert.ok(covers(tf(2, 'I1', full), tf(1, 'I1', carl)));
+  assert.ok(!covers(tf(2, 'I1', carl), tf(1, 'I1', full)), 'a newer one that says less');
+  assert.ok(!covers(tf(2, 'I2', full), tf(1, 'I1', carl)), 'of somebody else');
+  assert.ok(!covers(tf(2, 'I1', full), tf(1, 'I1', { ...carl, birthDate: '1851' })), 'another date');
+  assert.ok(!covers(tf(2, 'I1', { ...full, given: 'Peter' }), tf(1, 'I1', carl)), 'another name');
+  assert.ok(!covers(tf(2, 'I1', full, { confidence: 'possible' }), tf(1, 'I1', carl)), 'less sure');
+  const fields = (id, f) => ({ id, payload: { person: 'I1', change: { fields: f } } });
+  assert.ok(covers(fields(2, { birthDate: '1900-01-02', birthPlace: 'Milton' }), fields(1, { birthDate: '1900-01-02' })));
+  assert.ok(!covers(fields(2, { birthDate: '1900-01-03' }), fields(1, { birthDate: '1900-01-02' })));
+
+  assert.ok(!covers(fields(2, { birthDate: '1900-01-03' }), fields(1, {})), 'an empty one stays');
+
+  const db = stored('cc-again');
+  const father = (person) => add(db, 'tree-fix', { person: 'I1', change: { relative: { as: 'parent', person } } }, `Father ${person.given}`);
+  const old = father(carl), now = father(full);
+  assert.deepEqual(rules(crossCheck(db)), { [old]: 'like-item' });
+  assert.deepEqual([S.getProposal(db, old).state, S.getProposal(db, now).state], ['withdrawn', 'open']);
+  db.close();
 });
 
 test('a suggested lead like one in the plan or on the list is answered; other people or years make it another', () => {
