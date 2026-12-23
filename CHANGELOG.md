@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.13.1 (2026-12-23)
+## Unreleased
 
 No database change.
 
@@ -13,7 +13,7 @@ No database change.
 - `familykeeper` alone also lists `research pages`, `research schedule`, `research approve --certain`, `research confirm --all` and
   `research usage --report`. When films or documents are missing after an import, it names the command that takes them.
 
-## Unreleased
+## 0.13.1 (2026-12-23)
 
 The database changes (schema 14), once and by itself at the first start: a backup from before it is needed to go back to 0.13.0.
 
