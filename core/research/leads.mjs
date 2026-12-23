@@ -84,7 +84,7 @@ export function planText(db, { area = null, state = null, find = null } = {}) {
   }
   const proposed = openNewLeads(db).filter((p) => !area || p.payload?.area === area);
   return [`${shown} lead(s)${state ? ` with state ${state}` : words.length ? ` matching "${find}"` : ' open'}${left ? `, and ${left} more that do not fit: narrow it with area, state or find` : ''}.`, '',
-    ...lines, ...(proposed.length ? ['', `Suggested by researchers or the planner, waiting for the owner on Admin → Research: ${proposed.length}`, ...proposed.slice(0, 40).map((p) => `- ${p.payload?.title || p.title}`)] : [])].join('\n');
+    ...lines, ...(proposed.length ? ['', `Suggested by researchers or the planner, waiting for the owner on Admin → Research runs: ${proposed.length}`, ...proposed.slice(0, 40).map((p) => `- ${p.payload?.title || p.title}`)] : [])].join('\n');
 }
 
 /**
@@ -133,7 +133,7 @@ export function saveLead(db, x, { by = 'owner' } = {}) {
     const lead = S.listLeads(db).filter((l) => same(l.title)), wait = openNewLeads(db).filter((p) => same(p.payload?.title || ''));
     if (lead.length || wait.length) {
       fail([`Nothing was saved: the plan has ${lead.length + wait.length} like it.`, ...lead.slice(0, 5).map((l) => `- lead ${l.id} [${l.state}]: ${l.title}`),
-        ...wait.slice(0, 5).map((p) => `- suggested, waiting for the owner on Admin → Research: ${p.payload.title}`),
+        ...wait.slice(0, 5).map((p) => `- suggested, waiting for the owner on Admin → Research runs: ${p.payload.title}`),
         'Change the lead that is there (give its id as lead), or call again with allow_similar when this is a different question.'].join('\n'));
     }
   }

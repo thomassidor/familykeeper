@@ -56,3 +56,7 @@ export function couldBeYou(p, year = new Date().getFullYear()) {
   const born = eventYear(p, BIRTH);
   return !born || year - born < 110;
 }
+
+/** Whether the date worked out for a photo should be looked at by a person: Photo dating's "Needs review", and the count on To do (core/inbox.mjs). */
+export const photoNeedsReview = (ph) => ph.status !== 'not-a-photo' && ph.status !== 'manual'
+  && (!ph.estimate || ph.estimate.confidence === 'possible' || ph.conflicts > 0 || Boolean(ph.split));

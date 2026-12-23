@@ -190,7 +190,7 @@ test('the site: the queue comes with its cards, a lead goes back with the owner�
   assert.deepEqual([lead.state, lead.ownerNote], ['ready', 'The copy came.']);
 });
 
-test('the limits on Admin → Research are saved together, or not at all, and each change is in the log', async (t) => {
+test('the limits on Admin → Research runs are saved together, or not at all, and each change is in the log', async (t) => {
   const file = path.join(tmpdir('queue-limits'), 'demo.fkdb');
   const db = stored('queue-limits', file);
   const { createAuth } = await import('../server/auth.mjs');

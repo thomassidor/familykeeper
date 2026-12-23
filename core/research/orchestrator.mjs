@@ -361,8 +361,8 @@ export function reapStale(db, { now: at = Date.now() } = {}) {
 
 export async function startRound(db, { runner = 'claude-code', trigger = 'manual', max = null, actor = 'cli', fetchImpl, planUsed = null } = {}) {
   const pol = policy(db);
-  if (pol.paused) throw new OrchestratorError('Research is paused. Resume it on Admin → Research or with: familykeeper research resume');
-  if (trigger === 'schedule' && pol.mode === 'manual') throw new OrchestratorError('No round is started by a schedule in manual mode: there an admin starts each one. Change the mode on Admin → Research.');
+  if (pol.paused) throw new OrchestratorError('Research is paused. Resume it on Admin → Research runs or with: familykeeper research resume');
+  if (trigger === 'schedule' && pol.mode === 'manual') throw new OrchestratorError('No round is started by a schedule in manual mode: there an admin starts each one. Change the mode on Admin → Research runs.');
   if (pol.planLimitPercent && planUsed != null && planUsed >= pol.planLimitPercent) throw new OrchestratorError(`No round now: ${planUsed}% of the Claude plan's usage limit is used, and rounds stop at ${pol.planLimitPercent}% (research.planLimitPercent).`);
   reapStale(db);
   const open = runningRound(db);

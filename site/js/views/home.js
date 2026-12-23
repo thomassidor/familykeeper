@@ -53,7 +53,7 @@ function placeLocator() {
 }
 
 /**
- * "Where they were born", counted again by where the places are (data/places.json, Admin → Places):
+ * "Where they were born", counted again by where the places are (data/places.json, Admin → Places on the map):
  * a hospital counts for its town, and one town written several ways counts once.
  */
 async function birthPlacesByLocation(list, people) {

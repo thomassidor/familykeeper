@@ -1,4 +1,4 @@
-// Tabs on a page (Research, Admin → Research): a bar of tabs and their panels, switched in place. The
+// Tabs on a page (Research, Admin → Research runs): a bar of tabs and their panels, switched in place. The
 // address keeps the tab (#/<base>/<tab>, the first tab without), so a reload or a link opens it again.
 import { html } from './util.js';
 

@@ -114,12 +114,12 @@ familykeeper revert 418                                  # undo one
 
 ## Places on the map
 
-**Admin → Places**, or `familykeeper places geocode`, finds the places that are not on the map yet. Claude reads the names, with
+**Admin → Places on the map**, or `familykeeper places geocode`, finds the places that are not on the map yet. Claude reads the names, with
 how each is used and the other places of the same people, so that *ST LUKES HOSP.* becomes the hospital's town and two villages of one name are told
 apart. OpenStreetMap then looks each one up, one a second. When its answer is far from where Claude expected the place, Claude's
 estimate is used and marked as such. This needs [Claude on the server](photo-dating.md#connecting-claude).
 
-Put any place right on **Admin → Places** by clicking the map. A place set by hand is never changed by a later search.
+Put any place right on **Admin → Places on the map** by clicking the map. A place set by hand is never changed by a later search.
 
 ```sh
 familykeeper places                        # every place name and where it is (--missing: only the rest)
@@ -129,7 +129,7 @@ familykeeper places set "Millbrook" 51.45 -2.59 --kind town
 
 **What the maps load from elsewhere.** The family's map is [OpenFreeMap](https://openfreemap.org/)'s, made of OpenStreetMap's data:
 each visitor's browser fetches it from `tiles.openfreemap.org`, which sees their address and the area they look at. The map on
-Admin → Places comes from `tile.openstreetmap.org`, which is also told the site's address, as it asks. They are loaded only on those
+Admin → Places on the map comes from `tile.openstreetmap.org`, which is also told the site's address, as it asks. They are loaded only on those
 pages.
 
 ## Settings

@@ -678,7 +678,7 @@ export function applyPlan(db, round, input, { by = 'planner', model = null, usag
     if (tidy && working.has(l.id)) { rejected.push(`lead ${x.lead}: a task is working on it`); continue; }
     if (tidy && x.state === l.state) continue;   // nothing was learnt about it
     // the state it has already: nothing to decide, but what the planner learnt about the lead is kept
-    // on it (the next task's brief and Admin → Research show it), replacing an older note
+    // on it (the next task's brief and Admin → Research runs show it), replacing an older note
     if (x.state === l.state && String(x.why || '').trim()) {
       S.setLeadFields(db, l.id, { plannerNote: String(x.why).trim(), plannerRound: round });
       noted.push(l.id);

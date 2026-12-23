@@ -1,4 +1,4 @@
-// What each item of the needs-you queue is about, for Admin → Research: the people in it, the finding
+// What each item of the needs-you queue is about, for Admin → Research runs: the people in it, the finding
 // it rests on, and the tree's value next to the record's. Worked out when the page asks, from the
 // proposal's data and the tree as it is now, so an item reads the same however its text was written,
 // and an old one as well as a new one. Values only, no sentences: the page says them in its language

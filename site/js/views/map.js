@@ -3,7 +3,7 @@
 // and travels to the next, leaving a fading trail. Click a person to follow their whole route, or a
 // place for everything that happened there.
 //
-// Where the places are comes from data/places.json (core/places.mjs; Admin → Places finds them). The map
+// Where the places are comes from data/places.json (core/places.mjs; Admin → Places on the map finds them). The map
 // underneath is the colour map of site/js/map/vector.js, with only land, water, borders, main roads and names.
 
 import { html, fixMojibake, t, th, tn } from '../util.js';
@@ -37,7 +37,7 @@ const arr = (x) => (Array.isArray(x) ? x : []);
 
 // ---------- data: places.json and the routes built from it, once per load of the tree ----------
 let cache = null;
-/** Read places.json again next time (Admin → Places changed it). */
+/** Read places.json again next time (Admin → Places on the map changed it). */
 export function placesChanged() { cache = null; }
 async function model() {
   if (cache && cache.version === D.version()) return cache;
@@ -388,7 +388,7 @@ export async function renderMap(app, params) {
     side.innerHTML = String(html`
       <h2 class="map-side-title">${T >= end - 0.01 ? t('Up to today') : t('In {year}', { year: y })}</h2>
       <p class="muted small">${tn(here, '{n} person on the map', '{n} people on the map')} · ${tn(counts.length, '{n} place so far', '{n} places so far')}</p>
-      ${!M.nPlaces ? html`<p class="notice small">${API.isAdmin() ? th('No places are on the map yet. Find them on {link}.', { link: html`<a href="#/admin/places">${t('Admin → Places')}</a>` }) : t('No places are on the map yet. An admin can find them on Admin → Places.')}</p>` : ''}
+      ${!M.nPlaces ? html`<p class="notice small">${API.isAdmin() ? th('No places are on the map yet. Find them on {link}.', { link: html`<a href="#/admin/places">${t('Admin → Places on the map')}</a>` }) : t('No places are on the map yet. An admin can find them on Admin → Places on the map.')}</p>` : ''}
       ${now.length ? html`<h3 class="map-side-h">${t('Around {year}', { year: y })}</h3><ul class="map-evs">${now.map((e) => evLine(e))}</ul>` : ''}
       ${counts.length ? html`<h3 class="map-side-h">${t('Places')}</h3><ul class="map-places">${counts.slice(0, 20).map((c) => html`<li><button type="button" class="linkish" data-place="${c.id}">${placeName(c.id)}</button> <span class="muted small">${c.n}</span></li>`)}</ul>` : ''}
       <p class="muted small map-cover">${missing > 0 && API.isAdmin()

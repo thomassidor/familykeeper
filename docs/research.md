@@ -34,7 +34,7 @@ What always holds:
 - **Other people's trees are only a hint.** A finding that rests on them is never more than *possible*, and proposes no tree fix.
 
 You need Claude, in one of two ways: **Claude Code** on a Claude plan, which is what the rest of this page assumes, or the **Claude API**, paid by
-use (`familykeeper research round --runner api`, or the button on Admin → Research).
+use (`familykeeper research round --runner api`, or the button on Admin → Research runs).
 
 ## The first round
 
@@ -65,17 +65,17 @@ This is for Claude Code on the computer that has the database. Is the site onlin
    > Make an area in the family research for the Hartwells of Bristol. I want to know where they came from before 1840. Then write
    > three leads for it.
 
-   Look at them on **Admin → Research → Plan**. (`familykeeper research area "The Hartwells of Bristol"` makes an area without Claude.)
+   Look at them on **Admin → Research runs → Plan**. (`familykeeper research area "The Hartwells of Bristol"` makes an area without Claude.)
 
 4. **Ask Claude to run a round.** It starts an agent for each task, has the findings checked, and lets a planner suggest what to do next.
 
-5. **Answer what waits for you** on **Admin → Research**.
+5. **Answer what waits for you** on **Admin → Research runs**.
 
 `familykeeper research status` says what the next round would take, and why something waits.
 
 ## What waits for you
 
-**Needs you**, on **Admin → Research**, lists questions for you. Each opens to who it is about, the record, the tree's value next to
+**Needs you**, on **Admin → Research runs**, lists questions for you. Each opens to who it is about, the record, the tree's value next to
 the record's, and what each answer does.
 
 - **A tree fix** changes the tree when you approve it, with the same checks and change log as an edit on the site. You can correct it
@@ -143,7 +143,7 @@ applies at once and is in the change log. What researchers and the planner come 
   the same, and moves what only you can decide to *Needs you*.
 - A lead can have its own model or effort: `familykeeper research lead <id> model <model>` or `effort <level>`.
 
-**How much runs by itself** is the mode, on Admin → Research or with `familykeeper research mode`:
+**How much runs by itself** is the mode, on Admin → Research runs or with `familykeeper research mode`:
 
 | mode | rounds | changes to the plan | tree fixes |
 |---|---|---|---|
@@ -155,7 +155,7 @@ applies at once and is in the change log. What researchers and the planner come 
 
 ## Archives and their rules
 
-**Admin → Research → Sources** (or `familykeeper research sources`) shows every archive with its limits: seconds between requests,
+**Admin → Research runs → Sources** (or `familykeeper research sources`) shows every archive with its limits: seconds between requests,
 requests per task and a day, how many tasks at once, and the pause after a round.
 
 - **An archive that refuses is left alone.** One refusal (403) is about that page. A second within an hour blocks the archive, and its tasks stop.
@@ -177,7 +177,7 @@ Your own archives go in a pack: [formats.md](formats.md#packs-packs).
 ## Rounds on a schedule
 
 A Claude session that starts by itself can run a round, for example every night. Set the mode to `supervised` or `autonomous` first. The text
-to give it is on **Admin → Research**, under **Rounds on a schedule** (or `familykeeper research schedule`):
+to give it is on **Admin → Research runs**, under **Rounds on a schedule** (or `familykeeper research schedule`):
 
 - **In the Claude app:** make a scheduled task in the folder where the agents are installed, with that text. The computer must be on
   and the app open.
@@ -219,7 +219,7 @@ The server fetches the pages, so they are asked for from its address. A call can
 ## Settings
 
 With `familykeeper config set`, or on **Admin → Data → Settings**. How many leads a round takes, and how many requests a round and a day
-may use, can also be changed on **Admin → Research**, under **Change the limits**:
+may use, can also be changed on **Admin → Research runs**, under **Change the limits**:
 
 | setting | default | what it does |
 |---|---|---|
