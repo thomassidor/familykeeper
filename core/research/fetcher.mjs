@@ -5,8 +5,8 @@
 // - a per-source rate limiter whose state is the source_requests table, so the limits hold across every
 //   agent, task and process: minimum interval, requests per task, per round, per day
 // - each request is logged with its time (the provenance record that findings are checked against)
-// - a refusal (429, "too many requests", a CAPTCHA, a second 403 within an hour) blocks the source and
-//   stops every task using it; so does a result that does not match its search, where a source pack says
+// - a refusal (429, "too many requests", a CAPTCHA, a second 403 within an hour) blocks the source
+//   (a task goes on with its other sources); so does a result that does not match its search, where a source pack says
 //   how to tell (resultCheck: some archives answer fast searches with made-up results)
 // - a redirect to another source counts as a request against that source too
 // - pages that ask for a password are reported, never filled in
@@ -31,7 +31,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * its pause after a round, so the same request can be made after that time.
  */
 export class ToolError extends Error {
-  constructor(message, { stop = false, restsUntil = null } = {}) { super(message); this.stop = stop; this.restsUntil = restsUntil; }
+  constructor(message, { stop = false, restsUntil = null, blocked = false } = {}) { super(message); this.stop = stop; this.restsUntil = restsUntil; this.blocked = blocked; }
 }
 
 // A kept-alive connection the server has already closed: the request fails before any answer (ECONNRESET,
@@ -115,19 +115,20 @@ function resolveSource(db, url, taskId, { browser = false } = {}) {
   return s;
 }
 
-/** Block a source after a refusal and stop every running task that used it or needs it. */
+/**
+ * Block a source after a refusal. Nothing reaches it until the block ends (checkSource refuses every request), but the
+ * tasks go on: what they read elsewhere is still to be recorded, and their other sources still answer.
+ */
 function blockSource(db, source, reason, { taskId = null } = {}) {
   const hours = Math.max(6, (source.policy.cooldownSec || 0) / 3600);
   const until = new Date(Date.now() + hours * 3600e3).toISOString();
   setSourceState(db, source.id, 'blocked', { blockedUntil: until, note: reason });
-  const raw = db.raw;
-  const tasks = raw.prepare(`SELECT DISTINCT t.id FROM research_tasks t WHERE t.status IN ('ready', 'running') AND (
-      t.id IN (SELECT task_id FROM source_requests WHERE source_id = ?) OR t.lead_id IN (SELECT lead_id FROM lead_sources WHERE source_id = ?))`).all(source.id, source.id);
-  for (const t of tasks) raw.prepare("UPDATE research_tasks SET status = 'stopped', error = ?, ended_at = ? WHERE id = ?").run(`${source.name} refused requests: ${reason}`, now(), t.id);
-  logEvent(db, 'source-blocked', `${source.name} refused requests (${reason}); blocked until ${until.slice(0, 16)} UTC; ${tasks.length} task(s) stopped.`, { taskId });
+  logEvent(db, 'source-blocked', `${source.name} refused requests (${reason}); blocked until ${until.slice(0, 16)} UTC.`, { taskId });
   addProposal(db, { kind: 'source-review', title: `${source.name} refused requests and is blocked`, payload: { source: source.id, reason, until }, fromTask: taskId });
-  return { until, stopped: tasks.map((t) => t.id) };
+  return { until };
 }
+/** What a researcher does when a source is blocked under them. */
+export const AFTER_BLOCK = 'Do not retry it, or reach it another way. First record what you have found so far, then go on with the other sources; when the question needs this one, finish with it as an open question.';
 
 // ---------- the rate limiter ----------
 
@@ -330,10 +331,10 @@ function checkResult(db, source, task, url, text) {
   if (noResults(text)) return;
   const reason = `its results do not show what was searched (${missing.join(', ')}): likely made-up data after too many searches`;
   const b = blockSource(db, source, reason, { taskId: task?.id });
-  throw new ToolError(`${source.name}: ${reason}. Nothing from this answer may be used. The source is blocked until ${b.until.slice(0, 16).replace('T', ' ')} UTC and this task is stopped. Call finish_task now with what you found.`, { stop: true });
+  throw new ToolError(`${source.name}: ${reason}. Nothing from this answer may be used. The source is blocked until ${utc(b.until)}. ${AFTER_BLOCK}`, { blocked: true });
 }
 
-/** A refusal (429, 403, 503 with Retry-After, "too many requests", a CAPTCHA): block the source, stop the tasks using it. */
+/** A refusal (429, 403, 503 with Retry-After, "too many requests", a CAPTCHA): block the source. */
 function checkRefusal(db, source, task, status, retryAfter, text) {
   // what the page says, not what its scripts mention (a reCAPTCHA script on a normal page is no refusal)
   if (text) text = text.replace(/<(script|style|noscript|template)\b[\s\S]*?<\/\1\s*>/gi, ' ');
@@ -347,7 +348,7 @@ function checkRefusal(db, source, task, status, retryAfter, text) {
   if (!refused) return;
   const reason = status === 429 || status === 403 || status === 503 ? `HTTP ${status}` : 'the page says too many requests or asks for a CAPTCHA';
   const b = blockSource(db, source, reason, { taskId: task?.id });
-  throw new ToolError(`${source.name} refused the request (${reason}). It is now blocked until ${b.until.slice(0, 16).replace('T', ' ')} UTC and this task is stopped. Do not retry or work around it. Call finish_task now with what you found.`, { stop: true });
+  throw new ToolError(`${source.name} refused the request (${reason}). It is now blocked until ${utc(b.until)}. ${AFTER_BLOCK}`, { blocked: true });
 }
 
 // ---------- rendering pages that build themselves with JavaScript ----------

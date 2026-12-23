@@ -680,7 +680,7 @@ test('a single 403 refuses that page only; a second within the hour blocks the s
   await assert.rejects(fetchForTask(db, { taskId: id, url: `${base}/private/1` }), (e) => e instanceof ToolError && !e.stop && /not blocked/.test(e.message));
   assert.equal(S.getSource(db, 'demo-archive').state, 'ok');
   assert.notEqual(O.getTask(db, id).status, 'stopped');
-  await assert.rejects(fetchForTask(db, { taskId: id, url: `${base}/private/2` }), (e) => e.stop && /refused/.test(e.message));
+  await assert.rejects(fetchForTask(db, { taskId: id, url: `${base}/private/2` }), (e) => !e.stop && e.blocked && /refused/.test(e.message));
   assert.equal(S.getSource(db, 'demo-archive').state, 'blocked');
   db.close();
 });
