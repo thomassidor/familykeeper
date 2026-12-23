@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Research runs starts with when research can go on, and what is done so far.** It says whether a round can start now or when, how many requests
+  are free, when the used ones come back hour by hour, and which archives rest until when. Beside it stand the findings, record images, finished
+  leads and requests since the start, with the findings through time. The same numbers are in a table under each chart.
+
 ## 0.18.0 (2026-12-23)
 
 - **A relative's death is no longer shown as the person's own.** A research finding on someone's page can be about the death or

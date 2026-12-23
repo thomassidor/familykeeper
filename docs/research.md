@@ -159,7 +159,8 @@ applies at once and is in the change log. What researchers and the planner come 
 ## Archives and their rules
 
 **Admin → Research runs → Sources** (or `familykeeper research sources`) shows every archive with its limits: seconds between requests,
-requests per task and a day, how many tasks at once, and the pause after a round.
+requests per task and a day, how many tasks at once, and the pause after a round. The top of **Research runs** says when a round can start:
+how many requests are free, when the used ones come back (24 hours after each), and which archives rest until when.
 
 - **An archive that refuses is left alone.** One refusal (403) is about that page. A second within an hour blocks the archive, and its tasks stop.
 - **Some archives serve made-up data** after too many searches. A pack can say how to tell, and such an answer blocks the archive too, when a researcher gets it. An empty page does not, and neither does the check after a round. It is

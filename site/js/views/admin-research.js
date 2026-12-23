@@ -1,4 +1,5 @@
-// Admin: research. The switch and the running round on top, then tabs, so the page reads at a glance:
+// Admin: research. The switch, the running round, when research can go on and what is done so far
+// (admin-research-overview.js) on top, then tabs, so the page reads at a glance:
 // an overview (what needs you, each family line, the next round, the latest events), the needs-you
 // queue (admin-research-queue.js), the research plan, the findings of every round, the sources and their limits, and the log.
 // Data: /api/admin/research (server/research.mjs); changes: server/admin-research.mjs.
@@ -6,6 +7,7 @@ import { html, raw, esc, plural, t, th } from '../util.js';
 import { N_, tn, dateLocale } from '../i18n.js';
 import { api, isAdmin } from '../api.js';
 import { tabBar, tabPanel, bindTabs } from '../tabs.js';
+import { researchTop } from './admin-research-overview.js';
 import { queueParts, bindQueue, keepTyped } from './admin-research-queue.js';
 
 const STATE = {
@@ -288,7 +290,6 @@ export async function renderAdminResearch(app, tab) {
           </div>
         </div>
         ${o.paused && log.status?.note ? html`<p>${log.status.note}</p>` : ''}
-        ${o.requests ? html`<p class="small">${th('Requests in the last 24 hours: {used} (the daily budget, all sources together; a round needs {need} free).', { used: html`<strong>${t('{used} of {limit}', { used: o.requests.used, limit: o.requests.limit })}</strong>`, need: o.requests.need })}${o.requests.enoughAt ? html` <strong>${t('Enough are free for a round at {when}.', { when: when(o.requests.enoughAt) })}</strong>` : ''}</p>` : ''}
         <details class="rs-how"><summary>${t('How rounds work')}</summary><p class="muted small">${MODE_HELP[o.mode] ? t(MODE_HELP[o.mode]) : ''} ${th('A round takes up to {tasks} ready leads; it runs here with the Claude API (up to ${perTask} a task, ${perRound} a round, ${perDay} a day), or from Claude Code with {cmd}.', { tasks: o.budget.tasksPerRound, perTask: o.budget.usdPerTask, perRound: o.budget.usdPerRound, perDay: o.budget.usdPerDay, cmd: html`<code>familykeeper mcp</code>` })}</p></details>
         <details class="rs-how"><summary>${t('Change the limits')}</summary><form class="rs-src-form rs-limits">
           <label>${t('Requests a day (all sources)')} <input name="requestsPerDay" type="number" min="1" max="100000" required value="${o.budget.requestsPerDay}"></label>
@@ -301,6 +302,7 @@ export async function renderAdminResearch(app, tab) {
       </div>
 
       <div class="rs-run">${roundBox(o)}</div>
+      ${researchTop(o, groups)}
 
       ${tabBar(TABS.map(([id, label]) => [id, t(label), tabCount[id]]), currentTab, t('Research'))}
       ${TABS.map(([id]) => tabPanel(id, currentTab, panels[id]))}
