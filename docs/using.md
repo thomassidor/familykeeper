@@ -138,8 +138,9 @@ For a whole folder at once, see [setup.md, step 6](setup.md#6-bring-your-photos)
 **Say who is in a photo.** Open the photo and choose **Mark who is in this photo**: drag a box around a face and say who it is.
 Contributors can also confirm or correct what the AI suggested.
 
-**Who is this?** lists the faces nobody has named yet, and everyone can answer. A contributor's answer names the face. A viewer's is
-a suggestion that waits under *Names to check*.
+**Who is this?** goes through the photos with faces nobody has named yet, one at a time, and everyone can answer. It offers the likeliest names
+from the tree with the reason; *I don't know* and *Not them* are answers too, and each can be undone. A contributor's answer names the face. A viewer's is
+a suggestion that a contributor checks on the same page; those photos come first.
 
 **The round picture** of a person is their face, once it is marked and confirmed. A photo of only that person comes
 first; among photos with others in them, the one with the biggest face.

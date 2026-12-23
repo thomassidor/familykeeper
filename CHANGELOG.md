@@ -63,6 +63,8 @@
 - **What you say about a face is remembered.** A name turned down is not suggested for that face again, by the site or by the AI. What a relative
   answered on *Who is this?* and boxes drawn by hand stay when the AI looks at the photo again; before, they could be thrown away. When two
   relatives say different names, both are shown.
+- ***Who is this?* goes through one photo at a time**: the whole photo with its faces numbered, and for each face the three likeliest names to
+  tap, *Not them*, *I don't know* and *Ask someone*. The surest come first, and what you don't know comes last. Every answer has an *Undo*.
 - **Likely names come from the tree, with the reason**: who the photo came with a name for and is not on a face yet, close family of who is in it, who is
   often in photos with them or in the same album, a name in the caption, and whether the age and the date fit. It does not compare faces.
 - **The AI no longer goes by how much faces look alike**, is not told its own earlier guesses as facts, and is told what the family said about

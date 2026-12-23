@@ -6,9 +6,9 @@ import { openDb } from '../core/db.mjs';
 import { dbVfs } from '../core/vfs.mjs';
 import { treeJson } from '../core/materialize.mjs';
 import { datePhoto } from './dating/rules.mjs';
-import { tagView } from '../core/revert.mjs';
+import { revert, tagView } from '../core/revert.mjs';
 import { placesJson as buildPlacesJson } from '../core/places.mjs';
-import { allAnswers, answersFor, aboutFace, forgetNo, notThem, overlap, recordAnswer } from '../core/face-answers.mjs';
+import { allAnswers, answersFor, aboutFace, forgetNo, notThem, overlap, recordAnswer, takeBack } from '../core/face-answers.mjs';
 import { createLikely, measure } from './likely-names.mjs';
 import crypto from 'node:crypto';
 
@@ -237,6 +237,17 @@ export function createService(dbFile) {
     else if (!before.some((a) => a.person === tag.person_id)) updateTag(id, { person_id: String(person), status: 'suggested', note: `Suggested by ${who.name} on "Who is this?"` }, who.actor);
     return { confirmed: sure };
   }
+  /** Undo on "Who is this?": `who` takes back what they said last about a face, and what it changed is as before. */
+  function takeBackAnswer(id, who) {
+    const tag = db.tag(id), mine = aboutFace(answersOf(tag.media_key), tag).filter((a) => a.actor === who.actor).pop();
+    if (!mine) throw bad('You have not said anything about this face.');
+    const row = db.auditQuery({ entity: 'photo_tag', entityId: String(id), limit: 50 }).find((r) => r.actor === who.actor && r.action === 'photo.tag.update' && r.at >= mine.at && !r.detail?.reverts);
+    // what this answer changed goes back, unless the face was changed after it (409): then only the answer goes
+    if (row) try { revert(db, row.id, { actor: who.actor, role: 'admin' }); } catch (e) { if (e.status !== 409) throw e; }
+    takeBack(db, tag, who.actor);
+    invalidate(tag.media_key);
+    return { ok: true };
+  }
   function deleteTag(id, actor = 'admin') {
     const old = db.tag(id);
     if (!old) return;
@@ -405,5 +416,5 @@ export function createService(dbFile) {
     return places;
   }
 
-  return { catalog, db, vfs, tree: () => treeJson(db), treeObject, placesJson, dating, overlay, faceBox, confirmedFaces, photoList, photoDetail, addTag, updateTag, answerFace, measureNames, likelyNames, deleteTag, setDate, clearDate, decideDates, storeRun, analyze, ctxFor, invalidate, faces };
+  return { catalog, db, vfs, tree: () => treeJson(db), treeObject, placesJson, dating, overlay, faceBox, confirmedFaces, photoList, photoDetail, addTag, updateTag, answerFace, takeBackAnswer, measureNames, likelyNames, deleteTag, setDate, clearDate, decideDates, storeRun, analyze, ctxFor, invalidate, faces };
 }

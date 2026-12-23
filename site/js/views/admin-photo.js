@@ -12,7 +12,7 @@ const strength = (s) => (STRENGTH_LABEL[s] ? t(STRENGTH_LABEL[s]) : s);
 const CONF_WORD = { confirmed: N_('confirmed'), probable: N_('probable'), possible: N_('possible') };
 const confWord = (c) => (CONF_WORD[c] ? t(CONF_WORD[c]) : c);
 // why a person is offered for a box: tagged in the source, or close family of someone tagged
-const WHY = { tagged: N_('tagged'), spouse: N_('spouse'), child: N_('child'), parent: N_('parent'), sibling: N_('sibling') };
+const WHY = { tagged: N_('tagged'), spouse: N_('spouse'), child: N_('child'), parent: N_('parent'), sibling: N_('sibling'), likely: N_('in other photos with them') };
 const pct = (v) => `${(v * 100).toFixed(3)}%`;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const yrs = (a, b) => (a == null && b == null ? '' : a === b ? `${a}` : `${a ?? '…'}–${b ?? '…'}`);
@@ -94,10 +94,12 @@ export async function renderAdminPhoto(app, key, { admin = true } = {}) {
     const placedIds = new Set(detail.tags.filter((t) => t.x != null && t.status === 'confirmed' && t.person_id).map((t) => t.person_id));
     const chip = (c) => html`<button type="button" class="chip" data-pick="${c.id}" title="${WHY[c.why] ? t(WHY[c.why]) : c.why}">${c.name}${c.birth ? html` <span class="muted">${c.birth}</span>` : ''}</button>`;
     const open = detail.candidates.filter((c) => !placedIds.has(c.id));
-    const tagged = open.filter((c) => c.why === 'tagged'), others = open.filter((c) => c.why !== 'tagged');
+    // who this face most likely is comes first, then who the photo came with a name for
+    const best = (tagById(selected)?.likely || []).map((x) => ({ ...x, why: open.find((c) => c.id === x.id)?.why || 'likely' })), isBest = new Set(best.map((x) => x.id));
+    const tagged = [...best, ...open.filter((c) => c.why === 'tagged' && !isBest.has(c.id))], others = open.filter((c) => c.why !== 'tagged' && !isBest.has(c.id));
     const picker = (forWhat) => html`<div class="ap-picker">
         ${tagged.length ? html`<div class="ap-cands">${tagged.map(chip)}</div>` : ''}
-        ${others.length ? html`<details ${tagged.length ? '' : 'open'}><summary>${t('Their close family ({n})', { n: others.length })}</summary><div class="ap-cands">${others.map(chip)}</div></details>` : ''}
+        ${others.length ? html`<details ${tagged.length ? '' : 'open'}><summary>${t('Close family, and others often in photos with them ({n})', { n: others.length })}</summary><div class="ap-cands">${others.map(chip)}</div></details>` : ''}
         <label class="ap-search">${t('Someone else:')} <input type="search" placeholder="${t('Search by name')}" autocomplete="off"></label>
         <ul class="ap-results"></ul>
         <form class="ap-unknown"><label>${t('Or an unknown person:')} <input name="label" placeholder="${t('e.g. girl about 12')}" maxlength="120"></label> <button class="btn">${t('Save as unknown')}</button></form>

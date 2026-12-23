@@ -3,6 +3,7 @@
 // that covers the same face.
 //
 //   recordAnswer(db, tag, { answer: 'yes' | 'no' | 'unknown', person, actor, name })
+//   takeBack(db, tag, actor)        their last answer about it, taken away; returns it
 //   answersFor(db, key)              the answers of a photo
 //   aboutFace(answers, box)          those about one face
 //   forgetNo(db, key, box, person)   somebody named them there after all, or undid the no
@@ -25,6 +26,11 @@ export function recordAnswer(db, tag, { answer, person = null, actor, name = nul
   }
   db.raw.prepare('INSERT INTO face_answers (media_key, x, y, w, h, answer, person_id, actor, name, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .run(tag.media_key, tag.x, tag.y, tag.w, tag.h, answer, answer === 'unknown' ? null : person, actor, name, now());
+}
+export function takeBack(db, tag, actor) {
+  const last = aboutFace(answersFor(db, tag.media_key), tag).filter((a) => a.actor === actor).pop() || null;
+  if (last) db.raw.prepare('DELETE FROM face_answers WHERE id = ?').run(last.id);
+  return last;
 }
 const view = (r) => ({ id: r.id, key: r.media_key, x: r.x, y: r.y, w: r.w, h: r.h, answer: r.answer, person: r.person_id, actor: r.actor, name: r.name, at: r.at });
 export const answersFor = (db, key) => db.raw.prepare('SELECT * FROM face_answers WHERE media_key = ? ORDER BY id').all(key).map(view);
