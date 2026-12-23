@@ -1246,6 +1246,8 @@ label.adm-pick { cursor: pointer; }
 .q-text { display: grid; gap: .3rem; font-weight: 600; margin: 0 0 .8rem; }
 .q-text small { font-weight: 400; }
 .q-files { font: inherit; font-weight: 400; max-width: 100%; }
+.q-own { margin-top: 1rem; }
+.q-own > summary { cursor: pointer; padding: .4rem 0; }
 .q-steps { margin: 0 0 .8rem; padding-left: 1.4rem; }
 .q-steps li { margin: .25rem 0; }
 .q-ta { font: inherit; font-weight: 400; width: 100%; box-sizing: border-box; padding: .6rem .7rem; border: 1px solid var(--muted); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); }

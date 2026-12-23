@@ -4,7 +4,7 @@
 
 - **Questions you can answer.** The research may only ask what the family knows, has at home or must decide, or what has to be paid for. It
   says which, and gives the steps in plain words. It can't ask you to open a website or read a record any more. An answer can have photos,
-  which later rounds look at, and an older question has **Let a researcher do it**, which makes it a lead. Run `familykeeper research agents`
+  which later rounds look at. An older question that points to a website now starts with **Let a researcher do it**, which makes it a lead. Run `familykeeper research agents`
   again: the agents have a new tool.
 - **Rounds spread their leads over the archives.** A round took leads by priority alone, and waited for an archive only when a lead's title
   named it. So round after round could go to one archive until its day was used up. A lead now knows its archive from its reason too, or from

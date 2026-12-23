@@ -259,12 +259,21 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
   const question = (p) => {
     const x = p.payload || {}, q = plainNames(x.question || p.title), l = leadById[x.lead];
     const short = brief(q, 130);
+    // asked before the research had to say why it asks: one that points to a website is the researchers' work
+    const theirs = !x.only && l?.area, web = theirs && /https?:|[a-z0-9-]\.[a-z]{2,}(\/|\b)/i.test(`${x.question || ''} ${x.where || ''}`);
+    const send = button('answer', p.id, t('Send my answer'), t('The next research round gets to read it. The tree does not change.'), !web);
+    const give = theirs ? button('research', p.id, t('Let a researcher do it'), t('It becomes a lead in the plan, and a later round takes it.'), web) : '';
+    const cannot = button('reject', p.id, t('I can’t help with this'), t('It leaves this list and is not asked again.'));
+    const about = html`${ONLY[x.only] ? html`<p class="muted">${t(ONLY[x.only])}</p>` : ''}${x.why ? line(t('Why it matters:'), rich(x.why)) : ''}${x.where ? line(t('Where:'), rich(x.where)) : ''}
+        ${arr(x.steps).length ? html`<p class="q-line"><strong>${t('What to do:')}</strong></p><ol class="q-steps">${x.steps.map((s) => html`<li>${rich(s)}</li>`)}</ol>` : ''}${l ? who(l.people) : ''}`;
+    const reply = html`${textBox(p.id, t('Your answer'))}
+        <label class="q-text">${t('Photos, if you have any')}<input type="file" class="q-files" accept=".jpg,.jpeg,.png,.gif,.webp" multiple><small class="muted">${t('A letter, a certificate, the back of a picture: photograph it with your phone. It is used for the research, and not put on the tree.')}</small></label>`;
+    const whole = short === q ? '' : html`<p>${rich(x.question)}</p>`;
     return { ask: short, opened: short === q ? null : t('Can you help with this?'), sub: l ? t('About: {what}', { what: l.title }) : '',
-      body: html`${short === q ? '' : html`<p>${rich(x.question)}</p>`}${ONLY[x.only] ? html`<p class="muted">${t(ONLY[x.only])}</p>` : ''}${x.why ? line(t('Why it matters:'), rich(x.why)) : ''}${x.where ? line(t('Where:'), rich(x.where)) : ''}
-        ${arr(x.steps).length ? html`<p class="q-line"><strong>${t('What to do:')}</strong></p><ol class="q-steps">${x.steps.map((s) => html`<li>${rich(s)}</li>`)}</ol>` : ''}${l ? who(l.people) : ''}
-        ${textBox(p.id, t('Your answer'))}
-        <label class="q-text">${t('Photos, if you have any')}<input type="file" class="q-files" accept=".jpg,.jpeg,.png,.gif,.webp" multiple><small class="muted">${t('A letter, a certificate, the back of a picture: photograph it with your phone. It is used for the research, and not put on the tree.')}</small></label>
-        ${answers(button('answer', p.id, t('Send my answer'), t('The next research round gets to read it. The tree does not change.'), true), !x.only && l?.area ? button('research', p.id, t('Let a researcher do it'), t('It becomes a lead in the plan, and a later round takes it.')) : '', button('reject', p.id, t('I can’t help with this'), t('It leaves this list and is not asked again.')))}` };
+      body: web ? html`${whole}<p><strong>${t('You don’t have to do this yourself.')}</strong> ${t('Finding and reading old records is the researchers’ work. Press the first button, and you are done.')}</p>
+        ${answers(give, cannot)}
+        <details class="q-own" id="q-own-${p.id}"><summary>${t('Read more, or answer it yourself')}</summary>${about}${reply}${answers(send)}</details>`
+        : html`${whole}${about}${reply}${answers(send, give, cannot)}` };
   };
 
   /** Two leads that ask the same: one question instead of "give it up?". */
