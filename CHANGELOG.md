@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.7 (2026-12-23)
+
+- **A PDF that wasn't searched no longer looks like a search without result.** The researchers' page tool can't read a PDF or an image, but asked to find a
+  word in one it answered that no line has it. It now says that nothing was searched, and how to read the file instead.
+
 ## 0.20.6 (2026-12-23)
 
 - **The planner's archives arrive from sessions that are still open after an update.** Such a session doesn't know the field for them and left it out without
