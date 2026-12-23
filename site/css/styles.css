@@ -1206,6 +1206,12 @@ label.adm-pick { cursor: pointer; }
 .dt-table { width: 100%; border-collapse: collapse; }
 .dt-table th, .dt-table td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--border); vertical-align: top; font-weight: normal; }
 .dt-table input { width: 100%; padding: .3rem .45rem; }
+/* a phone: the setting and its help on a line of their own, its value and buttons below */
+@media (max-width: 640px) {
+  .dt-settings-body tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-bottom: 1px solid var(--border); }
+  .dt-settings-body :is(th, td) { border-bottom: 0; }
+  .dt-settings-body th { grid-column: 1 / -1; overflow-wrap: anywhere; padding-bottom: 0; }
+}
 .dt-actions { white-space: nowrap; }
 .dt-crumbs { margin-bottom: .5rem; }
 .btn-link { font: inherit; background: none; border: 0; padding: 0; color: var(--accent-2, var(--accent)); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
