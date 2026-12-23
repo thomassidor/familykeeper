@@ -8,6 +8,10 @@
 - **The search box finds places and occupations while you type**, as the search page did already, instead of "No matches".
 - **The timeline opens where the family has the most to show**, not at the earliest date, where there is often nothing else.
 - **"This is me" is only offered on people who can be you**: not on someone who has died or was born over 110 years ago.
+- **A person's page starts with the person.** For someone nobody has written about it opens with a few sentences made from the tree: born, parents,
+  marriages, children, work and death. Then come the photos. The research findings are folded behind one line with their number, and so are the notes about the
+  records, which used to stand at the top. A page with much on it has links to its parts.
+- **Fewer buttons on a person's page.** Adding a relative, changing files, printing, the family book and the poster are under **More**.
 
 ## 0.17.0 (2026-12-23)
 

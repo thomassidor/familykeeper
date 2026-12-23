@@ -1,7 +1,7 @@
 // Research findings (data/research/*.json merged by scripts/merge-research.mjs).
 // Findings are shown apart from the GEDCOM facts, always with confidence and sources.
 
-import { html, tidy, formatDate, cap, humanize, t, th, tn, plural } from '../util.js';
+import { html, raw, tidy, formatDate, cap, humanize, t, th, tn, plural } from '../util.js';
 import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 import * as API from '../api.js';
@@ -157,6 +157,18 @@ function contextFor(p) {
   return arr(D.research().context).filter((c) => arr(c.appliesTo).includes(p.id));
 }
 
+/**
+ * What the researchers noted about the records (a doubt, a page number) and what was corrected in the tree:
+ * for whoever checks the research, so folded away and not before the person's own story.
+ */
+export function recordNotes(p) {
+  const n = arr(p?.dataNotes).filter((x) => !x.resolved).length + arr(p?.corrections).length;
+  return n ? html`<details class="panel record-notes"><summary>${tn(n, '{n} note about the records', '{n} notes about the records')}</summary>
+    ${dataNotesPanel(p)}${correctionsPanel(p)}</details>` : '';
+}
+
+const OPEN_FINDINGS = 3;   // this many are shown at once; more are folded
+
 export function researchPanel(p) {
   const r = p?.research;
   const ctx = contextFor(p);
@@ -170,8 +182,9 @@ export function researchPanel(p) {
     <h2 id="h-research">${t('Research')} <span class="muted">(${tn(findings.length, '{n} finding', '{n} findings')})</span></h2>
     <p class="muted small">${D.primaryLabel() ? t('Found in archives and indexes beyond the {source} data. Each finding lists its sources and how certain the match is.', { source: D.primaryLabel() }) : t('Found in archives and indexes beyond the imported tree. Each finding lists its sources and how certain the match is.')}</p>
     ${r?.narrative ? html`<div class="prose research-narrative">${r.narrative.split(/\n{2,}/).map((t) => html`<p>${linkIds(t)}</p>`)}</div>` : ''}
+    ${findings.length ? html`<details class="findings-fold"${raw(findings.length <= OPEN_FINDINGS ? ' open' : '')}><summary>${tn(findings.length, 'The finding and its sources', 'All {n} findings and their sources')}</summary>
     ${rest.length ? html`<ol class="findings">${rest.map(findingItem)}</ol>` : ''}
-    ${relatives.length ? html`<h3>${t('Relatives found in records')}</h3><ol class="findings">${relatives.map(findingItem)}</ol>` : ''}
+    ${relatives.length ? html`<h3>${t('Relatives found in records')}</h3><ol class="findings">${relatives.map(findingItem)}</ol>` : ''}</details>` : ''}
     ${ctx.length ? html`<h3>${t('Historical background')}</h3>${ctx.map((c) => html`<details class="context"><summary>${c.title}</summary>
       <div class="prose">${String(c.text || '').split(/\n{2,}/).map((t) => html`<p>${t}</p>`)}</div>${sourcesList(c.sources)}</details>`)}` : ''}
   </section>`;

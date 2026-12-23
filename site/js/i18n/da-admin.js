@@ -161,12 +161,7 @@ export default {
   // admin-duplicates.js
   '{list} and {last}': '{list} og {last}',
   'no years': 'ingen år',
-  'Born {date}': 'Født {date}',
-  'Died {date}': 'Død {date}',
-  'Child of {parents}': 'Barn af {parents}',
   'Partner of {partners}': 'Partner til {partners}',
-  '{n} child': '{n} barn',
-  '{n} children': '{n} børn',
   '{n} event': '{n} begivenhed',
   '{n} events': '{n} begivenheder',
   '{n} photo': '{n} billede',
