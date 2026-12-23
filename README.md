@@ -342,6 +342,9 @@ that gives the same value, no other finding that says otherwise, a person record
 the same date made more precise. A partner, a marriage, someone who may be living, or another value than the
 tree's is never certain. The opinion decides nothing. It is kept with the fix, and `research opinions` shows how
 often it agreed with what you decided or confirmed (`--past` also works it out for fixes decided earlier).
+When several waiting fixes are certain, one button makes them all (or `research approve --certain`, with
+`--dry-run` to see them first). Each is judged again right before, and one that is no longer certain stays on the
+list. Another button confirms everything an agent decided (`research confirm --all`). Agents can use neither.
 
 After a round, two checks run (setting `research.review`, on by default):
 
@@ -350,7 +353,7 @@ After a round, two checks run (setting `research.review`, on by default):
   back up waits for you as a *check-finding* item. A scan has no text to compare, so a finding that
   cites one is left to the second reading. It is plain code, so it cannot be talked into agreeing. That shows the words are on the page, not that the record was read right, so:
 - **A second reading**: after a Claude Code round, `verify_round` also asks for a reader sub-agent per
-  finding that keeps a record image (up to 12 a round, first the findings behind tree fixes that wait for you, also from earlier rounds). The reader sees the image and
+  finding that keeps a record image (up to `research.readingsPerRound` a round, 24, first the findings behind tree fixes that wait for you, also from earlier rounds). The reader sees the image and
   the person's name, not the finding, and transcribes the entry; code compares its date, name and place
   with the finding's (and its dates with those the finding would correct), and a difference waits for you as a *check-finding* item with both readings.
   A page behind your own sign-in cannot be re-opened by the verifier, so for a record read in your
@@ -363,6 +366,13 @@ After a round, two checks run (setting `research.review`, on by default):
 
   Its proposals wait in the same queue as the researchers'. Leads that exist already, unknown areas
   and dropped topics are set aside.
+
+  It also keeps the plan in order: it gives leads a priority (1 is taken first), merges a lead into another
+  that asks the same (the one that stays takes over the people and reasons), and moves what only you can
+  decide to **Needs you**, so no round spends a task on it. After every `research.tidyEveryRounds` (5) Claude
+  Code rounds it goes through the whole plan that way; ask Claude to "put the research plan in order" to do
+  it now (`plan_round` with `tidy`). In autonomous mode the changes apply at once; otherwise they wait for
+  you, the new priorities as one item.
 
 Rounds run here with the Claude API do both. After a Claude Code round, the session calls
 `verify_round`; from the command line, run `research verify <round>` or `research review <round>`
@@ -378,6 +388,9 @@ The tools are meant to get the agents to the records:
 - `fetch_image` takes an image's address, or a viewer address that a source pack knows how to turn into
   one (`images` rules in `packs/sources/*.json`). A pack's `howto` notes on a source go into every brief
   that uses it.
+- `record_pages` notes which pages of a book were read, for whom or not, with the names of the family's surnames
+  seen on them. The notes are kept with the research, go into the briefs of later tasks that use the same archive,
+  and are searched with `find_pages` (or `research pages <words>`), so a book is read once and not once per person.
 - With `familykeeper research browser on`, agents run by Claude Code may also use Claude in Chrome: for
   sites the fetch tools cannot read, and for sources that need your sign-in (access `owner` or `login`),
   in the session you already have there. They claim every page with `browser_visit` first, so the same
@@ -392,6 +405,8 @@ familykeeper research round --runner api     # run a round here with the Claude 
 familykeeper research queue                  # what waits for you;  research approve 12 / reject 12
 familykeeper research opinions                # what plain rules think of the tree fixes, and how often you agreed
 familykeeper research crosscheck --dry-run    # which items in the queue are answered already
+familykeeper research approve --certain       # every waiting tree fix the rules are certain of;  --dry-run
+familykeeper research pages <words>           # which pages of which books are read already
 familykeeper research verify 7               # re-open the pages round 7's findings cite;  --group <g> for one group
 familykeeper research review 7               # verify, then let the planner propose the next steps
 familykeeper research approve 14 birthDate=1871-03-02   # a tree fix, with the correction to make
@@ -424,6 +439,27 @@ To add a question of your own to the plan, or change one, ask Claude: "write a l
 lead about …". It reads the plan with `list_leads` and writes with `save_lead`. That applies at once and is
 in the change log; what the researchers and the planner suggest still waits for you under **Needs you**.
 
+#### Rounds on a schedule
+
+A Claude session that starts by itself can run a round, for example every night. Its instructions are on
+**Admin → Research**, under **Rounds on a schedule** (or `familykeeper research schedule`):
+
+- **In the Claude app:** make a scheduled task in the folder where the agents are installed, with that text. The
+  computer must be on and the app open.
+- **With cron or the Task Scheduler:** `claude -p "$(familykeeper research schedule)"` in that folder.
+
+The session must have the `familykeeper` tools, and may use them without asking. The limits hold as for any
+round, and `start_round` starts none while research is paused, in manual mode, with too little of the daily
+request budget left, or once `research.planLimitPercent` of your Claude plan is used (when the session can see
+it).
+
+#### An archive that turned the research away
+
+Some archives need more than time: one that served made-up data is used again only after a *test query*, a search
+with a known answer, shows what it should. Under **Sources** on **Admin → Research** such an archive lists
+searches that gave a sure finding there before, each with the words its answer must show. Choose one, or write your
+own under **Change**. The next round tries it first; when it fails, the archive rests another day.
+
 #### Research from anywhere: claude.ai, the Claude apps, Claude Code on another machine
 
 A site online can offer the same tools at `<site.url>/mcp`. Claude signs in to it with OAuth. Turn it on
@@ -450,7 +486,9 @@ ends up there by mistake.
 How a round runs depends on the app:
 
 - **Claude Code** works as it does locally: one sub-agent per task, in parallel. Install the agents in
-  the folder Claude Code starts in, with `familykeeper research agents`.
+  the folder Claude Code starts in, with `familykeeper research agents`. What the agents used is only known on
+  your computer: `familykeeper research usage --report --tasks 12,13` prints it without opening a database, and the
+  session gives it to the site (`record_usage`).
 - **claude.ai** has no sub-agents, so a round there is one task, done in the conversation.
   `verify_round` then gives the prompts for the second readings and the plan, one per new conversation,
   so they are done by Claude without seeing the finding they check. There is no browser there, and the

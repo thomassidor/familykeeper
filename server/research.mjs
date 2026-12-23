@@ -43,6 +43,7 @@ export function researchOverview({ db, vfs, people = {}, families = {}, merged =
       findings, confidence: conf, images, conflicts, people,
       openQuestions: (j.openQuestions || []).map(text),
       searchedWithoutResult: (j.searchedWithoutResult || []).map(text),
+      pagesRead: (j.pagesRead || []).map((p) => ({ source: p.source || '', book: p.book || '', pages: p.pages || '', years: p.years || '', url: /^https?:\/\//.test(p.url || '') ? p.url : null, complete: p.complete !== false, note: p.note || '', names: (p.names || []).map((n) => (typeof n === 'string' ? n : [n?.name, n?.what].filter(Boolean).join(', '))) })),
       duplicates: (j.duplicatesInTree || []).length,
       report: vfs.exists(`${dir}/${group}.md`) ? `${group}.md` : null,
     });
@@ -56,7 +57,7 @@ export function researchOverview({ db, vfs, people = {}, families = {}, merged =
   const planPeople = (plan?.areas || []).flatMap((a) => [...(a.people || []), ...(a.leads || []).flatMap((l) => l.people || [])]);
   if (tree) for (const id of new Set(planPeople)) gaps[id] = gapsOf(tree.people[id]);
   const names = {};
-  const proposalPeople = orchestrator.proposals.flatMap((p) => [p.payload?.person, ...(p.payload?.people || [])]).filter(Boolean);
+  const proposalPeople = orchestrator.sources.flatMap((s) => (s.testQueries || []).map((q) => q.person)).concat(orchestrator.proposals.flatMap((p) => [p.payload?.person, ...(p.payload?.people || [])])).filter(Boolean);
   for (const id of new Set([...(log.treeFixes || []), ...(log.lines || [])].flatMap((x) => x.people || []).concat(planPeople, proposalPeople))) names[id] = nameOf(id) || tree?.people[id]?.name?.full || id;
   // what each item that waits for the owner is about; the people of the leads that need them too
   const { views, cards, card } = queueViews(db, { vfs, people, families, merged, proposals: [...orchestrator.proposals, ...orchestrator.unconfirmed, ...orchestrator.crosschecked] });

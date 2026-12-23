@@ -26,7 +26,7 @@ const day = (iso) => { if (!iso) return ''; const d = new Date(`${iso}T12:00:00`
 const when = (iso) => (iso ? new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 const MODE_HELP = {
   manual: N_('An admin starts each round. Plan changes and tree fixes wait for you.'),
-  supervised: N_('Rounds can be started by schedule or from Claude Code; plan changes and tree fixes wait for you.'),
+  supervised: N_('Rounds can be started on a schedule or from Claude Code; plan changes and tree fixes wait for you.'),
   autonomous: N_('Lead states and new leads from finished tasks apply at once; tree fixes still wait for you. Stops at the budget.'),
 };
 const MODE = { manual: N_('manual'), supervised: N_('supervised'), autonomous: N_('autonomous') };
@@ -104,6 +104,7 @@ export async function renderAdminResearch(app, tab) {
     ${g.people.length ? html`<p class="rs-people">${g.people.filter((p) => p.findings).map((p) => html`<a href="#/person/${p.id}">${p.name}</a><span class="muted small"> ${p.findings}</span>`)}</p>` : ''}
     ${g.openQuestions.length ? html`<details open><summary>${t('Open questions ({n})', { n: g.openQuestions.length })}</summary><ol>${g.openQuestions.map((q) => html`<li>${q}</li>`)}</ol></details>` : ''}
     ${g.searchedWithoutResult.length ? html`<details><summary>${t('Searched without result ({n})', { n: g.searchedWithoutResult.length })}</summary><ul>${g.searchedWithoutResult.map((q) => html`<li>${q}</li>`)}</ul></details>` : ''}
+    ${g.pagesRead?.length ? html`<details><summary>${t('Pages read ({n})', { n: g.pagesRead.length })}</summary><ul>${g.pagesRead.map((p) => { const what = [p.source, p.book, p.pages && t('pages {pages}', { pages: p.pages }), p.years].filter(Boolean).join(', '); return html`<li>${p.url ? html`<a href="${p.url}" target="_blank" rel="noopener noreferrer">${what}</a>` : what}${p.complete ? '' : ` (${t('read in part')})`}${p.names.length ? html`. ${t('Names seen:')} ${p.names.join('; ')}` : ''}${p.note ? html`. ${p.note}` : ''}</li>`; })}</ul></details>` : ''}
     ${g.report ? html`<p><button type="button" class="btn btn-quiet" data-report="${g.group}">${t('Read the full report')}</button></p><div class="rs-report" hidden></div>` : ''}
   </details>`;
 
@@ -176,6 +177,13 @@ export async function renderAdminResearch(app, tab) {
     ${o.next.length ? html`<ol class="rs-plain">${o.next.map((l) => html`<li><strong>${l.title}</strong> <span class="muted small">${l.id} · ${l.sources.join(', ') || t('no registered source')}</span></li>`)}</ol>` : html`<p class="muted">${t('No ready lead can run now.')}</p>`}
     ${o.waiting.length ? html`<details><summary>${t('Waiting ({n})', { n: o.waiting.length })}</summary><ul class="rs-plain">${o.waiting.map((w) => html`<li>${w.title} <span class="muted small">— ${w.reason}</span></li>`)}</ul></details>` : ''}`;
 
+  // rounds that start by themselves: the text to give a scheduled task of the Claude app
+  const schedule = html`<details class="rs-schedule"><summary>${t('Rounds on a schedule')}</summary>
+    <p>${t('Let Claude run a round by itself, for example every night: in the Claude app, make a scheduled task in the folder where the research agents are installed, and give it this text. It starts no round while research is paused, in manual mode, or when a limit is reached.')}</p>
+    ${o.mode === 'manual' ? html`<p class="rs-warn">${t('Research is in manual mode now, so a schedule starts nothing.')}</p>` : ''}
+    <textarea readonly rows="8" class="rs-prompt" aria-label="${t('The text for the scheduled task')}">${o.schedulePrompt}</textarea>
+    <p><button type="button" class="btn btn-quiet" data-copy>${t('Copy the text')}</button></p></details>`;
+
   const events = [...(log.events || [])].reverse().sort((a, b) => String(b.date).localeCompare(String(a.date)));   // newest first, also within a day
   const overviewPanel = html`
     <h2>${t('Needs you')} <span class="muted small">${queueCount}</span></h2>
@@ -193,6 +201,7 @@ export async function renderAdminResearch(app, tab) {
 
     <h2>${t('Next round')}</h2>
     ${nextRound}
+    ${schedule}
 
     ${events.length ? html`<h2>${t('Latest')}</h2>
       <ul class="rs-log rs-latest">${events.slice(0, 6).map((d) => html`<li><span class="rs-date">${day(d.date)}</span> <span class="rs-latest-text" title="${d.text}">${d.text}</span></li>`)}</ul>
@@ -242,6 +251,7 @@ export async function renderAdminResearch(app, tab) {
         <span class="muted small">${s.domains.join(', ')}${s.requestsToday ? ` · ${t('{n} of {cap} requests in 24 h', { n: s.requestsToday, cap: s.policy.dailyCap })}` : ''}${s.freeAt ? ` · ${t('more from {when}', { when: when(s.freeAt) })}` : ''}</span></div>
       <p>${s.rules}${s.blocked_until ? html` <strong>${t('Blocked until {when}.', { when: when(s.blocked_until) })}</strong>` : ''}${s.unavailable && s.access === 'open' ? html` <span class="muted">(${s.unavailable})</span>` : ''}</p>
       ${s.notes ? html`<details><summary>${t('Notes')}</summary><p class="small" style="white-space:pre-line">${s.notes}</p></details>` : ''}
+      ${s.testQueries?.length ? html`<div class="rs-tests"><p>${t('It is used again once a test search shows what it should. These gave an answer here before. Look at one, check that its answer shows the names below, and choose it:')}</p><ul>${s.testQueries.map((q) => html`<li>${q.title || q.finding} · ${person(q.person)} <br><a href="${q.url}" target="_blank" rel="noopener noreferrer">${t('Look at the search')}</a><br><label>${t('Its answer must show')} <input value="${q.mustMatch.join(', ')}"></label> <button type="button" class="btn btn-quiet" data-test="${s.id}" data-url="${q.url}">${t('Use this one')}</button></li>`)}</ul></div>` : ''}
       <details><summary>${t('Change')}</summary><form class="rs-src-form" data-src="${s.id}">
         <label>${t('Access')} <select name="access">${Object.entries(ACCESS).map(([k, v]) => html`<option value="${k}" ${k === s.access ? 'selected' : ''}>${t(v)}</option>`)}</select></label>
         <label>${t('State')} <select name="state">${Object.entries(SRC).map(([k, [v]]) => html`<option value="${k}" ${k === s.state ? 'selected' : ''}>${t(v)}</option>`)}</select></label>
@@ -321,6 +331,10 @@ export async function renderAdminResearch(app, tab) {
     toTop();
   }));
 
+  app.querySelector('[data-copy]')?.addEventListener('click', async (e) => {
+    const box = app.querySelector('.rs-prompt');
+    try { await navigator.clipboard.writeText(box.value); e.target.textContent = t('Copied'); } catch { box.select(); e.target.textContent = t('Select and copy it'); }
+  });
   app.querySelectorAll('[data-report]').forEach((b) => b.addEventListener('click', async () => {
     const box = b.parentElement.nextElementSibling;
     if (!box.hidden) { box.hidden = true; b.textContent = t('Read the full report'); return; }
@@ -363,6 +377,7 @@ export async function renderAdminResearch(app, tab) {
     setTimeout(() => { out.hidden = true; }, 6000);
   };
   bindQueue(app.querySelector('.rs'), act);
+  app.querySelectorAll('[data-test]').forEach((b) => b.addEventListener('click', () => act(() => api(`/api/admin/research/sources/${encodeURIComponent(b.dataset.test)}`, { method: 'PUT', body: { canary: { url: b.dataset.url, mustMatch: b.closest('li').querySelector('input').value.split(',').map((x) => x.trim()).filter(Boolean) } } }), t('Saved. The next round tries it before it uses the website.'))));
   app.querySelector('.rs').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-act]');
     if (!b || b.closest('.q-answers')) return;
@@ -379,7 +394,8 @@ export async function renderAdminResearch(app, tab) {
     const v = Object.fromEntries(new FormData(f));
     const body = { access: v.access, state: v.state, policy: {} };
     for (const k of ['minIntervalSec', 'maxPerTask', 'maxParallelTasks', 'dailyCap', 'cooldownSec']) body.policy[k] = Number(v[k]);
-    body.canary = v.canaryUrl ? { url: v.canaryUrl, mustMatch: v.canaryMatch ? [v.canaryMatch] : [] } : null;
+    const was = o.sources.find((s) => s.id === f.dataset.src)?.canary?.mustMatch || [];   // several patterns, shown as one line: kept as they are unless changed
+    body.canary = v.canaryUrl ? { url: v.canaryUrl, mustMatch: v.canaryMatch === was.join(' ') ? was : v.canaryMatch ? [v.canaryMatch] : [] } : null;
     act(() => api(`/api/admin/research/sources/${encodeURIComponent(f.dataset.src)}`, { method: 'PUT', body }), t('Saved.'));
   }));
   // while a round runs, refresh its box

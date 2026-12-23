@@ -13,6 +13,8 @@ import * as S from './store.mjs';
 import { checkChange } from '../tree-edit.mjs';
 import { PLAN_INPUT, relativeName } from './review.mjs';
 import { agentProblems } from './agents.mjs';
+import { findPages, pageLine } from './pages.mjs';
+import { recordReportedUsage } from './usage.mjs';
 import { SET_STATES, planText, leadText, saveLead, whenTaken } from './leads.mjs';
 
 const now = () => new Date().toISOString();
@@ -44,9 +46,9 @@ const stage = (db, taskId, kind, payload, sha = null) =>
 // What a researcher recorded can be put right until its task ends. A finding is named by its id, a note
 // or a search by its row here ("note-12", "search-13"). A correction rewrites the row, so the id stays;
 // a withdrawn record keeps its row too (kind "withdrawn", with the reason), so its id is never given again.
-const REF = { note: 'note', no_result: 'search' };
+const REF = { note: 'note', no_result: 'search', pages: 'pages' };
 const refOf = (r) => (r.kind === 'finding' ? r.payload.finding.id : `${REF[r.kind]}-${r.id}`);
-const labelOf = ({ kind, payload: p }) => (kind === 'finding' ? p.finding.title : kind === 'note' ? p.title || p.text || p.note || p.name || p.kind : [p.source, p.query].filter(Boolean).join(' · '));
+const labelOf = ({ kind, payload: p }) => (kind === 'finding' ? p.finding.title : kind === 'note' ? p.title || p.text || p.note || p.name || p.kind : kind === 'pages' ? [p.book, p.pages].filter(Boolean).join(', ') : [p.source, p.query].filter(Boolean).join(' · '));
 
 /** A record of this task by its id; kind: only that kind. Throws when there is none, or it was withdrawn. */
 function recorded(db, taskId, id, kind = null) {
@@ -56,7 +58,7 @@ function recorded(db, taskId, id, kind = null) {
   const row = own.find((r) => refOf(r) === id);
   if (row && (!kind || row.kind === kind)) return row;
   const ids = own.filter((r) => !kind || r.kind === kind).map(refOf);
-  throw new ToolError(`This task has no ${{ finding: 'finding', note: 'note', no_result: 'search' }[kind] || 'record'} ${id}${ids.length ? ` (it has ${ids.join(', ')})` : ''}. Only what this task recorded can be changed; for a mistake in earlier research, record what is right and say so in it.`);
+  throw new ToolError(`This task has no ${{ finding: 'finding', note: 'note', no_result: 'search', pages: 'note on pages' }[kind] || 'record'} ${id}${ids.length ? ` (it has ${ids.join(', ')})` : ''}. Only what this task recorded can be changed; for a mistake in earlier research, record what is right and say so in it.`);
 }
 const restage = (db, rowId, payload) => db.raw.prepare('UPDATE research_staging SET payload = ? WHERE id = ?').run(JSON.stringify(payload), rowId);
 
@@ -348,6 +350,8 @@ export const researcherTools = [
       const relBorn = Number(String(rel.birth?.raw ?? rel.birth?.iso ?? rel.birth ?? '').match(/\b(1[5-9]\d\d|20\d\d)\b/)?.[1]) || null;
       const relLiving = (relPerson && personBlocked(pol, relPerson, tr)) || (!rel.death && relBorn && relBorn >= pol.livingCutoffYear && !(relPerson && pol.exceptions.some((e) => e.person === relPerson.id)));
       if (relLiving && !finding.privateDetails) { finding.privateDetails = true; notes.push('it names a relative who may be living, so it is marked privateDetails; write nothing about their present-day life'); }
+      // nothing can read a record a second time when no image of it is kept
+      if (!images.length && !secondary && ['event', 'fact', 'relative'].includes(a.kind) && a.confidence !== 'possible') notes.push('it keeps no image, so nobody can read the record a second time. If the page shows a scan, keep it with fetch_image (view "none" when you have read it already) and record the finding again with replaces and images; if there is only text, leave it');
       if (old) restage(db, old.id, { person: person_id, finding });
       else stage(db, t.id, 'finding', { person: person_id, finding });
       return { text: `${old ? 'Corrected' : 'Recorded'} ${id}.${notes.length ? ` Note: ${notes.join('; ')}.` : ''}${unfetched.length ? ` WARNING: not fetched in this task, so flagged for the owner: ${unfetched.join(', ')}. Cite pages you opened with fetch_page or fetch_image.` : ''}` };
@@ -384,9 +388,38 @@ export const researcherTools = [
     },
   },
   {
+    name: 'record_pages',
+    description: 'Note which pages of a book (or film, volume, census district) you read, so nobody reads them again for somebody else, and the names of this family\'s surnames you saw on them, also when they are not the person you look for. One call per book and stretch of pages. Returns its id.',
+    input: { type: 'object', properties: {
+      task_id: { type: 'integer', description: T }, source: { type: 'string', description: 'The archive.' }, book: { type: 'string', description: 'The book as the archive names it, with its number or id: parish, kind of entries, unit.' },
+      pages: { type: 'string', description: 'The pages, images or entries read: "12-40", "scans 033-036".' }, years: { type: 'string', description: 'The years they cover.' }, url: { type: 'string', description: 'The address of the book or of the first page.' },
+      complete: { type: 'boolean', description: 'true: you read every entry on them; false: you looked only for some (say in note for what).' },
+      names: { type: 'array', items: { type: 'object', properties: { name: { type: 'string', description: 'As written.' }, what: { type: 'string', description: 'The entry in a few words: "baptism 1823, daughter of Jan and Anna, house 12".' }, page: { type: 'string' } }, required: ['name'] } },
+      note: { type: 'string', description: 'What else the next reader should know: missing years, unreadable pages.' }, replaces: { type: 'string', description: REPLACES('a note on pages') },
+    }, required: ['task_id', 'source', 'book', 'pages', 'complete'] },
+    run(db, { task_id, source, book, pages, years = null, url = null, complete, names = [], note = null, replaces = null }) {
+      const t = activeTask(db, task_id);
+      const old = replaces ? recorded(db, t.id, replaces, 'pages') : null;
+      if (![source, book, pages].every((x) => String(x || '').trim())) throw new ToolError('Name the archive (source), the book and the pages. Nothing is recorded.');
+      const payload = { source, book, pages, ...(years ? { years } : {}), ...(url ? { url } : {}), complete: complete === true, names: (Array.isArray(names) ? names : []).filter((n) => String(n?.name || '').trim()), ...(note ? { note } : {}) };
+      if (old) { restage(db, old.id, payload); return { text: `Corrected ${replaces}.` }; }
+      return { text: `Recorded as pages-${stage(db, t.id, 'pages', payload)}.` };
+    },
+  },
+  {
+    name: 'find_pages',
+    description: 'What earlier research read already: notes on the pages of books, with the family names seen on them, and searches without result. Ask before you read a book page by page. Costs no request.',
+    annotations: { readOnlyHint: true },
+    input: { type: 'object', properties: { find: { type: 'string', description: 'Words that must all be in the note, such as a parish and a year, a book number or a surname (accents ignored).' } }, required: ['find'] },
+    run(db, { find }) {
+      const { n, hits } = findPages(db, find);
+      return { text: n ? `${n} note(s)${n > hits.length ? ` (the ${hits.length} newest; add words to narrow it)` : ''}:\n\n${hits.map(pageLine).join('\n')}` : `Nothing noted with "${find}".` };
+    },
+  },
+  {
     name: 'withdraw_record',
-    description: 'Take back something you recorded in this task that turned out to be wrong: a finding, a note or a search, by the id you got when you recorded it. It is not stored as a result and proposes nothing; that it was withdrawn, and why, stays in the report. If it only needs correcting, record it again with replaces instead.',
-    input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, id: { type: 'string', description: 'The id: a finding\'s, or note-… or search-…' }, reason: { type: 'string', description: 'What was wrong, in a plain sentence, so nobody makes the same mistake again.' } }, required: ['task_id', 'id', 'reason'] },
+    description: 'Take back something you recorded in this task that turned out to be wrong: a finding, a note, a search or a note on pages, by the id you got when you recorded it. It is not stored as a result and proposes nothing; that it was withdrawn, and why, stays in the report. If it only needs correcting, record it again with replaces instead.',
+    input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, id: { type: 'string', description: 'The id: a finding\'s, or note-…, search-… or pages-…' }, reason: { type: 'string', description: 'What was wrong, in a plain sentence, so nobody makes the same mistake again.' } }, required: ['task_id', 'id', 'reason'] },
     run(db, { task_id, id, reason }) {
       const t = activeTask(db, task_id);
       if (!String(reason || '').trim()) throw new ToolError('Say in reason what was wrong with it. Nothing is withdrawn.');
@@ -434,6 +467,7 @@ export const researcherTools = [
 // ---------- the tools that drive a round (for the Claude Code session that runs it) ----------
 
 const PLANNER_PROMPT = (round) => `Call the familykeeper tool plan_round with round_id ${round} and follow it: answer with propose_plan.`;
+const TIDY_PROMPT = 'Call the familykeeper tool plan_round with tidy: true and follow it: answer with propose_plan, tidy: true.';
 const READER_PROMPT = (id) => `Call the familykeeper tool get_reading with reading_id ${id}, read the image it shows, and answer with record_reading.`;
 const earlierText = (readings) => { const n = readings.filter((x) => x.earlier).length; return n ? ` (${n} of them from earlier rounds, behind tree fixes that wait for the owner)` : ''; };
 const researcherAgent = (browser) => (browser ? 'familykeeper-researcher-browser' : 'familykeeper-researcher');
@@ -494,11 +528,13 @@ export const driverTools = [
   {
     name: 'start_round',
     description: 'Start a research round: the orchestrator picks the ready leads (by priority, within the archive limits and the budget) and creates a task for each. In Claude Code, start one sub-agent per task with the prompt it returns, all at once, and wait for them. Where there are no sub-agents (claude.ai), a round is one task, which you do yourself in the conversation, as the answer says.',
-    input: { type: 'object', properties: { max_tasks: { type: 'integer', description: 'At most this many tasks (default: the budget; always 1 without sub-agents).' } } },
-    async run(db, { max_tasks = null }, ctx = {}) {
+    input: { type: 'object', properties: { max_tasks: { type: 'integer', description: 'At most this many tasks (default: the budget; always 1 without sub-agents).' },
+      scheduled: { type: 'boolean', description: 'true when a schedule started this session and nobody asked for the round just now.' },
+      plan_used_percent: { type: 'number', description: "The highest percentage used of the Claude plan's usage limits, when you can see it." } } },
+    async run(db, { max_tasks = null, scheduled = false, plan_used_percent = null }, ctx = {}) {
       agentsReady(ctx);
       const parallel = subAgents(ctx);
-      const r = await O.startRound(db, { runner: runnerOf(ctx), trigger: runnerOf(ctx), max: parallel ? max_tasks : 1, actor: actorOf(ctx), fetchImpl: ctx.fetchImpl });
+      const r = await O.startRound(db, { runner: runnerOf(ctx), trigger: scheduled === true ? 'schedule' : runnerOf(ctx), planUsed: Number.isFinite(plan_used_percent) ? plan_used_percent : null, max: parallel ? max_tasks : 1, actor: actorOf(ctx), fetchImpl: ctx.fetchImpl });
       if (!r.round) return { text: `${r.message}\n${r.skipped.slice(0, 12).map((s) => `- ${s.lead.id}: ${s.reason}`).join('\n')}` };
       const pol = policy(db);
       if (!parallel) {
@@ -510,8 +546,8 @@ export const driverTools = [
       const agent = researcherAgent(pol.browser);
       return { text: [`Round ${r.round} started with ${r.tasks.length} task(s). Start one sub-agent per task now, in parallel, each as subagent_type "${agent}" (never general-purpose: that one could reach the web around the archive rules), with exactly these prompts and the model and effort given for it:${ctx.remote ? ` ${NEEDS_AGENTS}` : ''}`, '',
         ...r.tasks.map((t) => `## Task ${t.id}: ${t.title}\n\nAgent: ${agent}. Model: ${agentModel(t.model)}. Effort: ${t.effort}.\n\n${RUNNER_PROMPT(t.id, pol.browser)}\n`),
-        `When all have finished: call verify_round, again for as long as it says it is still checking, and do what it says (it may ask for readers); then start one more sub-agent as subagent_type "familykeeper-planner" (model: opus, effort: high) with the prompt "${PLANNER_PROMPT(r.round)}"; ${ctx.remote ? '' : 'record what the agents used (the command line: familykeeper research usage); '}then call research_status and tell the owner what was found and what waits for them. Do not research, read records, plan, or decide anything in the owner's queue yourself.`,
-        ...(pol.planLimitPercent ? [`Before you start another round, look at the plan's usage limits: if any is at ${pol.planLimitPercent}% or more, start no new round, and tell the owner.`] : [])].join('\n') };
+        `When all have finished: call verify_round, again for as long as it says it is still checking, and do what it says (it may ask for readers); then start one more sub-agent as subagent_type "familykeeper-planner" (model: opus, effort: high) with the prompt "${PLANNER_PROMPT(r.round)}"; ${O.tidyDue(db, { counting: 1 }) ? `when that one has answered, start another "familykeeper-planner" the same way with the prompt "${TIDY_PROMPT}", to put the whole plan in order; ` : ''}${ctx.remote ? `record what the agents used: if the familykeeper command line is on this machine, run "familykeeper research usage --report --tasks ${r.tasks.map((t) => t.id).join(',')}" and give what it prints to record_usage; ` : 'record what the agents used (the command line: familykeeper research usage); '}then call research_status and tell the owner what was found and what waits for them. Do not research, read records, plan, or decide anything in the owner's queue yourself.`,
+        ...(pol.planLimitPercent ? [`Before you start another round, look at the plan's usage limits: if any is at ${pol.planLimitPercent}% or more, start no new round, and tell the owner. Give the highest as plan_used_percent.`] : [])].join('\n') };
     },
   },
   {
@@ -555,15 +591,21 @@ export const driverTools = [
   },
   {
     name: 'plan_round',
-    description: "After a round, for planning in Claude Code (no Claude API needed): the planner's instructions and the round's material (its tasks' summaries, findings, open questions and searches without result; the plan's areas and leads; the leads already proposed). Decide from it, then answer with propose_plan. Best run in a sub-agent of its own.",
-    input: { type: 'object', properties: { round_id: { type: 'integer', description: 'The round (the latest finished if left out).' }, part: { type: 'integer', description: 'A long material comes in parts: the part to read (1 if left out).' } } },
-    async run(db, { round_id = null, part = 1 }) {
+    description: "After a round, for planning in Claude Code (no Claude API needed): the planner's instructions and the round's material (its tasks' summaries, findings, open questions and searches without result; the plan's areas and leads; the leads already proposed). Decide from it, then answer with propose_plan. With tidy: true, the whole plan instead, to merge leads that ask the same, set priorities and sort out what is not research (also when the owner asks for that). Best run in a sub-agent of its own.",
+    input: { type: 'object', properties: { tidy: { type: 'boolean', description: 'Go through the whole plan rather than plan after a round.' }, round_id: { type: 'integer', description: 'The round (the latest finished if left out).' }, part: { type: 'integer', description: 'A long material comes in parts: the part to read (1 if left out).' } } },
+    async run(db, { round_id = null, part = 1, tidy = false }) {
+      if (tidy === true) {
+        const { tidyBrief, planParts, PLAN_PART_CHARS } = await import('./review.mjs');
+        const b = tidyBrief(db), parts = planParts(b.text, PLAN_PART_CHARS, PLAN_PART_CHARS - b.system.length), n = parts.length, i = Math.trunc(Number(part)) || 1;
+        if (i < 1 || i > n) throw new ToolError(`The plan has ${n} part(s).`);
+        return { text: `${i === 1 ? `# Putting the plan in order\n\n${b.system}\n\nCall propose_plan once, with tidy: true, after reading all of the plan. Do not fetch or research anything.\n\n` : ''}## The plan (part ${i} of ${n})\n\n${parts[i - 1]}${i < n ? `\n\n(Read part ${i + 1} with plan_round, tidy: true, part ${i + 1}, before you answer.)` : ''}` };
+      }
       const r = roundOf(db, round_id);
       if (!r) throw new ToolError('No finished round.');
       if (r.status === 'running') throw new ToolError(`Round ${r.id} is still running.`);
-      const { planBrief, planParts } = await import('./review.mjs');
+      const { planBrief, planParts, PLAN_PART_CHARS } = await import('./review.mjs');
       const b = planBrief(db, r.id, { tool: 'propose_plan' });
-      const parts = planParts(b.text), n = parts.length, i = Math.trunc(Number(part)) || 1;
+      const parts = planParts(b.text, PLAN_PART_CHARS, PLAN_PART_CHARS - b.system.length), n = parts.length, i = Math.trunc(Number(part)) || 1;
       if (i < 1 || i > n) throw new ToolError(`The material of round ${r.id} has ${n} part(s).`);
       const more = i < n ? `\n\n(Part ${i} of ${n}. Read part ${i + 1} with plan_round, round_id ${r.id}, part ${i + 1}, before you answer.)` : '';
       const head = i === 1 ? `# Planning after round ${r.id}\n\n${b.system}\n\nCall propose_plan once, with round_id ${r.id}, after reading all of the material${n > 1 ? ` (${n} parts)` : ''}. Do not fetch or research anything.\n\n## The material${n > 1 ? ` (part 1 of ${n})` : ''}\n\n` : `## The material of round ${r.id} (part ${i} of ${n})\n\n`;
@@ -572,14 +614,32 @@ export const driverTools = [
   },
   {
     name: 'propose_plan',
-    description: "The planner's answer after a round (see plan_round): a state for leads the round worked on, new leads that follow from it, and questions only the owner can answer. They go to the owner's queue (in autonomous mode, plan changes apply at once). What does not fit the plan is set aside, and the reply says why.",
-    input: { type: 'object', properties: { round_id: { type: 'integer' }, leadStates: PLAN_INPUT.properties.leadStates, newLeads: PLAN_INPUT.properties.newLeads, questions: PLAN_INPUT.properties.questions }, required: ['round_id'] },
-    async run(db, { round_id, leadStates = [], newLeads = [], questions = [] }, ctx = {}) {
+    description: "The planner's answer after a round (see plan_round): a state for leads the round worked on, new leads that follow from it, leads to merge, priorities, and questions only the owner can answer. They go to the owner's queue (in autonomous mode, plan changes apply at once). What does not fit the plan is set aside, and the reply says why.",
+    input: { type: 'object', properties: { round_id: { type: 'integer', description: 'The round you planned after (not with tidy).' }, tidy: { type: 'boolean', description: 'true: the answer to plan_round with tidy (merges, priorities and lead states).' }, ...PLAN_INPUT.properties } },
+    async run(db, { round_id = null, tidy = false, leadStates = [], newLeads = [], questions = [], merges = [], priorities = [] }, ctx = {}) {
+      const input = { leadStates, newLeads, questions, merges, priorities };
+      const did = (p) => `${p.merged.length ? `\n${p.merged.length} lead(s) merged into another: ${p.merged.join(', ')}.` : ''}${p.ranked.length ? `\nA new priority for ${p.ranked.length} lead(s).` : ''}${p.rejected.length ? `\nSet aside: ${p.rejected.join('; ')}.` : ''}`;
+      if (tidy === true) {
+        const { applyPlan } = await import('./review.mjs');
+        const p = applyPlan(db, null, input, { by: actorOf(ctx), tidy: true });
+        return { text: `${p.proposals.length} change(s) to the plan ${policy(db).mode === 'autonomous' ? 'made' : 'wait for the owner'}.${did(p)}`, stop: true };
+      }
+      if (round_id == null) throw new ToolError('Give the round_id you planned after, or tidy: true.');
       const r = roundOf(db, round_id);
       if (!r || r.status === 'running') throw new ToolError(`Round ${round_id} has not finished.`);
       const { applyPlan } = await import('./review.mjs');
-      const p = applyPlan(db, r.id, { leadStates, newLeads, questions }, { by: actorOf(ctx) });
-      return { text: `${p.proposals.length} proposal(s) for the owner after round ${r.id}.${p.noted?.length ? `\nNoted on ${p.noted.length} lead(s) that keep their state: ${p.noted.join(', ')}.` : ''}${p.rejected.length ? `\nSet aside: ${p.rejected.join('; ')}.` : ''}`, stop: true };
+      const p = applyPlan(db, r.id, input, { by: actorOf(ctx) });
+      return { text: `${p.proposals.length} proposal(s) for the owner after round ${r.id}.${p.noted?.length ? `\nNoted on ${p.noted.length} lead(s) that keep their state: ${p.noted.join(', ')}.` : ''}${did(p)}`, stop: true };
+    },
+  },
+  {
+    name: 'record_usage',
+    description: 'After a round run by Claude Code elsewhere than on the site: what its agents used, as "familykeeper research usage --report --tasks …" prints it. The cost is worked out here.',
+    input: { type: 'object', properties: { report: { type: 'array', description: 'The JSON list the command prints, unchanged.', items: { type: 'object', properties: { task: { type: 'integer' }, first: { type: 'string' }, last: { type: 'string' }, byModel: { type: 'object' } }, required: ['task', 'first', 'last', 'byModel'] } } }, required: ['report'] },
+    run(db, { report }, ctx = {}) {
+      const r = recordReportedUsage(db, report);
+      if (r.tasks.length) db.audit(actorOf(ctx), 'research.usage', 'research', null, { tasks: r.tasks.map((x) => x.task) });
+      return { text: [`Usage recorded for ${r.tasks.length} task(s)${r.tasks.length ? `: ${r.tasks.map((x) => `task ${x.task} $${x.cost.toFixed(2)}`).join(', ')} at API list prices` : ''}.`, ...r.skipped.map((x) => `- left out task ${x.task}: ${x.why}`)].join('\n') };
     },
   },
   {

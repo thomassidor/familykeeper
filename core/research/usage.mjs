@@ -9,6 +9,8 @@
 //   recordTaskUsage(db, taskId, {model, usage, cost})
 //   transcriptUsage(dir)                     [{ file, task, model, usage, cost, first, last }] per transcript
 //   importTranscriptUsage(db, { dir, dryRun })
+//   usageReport(dir, { tasks })              the same from the transcripts alone, for a database elsewhere (a site
+//   recordReportedUsage(db, report)          online): the report goes to its record_usage tool, which stores it
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -105,10 +107,47 @@ export function readTranscript(file) {
   const cost = costByModel(byModel);
   // the model that wrote the most
   const model = models.sort((a, b) => (byModel[b].output_tokens || 0) - (byModel[a].output_tokens || 0))[0];
-  return { file, task, model, models, usage, cost, first, last };
+  return { file, task, model, models, byModel, usage, cost, first, last };
 }
 
 export const transcriptUsage = (dir) => jsonlFiles(dir).map(readTranscript).filter(Boolean);
+
+const SLACK = 10 * 60e3;
+/** Did a transcript run while the task did (10 minutes either side)? */
+const ranDuring = (task, { first, last }) => Boolean(task.started_at && first && last) && Date.parse(last) >= Date.parse(task.started_at) - SLACK && !(task.ended_at && Date.parse(first) > Date.parse(task.ended_at) + SLACK);
+
+/** What the transcripts say of these tasks' model use: [{ task, first, last, byModel: { model: usage } }], one per transcript. */
+export const usageReport = (dir, { tasks = null } = {}) => transcriptUsage(dir).filter((t) => !tasks || tasks.includes(t.task)).map(({ task, first, last, byModel }) => ({ task, first, last, byModel }));
+
+/** Only the token counts of a usage object, as numbers. */
+function counts(u, depth = 0) {
+  const out = {};
+  for (const [k, v] of Object.entries(u && typeof u === 'object' ? u : {})) {
+    if (!/^[a-z0-9_]{1,60}$/.test(k)) continue;
+    if (Number.isFinite(v) && v >= 0) out[k] = v;
+    else if (v && typeof v === 'object' && !Array.isArray(v) && depth < 1) out[k] = counts(v, depth + 1);
+  }
+  return out;
+}
+
+/** Store a usageReport. The cost is worked out here. Like the import, it sets a task's usage and never adds to it. Returns { tasks: [{ task, cost }], skipped: [{ task, why }] }. */
+export function recordReportedUsage(db, report) {
+  const per = new Map(), skipped = [];
+  for (const r of Array.isArray(report) ? report : []) {
+    const task = db.raw.prepare('SELECT id, runner, started_at, ended_at FROM research_tasks WHERE id = ?').get(Number(r?.task) || 0);
+    const models = Object.entries(r?.byModel || {}).filter(([m]) => /^claude-[a-z0-9.-]{1,60}$/.test(m));
+    const why = !task ? 'no such task' : task.runner === 'api' ? 'run with the Claude API, which records its own usage' : !ranDuring(task, r) ? 'did not run while the task did' : !models.length ? 'names no model' : null;
+    if (why) { skipped.push({ task: r?.task ?? null, why }); continue; }
+    const x = per.get(task.id) || per.set(task.id, {}).get(task.id);
+    for (const [m, u] of models) addUsage(x[m] ||= {}, counts(u));
+  }
+  const tasks = [...per].map(([task, byModel]) => {
+    const models = Object.keys(byModel), usage = models.reduce((a, m) => addUsage(a, byModel[m]), {}), cost = costByModel(byModel);
+    recordTaskUsage(db, task, { model: models.join(', '), usage, cost });
+    return { task, cost };
+  });
+  return { tasks, skipped };
+}
 
 /**
  * Record, from Claude Code's transcripts, the model use of every Claude Code task they cover. A
@@ -118,13 +157,12 @@ export const transcriptUsage = (dir) => jsonlFiles(dir).map(readTranscript).filt
  */
 export function importTranscriptUsage(db, { dir = claudeProjectDir(), dryRun = false } = {}) {
   if (!fs.existsSync(dir)) throw new Error(`There is no transcript folder ${dir}.`);
-  const SLACK = 10 * 60e3;
   const per = new Map(), skipped = [];
   for (const t of transcriptUsage(dir)) {
     const task = db.raw.prepare('SELECT id, runner, started_at, ended_at FROM research_tasks WHERE id = ?').get(t.task);
     const why = !task ? 'no such task'
       : task.runner === 'api' ? 'run with the Claude API, which records its own usage'
-      : !task.started_at || !t.first || Date.parse(t.last) < Date.parse(task.started_at) - SLACK || (task.ended_at && Date.parse(t.first) > Date.parse(task.ended_at) + SLACK) ? 'did not run while the task did'
+      : !ranDuring(task, t) ? 'did not run while the task did'
       : null;
     if (why) { skipped.push({ file: t.file, task: t.task, why }); continue; }
     const x = per.get(t.task) || { task: t.task, files: 0, usage: {}, cost: 0, models: new Set() };

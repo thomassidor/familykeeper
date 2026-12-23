@@ -586,6 +586,14 @@ export async function storeImage(db, buf, crop = null) {
   return { sha, width: m.width, height: m.height, format: crop ? 'jpeg' : m.format, bytes: out.length };
 }
 
+const ENTITY = { acute: '\u0301', grave: '\u0300', uml: '\u0308', circ: '\u0302', tilde: '\u0303', cedil: '\u0327', caron: '\u030c', ring: '\u030a' };
+const LETTER = { oslash: 'ø', Oslash: 'Ø', aelig: 'æ', AElig: 'Æ', szlig: 'ß', lstrok: 'ł', Lstrok: 'Ł', eth: 'ð', thorn: 'þ' };
+const char = (n) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : ' ');
+/** A page's text with letters written as entities or \\u escapes as the letters they are. */
+export const unescaped = (text) => String(text).replace(/\\u([0-9a-f]{4})/gi, (m, h) => String.fromCharCode(parseInt(h, 16)))
+  .replace(/&#x([0-9a-f]{1,6});/gi, (m, h) => char(parseInt(h, 16))).replace(/&#(\d{1,7});/g, (m, n) => char(Number(n)))
+  .replace(/&([a-z])(acute|grave|uml|circ|tilde|cedil|caron|ring);/gi, (m, l, k) => (l + ENTITY[k.toLowerCase()]).normalize('NFC')).replace(/&([a-z]+);/gi, (m, n) => LETTER[n] || m);
+
 /** Run a source's test query (canary). Returns { ok, detail }. */
 export async function runCanary(db, source, { fetchImpl = globalThis.fetch } = {}) {
   const c = source.canary;
@@ -600,15 +608,18 @@ export async function runCanary(db, source, { fetchImpl = globalThis.fetch } = {
     const res = await fetchOnce(fetchImpl, u.href, () => ({ headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(30000) }));
     const text = await res.text();
     db.raw.prepare('UPDATE source_requests SET status = ?, bytes = ? WHERE id = ?').run(res.status, text.length, id);
+    const shown = unescaped(text);   // names with accents may be written as entities or \\u escapes
     const must = (c.mustMatch || []).map((r) => new RegExp(r, 'i'));
     const not = (c.mustNotMatch || []).map((r) => new RegExp(r, 'i'));
-    const missing = must.filter((r) => !r.test(text)).map(String);
-    const bad = not.filter((r) => r.test(text)).map(String);
+    const missing = must.filter((r) => !r.test(text) && !r.test(shown)).map(String);
+    const bad = not.filter((r) => r.test(text) || r.test(shown)).map(String);
     ok = res.ok && !missing.length && !bad.length && !REFUSAL_TEXT.test(text.slice(0, 20000));
     detail = ok ? 'test query passed' : `test query failed: HTTP ${res.status}${missing.length ? `, missing ${missing.join(' ')}` : ''}${bad.length ? `, found ${bad.join(' ')}` : ''}`;
   } catch (e) { detail = `test query failed: ${e.message}`; }
   db.raw.prepare('INSERT INTO source_checks (source_id, at, ok, detail) VALUES (?, ?, ?, ?)').run(source.id, now(), ok ? 1 : 0, detail);
   if (ok) setSourceState(db, source.id, 'ok');
   else if (source.state !== 'blocked') blockSource(db, source, detail);
+  // still refusing, or still making things up: ask again in a day, not at every round
+  else setSourceState(db, source.id, 'blocked', { blockedUntil: new Date(Date.now() + 864e5).toISOString() });
   return { ok, detail };
 }

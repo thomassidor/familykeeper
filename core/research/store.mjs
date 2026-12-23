@@ -133,6 +133,22 @@ export function setLeadState(db, id, state, { waitUntil = null, note = null } = 
   if (note) data.stateNote = note;
   R(db).prepare('UPDATE research_leads SET state = ?, wait_until = ?, data = ? WHERE id = ?').run(state, waitUntil, J(data), id);
 }
+export const setLeadPriority = (db, id, priority) => R(db).prepare('UPDATE research_leads SET priority = ? WHERE id = ?').run(priority, id);
+
+/**
+ * Two leads that ask the same become one: `from` is dropped with a note, and `into`, while it is open, takes over
+ * its people, where to look, reason and the higher priority.
+ */
+export function mergeLead(db, fromId, intoId) {
+  const from = getLead(db, fromId), into = getLead(db, intoId);
+  if (!from || !into || from.id === into.id) throw new Error(`cannot merge lead ${fromId} into ${intoId}`);
+  if (!['done', 'dropped'].includes(into.state)) {
+    const join = (a, b, sep) => (!b || String(a || '').includes(b) ? a : [a, b].filter(Boolean).join(sep));
+    upsertLead(db, into.area, { ...into, priority: Math.min(into.priority, from.priority), people: [...new Set([...(into.people || []), ...(from.people || [])])],
+      why: join(into.why, `Also asked as "${from.title}"${from.why && from.why !== from.title ? `: ${from.why}` : '.'}`, '\n').slice(0, 3000), ...(from.where ? { where: join(into.where, from.where, '; ').slice(0, 3000) } : {}) });
+  }
+  setLeadState(db, from.id, 'dropped', { note: `the same as the lead "${into.title}" (${into.id})` });
+}
 
 /** Take a lead out of the plan (one nobody has worked on; a lead that was looked into is dropped instead). */
 export function deleteLead(db, id) {
