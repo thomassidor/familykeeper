@@ -209,8 +209,10 @@ async function claimSlot(db, source, task, url, kind, pol) {
       const daySource = requestUse(db, { sourceId: source.id, limit: p.dailyCap });
       const dayAll = requestUse(db, { limit: pol.budget.requestsPerDay });
       const until = (u) => (u.freeAt(1) ? ` until ${utc(u.freeAt(1))}` : '');
-      if (!daySource.left) throw new ToolError(`${source.name}: the daily limit of ${p.dailyCap} requests is used up${until(daySource)}. Finish with what you have, and list what is left in openQuestions.`, { stop: true });
-      if (!dayAll.left) throw new ToolError(`The research budget of ${pol.budget.requestsPerDay} requests a day is used up${until(dayAll)}. Finish with what you have, and list what is left in openQuestions.`, { stop: true });
+      // a scan can still be noted while a daily limit is used up, as during a pause (restsUntil, fetch_image)
+      const note = kind === 'page' ? ' A scan whose address you know can still be noted with fetch_image.' : '';
+      if (!daySource.left) throw new ToolError(`${source.name}: the daily limit of ${p.dailyCap} requests is used up${until(daySource)}. Finish with what you have, and list what is left in openQuestions.${note}`, { stop: true, restsUntil: daySource.freeAt(1) });
+      if (!dayAll.left) throw new ToolError(`The research budget of ${pol.budget.requestsPerDay} requests a day is used up${until(dayAll)}. Finish with what you have, and list what is left in openQuestions.${note}`, { stop: true, restsUntil: dayAll.freeAt(1) });
       const rest = restUntil(db, source, task);
       if (rest) throw new ToolError(`${source.name} rests ${Math.round(p.cooldownSec / 60)} min after a round, until ${utc(rest)}. Use other sources, or finish and list what is left in openQuestions.`, { restsUntil: rest });
       if (task) {

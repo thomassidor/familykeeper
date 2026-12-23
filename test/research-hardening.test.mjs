@@ -470,6 +470,59 @@ test('a noted scan is fetched in the same task when its pause ends, and one that
   db.close();
 });
 
+test('a scan noted when a daily limit was used up is fetched and read a second time after a later round', async () => {
+  const db = demo();
+  const archive = (policy) => S.upsertSource(db, { ...S.getSource(db, 'other-archive'), policy: { minIntervalSec: 0.1, maxPerTask: 20, maxParallelTasks: 3, cooldownSec: 3600, dailyCap: 200, ...policy } });
+  const finish = async (r, but = null) => { for (const t of r.tasks) if (t.id !== but) await callTool(db, 'finish_task', { task_id: t.id, outcome: 'not-found', summary: 'Nothing.' }); };
+  const verify = async (round) => (await callTool(db, 'verify_round', { round_id: round, again: true }, { agentsDir: AGENT_DIR })).text;
+  archive({ dailyCap: 1 });
+  const one = await O.startRound(db, { max: 2 });
+  const { id, group } = one.tasks.find((t) => t.lead === 'carl-baptism');
+  await callTool(db, 'fetch_page', { task_id: id, url: `${alt}/record/12` });   // the one request of the day
+  const page = await callTool(db, 'fetch_page', { task_id: id, url: `${alt}/record/13` });
+  assert.ok(page.isError && page.stop);
+  assert.match(page.text, /can still be noted with fetch_image/);
+  const image = (name, url) => callTool(db, 'fetch_image', { task_id: id, url: `${alt}${url}`, name });
+  const noted = await image('carl.png', '/scan/12.png');
+  assert.ok(!noted.isError && !noted.stop);
+  assert.match(noted.text, /requests for the day are used up until \d{4}-.*noted as carl\.png/);
+  await image('wrong.png', '/record/12');   // an address that gives no image
+  for (const name of ['carl.png', 'wrong.png']) {
+    await callTool(db, 'record_finding', { task_id: id, person_id: 'I3', title: `Baptised 1875, ${name}`, kind: 'event', eventType: 'baptism', date: { iso: '1875-05-02' }, confidence: 'confirmed', images: [name], sources: [{ url: `${alt}/record/12` }] });
+  }
+  await callTool(db, 'finish_task', { task_id: id, outcome: 'answered', summary: 'Found.' });
+  await finish(one, id);
+  const findings = () => dbVfs(db).json(`research/${group}.json`).people.I3.findings;
+  assert.match(await verify(one.round), /carl\.png \(.*-f1\): its scan is not fetched yet.*daily limit/);
+
+  // hours later, a round that used the same archive itself: its check fetches what was left, as its own requests
+  db.raw.prepare('UPDATE source_requests SET at = ?').run(new Date(Date.now() - 5 * 3600e3).toISOString());
+  archive({ dailyCap: 200, cooldownSec: 0 });
+  S.upsertLead(db, 'example-branch', { id: 'elsewhere', title: 'Somewhere else', state: 'ready', priority: 1, where: 'a library', people: ['I2'] }, 3);
+  const two = await O.startRound(db, { max: 1 });
+  await callTool(db, 'fetch_page', { task_id: two.tasks[0].id, url: `${alt}/record/14` });
+  await finish(two);
+  archive({ dailyCap: 200, cooldownSec: 3600 });
+  const text = await verify(two.round);
+  assert.match(text, /noted in earlier rounds were fetched now for 1 finding/);
+  assert.match(text, /1 scan\(s\) noted in earlier rounds are not fetched yet/);
+  assert.match(text, /1 finding\(s\) keep a record image for a second reading/);
+  assert.equal(findings()[0].pendingImages, undefined);
+  assert.equal(findings()[0].images[0].tries, undefined);
+  assert.equal(db.raw.prepare("SELECT task_id t FROM source_requests WHERE url LIKE '%/scan/12.png'").get().t, two.tasks[0].id, 'it counts as the later round\'s request');
+  const [reading] = queueReadings(db, { round: two.round });
+  assert.deepEqual([reading.finding, reading.earlier], [`${group}-f1`, true]);
+
+  // one whose address gives no image is left alone after a few checks, and said once
+  assert.equal(findings()[1].pendingImages[0].tries, 1);
+  assert.match(await verify(two.round), /1 scan\(s\) noted in earlier rounds are not fetched yet/);
+  assert.match(await verify(two.round), /wrong\.png .*could not be fetched 3 times/);
+  const asked = hits.length;
+  assert.doesNotMatch(await verify(two.round), /wrong\.png/);
+  assert.equal(hits.slice(asked).filter((u) => u === '/record/12').length, 0);
+  db.close();
+});
+
 test("a viewer's address is a scan, and is not opened to look for text", async () => {
   const db = demo();
   dbVfs(db).write('research/demo-scan.json', JSON.stringify({ people: { I3: { findings: [{ id: 'demo-scan-f1', title: 'Baptised 1875', kind: 'event', date: { iso: '1875-05-02' }, quote: 'Carl', images: [], sources: [{ url: 'https://arkivalieronline.rigsarkivet.dk/da/billedviser?bsid=1#1,2' }] }] } } }));

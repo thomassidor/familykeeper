@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **A scan is fetched later when a day's requests are used up.** Researchers could only note a scan for later while its archive rested between
+  rounds. When a daily limit was used up, the finding stayed without a scan, and nobody could check it. It is now noted then too, and the check
+  after each round also fetches the scans that earlier rounds left, puts them on their findings and has them read a second time. Before,
+  that took a new check of the same round.
 - **`familykeeper leak-check <folder>`** looks for your family's names, places, ids, phone numbers and e-mail addresses in a folder you
   are about to publish, such as a clone of familykeeper you send changes from. With `--install-hooks` it checks that clone before
   each commit and push.
