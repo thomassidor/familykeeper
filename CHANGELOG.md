@@ -2,8 +2,13 @@
 
 ## Unreleased
 
-No database change.
+The database changes (schema 14), once and by itself at the first start: a backup from before it is needed to go back to 0.13.0.
 
+- **AI photo dating no longer brings the server down.** Each analysis was kept with the whole picture in it, and every
+  page load read them all, until the server ran out of memory and restarted (a 502 behind a proxy). Only the size of
+  the picture is kept now, and pictures stored before are taken out. The dates and suggested names stay.
+- When the server does not answer during an analysis of many photos, Admin → Photo dating says so and can be started
+  again, instead of showing "Analysing…" for good.
 - **Research can be started on a new site.** Every lead belongs to an area of the research plan, and nothing could make the first one.
   Now Claude can, when you ask (`save_area`), and so can `familykeeper research area "<title>"`. How to begin is in
   [docs/research.md](docs/research.md#the-first-round).
