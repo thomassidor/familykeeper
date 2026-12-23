@@ -8,6 +8,7 @@ import * as D from '../data.js';
 import { packLanes } from '../lanes.js';
 import { openLightbox } from '../lightbox.js';
 import * as Hs from '../history.js';
+import { busiestYear } from '../life.js';
 
 const AXIS_H = 46, LANE = 22, HIST_LANE = 26, PAD = 40;
 const CHUNK = 800;   // px of timeline put into the page at a time
@@ -353,7 +354,8 @@ export function renderTimeline(app, params) {
   });
 
   const y0 = Number(params?.get('y'));
-  draw(y0 >= start && y0 <= end ? y0 : null);
+  // without a year asked for: where the family has the most to show, not at the first lone baptism
+  draw(y0 >= start && y0 <= end ? y0 : busiestYear(years));
   // the photo strip's height depends on the window: lay out again when it changes size
   let lastH = photoBox.clientHeight;
   const ro = new ResizeObserver(() => {

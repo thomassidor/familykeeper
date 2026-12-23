@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **A relative's death is no longer shown as the person's own.** A research finding on someone's page can be about the death or
+  birth of their grandparent. It was listed among their own life events, and put them on the map and the timeline at that
+  place. It now stays with the findings.
+- **The search box finds places and occupations while you type**, as the search page did already, instead of "No matches".
+- **The timeline opens where the family has the most to show**, not at the earliest date, where there is often nothing else.
+- **"This is me" is only offered on people who can be you**: not on someone who has died or was born over 110 years ago.
+
 ## 0.17.0 (2026-12-23)
 
 No database change.

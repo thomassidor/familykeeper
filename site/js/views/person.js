@@ -7,6 +7,7 @@ import { openLightbox } from '../lightbox.js';
 import { researchPanel, researchTimelineEvents, confidenceBadge, dataNotesPanel, correctionsPanel } from './research.js';
 import * as API from '../api.js';
 import { relationship, toYou } from '../relationship.js';
+import { couldBeYou } from '../life.js';
 
 /** How this person is related to you (when the site knows who you are), or "This is me". */
 function youLine(p) {
@@ -19,7 +20,7 @@ function youLine(p) {
   }
   if (!me.userId) return '';
   if (me.claim === p.id) return html`<p class="rel-you muted small">${t('You said this is you. An admin will confirm it.')}</p>`;
-  return me.claim ? '' : html`<p class="rel-you small"><button type="button" class="linkish" data-this-is-me>${t('This is me')}</button></p>`;
+  return me.claim || !couldBeYou(p) ? '' : html`<p class="rel-you small"><button type="button" class="linkish" data-this-is-me>${t('This is me')}</button></p>`;
 }
 
 /** "Added on the site by Anna, 3 Dec 2026 · last changed by Ben, …" */

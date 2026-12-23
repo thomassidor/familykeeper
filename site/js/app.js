@@ -253,16 +253,19 @@ function matchingPages(q) {
 const suggest = debounce(() => {
   const q = input.value.trim();
   if (!q) { closeSuggest(); return; }
-  const res = D.search(q, 8);
-  const more = res.length === 8;
+  // names first; places and occupations fill up what names leave
+  const named = D.search(q, 8);
+  const res = (named.length < 8 ? D.searchAll(q, 9) : named.map((p) => ({ p })));
+  const more = res.length >= 8;
+  res.splice(8);
   const found = matchingPages(q);
   list.innerHTML = String(html`${found.length ? html`<li class="sg-group" role="presentation">${t('Pages')}</li>
     ${found.map((pg, i) => html`<li role="option" id="sg-page-${i}" aria-selected="false" data-href="${pg.href}">
       <span class="sg-text"><span class="sg-page">${pg.label}</span><span class="sg-why">${pg.room}</span></span></li>`)}
     ${res.length ? html`<li class="sg-group" role="presentation">${t('People')}</li>` : ''}` : ''}
-    ${res.map((p, i) => {
+    ${res.map(({ p, hint }, i) => {
     const ph = D.isPrivate(p) ? null : D.primaryPhoto(p);
-    const why = D.searchHint(p, q);
+    const why = hint ?? D.searchHint(p, q);
     return html`<li role="option" id="sg-${i}" aria-selected="false" data-id="${p.id}">
     <img src="${ph ? D.portraitUrl(p, ph, 'sm') : D.silhouette(p)}" alt="" width="28" height="28" loading="lazy" decoding="async">
     <span class="sg-text"><span class="sg-name">${D.displayName(p)}</span>${why ? html`<span class="sg-why">${why}</span>` : ''}</span> <span class="sg-years">${D.lifeYears(p)}</span></li>`;
