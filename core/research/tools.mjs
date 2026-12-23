@@ -905,11 +905,19 @@ export function plainLetters(v) {
 }
 
 /** Run a tool by name; always returns { text, image?, isError?, stop? }. */
+/** A client that read the tools before a field was added sends a list or object in it as text: read as what the tool asks for. */
+function readLists(args, props = {}) {
+  return Object.fromEntries(Object.entries(args).map(([k, v]) => {
+    if (typeof v !== 'string' || !['array', 'object'].includes(props[k]?.type)) return [k, v];
+    try { const x = JSON.parse(v); return [k, x && typeof x === 'object' ? x : v]; } catch { return [k, v]; }
+  }));
+}
+
 export async function callTool(db, name, args = {}, ctx = {}) {
   const tool = toolByName.get(name);
   if (!tool) return { text: `Unknown tool ${name}.`, isError: true };
   try {
-    const r = await tool.run(db, plainLetters(args || {}), ctx);
+    const r = await tool.run(db, plainLetters(readLists(args || {}, tool.input?.properties)), ctx);
     return r;
   } catch (e) {
     if (e instanceof ToolError || e instanceof O.OrchestratorError) return { text: e.message, isError: true, stop: e.stop };

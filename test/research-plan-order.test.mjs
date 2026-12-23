@@ -73,6 +73,9 @@ test('a session that read the tools before an update gives the archives as lead 
   assert.equal(S.getLead(db, 'd').where, 'page 101; Harbour archive, marriages 1914');
   assert.equal(S.getLead(db, 'd').state, 'ready');
   assert.doesNotMatch(text, /Set aside/);
+  // or it sends the list it does not know as text
+  S.upsertLead(db, 'branch', { id: 'e', title: 'Who lived at the mill?', state: 'ready', priority: 2, people: ['I2'], where: 'page 7' });
+  assert.match((await callTool(db, 'propose_plan', { tidy: true, archives: JSON.stringify([{ lead: 'e', where: 'Harbour archive, census 1880' }]) })).text, /archive is noted on 1 lead/);
   db.close();
 });
 
