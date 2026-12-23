@@ -1,5 +1,5 @@
 // Memories about a person (on the person page) and comments on a photo (in the photo viewer), from
-// /api/memories. Everyone signed in can write, but not a guest of the public demo (canWrite). The author (or an admin) changes or removes their own.
+// /api/memories. Everyone signed in can write, but not a guest of the public demo (canWrite). The author changes or removes their own; an admin may remove any.
 import { html, t } from './util.js';
 import { dateLocale } from './i18n.js';
 import { api } from './api.js';
@@ -24,7 +24,7 @@ export async function mountMemories(el, subject, { compact = false } = {}) {
           <p class="mem-actions"><button class="btn btn-small btn-primary">${t('Save')}</button> <button type="button" class="btn btn-small btn-quiet" data-cancel>${t('Cancel')}</button></p></form>`
       : html`<p class="mem-text">${x.body}</p>`}
     <p class="mem-by muted small">${x.author} · ${when(x.at)}${x.edited ? ` · ${t('edited')}` : ''}
-      ${x.canChange && editing !== x.id ? html` · <button type="button" class="linkish" data-edit>${t('Change')}</button> · <button type="button" class="linkish" data-remove>${t('Remove')}</button>` : ''}${state.canWrite && editing !== x.id ? html` · <button type="button" class="linkish" data-answer>${t('Answer')}</button>` : ''}</p>
+      ${x.canChange && editing !== x.id ? html` · <button type="button" class="linkish" data-edit>${t('Change')}</button>` : ''}${x.canRemove && editing !== x.id ? html` · <button type="button" class="linkish" data-remove>${t('Remove')}</button>` : ''}${state.canWrite && editing !== x.id ? html` · <button type="button" class="linkish" data-answer>${t('Answer')}</button>` : ''}</p>
     ${answersTo(x.id).length ? html`<ol class="mem-list mem-answers">${answersTo(x.id).map(item)}</ol>` : ''}
     ${answering === x.id ? html`<form class="mem-answer"><label class="sr-only" for="mem-a-${x.id}">${t('Your answer to {name}', { name: x.author })}</label><textarea id="mem-a-${x.id}" name="body" rows="2" maxlength="5000" placeholder="${t('Your answer to {name}', { name: x.author })}"></textarea>
       <p class="mem-actions"><button class="btn btn-small btn-primary">${t('Answer')}</button> <button type="button" class="btn btn-small btn-quiet" data-cancel>${t('Cancel')}</button></p></form>` : ''}

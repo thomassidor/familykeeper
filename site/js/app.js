@@ -33,6 +33,7 @@ const VIEWS = {
   todo: { load: () => import('./views/todo.js') },
   whatsNew: { load: () => import('./views/whats-new.js') },
   account: { load: () => import('./views/account.js') },
+  myChanges: { load: () => import('./views/my-changes.js'), admin: true },
   relationship: { load: () => import('./views/relationship.js') },
   faces: { load: () => import('./views/faces.js') },
   photo: { load: () => import('./views/photo.js') },
@@ -87,14 +88,15 @@ function page({ parts, params }) {
     case 'cloud': return { view: 'cloud', draw: (v) => v.renderCloud(app), title: t('Image cloud') };
     case 'map': return { view: 'map', draw: (v) => v.renderMap(app, params), title: t('Map') };
     case 'photos': return { view: 'photos', draw: (v) => v.renderPhotos(app, params) };
-    case 'todo': return API.canEdit() ? { view: 'todo', draw: (v) => v.renderTodo(app), title: t('To do') }
+    case 'todo': return API.helps() ? { view: 'todo', draw: (v) => v.renderTodo(app), title: t('To do') }
       : { draw: notice(t('Contributors only'), t('The to-do list is for contributors and admins.')) };
     case 'whats-new': return { view: 'whatsNew', draw: (v) => v.renderWhatsNew(app, params), title: t("What's new") };
+    case 'my-changes': return { view: 'myChanges', draw: (v) => v.renderMyChanges(app), title: t('Your changes') };
     case 'account': return { view: 'account', draw: (v) => v.renderAccount(app), title: t('Your account') };
     case 'relationship': return { view: 'relationship', draw: (v) => v.renderRelationship(app, params), title: t('How are they related?') };
     case 'faces': return { view: 'faces', draw: (v) => v.renderFaces(app), title: t('Who is this?') };
     case 'photo': if (parts[2] !== 'who') return { view: 'photo', draw: (v) => v.renderPhoto(app, arg), title: t('Photo') };
-      return API.canEdit() ? { view: 'markPhoto', draw: (v) => v.renderAdminPhoto(app, arg, { admin: false }), title: t('Photo') }
+      return API.helps() ? { view: 'markPhoto', draw: (v) => v.renderAdminPhoto(app, arg, { admin: false }), title: t('Photo') }
       : { draw: notice(t('Contributors only'), t('Marking people in photos is for contributors and admins.')) };
     case 'admin': return { draw: () => renderAdmin(parts.slice(1), params) };
     default: return { draw: notice(t('Page not found'), html`<a href="#/">${t('Go to the start page')}</a>`), title: t('Page not found') };
@@ -372,7 +374,7 @@ function languageSwitch() {
   } else Header.hideBuildBadge();
   footerMeta();
   document.getElementById('footer-source').textContent = ` · ${t('Built with familykeeper')}`;
-  if (withServer) { Header.initAccount(); Header.showLivePages({ canEdit: API.canEdit(), isAdmin: API.isAdmin() }); D.setMe(API.whoAmI().person); }
+  if (withServer) { Header.initAccount(); Header.showLivePages({ canEdit: API.helps(), isAdmin: API.isAdmin() }); D.setMe(API.whoAmI().person); }
   addEventListener('hashchange', route);
   route();
   // pictures in research findings open in the lightbox, on any page that shows them

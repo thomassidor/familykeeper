@@ -109,6 +109,7 @@
 //   familykeeper migrate-legacy <project-dir>    one-time import of a pre-familykeeper project folder
 //   familykeeper user list | add <name> --login <user name> [--role viewer|contributor|admin] | role <id> <role>
 //                     | disable <id> | enable <id> | reset-sign-in <id> [--login <user name>] | reset-code <id>
+//                     | owner <id>
 //                                                who can sign in: add and reset-sign-in print a setup code,
 //                                                to choose a password with (reset-code: a personal code)
 //

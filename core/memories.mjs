@@ -1,5 +1,5 @@
 // Memories about a person and comments on a photo. Everyone signed in writes them (viewers too). The
-// author changes or removes their own; admins any. Removing
+// author changes or removes their own; an admin may remove any. Removing
 // keeps the row (deleted_at), so it can be undone from the change log.
 //
 //   memoriesFor(db, kind, subjects)        the live ones, oldest first
@@ -38,12 +38,13 @@ export function shownMemory(db, r, who = null) {
   return {
     id: r.id, kind: r.subject_kind, subject: r.subject, body: r.body, author: authorOf(db, r),
     at: r.created_at, edited: r.updated_at || null, mine: Boolean(who && r.author_actor === who.actor),
-    canChange: mayChangeMemory(r, who), replyTo: r.reply_to || null,
+    canChange: isAuthor(r, who), canRemove: mayRemove(r, who), replyTo: r.reply_to || null,
   };
 }
 
-/** The author or an admin. */
-const mayChangeMemory = (r, who) => Boolean(who && (who.role === 'admin' || r.author_actor === who.actor));
+/** Nobody else puts words in someone's mouth: only the author changes a memory. An admin may remove it. */
+const isAuthor = (r, who) => Boolean(who && r.author_actor === who.actor);
+const mayRemove = (r, who) => isAuthor(r, who) || who?.role === 'admin';
 
 export function memoriesFor(db, kind, subjects) {
   const list = [...new Set([].concat(subjects).filter(Boolean).map(String))];
@@ -82,7 +83,7 @@ export function addMemory(db, who, { kind, subject, body, label = null, replyTo 
 export function editMemory(db, who, id, body, { label = null, reverts = null } = {}) {
   const r = memoryRow(db, id);
   if (!r || r.deleted_at) throw bad('That memory is not there any more.', 404);
-  if (!reverts && !mayChangeMemory(r, who)) throw bad('Only the person who wrote it, or an admin, can change it.', 403);
+  if (!reverts && !isAuthor(r, who)) throw bad('Only the person who wrote it can change it.', 403);
   const text = cleanBody(body);
   if (text === r.body) return false;
   db.raw.prepare('UPDATE memories SET body = ?, updated_at = ? WHERE id = ?').run(text, now(), r.id);
@@ -93,7 +94,7 @@ export function editMemory(db, who, id, body, { label = null, reverts = null } =
 export function removeMemory(db, who, id, { label = null, reverts = null } = {}) {
   const r = memoryRow(db, id);
   if (!r || r.deleted_at) throw bad('That memory was removed already.', 404);
-  if (!reverts && !mayChangeMemory(r, who)) throw bad('Only the person who wrote it, or an admin, can remove it.', 403);
+  if (!reverts && !mayRemove(r, who)) throw bad('Only the person who wrote it, or an admin, can remove it.', 403);
   db.raw.prepare('UPDATE memories SET deleted_at = ?, deleted_by = ? WHERE id = ?').run(now(), who.actor, r.id);
   db.audit(who.actor, 'memory.delete', 'memory', String(r.id), { kind: r.subject_kind, subject: r.subject, label, body: r.body, author: authorOf(db, r), ...(reverts ? { reverts } : {}) });
 }

@@ -88,7 +88,7 @@ function distInfo(distDir) {
 export function createDataApi({ svc, config, auth, live, json, headers }) {
   const { db, vfs } = svc;
   // setup.*: where the first setup stands (server/setup.mjs), nothing to change by hand
-  const shownSettings = () => Object.fromEntries(Object.entries(db.settings()).filter(([k]) => !k.startsWith('setup.')));
+  const shownSettings = () => Object.fromEntries(Object.entries(db.settings()).filter(([k]) => !k.startsWith('setup.') && k !== 'owner.user'));
   const outcome = (res, r) => json(res, 200, { report: r.report, warnings: r.warnings, written: r.written, removed: r.removed, dryRun: r.dryRun });
   const rejected = (res, e) => json(res, 422, { error: 'Not stored: a check failed.', errors: e.errors, warnings: e.warnings });
   /** Media kept outside the database file (a sidecar or a folder): not in a downloaded backup. */
@@ -113,6 +113,7 @@ export function createDataApi({ svc, config, auth, live, json, headers }) {
         files: { count: f.files, bytes: f.bytes, distinct: b.n, distinctBytes: b.bytes },
         tree: t,
         stored: storedInfo(db) ? { ...storedInfo(db), revision: treeRevision(db), empty: isEmptyStart(db) } : null,   // empty: nobody added yet, so a GEDCOM may still come in
+        owner: auth.isOwner(who.userId),
         settings: shownSettings(),
         known: KNOWN_SETTINGS,
         site: live ? { mode: 'live' } : { mode: 'dist', dist: distInfo(config.distDir), lastDataChange: lastDataChange(db) },
@@ -180,7 +181,7 @@ export function createDataApi({ svc, config, auth, live, json, headers }) {
     // ---------- settings ----------
     if (sub === 'settings' && seg[2]) {
       const key = seg[2];
-      if (!SETTING_KEY.test(key) || isSecretKey(key)) return json(res, 400, { error: 'That setting cannot be changed here.' });
+      if (!SETTING_KEY.test(key) || isSecretKey(key) || key === 'owner.user') return json(res, 400, { error: 'That setting cannot be changed here.' });
       if (m === 'PUT') {
         const body = JSON.parse((await readRaw(req, 64 * 1024)).toString('utf8') || '{}');
         const value = String(body.value ?? '').trim();
@@ -201,7 +202,9 @@ export function createDataApi({ svc, config, auth, live, json, headers }) {
 
     // ---------- backup ----------
     if (sub === 'backup' && m === 'GET') {
-      const noSecrets = q.get('secrets') === '0';
+      // with the secrets it is as good as every account's key: the owner's to take
+      const noSecrets = q.get('secrets') !== '1';
+      if (!noSecrets && !auth.isOwner(who.userId)) return json(res, 403, { error: "Only the site's owner can download a backup with the sign-in secrets." });
       fs.mkdirSync(config.cacheDir, { recursive: true });
       const tmp = path.join(config.cacheDir, `backup-${crypto.randomBytes(6).toString('hex')}.fkdb`);
       // backup() also writes the sidecar media (<tmp>.media.fkdb) or the folder's list (<tmp>.media.json)

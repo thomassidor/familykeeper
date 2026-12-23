@@ -92,6 +92,8 @@ test('over HTTP: contributors add files to people; the uploader or an admin chan
   assert.ok(!t1.people.I1.media.some((m) => m.id === entry.id));
   assert.equal((await call(`/data/${entry.local}`, admin)).status, 404);
   const del = (await (await call('/api/people/I1/history', admin)).json()).history.find((h) => h.action === 'media.delete');
+  const kept = `/data/${entry.local.replace('media/', 'media/removed/')}`;
+  assert.deepEqual([(await call(kept, admin)).status, (await call(kept, c2)).status], [200, 404], 'only an admin still sees a removed file');
   assert.ok(del.canUndo);
   assert.equal((await call(`/api/revert/${del.id}`, admin, { method: 'POST' })).status, 200);
   t1 = await tree();

@@ -46,13 +46,14 @@ async function inWords(fn) {
 export function createAuth(db, { cookiePath = '/' } = {}) {
   let secret = db.setting('session_secret');
   if (!secret) { secret = crypto.randomBytes(32).toString('hex'); db.setSetting('session_secret', secret); }
-  const users = createUsers(db.raw, {
+  const make = () => createUsers(db.raw, {
     secret, roles: ROLES, cookieName: COOKIE, days: DAYS,
     // the calendar link's key is a secret; the e-mail address is the user's own business
     secretColumns: ['calendar_key', 'email'],
     // the cookie's Secure flag: any proxy that says HTTPS is believed, as before
     trustProxy: true,
   });
+  let users = make();
   const q = (sql) => db.raw.prepare(sql);
   const st = { byId: q('SELECT * FROM users WHERE id = ?') };
   const must = (id) => {
@@ -124,6 +125,7 @@ export function createAuth(db, { cookiePath = '/' } = {}) {
     if (!users.get(id)?.login) throw Object.assign(new Error('Give them a user name first.'), { status: 400 });
     await users.setPassword(id, null);
     if (users.get(id).hasCode) users.removeCode(id);
+    dropCalendar(id);
     const { user, setupCode, expiresAt } = users.issueSetupCode(id);
     return { user: publicUser(user), setupCode, expiresAt };
   }
@@ -153,6 +155,7 @@ export function createAuth(db, { cookiePath = '/' } = {}) {
   /** A new code for a user; the old one stops working and their sessions end. */
   function resetCode(id) {
     const { user, code } = users.resetCode(id);
+    dropCalendar(id);
     return { user: publicUser(user), code };
   }
   /** Change name, role, note or user name (login). Returns { before, after } (public views). */
@@ -163,7 +166,44 @@ export function createAuth(db, { cookiePath = '/' } = {}) {
     const { before, after } = r;
     return { before: publicUser(before), after: publicUser(after) };
   }
-  const setDisabled = (id, disabled) => publicUser(users.setDisabled(id, disabled));
+  const setDisabled = (id, disabled) => { const u = publicUser(users.setDisabled(id, disabled)); if (disabled) dropCalendar(id); return u; };
+  /** Their calendar link stops working, as their sign-in does; Your account makes a new one. */
+  const dropCalendar = (id) => db.raw.prepare('UPDATE users SET calendar_key = NULL WHERE id = ?').run(Number(id));
+
+  // ---------- the owner: the admin no other admin can shut out ----------
+  /** The owner's user id: whom the site was handed to, else the first admin who can sign in. null without one. */
+  function ownerId() {
+    const set = Number(db.setting('owner.user')) || null, u = set && st.byId.get(set);
+    if (u && u.role === 'admin' && !u.disabled_at) return u.id;
+    return db.raw.prepare("SELECT id FROM users WHERE role = 'admin' AND disabled_at IS NULL ORDER BY id LIMIT 1").get()?.id ?? null;
+  }
+  const isOwner = (id) => id != null && Number(id) === ownerId();
+  /** Hand the site to another admin. */
+  function setOwner(id) {
+    const u = must(id);
+    if (u.role !== 'admin' || u.disabled_at) throw Object.assign(new Error('Only an admin who can sign in can be the owner.'), { status: 400 });
+    db.setSetting('owner.user', String(u.id));
+    return publicUser(u);
+  }
+  /**
+   * A new key for the sessions: everyone is signed out, on every device, and a cookie made with the old key (from
+   * a copy of the database) is worth nothing. Personal codes and invitations are kept under the old key, so
+   * they stop working; passwords do not. Returns the users who need a new invitation.
+   */
+  function signOutEveryone() {
+    const own = db.raw.prepare('SELECT password_hash FROM users WHERE id = ?').get(ownerId() ?? 0);
+    if (own && !own.password_hash) throw Object.assign(new Error('Choose a password first (Your account): your personal code would stop working too.'), { status: 400 });
+    const lost = db.raw.prepare('SELECT * FROM users WHERE disabled_at IS NULL AND password_hash IS NULL AND (code_hash IS NOT NULL OR setup_hash IS NOT NULL)').all().map(publicUser);
+    secret = crypto.randomBytes(32).toString('hex');
+    db.raw.exec('BEGIN IMMEDIATE');
+    try {
+      db.setSetting('session_secret', secret);
+      db.raw.exec('UPDATE users SET code_lookup = NULL, code_hash = NULL, setup_lookup = NULL, setup_hash = NULL, setup_expires_at = NULL, calendar_key = NULL, session_version = session_version + 1');
+      db.raw.exec('COMMIT');
+    } catch (e) { db.raw.exec('ROLLBACK'); secret = db.setting('session_secret'); throw e; }
+    users = make();
+    return lost;
+  }
   /** Link a user to their person in the tree (null: no one), and drop a claim waiting. */
   function setPerson(id, person) {
     const u = must(id);
@@ -208,7 +248,7 @@ export function createAuth(db, { cookiePath = '/' } = {}) {
     return a.length === b.length && crypto.timingSafeEqual(a, b) ? publicUser(u) : null;
   }
 
-  const listUsers = () => users.list().map(publicUser);
+  const listUsers = () => { const own = ownerId(); return users.list().map(publicUser).map((u) => (u.id === own ? { ...u, owner: true } : u)); };
   const getUser = (id) => publicUser(users.get(id));
   /** A display name for an audit-log actor: "user:3" → the user's name, "cli" → "Command line". */
   function actorName(actor) {
@@ -257,7 +297,7 @@ export function createAuth(db, { cookiePath = '/' } = {}) {
 
   return {
     hasAdmin, isUnclaimed, ownerSetup, signIn, limitSignIns, cookieFor, clearCookie, principalFromRequest, roleFromRequest,
-    addUser, resetCode, resetSignIn, setOwnSignIn, updateUser, setDisabled, setPerson, setClaim, mailOf, setMail, digestUsers, calendarPath, userForCalendar, listUsers, getUser, actorName,
+    addUser, resetCode, resetSignIn, setOwnSignIn, updateUser, setDisabled, isOwner, setOwner, signOutEveryone, setPerson, setClaim, mailOf, setMail, digestUsers, calendarPath, userForCalendar, listUsers, getUser, actorName,
   };
 }
 

@@ -78,11 +78,15 @@ switch (cmd) {
       const { user, setupCode, expiresAt } = await auth.resetSignIn(a, { login: opt('login') });
       svc.db.audit('cli', 'user.sign-in.reset', 'user', a, { name: user.name, login: user.login });   // never the code
       console.log(`${user.name}'s password and code no longer work. ${setupLine(user, setupCode, expiresAt)}`);
+    } else if (sub === 'owner' && a) {
+      const u = auth.setOwner(a);
+      svc.db.audit('cli', 'user.owner', 'user', a, { name: u.name });
+      console.log(`${u.name} is the site's owner now: no other admin can turn off their account or change how they sign in.`);
     } else if (sub === 'reset-code' && a) {
       const { user, code } = auth.resetCode(a);
       svc.db.audit('cli', 'user.code.reset', 'user', a, { name: user.name });   // never the code
       console.log(`A new code for ${user.name} (shown once; the old one no longer works):\n  ${code}`);
-    } else throw new Error('usage: familykeeper user list | add <name> --login <user name> [--role viewer|contributor|admin] | role <id> <role> | disable <id> | enable <id> | reset-sign-in <id> [--login <user name>] | reset-code <id>');
+    } else throw new Error('usage: familykeeper user list | add <name> --login <user name> [--role viewer|contributor|admin] | role <id> <role> | disable <id> | enable <id> | owner <id> | reset-sign-in <id> [--login <user name>] | reset-code <id>');
     break;
   }
   case 'status': {

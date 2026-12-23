@@ -4,7 +4,7 @@
 // where people are marked in it.
 import { html, debounce, t, th } from '../util.js';
 import * as D from '../data.js';
-import { api, canEdit, isGuest } from '../api.js';
+import { api, helps, isGuest } from '../api.js';
 import { openLightbox } from '../lightbox.js';
 
 /**
@@ -46,7 +46,7 @@ const card = (f, check, answers = true) => html`<li class="fc-card" data-id="${f
 
 export async function renderFaces(app) {
   app.innerHTML = String(html`<section class="panel fc-page" aria-labelledby="fc-h"><h1 id="fc-h" tabindex="-1">${t('Who is this?')}</h1>
-    <p class="muted">${isGuest() ? t("Faces marked on the family's photos that nobody has named yet. In a real family, everyone who signs in can say who it is.") : canEdit() ? t("Faces marked on the family's photos that nobody has named yet. If you know who it is, say so.") : t("Faces marked on the family's photos that nobody has named yet. If you know who it is, say so. Your answer goes to the family's editors to check.")}</p>
+    <p class="muted">${isGuest() ? t("Faces marked on the family's photos that nobody has named yet. In a real family, everyone who signs in can say who it is.") : helps() ? t("Faces marked on the family's photos that nobody has named yet. If you know who it is, say so.") : t("Faces marked on the family's photos that nobody has named yet. If you know who it is, say so. Your answer goes to the family's editors to check.")}</p>
     <div class="fc-check"></div><div class="fc-list"><p class="muted">${t('Looking…')}</p></div></section>`);
   const $ = (s) => app.querySelector(s);
   const root = $('.fc-page');   // listeners on the page, not on #app (which outlives it)
@@ -60,7 +60,7 @@ export async function renderFaces(app) {
     $('.fc-check').innerHTML = String(state.canName && state.toCheck.length ? html`<h2>${t('Names to check ({n})', { n: state.toCheck.length })}</h2>
       <p class="muted small">${t('Suggested by the AI or by someone on this page. Is it right?')}</p><ol class="fc-grid">${state.toCheck.map((f) => card(f, true))}</ol>` : '');
     $('.fc-list').innerHTML = String(state.unnamed.length ? html`<h2>${t('Not named yet ({n})', { n: state.unnamed.length })}</h2><ol class="fc-grid">${state.unnamed.map((f) => card(f, false, state.canAnswer))}</ol>`
-      : html`<p>${t('Every face marked on a photo has a name.')} ${canEdit() ? th('Mark more from a photo: open it and choose {action}.', { action: html`<em>${t('Mark who is in this photo')}</em>` }) : ''}</p>`);
+      : html`<p>${t('Every face marked on a photo has a name.')} ${helps() ? th('Mark more from a photo: open it and choose {action}.', { action: html`<em>${t('Mark who is in this photo')}</em>` }) : ''}</p>`);
     io?.disconnect();
     io = lazyCrops(root, faceOf);
   }
@@ -81,7 +81,7 @@ export async function renderFaces(app) {
     if (!li) return;
     const f = byId.get(Number(li.dataset.id));
     if (e.target.closest('.fc-face')) {
-      if (canEdit()) { location.hash = `#/photo/${encodeURIComponent(f.key)}/who`; return; }
+      if (helps()) { location.hash = `#/photo/${encodeURIComponent(f.key)}/who`; return; }
       openLightbox([{ src: D.mediaUrl(f.photo), m: f.photo, title: f.photo.title || t('Photo'), caption: String(html`<strong class="lb-title">${f.photo.title || ''}</strong>`) }], 0, e.target.closest('.fc-face'));
       return;
     }

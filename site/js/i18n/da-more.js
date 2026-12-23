@@ -544,4 +544,10 @@ export default {
   'With the changes you made here. You can undo it in the change log.': 'Med de rettelser, du har lavet her. Du kan fortryde det i ændringsloggen.',
   'No, leave it out': 'Nej, lad den være',
   'The life story of {who} is here to read': 'Livshistorien om {who} er klar til at læse',
+  // Your changes, the owner, signing everyone out, backups
+  'Show older changes': 'Vis ældre ændringer',
+  'Your changes': 'Dine ændringer',
+  'What you did on the site, newest first. Undo puts it back as it was, and can itself be undone.': 'Det du har gjort på siden, nyeste først. Fortryd sætter det tilbage, som det var, og kan selv fortrydes.',
+  'You have not changed anything yet.': 'Du har ikke ændret noget endnu.',
+  'Take "{title}" off the tree, from everyone it is on? You can undo it under Your changes.': 'Tag "{title}" af træet, fra alle den er på? Du kan fortryde det under Dine ændringer.',
 };

@@ -129,7 +129,7 @@ function resolveFile(urlPath) {
 // /data/<path> when live: the tree and the data folder from the database. `?thumb=sm|md|lg` asks for a
 // smaller copy of a photo (server/thumbs.mjs); the photo itself when none can be made. With `&face=<tag id>`
 // it is the face marked there, when someone confirmed it (site/js/data.js portraitUrl).
-async function sendData(req, res, urlPath, thumb, face = null) {
+async function sendData(req, res, urlPath, thumb, face = null, role = null) {
   const rel = cleanRel(urlPath.slice('/data/'.length));
   if (!rel) return send(res, 403, 'Forbidden');
   const type = TYPES[path.extname(rel).toLowerCase()] || 'application/octet-stream';
@@ -146,7 +146,8 @@ async function sendData(req, res, urlPath, thumb, face = null) {
     return sendBytes(req, res, { etag: p.etag, type, size: p.body.length, body: () => p.body, key: 'places.json' });
   }
   const meta = svc.vfs.meta(rel);
-  if (!meta) return send(res, 404, 'Not found');
+  // a file that was taken off the tree is for admins alone
+  if (!meta || (rel.startsWith('media/removed/') && role !== 'admin')) return send(res, 404, 'Not found');
   const size = thumbs.sizes[thumb];
   if (size) {
     const box = face ? svc.faceBox(face, rel) : null;
@@ -606,9 +607,20 @@ async function api(req, res, rawPath, who) {
     return sendBytes(req, res, { etag: hashOf(body), type: TYPES['.json'], size: body.length, body: () => body, key: 'overlay' });
   }
 
-  // undo one logged change (core/revert.mjs): contributors their own changes to the tree, admins any
+  // your own changes, newest first, with what of them can be undone
+  if (urlPath === '/api/me/changes' && m === 'GET') {
+    if (who.guest) return json(res, 404, { error: 'A guest has no account.' });
+    const { revertable, undoneBy } = await import('../core/revert.mjs');
+    const { shownDetail } = await import('../core/merge-people.mjs');
+    const rows = svc.db.auditQuery({ actor: who.actor, limit: 100, beforeId: Number(new URL(req.url, 'http://x').searchParams.get('before')) || null });
+    const undone = undoneBy(svc.db, rows.map((r) => r.id));
+    return json(res, 200, { log: rows.filter((r) => r.action !== 'auth.signin').map((r) => ({ ...shownDetail(r), canUndo: revertable(svc.db, r, { ...who, role }, undone).ok, undoneBy: undone.get(r.id) || null })),
+      before: rows.length === 100 ? rows.at(-1).id : null });
+  }
+
+  // undo one logged change (core/revert.mjs, which says who may): everyone their own memories, contributors their own
+  // changes to the tree too, admins any
   if (parts[0] === 'revert' && parts[1] && m === 'POST') {
-    if (!atLeast(role, 'contributor')) return json(res, 403, { error: 'Only contributors and admins can undo changes.' });
     const { revert } = await import('../core/revert.mjs');
     const q = new URL(req.url, 'http://x').searchParams;
     const r = revert(svc.db, parts[1], { actor: who.actor, role, dryRun: q.get('dryRun') === '1' });
@@ -820,7 +832,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 401, 'Sign in first.');
     }
     if (urlPath === '/login.html') return send(res, 302, '', { Location: `${BASE}/` });
-    if (LIVE && urlPath.startsWith('/data/')) return await sendData(req, res, urlPath, query.get('thumb'), query.get('face'));
+    if (LIVE && urlPath.startsWith('/data/')) return await sendData(req, res, urlPath, query.get('thumb'), query.get('face'), role);
     return sendFile(req, res, urlPath);
   } catch (e) {
     console.error(e);

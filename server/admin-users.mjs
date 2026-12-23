@@ -7,6 +7,8 @@
 //   POST   users/:id/claim/reject     turn down the person a user said is them
 //   POST   users/:id/reset-sign-in {login}   password and code stop working; answers with a setup code, once
 //   POST   users/:id/disable | enable | reset-code    (reset-code: a new personal code, the older way)
+//   POST   users/:id/make-owner        the owner hands the site to another admin
+//   POST   users/sign-out-everyone     a new key for the sessions (the owner): answers with who needs a new invitation
 //   GET    log?actor&action&entity&entityId&before&limit   the audit log, newest first, with names
 
 import { ROLES } from './auth.mjs';
@@ -16,6 +18,11 @@ import { shownDetail } from '../core/merge-people.mjs';
 export function createUsersApi({ svc, auth, json, readJson, connect = null }) {
   const { db } = svc;
   const actorName = (a) => auth.actorName(a);
+  /** Did they download a backup with the sign-in secrets? With one, a cookie can be made for anybody, until a new key. */
+  const tookBackup = (id) => {
+    const at = db.raw.prepare("SELECT at FROM audit_log WHERE action = 'backup.download' AND actor = ? AND COALESCE(json_extract(detail, '$.noSecrets'), 0) = 0 ORDER BY id DESC LIMIT 1").get(`user:${Number(id)}`)?.at;
+    return Boolean(at && !db.raw.prepare("SELECT 1 FROM audit_log WHERE action = 'user.sign-out-all' AND at > ? LIMIT 1").get(at));
+  };
 
   return async function handle(req, res, seg, q, who) {
     const m = req.method;
@@ -40,7 +47,7 @@ export function createUsersApi({ svc, auth, json, readJson, connect = null }) {
     const body = m === 'POST' || m === 'PATCH' ? await readJson(req).catch(() => ({})) : {};
     const self = (id) => Number(id) === who.userId;
 
-    if (!a && m === 'GET') return json(res, 200, { users: auth.listUsers(), roles: ROLES, me: who, siteUrl: db.setting('site.url') || null });   // siteUrl: where an invitation's link goes
+    if (!a && m === 'GET') return json(res, 200, { users: auth.listUsers(), roles: ROLES, me: { ...who, owner: auth.isOwner(who.userId) }, siteUrl: db.setting('site.url') || null });   // siteUrl: where an invitation's link goes
 
     if (!a && m === 'POST') {
       const { user, code, setupCode, expiresAt } = await auth.addUser({ name: body.name, login: body.login, role: body.role || 'viewer', note: body.note }, who.actor);
@@ -48,9 +55,25 @@ export function createUsersApi({ svc, auth, json, readJson, connect = null }) {
       return json(res, 200, { user, code, setupCode, expiresAt });
     }
 
+    if (a === 'sign-out-everyone' && m === 'POST') {
+      if (!auth.isOwner(who.userId)) return json(res, 403, { error: "Only the site's owner can do that." });
+      const lost = auth.signOutEveryone();
+      db.audit(who.actor, 'user.sign-out-all', 'user', null, { needNewInvitation: lost.map((u) => u.name) });
+      return json(res, 200, { lost }, { 'Set-Cookie': auth.cookieFor(req, who) });
+    }
+
     if (a && /^\d+$/.test(a)) {
       const user = auth.getUser(a);
       if (!user) return json(res, 404, { error: 'No such user.' });
+      // no admin can shut the owner out
+      const shuts = m === 'POST' ? ['disable', 'enable', 'reset-sign-in', 'reset-code'].includes(b) : 'role' in body || 'login' in body;
+      if (shuts && auth.isOwner(a) && !self(a)) return json(res, 403, { error: "This is the site's owner. Only they can change how they sign in." });
+      if (m === 'POST' && b === 'make-owner') {
+        if (!auth.isOwner(who.userId)) return json(res, 403, { error: "Only the site's owner can do that." });
+        const after = auth.setOwner(a);
+        db.audit(who.actor, 'user.owner', 'user', a, { name: after.name });
+        return json(res, 200, { user: after });
+      }
       if (m === 'PATCH') {
         if (self(a) && 'role' in body && body.role !== user.role) return json(res, 400, { error: 'You cannot change your own role. Ask another admin.' });
         if ('person' in body && body.person && !svc.catalog.life(String(body.person))) return json(res, 404, { error: 'There is no such person in the tree.' });
@@ -64,14 +87,14 @@ export function createUsersApi({ svc, auth, json, readJson, connect = null }) {
           after = auth.setPerson(a, body.person ? String(body.person) : null).after;
           db.audit(who.actor, 'user.person', 'user', a, { name: after.name, person: after.person, personName: after.person ? svc.catalog.life(after.person)?.name : null, confirmed: before.claim || null });
         }
-        return json(res, 200, { user: after });
+        return json(res, 200, { user: after, ...(before.role === 'admin' && updated.role !== 'admin' ? { tookBackup: tookBackup(a) } : {}) });
       }
       if (m === 'POST' && (b === 'disable' || b === 'enable')) {
         if (self(a)) return json(res, 400, { error: 'You cannot turn off your own account.' });
         const after = auth.setDisabled(a, b === 'disable');
         db.audit(who.actor, `user.${b}`, 'user', a, { name: after.name });
         if (b === 'disable') connect?.disconnectAll(a, 'turned off', who.actor);
-        return json(res, 200, { user: after });
+        return json(res, 200, { user: after, ...(b === 'disable' ? { tookBackup: tookBackup(a) } : {}) });
       }
       if (m === 'POST' && b === 'claim' && seg[3] === 'reject') {
         const after = auth.setClaim(a, null);

@@ -38,6 +38,18 @@
   alone, with a small number after a sentence that leads to its source. You read it under Admin → Research runs, change it if you like, and
   approve it. Anyone who may edit can also write one by hand. Not about living people, unless someone in the family writes it.
 - **Research lines are called by who they are about**, not by the name of their file.
+- **Your changes**, under your initials: what you did on the site, with **Undo**. Viewers can undo what they did to their own memories and
+  comments; before, only contributors could undo anything.
+- **Nobody else changes your words.** Only who wrote a memory or comment can change it. An admin can still remove it.
+- **The site has an owner**: the first admin. No other admin can turn off that account, take its role or change how it signs in. **Make
+  owner** hands the site to another admin.
+- **The backup downloaded on Admin → Data has no sign-in secrets**, as whoever had it could get in as anybody. The owner can still download one with
+  them. The scheduled backups are as before.
+- **Sign everyone out** (Admin → Users, the owner) makes a new key for the sign-ins, so a lost phone or an old copy of the database is worth
+  nothing. When someone who downloaded a backup with the secrets is turned off, the site says to do this.
+- **Resetting a sign-in and turning an account off also end the calendar link.** It went on showing the family's birthdays.
+- **A photo or file that was removed is only served to admins.** Whoever knew its address could still open it.
+- On a site whose tree is not in the database, contributors no longer see buttons for changes that are then refused.
 
 ## 0.17.0 (2026-12-23)
 
