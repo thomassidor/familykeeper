@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.3 (2026-12-23)
+
+- **A blocked archive no longer ends the task.** When an archive refused a request or answered with made-up data, every task that had used it was
+  stopped, and what they had read elsewhere but not written down yet could not be recorded. The archive is still left alone at once, but the tasks
+  record what they have and go on with their other sources.
+- **The planner no longer makes a lead wait because an archive's requests are used up**, as rounds see to that themselves.
+
 ## 0.20.2 (2026-12-23)
 
 - **Someone who had a child in 1906 is no longer taken for a living person.** Without a birth year or a death of their own, people an import had marked

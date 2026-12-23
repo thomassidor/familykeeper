@@ -150,8 +150,8 @@ test('an empty results page blocks nothing; made-up results still do, but never 
 
   const other = await task('geneteka');
   const r = await callTool(other.db, 'fetch_page', { task_id: other.id, url: decoy });
-  assert.ok(r.isError && r.stop);
-  assert.match(r.text, /likely made-up data/);
+  assert.ok(r.isError && !r.stop);
+  assert.match(r.text, /likely made-up data[\s\S]*go on with the other sources/);
   assert.equal(S.getSource(other.db, 'geneteka').state, 'blocked');
   other.db.close();
 });

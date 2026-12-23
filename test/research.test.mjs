@@ -172,14 +172,15 @@ test('pacing holds when several agents fetch at once, and the per-task limit sto
   db.close();
 });
 
-test('a refusal blocks the source and stops every task that uses it', async () => {
+test('a refusal blocks the source at once; the tasks record what they have and go on elsewhere', async () => {
   const { db } = demo();
   const r = await O.startRound(db, { max: 2 });
   const [a, b] = r.tasks.map((t) => t.id);
-  await assert.rejects(fetchForTask(db, { taskId: a, url: `${base}/refuse` }), (e) => e.stop && /refused/.test(e.message));
+  await assert.rejects(fetchForTask(db, { taskId: a, url: `${base}/refuse` }), (e) => !e.stop && /refused[\s\S]*First record what you have found/.test(e.message));
   assert.equal(S.getSource(db, 'demo-archive').state, 'blocked');
-  assert.equal(O.getTask(db, a).status, 'stopped');
-  assert.equal(O.getTask(db, b).status, 'stopped', 'the other task on the same archive stops too');
+  assert.match((await callTool(db, 'record_note', { task_id: a, kind: 'data_note', text: 'Read before the block.' })).text, /Recorded|Noted/);
+  await assert.rejects(fetchForTask(db, { taskId: b, url: `${base}/record/2` }), /blocked until/, 'nor for the other task');
+  assert.notEqual(O.getTask(db, b).status, 'stopped');
   assert.ok(S.listProposals(db, 'open').some((p) => p.kind === 'source-review' && /refused/.test(p.title)));
   // nothing more reaches the archive
   hits.length = 0;
@@ -197,7 +198,7 @@ test('a page that says "too many requests" or shows a CAPTCHA counts as a refusa
   const form = await callTool(db, 'fetch_page', { task_id: id, url: `${base}/form` });
   assert.ok(!form.isError, 'a page whose scripts mention a CAPTCHA is no refusal');
   const c = await callTool(db, 'fetch_page', { task_id: id, url: `${base}/captcha` });
-  assert.ok(c.isError && c.stop);
+  assert.ok(c.isError && !c.stop, 'the task goes on without this archive');
   assert.equal(S.getSource(db, 'demo-archive').state, 'blocked');
   db.close();
 });
@@ -351,9 +352,10 @@ test('with the browser on, researchers claim each page: limits hold, sign-in sou
   assert.doesNotMatch(f.text, /WARNING/, 'a visited page can be cited');
 
   const blocked = await callTool(db, 'report_block', { task_id: id, url: 'https://owner.example/record/9', what: 'a CAPTCHA' });
-  assert.ok(blocked.stop);
+  assert.ok(!blocked.stop);
   assert.equal(S.getSource(db, 'owner-site').state, 'blocked');
-  assert.equal(O.getTask(db, id).status, 'stopped');
+  assert.match((await callTool(db, 'browser_visit', { task_id: id, url: 'https://owner.example/record/9' })).text, /is blocked/);
+  assert.notEqual(O.getTask(db, id).status, 'stopped');
 
   // the round's prompts name the browser
   const status = await callTool(db, 'research_status', {});

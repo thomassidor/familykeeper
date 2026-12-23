@@ -6,13 +6,13 @@ import sharp from 'sharp';
 import { treeJson } from '../materialize.mjs';
 import { dbVfs } from '../vfs.mjs';
 import { mediaStore } from '../media-store.mjs';
-import { fetchForTask, renderForTask, claimForBrowser, reportRefusal, imageAddress, htmlToText, scriptDataText, titleOf, storeImage, storeWholePage, ToolError, utc } from './fetcher.mjs';
+import { fetchForTask, renderForTask, claimForBrowser, reportRefusal, imageAddress, htmlToText, scriptDataText, titleOf, storeImage, storeWholePage, ToolError, utc, AFTER_BLOCK } from './fetcher.mjs';
 import { policy, personBlocked, agentModel } from './policy.mjs';
 import * as O from './orchestrator.mjs';
 import * as S from './store.mjs';
 import { memoriesFor } from '../memories.mjs';
 import { checkChange, relativeLike } from '../tree-edit.mjs';
-import { PLAN_INPUT, relativeName, missingIn } from './review.mjs';
+import { PLAN_INPUT, PLAN_FIELDS, relativeName, missingIn } from './review.mjs';
 import { agentProblems } from './agents.mjs';
 import { findPages, pageLine } from './pages.mjs';
 import { ONLY_SCHEMA, STEPS_SCHEMA, checkQuestion, answerFor } from './questions.mjs';
@@ -237,12 +237,12 @@ export const researcherTools = [
   },
   {
     name: 'report_block',
-    description: 'Report that a site refused you in the browser (a CAPTCHA, "too many requests", an access-denied or block page). The site is blocked for research and the tasks using it are stopped. Do not retry or work around it.',
+    description: 'Report that a site refused you in the browser (a CAPTCHA, "too many requests", an access-denied or block page). The site is blocked for research; your task goes on without it. Do not retry or work around it.',
     input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, url: { type: 'string' }, what: { type: 'string', description: 'What the page showed.' } }, required: ['task_id', 'url', 'what'] },
     run(db, { task_id, url, what }) {
       const t = activeTask(db, task_id);
       const r = reportRefusal(db, { taskId: t.id, url, what });
-      return { text: `${r.source.name} is blocked until ${r.until.slice(0, 16).replace('T', ' ')} UTC. Call finish_task now with what you found.`, stop: true };
+      return { text: `${r.source.name} is blocked until ${utc(r.until)}. ${AFTER_BLOCK}` };
     },
   },
   {
@@ -496,7 +496,7 @@ export const researcherTools = [
     name: 'finish_task',
     description: 'End the task: whether the lead\'s question was answered (outcome), what was found in 2–4 sentences, and the open questions as specific next steps, each with the archive or site it needs by name (the most useful first; only a few become new leads). Everything recorded becomes the research group, checked and stored. Call it also when a tool says the task is stopped.',
     input: { type: 'object', properties: { task_id: { type: 'integer', description: T },
-      outcome: { type: 'string', enum: O.OUTCOMES, description: 'answered: the lead\'s question is settled by records; partial: some of it is; not-found: the sources were searched and do not have it; blocked: what is left needs the owner (a sign-in, a paid record, family knowledge).' },
+      outcome: { type: 'string', enum: O.OUTCOMES, description: 'answered: the lead\'s question is settled by records; partial: some of it is; not-found: the sources were searched and do not have it; blocked: what is left needs the owner (a sign-in, a paid record, family knowledge). An archive whose requests are used up, or that refused you, is partial: a later round goes on with it.' },
       summary: { type: 'string' }, open_questions: { type: 'array', items: { type: 'string' } }, report: { type: 'string', description: 'Optional longer notes (Markdown).' } }, required: ['task_id', 'outcome', 'summary'] },
     run(db, { task_id, summary, outcome = null, open_questions = [], report = '' }) {
       const t = O.getTask(db, Number(task_id));
@@ -655,7 +655,7 @@ const driverTools = [
         const { tidyBrief, planParts, PLAN_PART_CHARS } = await import('./review.mjs');
         const b = tidyBrief(db), parts = planParts(b.text, PLAN_PART_CHARS, PLAN_PART_CHARS - b.system.length), n = parts.length, i = Math.trunc(Number(part)) || 1;
         if (i < 1 || i > n) throw new ToolError(`The plan has ${n} part(s).`);
-        return { text: `${i === 1 ? `# Putting the plan in order\n\n${b.system}\n\nCall propose_plan once, with tidy: true, after reading all of the plan. Do not fetch or research anything.\n\n` : ''}## The plan (part ${i} of ${n})\n\n${parts[i - 1]}${i < n ? `\n\n(Read part ${i + 1} with plan_round, tidy: true, part ${i + 1}, before you answer.)` : ''}` };
+        return { text: `${i === 1 ? `# Putting the plan in order\n\n${b.system}\n\nCall propose_plan once, with tidy: true, after reading all of the plan. ${PLAN_FIELDS} Do not fetch or research anything.\n\n` : ''}## The plan (part ${i} of ${n})\n\n${parts[i - 1]}${i < n ? `\n\n(Read part ${i + 1} with plan_round, tidy: true, part ${i + 1}, before you answer.)` : ''}` };
       }
       const r = roundOf(db, round_id);
       if (!r) throw new ToolError('No finished round.');
@@ -665,7 +665,7 @@ const driverTools = [
       const parts = planParts(b.text, PLAN_PART_CHARS, PLAN_PART_CHARS - b.system.length), n = parts.length, i = Math.trunc(Number(part)) || 1;
       if (i < 1 || i > n) throw new ToolError(`The material of round ${r.id} has ${n} part(s).`);
       const more = i < n ? `\n\n(Part ${i} of ${n}. Read part ${i + 1} with plan_round, round_id ${r.id}, part ${i + 1}, before you answer.)` : '';
-      const head = i === 1 ? `# Planning after round ${r.id}\n\n${b.system}\n\nCall propose_plan once, with round_id ${r.id}, after reading all of the material${n > 1 ? ` (${n} parts)` : ''}. Do not fetch or research anything.\n\n## The material${n > 1 ? ` (part 1 of ${n})` : ''}\n\n` : `## The material of round ${r.id} (part ${i} of ${n})\n\n`;
+      const head = i === 1 ? `# Planning after round ${r.id}\n\n${b.system}\n\nCall propose_plan once, with round_id ${r.id}, after reading all of the material${n > 1 ? ` (${n} parts)` : ''}. ${PLAN_FIELDS} Do not fetch or research anything.\n\n## The material${n > 1 ? ` (part 1 of ${n})` : ''}\n\n` : `## The material of round ${r.id} (part ${i} of ${n})\n\n`;
       return { text: `${head}${parts[i - 1]}${more}` };
     },
   },
