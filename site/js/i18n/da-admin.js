@@ -993,7 +993,7 @@ export default {
   'This is not Claude.': 'Dette er ikke Claude.',
   'Allow it only if you started this sign-in yourself, from an app you trust.': 'Tillad den kun, hvis du selv startede dette log ind fra en app, du stoler på.',
   'Allowed, it may:': 'Tilladt må den:',
-  "It works in your name, and every change it makes shows in the change log as an agent's. Research findings still wait for you to review them. Disconnect it any time on Admin → Users.": 'Den arbejder i dit navn, og alle dens ændringer står i ændringsloggen som en agents. Forskningens fund venter stadig på, at du gennemgår dem. Afbryd forbindelsen når som helst under Administration → Brugere.',
+  "It works in your name, and every change it makes shows in the change log as an agent's. Research findings still wait for you to review them. It has to be allowed again after a year. Disconnect it any time on Admin → Users.": 'Den arbejder i dit navn, og alle dens ændringer står i ændringsloggen som en agents. Forskningens fund venter stadig på, at du gennemgår dem. Den skal tillades igen efter et år. Afbryd forbindelsen når som helst under Administration → Brugere.',
   'Allow': 'Tillad',
   'Decline': 'Afvis',
   'Allowed. Going back to the app…': 'Tilladt. Går tilbage til appen…',

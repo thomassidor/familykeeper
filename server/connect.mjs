@@ -7,8 +7,9 @@
 // /oauth/authorize. Signed in or not, they go on to Admin → Connect (/#/admin/connect/<id>, the sign-in
 // page first), where an admin sees which app it is and where it goes back to, and allows or declines it.
 // Only admins can connect an app, and an app acts for the admin who allowed it: it stops working when that
-// admin is no longer one, is turned off, or has their sign-in reset (revokeAll). Admin → Users lists the
-// connected apps, each with a button that disconnects it.
+// admin is no longer one, is turned off, or has their sign-in reset (revokeAll), and a year after it was
+// allowed (GRANT_DAYS), however much it is used. Admin → Users lists the connected apps, each with a button
+// that disconnects it.
 //
 //   GET    /api/admin/connect/:id          the waiting request, as the page shows it
 //   POST   /api/admin/connect/:id  {allow} answers it: { redirect }, where the browser goes next
@@ -20,6 +21,8 @@ import { researchMcp } from '../core/research/mcp.mjs';
 
 const SCOPE = 'research';
 const SCOPES = { [SCOPE]: 'Read the whole tree, living people included, and run research: fetch archive pages within their limits and record findings, notes and questions for an admin to review.' };
+// an app is allowed for a year at most, then an admin allows it again
+const GRANT_DAYS = 365;
 const CLAUDE_CODE = 'https://claude.ai/oauth/claude-code-client-metadata';
 const ours = (p) => p === '/mcp' || p.startsWith('/oauth/') || p.startsWith('/.well-known/oauth-');
 
@@ -45,7 +48,7 @@ export function createConnect({ svc, auth, trustProxy, version, json, readJson, 
   function oauthFor(issuer) {
     if (made.issuer === issuer) return made.oauth;
     const oauth = createOAuth(db.raw, {
-      issuer, resourceName: db.setting('site.title') || 'familykeeper', scopes: SCOPES, trustProxy,
+      issuer, resourceName: db.setting('site.title') || 'familykeeper', scopes: SCOPES, trustProxy, grantDays: GRANT_DAYS,
       onAuthorize: (req, res, request) => {
         const who = auth.principalFromRequest(req);
         const page = `/#/admin/connect/${encodeURIComponent(request.id)}`;

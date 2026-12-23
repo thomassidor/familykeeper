@@ -12,10 +12,10 @@ import { createAuth } from '../server/auth.mjs';
 import { startServer, tmpdir } from './helpers.mjs';
 
 const CALLBACK = 'https://claude.ai/api/mcp/auth_callback';
-let server, base, codes;
+let server, base, codes, dbFile;
 
 before(async () => {
-  const dbFile = path.join(tmpdir('connect'), 'demo.fkdb');
+  dbFile = path.join(tmpdir('connect'), 'demo.fkdb');
   const db = openDb(dbFile);
   loadDemo(db);
   const auth = createAuth(db);
@@ -63,7 +63,7 @@ async function connect(cookie, { allow = true, name = 'Claude' } = {}) {
   if (!allow) return { error: back.searchParams.get('error') };
   const tok = await req('/oauth/token', { method: 'POST', form: { grant_type: 'authorization_code', code: back.searchParams.get('code'), redirect_uri: CALLBACK, client_id: client.client_id, code_verifier: verifier, resource: `${base}/mcp` } });
   assert.equal(tok.status, 200);
-  return tok.json();
+  return { ...await tok.json(), client_id: client.client_id };
 }
 
 test('off until research.remote is on: no /mcp, no OAuth; Admin → Users says how to turn it on', async () => {
@@ -141,6 +141,29 @@ test('declined: Claude gets access_denied; an expired or answered request says s
   const r = await admin(ada, '/api/admin/connect/nothing-like-this');
   assert.equal(r.status, 404);
   assert.match((await r.json()).error, /expired|answered/);
+});
+
+test('an app is allowed for a year at most, however often it renews its access', async () => {
+  const ada = await signIn(codes.ada);
+  const refresh = (t) => req('/oauth/token', { method: 'POST', form: { grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: t.client_id, resource: `${base}/mcp` } });
+  const t = await connect(ada);
+  const app = (await (await admin(ada, '/api/admin/connections')).json()).apps[0];
+  const allowed = (days) => {
+    const db = openDb(dbFile);
+    db.raw.prepare('UPDATE oauth_grants SET created_at = ? WHERE id = ?').run(new Date(Date.now() - days * 864e5).toISOString(), app.id);
+    db.close();
+  };
+  allowed(364);
+  const r = await refresh(t);
+  assert.equal(r.status, 200);
+  const t2 = { ...await r.json(), client_id: t.client_id };
+  assert.equal((await rpc(t2.access_token, 'tools/list')).status, 200);
+  allowed(366);
+  const late = await refresh(t2);
+  assert.equal(late.status, 400);
+  assert.equal((await late.json()).error, 'invalid_grant');
+  assert.equal((await rpc(t2.access_token, 'tools/list')).status, 401);
+  assert.equal((await (await admin(ada, '/api/admin/connections')).json()).apps.length, 0);
 });
 
 test('an app stops working when its admin is no longer one; a reset sign-in ends their apps', async () => {
