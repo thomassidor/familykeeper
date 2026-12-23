@@ -190,8 +190,8 @@ familykeeper config set research.remote 1
   name `familykeeper`: the agents' tools are named after it.
 
 Claude sends you to the site, where you sign in and allow the app. Only admins can, and the page says which app it is. The app can read the
-whole tree, living people included, and works in the name of the admin who allowed it. It stops when that admin is no longer one, is turned off, or gets a new password. **Admin → Users**
-lists the connected apps; Disconnect ends one at once.
+whole tree, living people included, and works in the name of the admin who allowed it. It stops when that admin is no longer one, is turned off, or gets a new password, and a year
+after it was allowed: connect it again then. **Admin → Users** lists the connected apps; Disconnect ends one at once.
 
 How a round runs depends on the app:
 

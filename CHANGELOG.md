@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+No database change.
+
+- **An app connected for research has to be allowed again after a year**, however much it is used. Before, access in use had no end.
+- **keeperkit 0.11.0**: an app that asks only for access this site doesn't have is refused (`invalid_scope`) instead of being shown to an
+  admin, and one request to `/mcp` holds at most 100 messages, of which 4 run at a time. Signing in works as before.
+
 ## 0.15.0 (2026-12-23)
 
 No database change. The researchers' instructions change, but not their tools: installed agents keep working.

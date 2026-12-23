@@ -31,7 +31,7 @@ export async function renderAdminConnect(app, id) {
     ${known ? '' : html`<p class="notice warn"><strong>${t('This is not Claude.')}</strong> ${t('Allow it only if you started this sign-in yourself, from an app you trust.')}</p>`}
     <p>${t('Allowed, it may:')}</p>
     <ul>${r.scopes.map((s) => html`<li>${t(s.description)}</li>`)}</ul>
-    <p class="muted">${t('It works in your name, and every change it makes shows in the change log as an agent\'s. Research findings still wait for you to review them. Disconnect it any time on Admin → Users.')}</p>
+    <p class="muted">${t('It works in your name, and every change it makes shows in the change log as an agent\'s. Research findings still wait for you to review them. It has to be allowed again after a year. Disconnect it any time on Admin → Users.')}</p>
     <p class="cn-actions"><button type="button" class="btn btn-primary" data-allow>${t('Allow')}</button> <button type="button" class="btn" data-deny>${t('Decline')}</button></p>
     <p class="cn-out" aria-live="polite"></p></section>
   </section>`);

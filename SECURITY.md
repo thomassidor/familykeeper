@@ -39,7 +39,7 @@ details, research notes. Treat a running instance like any other private web app
   addresses, logins and sites marked off limits, and keep to each archive's rate limits.
 - **Claude from outside** (`research.remote`, off by default) signs in with OAuth. An admin allows each app on a page that says which app it
   is, and it can only use the research tools: it reads the whole tree, living people included, and records findings. It stops when that admin is no longer an admin, is turned off, or
-  gets a new password; **Admin → Users** disconnects it at once.
+  gets a new password, and after a year at most, when an admin has to allow it again; **Admin → Users** disconnects it at once.
 - **What leaves the server** when an admin asks Claude about photos or places is listed in
   [docs/photo-dating.md](docs/photo-dating.md#connecting-claude).
 - **The public demo** (`familykeeper demo`) lets anyone in as a guest, who is not an account: a cookie that only that
