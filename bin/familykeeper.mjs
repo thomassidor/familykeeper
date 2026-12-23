@@ -121,7 +121,7 @@ import { cliActor as actorFor } from '../core/research/agents.mjs';
 const argv = process.argv.slice(2);
 const flags = new Set(argv.filter((a) => a.startsWith('--')));
 const VALUE_FLAGS = ['--undo', '--base', '--trust-proxy', '--user', '--take', '--db', '--port', '--host', '--out', '--born-before', '--limit', '--key', '--people', '--note', '--group', '--into',
-  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--login', '--as', '--of', '--by', '--family', '--scope', '--kind', '--to-dir', '--keep'];
+  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--login', '--as', '--of', '--by', '--family', '--scope', '--kind', '--to-dir', '--keep', '--transcripts', '--tasks'];
 const words = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && VALUE_FLAGS.includes(argv[i - 1])));
 const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : null; };
 // who the change log names for a change made here: "Command line", or with --by <name> that name; a
@@ -439,8 +439,16 @@ switch (cmd) {
 
   case 'research': {
     const W = await import('../core/research/workspace.mjs');
-    const d = await db();
     const [sub, a] = rest;
+    if (sub === 'usage' && flags.has('--report')) {
+      // for a round on a site online: what the transcripts here say, for its record_usage tool. Opens no database.
+      const U = await import('../core/research/usage.mjs');
+      const tasks = opt('tasks')?.split(',').map(Number).filter(Boolean) || null;
+      if (!tasks?.length) throw new Error('usage: familykeeper research usage --report --tasks 12,13 [--transcripts <dir>]');
+      console.log(JSON.stringify(U.usageReport(opt('transcripts') || U.claudeProjectDir(), { tasks })));
+      break;
+    }
+    const d = await db();
     if (sub === 'list') {
       const { dbVfs } = await import('../core/vfs.mjs');
       const vfs = dbVfs(d);
@@ -458,7 +466,7 @@ switch (cmd) {
       await change(() => W.researchImport(d, a, { group: opt('group'), dryRun, force }), 'the research group');
     } else if (sub) {
       await researchCommand(d, rest);
-    } else throw new Error('usage: familykeeper research list | brief | import | status | round | tasks | task | stop | close-round | verify | review | plan | lead | sources | source | queue | approve | reject | crosscheck | opinions | readings | confirm | pause | resume | mode | requests');
+    } else throw new Error('usage: familykeeper research list | brief | import | status | round | tasks | task | stop | close-round | verify | review | plan | lead | sources | source | queue | approve | reject | crosscheck | opinions | readings | confirm | pages | schedule | pause | resume | mode | requests');
     break;
   }
 
@@ -761,7 +769,8 @@ async function researchCommand(d, [sub, a, b, ...more]) {
       return;
     }
     case 'sources': {
-      for (const s of S.listSources(d)) console.log(`${s.id.padEnd(20)} ${s.access.padEnd(9)} ${s.state.padEnd(8)}${s.blocked_until ? ` until ${s.blocked_until.slice(0, 16)}` : ''}\n  ${s.domains.join(', ')}\n  ${S.rulesText(s, { browser: policy(d).browser })}`);
+      const tips = new Map(O.overview(d).sources.filter((s) => s.testQueries?.length).map((s) => [s.id, s.testQueries]));
+      for (const s of S.listSources(d)) console.log(`${s.id.padEnd(20)} ${s.access.padEnd(9)} ${s.state.padEnd(8)}${s.blocked_until ? ` until ${s.blocked_until.slice(0, 16)}` : ''}\n  ${s.domains.join(', ')}\n  ${S.rulesText(s, { browser: policy(d).browser })}${(tips.get(s.id) || []).map((q) => `\n  it needs a test query; one it answered before: --canary-url "${q.url}" --canary-match ${q.mustMatch[0]}`).join('')}`);
       return;
     }
     case 'pack': {
@@ -810,6 +819,20 @@ async function researchCommand(d, [sub, a, b, ...more]) {
       console.log(`\n${reportText(opinionReport(d, { past: flags.has('--past') }))}`);
       return;
     }
+    case 'pages': {
+      // research pages <words>: which pages of which books are read already
+      const { findPages, pageLine } = await import('../core/research/pages.mjs');
+      const find = [a, b, ...more].filter(Boolean).join(' ');
+      if (!find) throw new Error('usage: familykeeper research pages <a parish, a year, a book number, a surname …>');
+      const { n, hits } = findPages(d, find);
+      console.log(n ? `${hits.map(pageLine).join('\n')}\n${n} note(s)${n > hits.length ? `, the ${hits.length} newest shown` : ''}.` : `Nothing noted with "${find}".`);
+      return;
+    }
+    case 'schedule': {
+      // the instructions to give a scheduled task of the Claude app, or: claude -p "$(familykeeper research schedule)"
+      console.log(O.overview(d).schedulePrompt);
+      return;
+    }
     case 'agents': {
       const { installAgents, agentsDir } = await import('../core/research/agents.mjs');
       const files = installAgents(agentsDir());
@@ -832,6 +855,12 @@ async function researchCommand(d, [sub, a, b, ...more]) {
     }
     case 'confirm': {
       const list = O.unconfirmed(d);
+      if (flags.has('--all')) {
+        const r = O.confirmDecisions(d, list.map((p) => p.id), { by: actor });
+        for (const x of r.left) console.log(`#${x.id} left: ${x.why}`);
+        console.log(`${r.done.length} decision(s) confirmed.`);
+        return;
+      }
       if (!a) {
         if (!list.length) console.log('No decision by an agent waits for your confirmation.');
         for (const p of list) console.log(`#${p.id}  ${p.kind.padEnd(13)} ${p.state} by ${p.decided_by}  ${p.title}${p.payload?.applied?.lines?.length ? `\n    ${p.payload.applied.lines.join('\n    ')}` : ''}`);
@@ -842,6 +871,13 @@ async function researchCommand(d, [sub, a, b, ...more]) {
       return;
     }
     case 'approve': case 'reject': {
+      if (sub === 'approve' && flags.has('--certain')) {
+        const r = O.decideCertain(d, { by: actor, dryRun });
+        for (const x of r.done) console.log(`#${x.id}  ${x.title}${x.lines.length ? `\n${x.lines.map((l) => `    ${l}`).join('\n')}` : ''}`);
+        for (const x of r.left) console.log(`#${x.id}  left: ${x.why}  ${x.title}`);
+        console.log(`${r.done.length} tree fix(es) the rules are certain of ${dryRun ? 'would be approved. Dry run: nothing stored.' : 'approved.'}`);
+        return;
+      }
       const { changeFromPairs } = await import('../core/tree-edit.mjs');
       const pairs = [b, ...more].filter(Boolean);
       const change = pairs.length ? changeFromPairs(pairs) : null;

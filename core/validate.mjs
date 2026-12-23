@@ -35,6 +35,7 @@ const researchGroup = z.looseObject({
   openQuestions: z.array(z.any()).optional(),
   duplicatesInTree: z.array(z.looseObject({ ids: z.array(z.string()).optional(), note: z.string().optional() })).optional(),
   searchedWithoutResult: z.array(z.any()).optional(),
+  pagesRead: z.array(z.looseObject({ source: z.string().optional(), book: z.string(), pages: z.string().optional(), names: z.array(z.any()).optional() })).optional(),
 });
 const CORRECTION_OPS = ['date', 'removeChild', 'merge', 'name', 'otherName', 'place'];
 const corrections = z.looseObject({

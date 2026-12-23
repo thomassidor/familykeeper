@@ -12,6 +12,8 @@
 //   unconfirmed(db)       tree fixes and findings an agent decided, until the owner confirms them
 //                         (confirmDecision): an agent's yes is recorded as one, never as the owner's
 //                         or puts them back in the queue (reopenDecision)
+//   decideCertain(db, …)  the owner approves the tree fixes the plain rules are certain of, in one go
+//   tidyDue(db)           is it time for the planner to go through the whole plan?
 //                         (what needs no decision any more, crosscheck.mjs takes off the queue)
 //                         (each tree fix keeps the plain rules' opinion on it, opinion.mjs, which decides nothing)
 //   reapStale(db)         end tasks whose agent stopped calling tools, so their round can close
@@ -30,6 +32,9 @@ import { daySpend } from './usage.mjs';
 import { isAgentActor } from './agents.mjs';
 import { afterRound, crossChecked } from './crosscheck.mjs';
 import { refreshOpinions } from './opinion.mjs';
+import { pagesFor, pageLine, surnamesFor } from './pages.mjs';
+import { needsTestQuery, testQueries } from './test-query.mjs';
+import { schedulePrompt } from './schedule.mjs';
 
 const now = () => new Date().toISOString();
 const today = () => now().slice(0, 10);
@@ -198,7 +203,11 @@ what an earlier research group found.
 ${x.told.length ? `## What the owner told us\n\nFamily knowledge: a lead to check in the records, not a source to cite.\n\n${x.told.join('\n')}\n\n` : ''}## Already read (do not repeat these searches)
 
 ${x.read.join('\n') || '- nothing recorded yet'}
+${x.pages.length ? `
+Pages of these archives read for other people. Read one again only for what it does not say here:
 
+${x.pages.join('\n')}
+` : ''}
 ## Sources for this lead and their limits (enforced by the tools)
 
 ${x.sources.join('\n') || '- none registered: any site you open gets cautious limits (one request every 10 s, 30 per task)'}
@@ -215,6 +224,10 @@ ${x.sources.join('\n') || '- none registered: any site you open gets cautious li
 - Every image and page you read stays in your context, and the whole context is read again on every turn.
   Keep an image you have read already (or a crop of it) with fetch_image \`view: "none"\`; for a quick
   look at a page's layout use \`view: "small"\`, then crop the entry you need.
+- Before you read a book page by page, ask find_pages what is read of it already. Afterwards note what you read
+  with record_pages (the book, the pages, the years), whether or not it had what you looked for, so nobody
+  reads it again for somebody else.${x.surnames.length ? ` Note on it each entry you pass that names one of this family's surnames, also
+  when it is not the person you look for: ${x.surnames.join(', ')}.` : ''}
 - Web search finds pages, indexes, transcriptions and other researchers' work; open what you use with
   fetch_page${x.browser ? ' (or browser_visit and the browser)' : ''} so it can be cited.
 ${x.browser ? `
@@ -274,6 +287,8 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
    finding with a note asking to disregard it. After finish_task nothing can be changed.
 9. End with finish_task: the outcome (answered, partial, not-found or blocked), a 2–4 sentence summary,
    and the open questions as specific next steps, the most useful first (only a few become new leads).
+   An open question is one that records can answer and that names where to look. What the owner has to decide or do
+   is none: a correction goes in \`change\` of its finding, a double person in a data_note, the rest in ask_owner.
 ${x.dropped}
 ## Finding fields (record_finding)
 
@@ -307,7 +322,8 @@ export function writeBrief(db, { taskId, lead, group, runner = 'claude-code' }) 
   const familyNotes = (brief.match(/## Useful public sources[^\n]*\n([\s\S]*?)(?=\n## |$)/)?.[1] || '').trim();
   const exceptions = pol.exceptions.length ? `\n   Exceptions, from historical records only (never present-day details): ${pol.exceptions.map((e) => `\`${e.person}\`${e.note ? ` (${e.note})` : ''}`).join(', ')}.` : '';
   const dropped = pol.droppedTopics.length ? `10. The owner asked not to pursue: ${pol.droppedTopics.join('; ')}.\n` : '';
-  return TEMPLATE({ task: taskId, lead, group, area, people, read: alreadyRead(tree, lead.people || [], vfs, lead.from), sources, pol, browser, exceptions, dropped, familyNotes, told: ownerWords(db, lead) });
+  const usable = S.leadSources(db, lead.id).map((id) => S.getSource(db, id)).filter(Boolean);
+  return TEMPLATE({ task: taskId, lead, group, area, people, pages: pagesFor(db, lead, usable, { skip: lead.from || null }).map(pageLine), surnames: surnamesFor(db, lead, tree), read: alreadyRead(tree, lead.people || [], vfs, lead.from), sources, pol, browser, exceptions, dropped, familyNotes, told: ownerWords(db, lead) });
 }
 
 // ---------- rounds ----------
@@ -334,9 +350,11 @@ export function reapStale(db, { now: at = Date.now() } = {}) {
   return out;
 }
 
-export async function startRound(db, { runner = 'claude-code', trigger = 'manual', max = null, actor = 'cli', fetchImpl } = {}) {
+export async function startRound(db, { runner = 'claude-code', trigger = 'manual', max = null, actor = 'cli', fetchImpl, planUsed = null } = {}) {
   const pol = policy(db);
   if (pol.paused) throw new OrchestratorError('Research is paused. Resume it on Admin → Research or with: familykeeper research resume');
+  if (trigger === 'schedule' && pol.mode === 'manual') throw new OrchestratorError('No round is started by a schedule in manual mode: there an admin starts each one. Change the mode on Admin → Research.');
+  if (pol.planLimitPercent && planUsed != null && planUsed >= pol.planLimitPercent) throw new OrchestratorError(`No round now: ${planUsed}% of the Claude plan's usage limit is used, and rounds stop at ${pol.planLimitPercent}% (research.planLimitPercent).`);
   reapStale(db);
   const open = runningRound(db);
   if (open) throw new OrchestratorError(`Round ${open.id} is still running. Finish or stop its tasks first (familykeeper research close-round).`);
@@ -344,7 +362,7 @@ export async function startRound(db, { runner = 'claude-code', trigger = 'manual
   // test queries for blocked sources whose block has run out
   const checks = [];
   for (const s of S.listSources(db)) {
-    if (s.state === 'blocked' && s.canary?.url && s.blocked_until && Date.parse(s.blocked_until) <= Date.now()) checks.push({ source: s.id, ...(await runCanary(db, s, { fetchImpl })) });
+    if (s.state === 'blocked' && s.canary?.url && !(Date.parse(s.blocked_until) > Date.now())) checks.push({ source: s.id, ...(await runCanary(db, s, { fetchImpl })) });
   }
 
   const { take, skipped, budget } = selectLeads(db, { max, runner });
@@ -398,6 +416,8 @@ function reportMd(group, summary, s, extra) {
     }
     lines.push('');
   }
+  const pages = s.filter((r) => r.kind === 'pages');
+  if (pages.length) { lines.push('## Pages read', ''); for (const r of pages) lines.push(pageLine({ read: true, group, ...r.payload, names: r.payload.names || [] })); lines.push(''); }
   const none = s.filter((r) => r.kind === 'no_result');
   if (none.length) { lines.push('## Searched without result', ''); for (const r of none) lines.push(`- ${[r.payload.source, r.payload.query, r.payload.note].filter(Boolean).join(' · ')}`); lines.push(''); }
   const back = s.filter((r) => r.kind === 'withdrawn');
@@ -466,6 +486,8 @@ export function finishTask(db, taskId, { summary = '', openQuestions = [], repor
       duplicatesInTree: notes('data_note').map(({ kind, ...d }) => d),
       searchedWithoutResult: s.filter((r) => r.kind === 'no_result').map((r) => r.payload),
     };
+    const pagesRead = s.filter((r) => r.kind === 'pages').map((r) => r.payload);
+    if (pagesRead.length) json.pagesRead = pagesRead;
     // what the researcher took back, and why (what it said stays in the task's own record)
     const withdrawn = s.filter((r) => r.kind === 'withdrawn').map(({ payload: { id, was, title, person, reason } }) => ({ id, was, title, ...(person ? { person } : {}), reason }));
     if (withdrawn.length) json.withdrawn = withdrawn;
@@ -569,9 +591,11 @@ export const leadIdOf = (p) => `${p.payload?.from || 'lead'}-q${p.id}`;
 /** What approving a proposal does to the plan. */
 export function applyProposal(db, p, by) {
   const x = p.payload || {};
-  if (p.kind === 'lead-state' && x.lead && S.getLead(db, x.lead)) S.setLeadState(db, x.lead, x.state, { waitUntil: x.waitUntil || null, note: `approved by ${by}` });
+  if (p.kind === 'lead-state' && x.sameAs && S.getLead(db, x.lead) && S.getLead(db, x.sameAs)) S.mergeLead(db, x.lead, x.sameAs);
+  else if (p.kind === 'lead-order') { for (const o of x.order || []) if (S.getLead(db, o.lead)) S.setLeadPriority(db, o.lead, o.to); }
+  else if (p.kind === 'lead-state' && x.lead && S.getLead(db, x.lead)) S.setLeadState(db, x.lead, x.state, { waitUntil: x.waitUntil || null, note: `approved by ${by}` });
   if (p.kind === 'new-lead' && x.area && S.getArea(db, x.area)) {
-    S.upsertLead(db, x.area, { id: leadIdOf(p), title: x.title, state: 'ready', priority: 3, why: x.why, from: x.from, people: x.people || [], ...(x.where ? { where: x.where } : {}) }, 999);
+    S.upsertLead(db, x.area, { id: leadIdOf(p), title: x.title, state: 'ready', priority: [1, 2, 3].includes(x.priority) ? x.priority : 3, why: x.why, from: x.from, people: x.people || [], ...(x.where ? { where: x.where } : {}) }, 999);
   }
   // tree-fix: decide() makes its change in the tree (applyTreeFix)
 }
@@ -683,6 +707,45 @@ export function confirmDecision(db, proposalId, { by, note = null }) {
   return S.getProposal(db, p.id);
 }
 
+/**
+ * The owner approves, in one go, the tree fixes the plain rules are certain of (opinion.mjs): those of `ids` (what the
+ * page showed them), or all. Each is judged again right before, and made as if approved on its own; one that is no
+ * longer certain, or that the tree refuses, stays in the queue. Returns { done: [{ id, title, lines }], left: [{ id, title, why }] }.
+ */
+export function decideCertain(db, { by, ids = null, dryRun = false } = {}) {
+  if (isAgentActor(by) && !dryRun) throw new OrchestratorError('Only the owner approves tree fixes together: on the admin page, or with the command line run by a person.');
+  // strict: an opinion that cannot be worked out again must not stand in for one
+  refreshOpinions(db, { strict: true });
+  const want = ids && new Set(ids.map(Number));
+  const done = [], left = [];
+  for (const { id, title } of S.listProposals(db, 'open').filter((p) => p.kind === 'tree-fix' && (want ? want.has(p.id) : p.payload?.opinion?.sure)).reverse()) {
+    refreshOpinions(db, { id, strict: true });   // the one before may have changed this person
+    if (!S.getProposal(db, id).payload?.opinion?.sure) { left.push({ id, title, why: 'the rules are not certain of it' }); continue; }
+    try {
+      const r = decide(db, id, true, { by, dryRun, note: dryRun ? null : 'approved with the others the rules are certain of' });
+      done.push({ id, title, lines: r.applied?.lines || [] });
+    } catch (e) { if (!(e instanceof OrchestratorError)) throw e; left.push({ id, title, why: e.message }); }
+  }
+  return { done, left };
+}
+
+/** The owner confirms several decisions of an agent at once. Returns { done: [id], left: [{ id, why }] }. */
+export function confirmDecisions(db, ids, { by }) {
+  const done = [], left = [];
+  for (const id of ids.map(Number)) {
+    try { confirmDecision(db, id, { by }); done.push(id); } catch (e) { if (!(e instanceof OrchestratorError)) throw e; left.push({ id, why: e.message }); }
+  }
+  return { done, left };
+}
+
+/** Is it time for the planner to go through the whole plan: research.tidyEveryRounds rounds since it last did (or since the start)? */
+export function tidyDue(db, { counting = 0 } = {}) {
+  const every = policy(db).tidyEveryRounds;
+  if (!every) return false;
+  const last = db.raw.prepare("SELECT MAX(at) at FROM research_events WHERE kind = 'tidy'").get().at || '';
+  return db.raw.prepare("SELECT COUNT(*) n FROM research_rounds WHERE status = 'done' AND started_at > ?").get(last).n + counting >= every;
+}
+
 /** The owner decides themselves what an agent decided: back to the queue. Not once the tree was changed (undo that in the change log). */
 export function reopenDecision(db, proposalId, { by }) {
   if (isAgentActor(by)) throw new OrchestratorError('Only the owner takes back a decision an agent made.');
@@ -723,7 +786,10 @@ export function overview(db) {
   const counts = leads.reduce((m, l) => ((m[l.state] = (m[l.state] || 0) + 1), m), {});
   const round = runningRound(db);
   const { take, skipped, budget } = selectLeads(db);
+  let tree = null;
+  const suggested = (s) => (needsTestQuery(s) ? { testQueries: testQueries(db, s, { tree: (tree ||= JSON.parse(treeJson(db).json)) }) } : {});
   return {
+    schedulePrompt: schedulePrompt({ site: db.setting('research.remote') === '1' ? String(db.setting('site.url') || '').replace(/\/$/, '') || null : null }),
     paused: pol.paused, mode: pol.mode, budget: pol.budget, requests: budget, spend: daySpend(db),
     unconfirmed: unconfirmed(db).map((p) => ({ id: p.id, kind: p.kind, title: p.title, state: p.state, decided_by: p.decided_by, decided_at: p.decided_at, payload: p.payload })),
     crosschecked: crossChecked(db),
@@ -735,7 +801,7 @@ export function overview(db) {
       requests: db.raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE task_id = ?').get(t.id).n, recorded: db.raw.prepare("SELECT COUNT(*) n FROM research_staging WHERE task_id = ? AND kind = 'finding'").get(t.id).n })) },
     rounds: db.raw.prepare('SELECT id, started_at, ended_at, status, runner, trigger, report_md FROM research_rounds ORDER BY id DESC LIMIT 10').all(),
     proposals: S.listProposals(db, 'open').map((p) => (p.payload?.change ? { ...p, changeText: describeChange(p.payload.change) } : p)),
-    sources: S.listSources(db).map((s) => ({ ...s, rules: S.rulesText(s, { browser: pol.browser }), unavailable: sourceUnavailable(db, s, true, pol.browser),
+    sources: S.listSources(db).map((s) => ({ ...s, rules: S.rulesText(s, { browser: pol.browser }), unavailable: sourceUnavailable(db, s, true, pol.browser), ...suggested(s),
       ...(({ used, left, freeAt }) => ({ requestsToday: used, requestsLeft: left, freeAt: left ? null : freeAt(1) }))(requestUse(db, { sourceId: s.id, limit: s.policy.dailyCap })) })),
     events: S.listEvents(db, 30),
   };

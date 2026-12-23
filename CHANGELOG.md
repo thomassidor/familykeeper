@@ -2,8 +2,23 @@
 
 ## Unreleased
 
-No database change.
+No database change. The research agents have new tools: run `familykeeper research agents` again, and start a new session.
 
+- **The research plan keeps itself in order.** The planner gives leads a priority, merges leads that ask the same, and moves
+  what only you can decide out of the rounds' way. Every `research.tidyEveryRounds` (5) rounds, or when you ask Claude to, it
+  goes through the whole plan. In autonomous mode the changes apply at once; otherwise they wait for you.
+- **A book is read once.** Researchers note which pages they read and the family names on them (`record_pages`), and later
+  tasks see it, whoever they are about (`find_pages`, `research pages <words>`, and **Pages read** under Findings).
+- **Several answers at once.** One button under **Needs you** makes every waiting correction the rules are certain of
+  (`research approve --certain`), each judged again right before; one confirms all that Claude decided
+  (`research confirm --all`).
+- **Rounds on a schedule.** Admin → Research has the text for a scheduled task that runs one round by itself
+  (`research schedule`). It starts none while research is paused, in manual mode, or when a limit is reached.
+- **An archive that needs a test query** suggests searches with a known answer, from what was found there before. A test
+  that fails is tried again a day later, not at every round.
+- Up to 24 second readings a round, was 12 (`research.readingsPerRound`). A record noted without its image says so to the
+  researcher, as nobody can read it a second time.
+- What the agents used in a round on a site online can be recorded (`research usage --report`, `record_usage`).
 - `serve --port 0` (and `demo --port 0`) takes any free port, and the start line and the setup link say which. The tests use it,
   so two of them can no longer be given the same port.
 

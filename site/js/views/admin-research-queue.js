@@ -16,6 +16,7 @@ import { refreshOverlay } from '../app.js';
 import { linkIds, findingDate, sourcesList, bindFindingImages, imageCaption } from './research.js';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
+const PRIORITY = { 1: N_('First'), 2: N_('Next'), 3: N_('Later') };
 const HEADINGS = {
   'tree-fix': N_('Correct the tree'), question: N_('Questions for you'), human: N_('Things only you can do'), 'check-finding': N_('Look at a record'),
   'source-review': N_('Websites'), 'lead-state': N_('Changes to the plan'), 'new-lead': N_('Suggested research'), other: N_('Other'), agent: N_('Decided by Claude'),
@@ -219,7 +220,20 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
         ${answers(button('answer', p.id, t('Send my answer'), t('The next research round gets to read it. The tree does not change.'), true), button('reject', p.id, t('I can’t help with this'), t('It leaves this list and is not asked again.')))}` };
   };
 
+  /** Two leads that ask the same: one question instead of "give it up?". */
+  const sameLead = (x, l, into) => ({ ask: t('Are “{lead}” and “{other}” the same question?', { lead: l.title, other: into.title }), sub: l.area?.title || '',
+    body: ({ id }) => html`${l.why ? line(t('Why it was looked into:'), rich(l.why)) : ''}${into.why ? line(t('The other one:'), rich(into.why)) : ''}${who([...new Set([...arr(l.people), ...arr(into.people)])])}
+      ${answers(button('approve', id, t('Yes, make them one'), t('“{other}” stays in the plan and takes over what the first one says.', { other: into.title }), true), button('reject', id, t('No, they are different'), t('Both stay in the plan.')))}` });
+
+  const leadOrder = (p) => {
+    const order = arr(p.payload?.order).filter((o) => leadById[o.lead]);
+    return { ask: tn(order.length, 'Change what the research takes first, for one lead?', 'Change what the research takes first, for {n} leads?'), sub: '',
+      body: html`${[1, 2, 3].map((n) => { const ls = order.filter((o) => o.to === n); return ls.length ? html`<h4>${t(PRIORITY[n])}</h4><ul>${ls.map((o) => html`<li>${plainNames(leadById[o.lead].title)} <span class="muted small">${t('now: {priority}', { priority: t(PRIORITY[o.from] || PRIORITY[3]) })}</span></li>`)}</ul>` : ''; })}
+        ${answers(button('approve', p.id, t('Yes, use this order'), t('The next rounds take the leads in this order. The tree does not change.'), true), button('reject', p.id, t('No, leave it as it is'), t('The plan does not change.')))}` };
+  };
+
   const leadState = (p) => {
+    if (p.payload?.sameAs && leadById[p.payload.lead] && leadById[p.payload.sameAs]) { const s = sameLead(p.payload, leadById[p.payload.lead], leadById[p.payload.sameAs]); return { ...s, body: s.body(p) }; }
     const x = p.payload || {}, l = leadById[x.lead], to = LEAD_ASK[x.state] ? x.state : null;
     const title = l?.title || p.title;
     const until = x.waitUntil ? formatDate(findingDate({ iso: x.waitUntil })) : '';
@@ -238,7 +252,7 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
     const cut = /…$/.test(title) && why.startsWith(String(x.title).replace(/[\s…]+$/, ''));
     return { ask: title, opened: cut ? t('Should the research look into this?') : null, sub: '',
       body: html`${why ? html`<p>${rich(why)}</p>` : ''}${x.where ? line(t('Where:'), rich(x.where)) : ''}${who(x.people)}${area?.question ? line(t('Part of:'), html`${area.title}. ${rich(area.question)}`) : ''}${summary ? notes(summary) : ''}
-        ${answers(button('approve', p.id, t('Yes, look into it'), t('It joins the plan, last in line; a later round takes it up. The tree does not change.'), true), button('reject', p.id, t('No, leave it out'), t('It is not added to the plan.')))}` };
+        ${answers(button('approve', p.id, t('Yes, look into it'), [1, 2].includes(x.priority) ? t('It joins the plan; a later round takes it up. The tree does not change.') : t('It joins the plan, last in line; a later round takes it up. The tree does not change.'), true), button('reject', p.id, t('No, leave it out'), t('It is not added to the plan.')))}` };
   };
 
   const sourceReview = (p) => {
@@ -293,7 +307,7 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
       ${answers(button('lead-done', l.id, t('Done, carry on'), t('A later round looks into it again and reads what you wrote.'), true), button('lead-drop', l.id, t('Drop it'), t('No later round looks into it. The tree does not change.')))}` });
 
   // ---------- the list ----------
-  const MAKE = { 'tree-fix': treeFix, 'check-finding': checkFinding, question, 'lead-state': leadState, 'new-lead': newLead, 'source-review': sourceReview };
+  const MAKE = { 'tree-fix': treeFix, 'check-finding': checkFinding, question, 'lead-state': leadState, 'lead-order': leadOrder, 'new-lead': newLead, 'source-review': sourceReview };
   const row = (id, kind, { ask, opened = null, sub, body }) => html`<li><details class="q-card k-${kind}" id="${id}"><summary><span class="q-ask${opened ? ' q-short' : ''}">${ask}</span>${opened ? html`<span class="q-ask q-opened">${opened}</span>` : ''}${sub ? html`<span class="q-sub">${sub}</span>` : ''}</summary><div class="q-body">${body}</div></details></li>`;
   const none = { people: [], finding: null, change: null };
   const item = (p) => row(`q-p${p.id}`, p.kind, (MAKE[p.kind] || other)(p, views[p.id] || none));
@@ -307,7 +321,7 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
   };
 
   const by = Object.fromEntries(ORDER.map((k) => [k, []]));
-  for (const p of arr(o.proposals)) by[MAKE[p.kind] ? p.kind : 'other'].push(p);
+  for (const p of arr(o.proposals)) by[p.kind === 'lead-order' ? 'lead-state' : MAKE[p.kind] ? p.kind : 'other'].push(p);
   by.human = leads.filter((l) => l.state === 'needs-human');
   by.agent = arr(o.unconfirmed);
   const todo = ORDER.filter((k) => by[k].length).map((k) => [k, HEADINGS[k], by[k].length]);
@@ -320,13 +334,20 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
     return [...m].sort((a, b) => b[1].length - a[1].length).map(([id, list]) => html`<h3 class="q-area">${areaById[id]?.title || id || t('Other')} <span class="muted small">${plural(list.length, 'suggestion')}</span></h3><ul class="q-list">${list.map(item)}</ul>`);
   };
   const closed = arr(o.crosschecked);
+  // several at once: the tree fixes the plain rules are certain of, and what an agent decided
+  const ids = (ps) => ps.map((p) => p.id).join(',');
+  const sure = by['tree-fix'].filter((p) => p.payload?.opinion?.sure && !views[p.id]?.change?.same);
+  const together = {
+    'tree-fix': sure.length > 1 ? button('certain', ids(sure), t('Make the {n} corrections the rules are certain of', { n: sure.length }), t('Each has two separate records and a second reading of the picture, and nothing speaks against it. You can undo each one in the change log.')) : '',
+    agent: by.agent.length > 1 ? button('confirm-all', ids(by.agent), t('Agree with all {n}', { n: by.agent.length }), t('Everything stays as Claude left it, and leaves this list.')) : '',
+  };
   const content = html`<div class="q-said" role="status" hidden></div>
     ${count ? '' : html`<p class="muted">${t('Nothing waits for you.')}</p>`}
     ${todo.length > 1 ? html`<p class="rs-jump">${todo.map(([k, label, n]) => html`<a class="chip" href="#q-${k}" data-to="q-${k}">${t(label)} <span class="muted">${n}</span></a>`)}</p>` : ''}
     ${arr(o.proposals).length ? html`<div class="q-tidy"><div class="q-answers">${button('crosscheck', '', t('Take off what is answered already'),
       html`${t('What the tree, the plan or a second reading has answered. The tree does not change, and you can put each item back.')}${o.mode === 'autonomous' ? html` ${t('Older suggestions and plan changes go into the plan.')}` : ''}`)}</div></div>` : ''}
     ${todo.map(([k, label, n]) => html`<section class="rs-qgroup" id="q-${k}"><h2>${t(label)} <span class="muted small">${n}</span></h2>
-      ${k === 'new-lead' ? byArea(by[k]) : html`<ul class="q-list">${by[k].map((x) => (k === 'human' ? row(`q-l-${x.id}`, k, human(x)) : k === 'agent' ? row(`q-p${x.id}`, k, byAgent(x, views[x.id] || none)) : item(x)))}</ul>`}</section>`)}
+      ${together[k] ? html`<div class="q-tidy">${answers(together[k])}</div>` : ''}${k === 'new-lead' ? byArea(by[k]) : html`<ul class="q-list">${by[k].map((x) => (k === 'human' ? row(`q-l-${x.id}`, k, human(x)) : k === 'agent' ? row(`q-p${x.id}`, k, byAgent(x, views[x.id] || none)) : item(x)))}</ul>`}</section>`)}
     ${closed.length ? html`<details class="q-closed" id="q-closed"><summary>${t('Answered without you ({n})', { n: closed.length })}</summary>
       <p class="muted small">${t('In the last 30 days. After each round, plain rules take off what is answered already.')}</p><ul class="q-list">${closed.map(closedItem)}</ul></details>` : ''}`;
   return { html: content, todo, count };
@@ -355,6 +376,8 @@ export function bindQueue(root, act) {
     const { act: a, id, family } = b.dataset;
     const card = b.closest('.q-card, .q-tidy'), box = card.querySelector('.q-ta');
     const text = box?.value.trim() || '';
+    const many = a === 'certain' || a === 'confirm-all' ? id.split(',').map(Number) : null;
+    if (many && !window.confirm(a === 'certain' ? t('Make {n} corrections in the tree?', { n: many.length }) : t('Agree with all {n} things Claude decided?', { n: many.length }))) return;
     if (a === 'answer' && !text) { box.focus(); box.placeholder = t('Write your answer here first'); return; }
     card.querySelectorAll('.q-answers button').forEach((x) => { x.disabled = true; });
     const go = (fn, msg) => act(fn, msg, card);
@@ -363,6 +386,8 @@ export function bindQueue(root, act) {
     else if (a === 'accept-only') go(() => decide(id, 'approve', { apply: false }), said);
     else if (a === 'answer') go(() => decide(id, 'approve', { note: text }), t('Thank you. The next research round gets your answer.'));
     else if (a === 'confirm') go(() => decide(id, 'confirm'), t('Confirmed.'));
+    else if (a === 'certain') go(async () => { const r = await api('/api/admin/research/certain', { method: 'POST', body: { ids: many } }); await loadTree(); await refreshOverlay(); return r; }, (r) => `${tn(r.done.length, 'One correction is made.', '{n} corrections are made.')}${r.left.length ? ` ${tn(r.left.length, 'One is still on the list: look at it yourself.', '{n} are still on the list: look at them yourself.')}` : ''}`);
+    else if (a === 'confirm-all') go(() => api('/api/admin/research/confirm', { method: 'POST', body: { ids: many } }), (r) => (r.left.length ? tn(r.left.length, 'One is still on the list: look at it yourself.', '{n} are still on the list: look at them yourself.') : t('Confirmed.')));
     else if (a === 'crosscheck') go(() => api('/api/admin/research/crosscheck', { method: 'POST', body: {} }), (r) => (r.items.length ? tn(r.items.length, 'One item is off the list. You find it at the bottom.', '{n} items are off the list. You find them at the bottom.') : t('Nothing on the list is answered already.')));
     else if (a === 'reopen') go(() => post(id, 'reopen'), t('It is back on the list, for you to answer.'));
     else if (a === 'lead-done') go(() => lead(id, { state: 'ready', ...(text ? { answer: text } : {}) }), t('Saved. A later round carries on with it.'));

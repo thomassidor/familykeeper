@@ -9,6 +9,8 @@
 //   POST   proposals/:id/approve|reject   the needs-you queue   {note, apply?: false (a tree fix: only record it), family?: 'new' | id (where its spouse goes)}
 //   POST   proposals/:id/confirm|reopen   what an agent decided: it stands, or it goes back to the queue
 //                                         (or the cross-check answered: back to the queue)
+//   POST   certain         {ids}          approve the tree fixes the plain rules are certain of (those the page showed)
+//   POST   confirm         {ids}          confirm several decisions of an agent
 //   POST   crosscheck      {dryRun?}      take off the queue what is answered already (crosscheck.mjs)
 //   PUT    sources/:id     {state, access, policy, canary, notes}
 //   PUT    leads/:id       {state, note?, answer? (what the owner tells the research about it)}
@@ -79,6 +81,12 @@ export function createResearchApi({ svc, json, readJson }) {
       return json(res, 200, { ok: true });
     }
     if (a === 'crosscheck' && m === 'POST') return json(res, 200, crossCheck(db, { by: actor, dryRun: body.dryRun === true }));
+    if ((a === 'certain' || a === 'confirm') && !b && m === 'POST') {
+      const ids = Array.isArray(body.ids) ? body.ids.map(Number).filter(Number.isInteger) : [];
+      if (!ids.length || ids.length > 500) return json(res, 400, { error: 'ids: the items to answer' });
+      try { return json(res, 200, a === 'certain' ? O.decideCertain(db, { by: actor, ids }) : O.confirmDecisions(db, ids, { by: actor })); }
+      catch (e) { return json(res, 409, { error: e.message }); }
+    }
     if (a === 'proposals' && b && c === 'confirm' && m === 'POST') {
       try { return json(res, 200, O.confirmDecision(db, Number(b), { by: actor, note: body.note || null })); }
       catch (e) { return json(res, 409, { error: e.message }); }

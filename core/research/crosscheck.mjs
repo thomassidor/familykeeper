@@ -86,7 +86,7 @@ function answers(db) {
     const x = p.payload, lead = x.lead && S.getLead(db, x.lead);
     if (!lead) continue;
     if (lead.state === x.state && (x.state !== 'waiting' || (lead.waitUntil || null) === (x.waitUntil || null))) answer(p, 'state-already', { lead: lead.id, leadState: lead.state });
-    else if (!auto) continue;
+    else if (!auto || x.sameAs) continue;   // merging two leads changes both, which no undo here takes back
     else if (newest.get(x.lead) !== p.id || decidedLater(db, p)) answer(p, 'overtaken', { lead: lead.id });
     else answer(p, 'applied', { lead: lead.id, before: { state: lead.state, waitUntil: lead.waitUntil || null, stateNote: lead.stateNote || null } }, 'approved');
   }

@@ -610,5 +610,7 @@ export async function runCanary(db, source, { fetchImpl = globalThis.fetch } = {
   db.raw.prepare('INSERT INTO source_checks (source_id, at, ok, detail) VALUES (?, ?, ?, ?)').run(source.id, now(), ok ? 1 : 0, detail);
   if (ok) setSourceState(db, source.id, 'ok');
   else if (source.state !== 'blocked') blockSource(db, source, detail);
+  // still refusing, or still making things up: ask again in a day, not at every round
+  else setSourceState(db, source.id, 'blocked', { blockedUntil: new Date(Date.now() + 864e5).toISOString() });
   return { ok, detail };
 }
