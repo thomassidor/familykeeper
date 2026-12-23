@@ -6,7 +6,8 @@
 //
 //   queueViews(db, { vfs, people, families, merged, proposals })
 //   fixRows(db, id)          what an approved tree fix wrote in the change log
-//     -> { views: { <proposal id>: { person, finding?, change?, changed? } }, cards: { <person id>: {…} } }
+//     -> { views: { <proposal id>: { person, finding?, change?, changed?, certainty? } }, cards: { <person id>: {…} } }
+//   certaintyOf(finding, payload, reading)   how sure an item is, and what that rests on
 
 import { fieldsOf, parseDate, safeDate, dateInput, FIELD_LABEL } from '../person-fields.mjs';
 import { undoneBy } from '../revert.mjs';
@@ -27,6 +28,38 @@ export function fixRows(db, id) {
     .map((r) => ({ ...r, detail: JSON.parse(r.detail) })).filter((r) => r.detail.why === why || r.detail.why.startsWith(`${why} `));
   const undone = undoneBy(db, rows.map((r) => r.id));
   return { rows, undone: rows.length > 0 && rows.every((r) => undone.has(r.id)) };
+}
+
+const LEVEL = { confirmed: 'sure', probable: 'strong', possible: 'unsure' };
+/**
+ * How sure an item is, in one word, and what speaks for and against it: the researcher's own rating, unless a check
+ * found something that does not fit (then "doubt"). reading: the latest second reading's comparison (compareReading).
+ * { level: sure | strong | unsure | doubt, claimed: the researcher's rating as a level, checks: [{ code, sign: + | - | !, … }] },
+ * the worst first; null when no finding and no rating say anything. -: neither for nor against.
+ */
+export function certaintyOf(f, x = {}, reading = null) {
+  const claimed = LEVEL[x.confidence || f?.confidence] || null;
+  if (!f && !claimed) return null;
+  const checks = [];
+  const add = (sign, code, more = {}) => checks.push({ code, sign, ...more });
+  const agrees = Boolean(reading?.agree);
+  const fields = arr(x.opinion?.parts).filter((o) => !['spouse', 'marriage', 'relative'].includes(o.part));
+  const says = (r) => fields.some((o) => arr(o.reasons).includes(r));
+  // a reading can agree with the finding and still say otherwise about the value for the tree, or not give it
+  const partly = agrees && (says('reading-differs') ? 'reading-differs' : says('reading-silent') ? 'reading-partly' : null);
+  if (reading && !agrees) add('!', reading.unreadable ? 'reading-missing' : 'reading-differs');
+  if (partly === 'reading-differs') add('!', partly);
+  if (arr(x.missing).length && !agrees) add('!', 'page-lacks', { what: arr(x.missing) });
+  if (says('conflict')) add('!', 'conflict');
+  const doubt = checks.length > 0;
+  if (f?.secondaryOnly) add('!', 'trees-only');
+  if (f?.notOpened) add('!', 'not-opened');
+  if (partly) { if (partly === 'reading-partly') add('-', partly); } else if (agrees) add(arr(reading.compared).length ? '+' : '-', arr(reading.compared).length ? 'reading-agrees' : 'reading-silent', { what: arr(reading.compared) });
+  else if (f && !reading) add('-', arr(f.images).length ? 'no-reading' : 'no-image');
+  if (fields.length) { const n = Math.min(...fields.map((o) => o.records || 0)); add(n > 1 ? '+' : n ? '-' : '!', 'records', { n }); }
+  else if (arr(f?.sources).length) add('-', 'sources', { n: new Set(f.sources.map((s) => s.url || s.title)).size });
+  const order = '!+-';
+  return { level: doubt ? 'doubt' : claimed || 'unsure', claimed, checks: checks.sort((a, b) => order.indexOf(a.sign) - order.indexOf(b.sign)) };
 }
 
 export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, proposals = [] }) {
@@ -123,13 +156,19 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
     return { undone, fields, spouse: called(spouse), relative: called(relative), marriage: rows.some((r) => r.action === 'family.update') || Boolean(p.payload?.change?.marriage) };
   };
 
+  /** The comparison of a finding's latest second reading, if it has one. */
+  const reads = db.raw.prepare("SELECT result FROM research_readings WHERE finding = ? AND group_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1");
+  const readingOf = (x) => { try { return JSON.parse(reads.get(x.finding, x.group)?.result || 'null'); } catch { return null; } };
+
   const views = {};
   for (const p of proposals) {
     const x = p.payload || {};
     const ids = [...new Set([x.person, ...arr(x.people)].filter((id) => typeof id === 'string'))];
     ids.forEach(card);
     const applied = arr(x.applied?.lines).length > 0;
-    views[p.id] = { people: ids, finding: findingOf(x), change: x.change && !applied ? changeOf(x.person, x.change) : null, ...(applied ? { changed: changedBy(p) } : {}) };
+    const finding = findingOf(x);
+    const certainty = ['tree-fix', 'check-finding'].includes(p.kind) ? certaintyOf(finding, x, finding && readingOf(x)) : null;
+    views[p.id] = { people: ids, finding, ...(certainty ? { certainty } : {}), change: x.change && !applied ? changeOf(x.person, x.change) : null, ...(applied ? { changed: changedBy(p) } : {}) };
   }
   return { views, cards, card };
 }

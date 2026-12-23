@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+No database change.
+
+- **What waits for you says how certain it is.** Every tree fix and finding to check has one verdict, on the list and when you open it: sure
+  match, strong match, unsure, or in doubt when a check found something that does not fit. **How certain is this?** then lists what
+  speaks for and against it, such as whether a second reader read the same. Before, it was a word at the end of a line, and a second reading that
+  agreed was not shown on a tree fix.
+
 ## 0.16.0 (2026-12-23)
 
 No database change.
