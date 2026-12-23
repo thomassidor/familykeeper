@@ -12,6 +12,7 @@
 // The rules, each kept on the item (payload.crosscheck.rule) with what it rests on:
 //   state-already   a lead-state whose lead has that state
 //   tree-has-it     a tree-fix whose whole change the tree has
+//   like-item       a tree-fix that a newer one for the same person says too, with as much or more about them
 //   finding-gone    a check-finding whose finding is no longer stored
 //   reading-agrees  a check-finding whose finding a second reading of its image backs up
 //   like-lead       a new-lead like a lead in the plan, like-item: like one that waits already
@@ -25,6 +26,7 @@ import { similarText } from '../text.mjs';
 import { treeJson } from '../materialize.mjs';
 import { policy } from './policy.mjs';
 import { queueViews } from './queue.mjs';
+import { sameName } from '../tree-edit.mjs';
 import * as S from './store.mjs';
 import * as O from './orchestrator.mjs';
 import { compareReading, subjectOf, norm } from './review.mjs';
@@ -62,6 +64,23 @@ const comparable = (change, view) => {
   const n = view.fields.length + (view.spouse ? 1 : 0) + (view.marriage ? 1 : 0) + (view.relative ? 1 : 0);
   return n > 0 && view.fields.length === Object.keys(change.fields || {}).length;
 };
+
+const SURE = ['possible', 'probable', 'confirmed'];
+/** Does tree fix q say all that p does, about the same person, and no less surely? (The same parent, now with a birth date.) */
+export function covers(q, p) {
+  const a = p.payload, b = q.payload;
+  if (a.person !== b.person || SURE.indexOf(b.confidence) < SURE.indexOf(a.confidence)) return false;
+  const has = (all, part) => Object.entries(part || {}).every(([k, v]) => String(all?.[k] ?? '') === String(v ?? ''));
+  const { fields, relative, family, ...rest } = a.change;
+  if (JSON.stringify(rest) !== JSON.stringify(Object.fromEntries(Object.keys(rest).map((k) => [k, b.change[k]]))) || !has(b.change.fields, fields)) return false;
+  if (!relative) return Object.keys({ ...fields, ...rest }).length > 0;   // an empty one is for the owner
+  const r = b.change.relative;
+  if (r?.as !== relative.as || (family && family !== b.change.family)) return false;
+  if (typeof relative.person === 'string' || typeof r.person === 'string') return relative.person === r.person;
+  // the names may be spelt a little differently; everything else has to be there and the same
+  const { given, surname, about, ...facts } = relative.person;
+  return sameName(relative.person, r.person) && has(r.person, facts);
+}
 
 /** The leads whose state somebody decided after proposal `p` was made: by hand, or by a later proposal. */
 function decidedLater(db, p) {
@@ -114,7 +133,9 @@ function answers(db) {
   const { views } = queueViews(db, { vfs, people: tree.people, families: tree.families, merged: tree.merged || {}, proposals: fixes });
   for (const p of fixes) {
     const c = views[p.id].change;
-    if (c?.same && comparable(p.payload.change, c)) answer(p, 'tree-has-it');
+    if (c?.same && comparable(p.payload.change, c)) { answer(p, 'tree-has-it'); continue; }
+    const newer = fixes.find((q) => q.id > p.id && covers(q, p));
+    if (newer) answer(p, 'like-item', { like: { id: newer.id, title: newer.title } });
   }
 
   for (const p of checks) {
