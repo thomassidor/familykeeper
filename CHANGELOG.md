@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+No database change.
+
+- `serve --port 0` (and `demo --port 0`) takes any free port, and the start line and the setup link say which. The tests use it,
+  so two of them can no longer be given the same port.
+
 ## 0.12.0 (2026-12-22)
 
 No database change.

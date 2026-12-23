@@ -5,19 +5,16 @@
 // sign-in over.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import net from 'node:net';
 import path from 'node:path';
-import { spawn, execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { openDb } from '../core/db.mjs';
 import { loadDemo } from '../core/demo.mjs';
 import { createAuth } from '../server/auth.mjs';
-import { tmpdir } from './helpers.mjs';
+import { startServer, tmpdir } from './helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let server, base, dbFile, adminCode, oldCode;
-
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 
 before(async () => {
   dbFile = path.join(tmpdir('password-sign-in'), 'demo.fkdb');
@@ -27,16 +24,10 @@ before(async () => {
   adminCode = (await auth.addUser({ name: 'Ada', role: 'admin' })).code;
   oldCode = (await auth.addUser({ name: 'Olga', role: 'viewer' })).code;
   db.close();
-  const port = await freePort();
-  base = `http://127.0.0.1:${port}`;
-  server = spawn(process.execPath, [path.join(ROOT, 'bin/familykeeper.mjs'), 'serve', '--dev', '--db', dbFile, '--port', String(port)], { stdio: ['ignore', 'pipe', 'pipe'] });
-  await new Promise((ok, fail) => {
-    const t = setTimeout(() => fail(new Error('the server did not start')), 20000);
-    server.stdout.on('data', (d) => { if (String(d).includes('familykeeper at')) { clearTimeout(t); ok(); } });
-    server.on('exit', (c) => fail(new Error(`the server stopped (${c})`)));
-  });
+  server = await startServer(dbFile, ['--dev']);
+  base = server.base;
 });
-after(() => server?.kill());
+after(() => server?.stop());
 
 const req = (p, { cookie, method = 'GET', body, headers = {} } = {}) => fetch(base + p, {
   method, redirect: 'manual', body: body === undefined ? undefined : JSON.stringify(body),

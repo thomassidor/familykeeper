@@ -6,14 +6,11 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { openDb } from '../core/db.mjs';
 import { loadDemo } from '../core/demo.mjs';
 import { createAuth } from '../server/auth.mjs';
-import { tmpdir, freePort } from './helpers.mjs';
+import { startServer, tmpdir } from './helpers.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CALLBACK = 'https://claude.ai/api/mcp/auth_callback';
 let server, base, codes;
 
@@ -27,18 +24,12 @@ before(async () => {
     bea: (await auth.addUser({ name: 'Bea', role: 'admin' })).code,
     vic: (await auth.addUser({ name: 'Vic', role: 'viewer' })).code,
   };
-  const port = await freePort();
-  base = `http://127.0.0.1:${port}`;
-  db.setSetting('site.url', base);
+  server = await startServer(dbFile);
+  base = server.base;
+  db.setSetting('site.url', base);   // the server reads it at each request
   db.close();
-  server = spawn(process.execPath, [path.join(ROOT, 'bin/familykeeper.mjs'), 'serve', '--db', dbFile, '--port', String(port)], { stdio: ['ignore', 'pipe', 'pipe'] });
-  await new Promise((ok, fail) => {
-    const t = setTimeout(() => fail(new Error('the server did not start')), 20000);
-    server.stdout.on('data', (d) => { if (String(d).includes('familykeeper at')) { clearTimeout(t); ok(); } });
-    server.on('exit', (c) => fail(new Error(`the server stopped (${c})`)));
-  });
 });
-after(() => server?.kill());
+after(() => server?.stop());
 
 const req = (p, { cookie, token, method = 'GET', body, form, headers = {} } = {}) => fetch(base + p, {
   method, redirect: 'manual',
