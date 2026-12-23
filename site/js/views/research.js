@@ -5,6 +5,7 @@ import { html, tidy, formatDate, cap, humanize, t, th, tn, plural } from '../uti
 import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 import * as API from '../api.js';
+import { isRelativesEvent } from '../life.js';
 import { openLightbox } from '../lightbox.js';
 import { tabBar, tabPanel, bindTabs } from '../tabs.js';
 
@@ -116,10 +117,10 @@ function findingItem(f) {
   </li>`;
 }
 
-/** Timeline rows for dated research events on a person. */
+/** Timeline rows for dated research events on a person; a relative's own birth or death is left to the findings. */
 export function researchTimelineEvents(p) {
   return arr(p?.research?.findings)
-    .filter((f) => f && f.kind === 'event' && f.date)
+    .filter((f) => f && f.kind === 'event' && f.date && !isRelativesEvent(p, f))
     .map((f) => ({
       type: f.eventType || 'event',
       date: findingDate(f.date),
