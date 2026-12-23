@@ -27,6 +27,7 @@ The menu has four rooms, and a fifth for admins. On a phone they are the bar at 
 
 **Search** (press `/`) forgives spelling and accents: `Muller` finds `Müller`. It also finds people by place and
 occupation (*born in Bristol*, *worked as carpenter*), and the site's own pages.
+The search page also finds words in photo captions, stories, memories and comments, and what the research found.
 
 **In the tree**, ancestors are above, descendants below, brothers and sisters to the left and partners to the right. Drag,
 pinch or scroll to move and zoom; the keyboard works too. In the full tree, point at someone to light up all their ancestors.
@@ -45,7 +46,7 @@ any page. The sign-in page, the weekly e-mail and the calendar come in Danish to
 | role | may |
 |---|---|
 | **Viewer** | see the whole site, write memories and comments, ask someone in the family, suggest a change, answer *Who is this?* |
-| **Contributor** | also add and change people and family links, add photos and files, and say who is in a photo |
+| **Contributor** | also add and change people and family links, add photos and files, make albums, say who is in a photo, and answer suggestions |
 | **Admin** | also manage users, photo dates, research, data and settings |
 
 Everyone has an account of their own, so every change in the log has a name.
@@ -143,7 +144,7 @@ it is told of a new comment.
 **Ask someone.** On a photo's page, or under **More** on a person's page, choose who in the family may know and write a question. When they
 answer there, you are told.
 
-**Something wrong?** Viewers have this button on people and photos. What they write waits at the top of **To do** for contributors and admins, who put it
+**Something wrong?** This button is on people and photos, for what you cannot put right yourself. What you write waits at the top of **To do** for contributors and admins, who put it
 right or leave it, and can send a few words back.
 
 What is there for you is under **For you**, on the start page and on **What's new**. To get it by e-mail too, turn that on under

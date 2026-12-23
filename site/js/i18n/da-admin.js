@@ -26,7 +26,6 @@ export default {
   'The whole tree': 'Hele træet',
   'Photos': 'Billeder',
   'Files': 'Filer',
-  'Memories and comments': 'Minder og kommentarer',
   'Sign-in and codes': 'Login og koder',
   'Settings': 'Indstillinger',
   'Data folder': 'Datamappe',

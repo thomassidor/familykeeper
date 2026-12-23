@@ -10,6 +10,7 @@
 // its label (a name or a photo title) and the text, so the change log can show and undo it.
 
 import { bad } from './tree-edit.mjs';
+import { fold } from './text.mjs';
 
 const MAX_MEMORY = 5000;
 const KINDS = new Set(['person', 'photo']);
@@ -48,6 +49,19 @@ export function memoriesFor(db, kind, subjects) {
   const list = [...new Set([].concat(subjects).filter(Boolean).map(String))];
   if (!list.length) return [];
   return db.raw.prepare(`SELECT * FROM memories WHERE subject_kind = ? AND deleted_at IS NULL AND subject IN (${list.map(() => '?').join(',')}) ORDER BY created_at, id`).all(kind, ...list);
+}
+
+/** The ones with every word of `q` in them (as the site's search compares), newest first. */
+export function searchMemories(db, q, { limit = 50 } = {}) {
+  const words = fold(String(q || '').slice(0, 200)).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  if (!words.length || (words.length === 1 && words[0].length < 2)) return [];
+  const out = [];
+  for (const r of db.raw.prepare('SELECT * FROM memories WHERE deleted_at IS NULL ORDER BY id DESC').iterate()) {
+    const hay = ` ${fold(r.body).replace(/[^\p{L}\p{N}]+/gu, ' ')}`;
+    if (words.every((w) => hay.includes(w.length >= 3 ? w : ` ${w}`))) out.push(r);
+    if (out.length >= limit) break;
+  }
+  return out;
 }
 
 export function addMemory(db, who, { kind, subject, body, label = null, replyTo = null }, opts = {}) {

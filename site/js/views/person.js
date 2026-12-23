@@ -463,7 +463,7 @@ export function renderPerson(app, id) {
           ${priv ? '' : html`<a class="btn" href="#/map?person=${encodeURIComponent(p.id)}">${t('Show on map')}</a>`}
           ${API.canEdit() ? html`<button type="button" class="btn" data-edit>${t('Edit details')}</button>
             <button type="button" class="btn" data-add-media>${t('Add photos or files')}</button>` : ''}
-          ${mayTalk() && !API.canEdit() ? html`<button type="button" class="btn" data-suggest>${t('Something wrong?')}</button>` : ''}
+          ${mayTalk() && !API.isAdmin() ? html`<button type="button" class="btn" data-suggest>${t('Something wrong?')}</button>` : ''}
           ${moreMenu(p)}
         </div>
         ${outLinks.length ? html`<p class="out-links muted small">${th('Also on {links}', { links: html`${outLinks.map((l, i) => html`${i ? (i === outLinks.length - 1 ? ` ${t('and')} ` : ', ') : ''}<a href="${l.url}" target="_blank" rel="noopener noreferrer">${l.label}<span aria-hidden="true"> ↗</span></a>`)}` })}</p>` : ''}

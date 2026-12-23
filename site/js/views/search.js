@@ -2,26 +2,49 @@
 import { html, th, t, plural } from '../util.js';
 import { N_ } from '../i18n.js';
 import * as D from '../data.js';
+import * as API from '../api.js';
 import { personCard } from './person.js';
+import { searchTexts, excerpt } from '../textsearch.js';
 
 export function renderSearch(app, q) {
   const results = q ? D.searchAll(q, 200) : [];
+  const texts = searchTexts(q);
+  const total = results.length + texts.photos.length + texts.stories.length + texts.findings.length;
+  const FEW = 12;
+  const personLink = (p, extra = '') => html`<a href="#/person/${encodeURIComponent(p.id)}">${D.displayName(p)}</a> <span class="muted small">${D.lifeYears(p)}</span>${extra}`;
+  // a list with the first few, the rest behind a click
+  const section = (id, title, items, wrap) => (items.length ? html`<section class="sr-part" aria-labelledby="${id}"><h2 id="${id}">${title} <span class="muted">(${items.length})</span></h2>
+    ${wrap(items.slice(0, FEW))}${items.length > FEW ? html`<details class="sr-more"><summary>${t('Show {n} more', { n: items.length - FEW })}</summary>${wrap(items.slice(FEW, 200))}</details>` : ''}</section>` : '');
+  const lines = (items) => html`<ul class="sr-list">${items}</ul>`;
   app.innerHTML = String(html`<section class="panel">
     <h1 tabindex="-1">${t('Search')}</h1>
     <form class="search-page-form" role="search" action="#/search">
       <label for="search-page-q" class="sr-only">${t('Search names, places and occupations')}</label>
-      <input id="search-page-q" type="search" name="q" value="${q}" placeholder="${t('A name, a year, a place or a trade: Müller, 1890, born in Bristol, worked as carpenter')}" autocomplete="off">
+      <input id="search-page-q" type="search" name="q" value="${q}" placeholder="${t('A name, a place, a trade, or words from a caption or story')}" autocomplete="off">
       <button class="btn btn-primary" type="submit">${t('Search')}</button>
     </form>
-    ${q ? html`<p class="muted" role="status">${t('{results} for “{q}”', { results: plural(results.length, 'result'), q })}</p>` : ''}
+    ${q ? html`<p class="muted" role="status">${t('{results} for “{q}”', { results: plural(total, 'result'), q })}</p>` : ''}
+    ${results.length && total > results.length ? html`<h2>${t('People')} <span class="muted">(${results.length})</span></h2>` : ''}
     <div class="cards cards-grid">${results.map((r) => personCard(r.p, r.hint))}</div>
-    ${q && !results.length ? html`<p>${th('No matches. Try fewer letters, or browse the {surnames} or the {places}.', { surnames: html`<a href="#/surnames">${t('surname index')}</a>`, places: html`<a href="#/places">${t('places')}</a>` })}</p>` : ''}
+    ${section('sr-photos', t('Photos'), texts.photos, (l) => html`<ul class="photo-strip">${l.map(({ key, m }) => html`<li><a href="${D.photoHref(key)}"><img src="${D.thumbUrl(m)}" alt="" loading="lazy" decoding="async"><span>${m.caption || m.title || t('Photo')}</span></a></li>`)}</ul>`)}
+    ${section('sr-stories', t('Stories'), texts.stories, (l) => lines(l.map((x) => html`<li>${personLink(x.p)}<p>${x.excerpt}</p></li>`)))}
+    <div class="sr-memories"></div>
+    ${section('sr-findings', t('Findings'), texts.findings, (l) => lines(l.map((x) => html`<li><strong>${x.f.title}</strong> · ${personLink(x.p)}<p>${x.excerpt}</p></li>`)))}
+    ${q && !total ? html`<p class="sr-none">${th('No matches. Try fewer letters, or browse the {surnames} or the {places}.', { surnames: html`<a href="#/surnames">${t('surname index')}</a>`, places: html`<a href="#/places">${t('places')}</a>` })}</p>` : ''}
   </section>`);
   app.querySelector('form').addEventListener('submit', (e) => {
     e.preventDefault();
     const v = app.querySelector('#search-page-q').value.trim();
     location.hash = `#/search?q=${encodeURIComponent(v)}`;
   });
+  // memories and comments are kept on the server
+  const box = app.querySelector('.sr-memories');
+  if (q && API.hasServer()) API.api(`/api/memories/search?q=${encodeURIComponent(q)}`).then(({ items }) => {
+    if (!box.isConnected || !items.length) return;
+    app.querySelector('.sr-none')?.remove();
+    app.querySelector('[role=status]').textContent = t('{results} for “{q}”', { results: plural(total + items.length, 'result'), q });
+    box.innerHTML = String(section('sr-mem', t('Memories and comments'), items, (l) => lines(l.map((x) => html`<li><strong>${x.author}</strong> · <a href="${x.kind === 'person' ? `#/person/${encodeURIComponent(x.subject)}` : D.photoHref(x.subject)}">${x.kind === 'person' ? D.displayName(D.person(x.subject)) || x.label : x.label || t('a photo')}</a><p>${excerpt(x.body, q)}</p></li>`))));
+  }).catch(() => {});
   document.title = `${t('Search')} · ${document.body.dataset.siteTitle || t('Family tree')}`;
 }
 
