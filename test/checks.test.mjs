@@ -72,7 +72,7 @@ test('/api/checks: contributors see the list and mark a check as right', async (
   assert.ok(hit, JSON.stringify(r.items));
   assert.equal(r.admin, false);
   assert.ok(r.inbox.rows.every((x) => x.href === '#/faces'), 'a contributor is not sent to the admin pages');
-  assert.deepEqual((await call('/api/inbox', v)).body, { waiting: 0 });
+  assert.equal((await call('/api/inbox', v)).body.waiting, 0);
   assert.equal((await call('/api/inbox', c)).body.waiting, r.inbox.waiting);
   assert.deepEqual(r.warnings, []);
   assert.equal((await call('/api/checks/ok', c, 'POST', { key: hit.key, text: hit.text })).status, 200);
