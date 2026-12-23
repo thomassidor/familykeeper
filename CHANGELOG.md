@@ -8,6 +8,9 @@ No database change.
   match, strong match, unsure, or in doubt when a check found something that does not fit. **How certain is this?** then lists what
   speaks for and against it, such as whether a second reader read the same. Before, it was a word at the end of a line, and a second reading that
   agreed was not shown on a tree fix.
+- **Inviting someone says what to do next.** The link opens in a window in front of you, no longer at the top of the page, with three steps:
+  copy it, send it yourself (the site sends nothing), and they choose a password. On a phone, **Share** sends it from an app you have. Closing
+  before the link is copied asks first. On a phone, the list of users no longer makes the page wider than the screen.
 
 ## 0.16.0 (2026-12-23)
 

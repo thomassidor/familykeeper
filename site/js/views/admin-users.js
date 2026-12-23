@@ -21,7 +21,6 @@ export async function renderAdminUsers(app) {
     <header class="adm-head"><h1 id="us-h" tabindex="-1">${t('Users')}</h1>
       <p class="muted">${t('Everyone signs in with their own user name and password, so every change shows who made it. Roles:')}
         ${Object.entries(ROLE_HELP).map(([r, help], i) => html`${i ? '; ' : ''}<strong>${roleName(r)}</strong> ${t(help)}`)}.</p></header>
-    <div class="us-reveal" aria-live="polite"></div>
     <section class="panel" aria-labelledby="us-l"><h2 id="us-l">${t('People who can sign in')}</h2><div class="us-list"></div></section>
     <section class="panel" aria-labelledby="us-x"><h2 id="us-x">${t('Connected apps')}</h2><div class="us-apps"></div></section>
     <section class="panel" aria-labelledby="us-a"><h2 id="us-a">${t('Add someone')}</h2>
@@ -30,31 +29,67 @@ export async function renderAdminUsers(app) {
           <label class="pe-field" for="us-login"><span>${t('User name')}</span><input id="us-login" name="login" required maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
           <label class="pe-field" for="us-role"><span>${t('Role')}</span><select id="us-role" name="role">${state.roles.map((r) => html`<option value="${r}">${roleName(r)}</option>`)}</select></label>
           <label class="pe-field wide" for="us-note"><span>${t('Note')} <span class="muted">${t('(optional, only admins see it)')}</span></span><input id="us-note" name="note" maxlength="300" autocomplete="off"></label>
-          <div class="wide"><button class="btn btn-primary">${t('Add and make an invitation')}</button></div>
+          <div class="wide"><button class="btn btn-primary">${t('Add and get a link to send')}</button>
+            <p class="muted small">${t('The site sends no message itself. You get a link, which you send to them; they choose their own password with it.')}</p></div>
         </form>
         <p class="us-add-out" aria-live="polite"></p>
     </section>
   </section>`);
   const $ = (s) => app.querySelector(s);
 
+  /**
+   * The invitation, in a window over the page: the link, and what to do with it. The code in it is shown only
+   * here, so closing without having copied or shared it asks first.
+   */
   function reveal({ name, login }, code, expiresAt) {
     const base = (state.siteUrl || new URL('.', document.baseURI).href).replace(/\/$/, '');
     const link = `${base}/login.html#code=${code}`;
     const onlyHere = /^(localhost|127\.|\[::1\])/.test(new URL(base).hostname);
-    $('.us-reveal').innerHTML = String(html`<section class="panel us-code" aria-labelledby="us-c"><h2 id="us-c">${t('The invitation for {name}', { name })}</h2>
-      <p>${th('Send this link to {name} in a private message. It opens the site, where they choose a password for the user name {login}. It works once, until {until}.', { name, login: html`<strong>${login}</strong>`, until: until(expiresAt) })}</p>
-      <p class="ac-url"><input readonly class="us-link" value="${link}" aria-label="${t('The link for {name}', { name })}"> <button type="button" class="btn btn-small btn-primary us-copy">${t('Copy')}</button></p>
+    const opener = document.activeElement;
+    const dlg = document.createElement('dialog');
+    dlg.className = 'pe-dialog us-invite';
+    dlg.setAttribute('aria-labelledby', 'us-i');
+    dlg.innerHTML = String(html`<div class="pe-head"><h2 id="us-i" tabindex="-1">${t('Now send the link to {name}', { name })}</h2>
+        <button type="button" class="btn btn-icon btn-quiet us-close" aria-label="${t('Close')}">×</button></div>
+      <p class="us-lead"><strong>${t('{name} has not been told yet.', { name })}</strong> ${t('The site sends no message itself: you do that.')}</p>
+      <ol class="us-steps">
+        <li><strong>${t('Copy the link')}</strong>
+          <p class="ac-url"><input readonly class="us-link" value="${link}" aria-label="${t('The link for {name}', { name })}"></p>
+          <p class="us-do"><button type="button" class="btn btn-primary us-copy">${t('Copy')}</button>${navigator.share ? html` <button type="button" class="btn us-share">${t('Share…')}</button>` : ''}</p></li>
+        <li><strong>${t('Send it to {name}', { name })}</strong>
+          <p>${t('In a private message, such as a text message or an e-mail. Whoever has the link can use it.')}</p></li>
+        <li><strong>${t('{name} opens it and chooses a password', { name })}</strong>
+          <p>${th('After that they sign in with the user name {login} and that password.', { login: html`<strong>${login}</strong>` })}</p></li>
+      </ol>
       ${onlyHere ? html`<p class="dt-bad">${th('This link opens only on this computer, as the site has no address of its own yet. Set {key} on {data} once it has one, and make a new link with {reset}.', { key: html`<code>site.url</code>`, data: html`<a href="#/admin/data">${t('Admin → Data')}</a>`, reset: html`<em>${t('Reset sign-in')}</em>` })}</p>` : ''}
-      <p>${th('Or tell them the setup code, to type on the sign-in page under {haveCode}: {code}', { haveCode: html`<em>${t('I have a code')}</em>`, code: html`<code class="us-code-text">${code}</code>` })}</p>
-      <p>${th('{shownOnce}: it is stored scrambled and cannot be looked up later. If it is lost or runs out, make a new one with {reset}.', { shownOnce: html`<strong>${t('It is shown only now')}</strong>`, reset: html`<em>${t('Reset sign-in')}</em>` })}</p>
-      <p><button type="button" class="btn us-hide">${t('I have passed it on')}</button></p></section>`);
-    $('.us-copy').addEventListener('click', async (e) => {
-      try { await navigator.clipboard.writeText(link); e.target.textContent = t('Copied'); } catch { $('.us-link').select(); e.target.textContent = t('Select and copy it'); }
+      <p>${th('The link works until {until}, and is shown only now. If it is lost or runs out, press {reset} next to their name to get a new one.', { until: until(expiresAt), reset: html`<em>${t('Reset sign-in')}</em>` })}</p>
+      <details class="us-other"><summary>${t('If the link cannot be used')}</summary>
+        <p>${th('Tell them this code instead, to type on the sign-in page under {haveCode}: {code}', { haveCode: html`<em>${t('I have a code')}</em>`, code: html`<code class="us-code-text">${code}</code>` })}</p></details>
+      <p><button type="button" class="btn us-done">${t('Done')}</button></p>`);
+    document.body.append(dlg);
+    const $d = (s) => dlg.querySelector(s);
+    let taken = false, ending = false;
+    const end = () => { ending = true; dlg.close(); };
+    const taking = () => { taken = true; };
+    const close = () => { if (taken || confirm(t('You have not copied the link, and it is not shown again. Close anyway?'))) end(); };
+    $d('.us-copy').addEventListener('click', async (e) => {
+      try { await navigator.clipboard.writeText(link); e.target.textContent = t('Copied: now send it'); taking(); } catch { $d('.us-link').select(); e.target.textContent = t('Select and copy it'); }
     });
-    $('.us-hide').addEventListener('click', () => { $('.us-reveal').innerHTML = ''; });
-    $('.us-reveal').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    $('.us-reveal h2').setAttribute('tabindex', '-1');
-    $('.us-reveal h2').focus({ preventScroll: true });
+    $d('.us-share')?.addEventListener('click', () => navigator.share({ text: t('Here is your link to {site}. Open it and choose a password. Your user name is {login}.', { site: document.querySelector('.brand-name, .brand')?.textContent.trim() || base, login }), url: link }).then(taking, () => {}));
+    $d('.us-link').addEventListener('focus', (e) => e.target.select());
+    dlg.addEventListener('copy', taking);
+    $d('.us-other').addEventListener('toggle', taking);   // the code is told, not copied
+    $d('.us-close').addEventListener('click', close);
+    $d('.us-done').addEventListener('click', close);
+    dlg.addEventListener('cancel', (e) => { if (e.cancelable) { e.preventDefault(); close(); } });
+    window.addEventListener('hashchange', end);   // another page of the site
+    dlg.addEventListener('close', () => {
+      // a browser may close it on Escape or Back without letting the page say no: then it comes back, and asks
+      if (!ending && !taken) { dlg.showModal(); close(); return; }
+      window.removeEventListener('hashchange', end); dlg.remove(); if (opener?.isConnected) opener.focus();
+    });
+    dlg.showModal();
+    $d('#us-i').focus();
   }
 
   // their own person in the tree: the site starts from them and says how others are related to them
@@ -75,7 +110,7 @@ export async function renderAdminUsers(app) {
         return html`<tr data-id="${u.id}" class="${u.disabledAt ? 'us-off' : ''}">
           <td><input class="us-login us-name" value="${u.name}" maxlength="80" autocomplete="off" aria-label="${t('Name of {name}', { name: u.name })}">${self ? html` <span class="badge">${t('you')}</span>` : ''}${u.disabledAt ? html` <span class="badge">${t('turned off')}</span>` : ''}${u.note ? html`<div class="muted small">${u.note}</div>` : ''}</td>
           <td class="us-sign"><input class="us-login" value="${u.login || ''}" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="${t('User name of {name}', { name: u.name })}" ${u.disabledAt ? 'disabled' : ''}>
-            <div class="muted small">${u.hasPassword ? t('with a password') : u.setupUntil ? t('setup code until {until}', { until: until(u.setupUntil) }) : u.hasCode ? t('with a personal code') : t('cannot sign in yet')}</div></td>
+            <div class="muted small">${u.hasPassword ? t('with a password') : u.setupUntil ? t('invited: the link works until {until}', { until: until(u.setupUntil) }) : u.hasCode ? t('with a personal code') : t('cannot sign in yet')}</div></td>
           <td><select class="us-role" aria-label="${t('Role of {name}', { name: u.name })}" ${self || u.disabledAt ? 'disabled' : ''}>${state.roles.map((r) => html`<option value="${r}" ${r === u.role ? 'selected' : ''}>${roleName(r)}</option>`)}</select></td>
           <td class="us-person">${personCell(u)}</td>
           <td>${u.lastSeenAt ? shortDay(u.lastSeenAt) : html`<span class="muted">${t('never')}</span>`}</td>
