@@ -23,6 +23,7 @@ import { undoMedia } from './media-edit.mjs';
 import { undoAlbum } from './albums.mjs';
 import { dbVfs } from './vfs.mjs';
 import { undoMemory, memoryRow } from './memories.mjs';
+import { forgetNo } from './face-answers.mjs';
 
 const TREE = new Set(['album.add', 'album.update', 'album.delete', 'person.update', 'person.events', 'person.sources', 'person.add', 'person.link', 'person.unlink', 'person.delete', 'person.merge', 'person.parents', 'family.update', 'media.add', 'media.update', 'media.delete']);
 const PHOTO = new Set(['photo.tag.add', 'photo.tag.update', 'photo.tag.delete', 'photo.date.set', 'photo.date.reject', 'photo.date.clear']);
@@ -279,6 +280,7 @@ function photoRevert(db, row, d, actor, opts, lines) {
       if (!cur) throw bad('That tag was removed since.', 409);
       if (!sameTag(tagView(cur), d.after)) throw changedSince('That tag');
       db.updateTag(tid, fromView(d.before));
+      if (d.before.person && cur.x != null) forgetNo(db, cur.media_key, cur, d.before.person);   // "it is not them" is undone too
       db.audit(actor, 'photo.tag.update', 'photo_tag', tid, { before: tagView(cur), after: tagView(db.tag(tid)), ...opts });
       lines.push('the tag is back as it was');
     } else {

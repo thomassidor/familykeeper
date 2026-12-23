@@ -412,7 +412,7 @@ async function newsSince(days, limit = 200) {
 async function inboxFor(who, { quick = false } = {}) {
   const { inbox, photosToReview } = await import('../core/inbox.mjs');
   const admin = who.role === 'admin', tree = may(who, 'tree'), research = may(who, 'research');
-  const f = svc.faces();
+  const f = svc.faces({ count: true });
   const { openCount } = await import('../core/suggestions.mjs');
   const have = { admin, looksAfter: tree, runsResearch: research, suggestions: openCount(svc.db), offers: offerCount(svc.db), faces: { toCheck: f.toCheck.length, unnamed: f.unnamed.length } };
   if (admin) have.claims = auth.listUsers().filter((u) => u.claim && !u.disabledAt).length;
@@ -662,16 +662,15 @@ async function api(req, res, rawPath, who) {
   // "Who is this?": faces nobody has named. Anyone signed in may answer; a viewer's answer is a
   // suggestion a contributor checks.
   if (parts[0] === 'faces') {
-    if (parts.length === 1 && m === 'GET') return json(res, 200, { ...svc.faces(), canName: atLeast(role, 'contributor'), canAnswer: !who.guest });
+    if (parts.length === 1 && m === 'GET') return json(res, 200, { ...svc.faces({ actor: who.actor }), canName: atLeast(role, 'contributor'), canAnswer: !who.guest });
     if (parts[2] === 'answer' && m === 'POST') {
       const id = Number(parts[1]);
       const t = svc.db.tag(id);
       if (!t || t.x == null || t.status === 'rejected') return json(res, 404, { error: 'That face is not on the list any more.' });
       if (t.person_id && t.status === 'confirmed') return json(res, 409, { error: 'Someone has named this face already.' });
-      const { person } = (await readJson(req)) || {};
-      if (!person) return json(res, 400, { error: 'Say who it is: { person }.' });
-      svc.updateTag(id, atLeast(role, 'contributor') ? { person_id: String(person), status: 'confirmed', note: null } : { person_id: String(person), status: 'suggested', note: `Suggested by ${who.name} on "Who is this?"` }, who.actor);
-      return json(res, 200, { ok: true, confirmed: atLeast(role, 'contributor') });
+      // { person }, { person, no: true } or { unknown: true }
+      const r = svc.answerFace(id, (await readJson(req)) || {}, who, atLeast(role, 'contributor'));
+      return json(res, 200, { ok: true, ...r });
     }
     return json(res, 404, { error: 'Not found' });
   }

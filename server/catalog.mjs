@@ -105,6 +105,9 @@ export function createCatalog({ tree, vfs, exifStore = null }) {
     return photos;
   }
 
+  /** Every photo album: { id, photos: [key] }. */
+  const albums = () => { load(); return Object.entries(T.albums || {}).flatMap(([sid, set]) => arr(set?.albums).map((a) => ({ id: `${sid}/${a.id}`, photos: arr(a.photos).map(mediaId) }))); };
+
   const get = (key) => { list(); return photoByKey.get(key) || null; };
 
   // Camera data depends only on the photo's bytes: kept by content hash, so a change to the tree
@@ -144,5 +147,5 @@ export function createCatalog({ tree, vfs, exifStore = null }) {
   /** Look at the tree again on the next read (after a change in this same turn). */
   const refresh = () => { checked = false; };
 
-  return { list, get, life, familiesAsParent, exifOf, readExif, people, families, merged, systemLabel, refresh, version: () => { load(); return version; } };
+  return { list, get, albums, life, familiesAsParent, exifOf, readExif, people, families, merged, systemLabel, refresh, version: () => { load(); return version; } };
 }

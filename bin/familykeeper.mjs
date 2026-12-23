@@ -116,6 +116,7 @@
 // Changes take --dry-run (check and show what it would do to the tree, store nothing) and
 // --force (store even when a check fails).
 //   familykeeper ai-date | make-tasks | import-answers   photo dating (see server/cli.mjs)
+//   familykeeper faces [--json]                  how often "Who is this?" offers the right name
 //
 // Every command takes --db <file>; otherwise the database is found as described in core/config.mjs.
 
@@ -224,7 +225,7 @@ switch (cmd) {
     break;
   }
   case 'build': await import('../scripts/build-site.mjs'); break;
-  case 'user': case 'ai-date': case 'make-tasks': case 'import-answers': await import('../server/cli.mjs'); break;
+  case 'user': case 'faces': case 'ai-date': case 'make-tasks': case 'import-answers': await import('../server/cli.mjs'); break;
 
   case 'status': {
     if (!fs.existsSync(config.db)) { console.log(`No database at ${config.db}.\nIf you have one, say where: --db <file>, or "db" in familykeeper.json. For a new site, start it: familykeeper serve`); break; }
