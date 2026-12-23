@@ -1,0 +1,111 @@
+// Which leads a round takes: by priority, spread over the archives so that research goes on when one is used up. Made-up archives.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { openDb } from '../core/db.mjs';
+import { loadDemo } from '../core/demo.mjs';
+import { storeTree } from '../core/tree-store.mjs';
+import * as S from '../core/research/store.mjs';
+import * as O from '../core/research/orchestrator.mjs';
+import { callTool } from '../core/research/tools.mjs';
+import { tmpdir } from './helpers.mjs';
+
+const POLICY = { minIntervalSec: 0.1, maxPerTask: 60, maxParallelTasks: 2, cooldownSec: 0, dailyCap: 300 };
+function plan(leads, policies = {}) {
+  const db = openDb(path.join(tmpdir('pick'), 'p.fkdb'));
+  loadDemo(db); storeTree(db, { actor: 'cli' });
+  for (const t of ['proposals', 'lead_sources', 'research_leads', 'research_areas', 'source_requests', 'sources']) db.raw.exec(`DELETE FROM ${t}`);
+  for (const id of ['north', 'south', 'west']) S.upsertSource(db, { id, name: `${id} archive`, url: `https://${id}.example/`, domains: [`${id}.example`], state: 'ok', policy: { ...POLICY, ...policies[id] } });
+  S.upsertArea(db, { id: 'a', title: 'A branch' });
+  leads.forEach(([id, priority, where, more = {}], i) => S.upsertLead(db, 'a', { id, title: `Lead ${id}`, priority, where, ...more }, i));
+  return db;
+}
+/** Requests made hours ago, by a task of its own each (n of them), or outside any task. */
+const ask = (db, source, n, hours = 5, task = null) => { for (let i = 0; i < n; i++) db.raw.prepare("INSERT INTO source_requests (task_id, source_id, kind, url, at) VALUES (?, ?, 'page', 'https://x.example/', ?)").run(task, source, new Date(Date.now() - hours * 36e5).toISOString()); };
+const taken = (db, max = 3) => O.selectLeads(db, { max }).take.map((x) => x.lead.id);
+const why = (db, id, max = 3) => O.selectLeads(db, { max }).skipped.find((x) => x.lead.id === id);
+
+test('a lead knows its archive from its text, then its reason, then the research it follows from', () => {
+  const db = plan([['text', 2, 'north.example', { why: 'As south.example says.' }], ['reason', 2, null, { why: 'Read the book at https://south.example/12 again.' }], ['follows', 2, null, { from: 'group-1', why: 'Who was his wife?' }], ['nothing', 2, null]]);
+  const round = db.raw.prepare("INSERT INTO research_rounds (started_at, mode, trigger, runner, status) VALUES ('2026-01-01', 'x', 'x', 'x', 'done')").run().lastInsertRowid;
+  const task = Number(db.raw.prepare("INSERT INTO research_tasks (round_id, lead_id, group_id, runner, status) VALUES (?, 'x', 'group-1', 'x', 'done')").run(round).lastInsertRowid);
+  ask(db, 'west', 9, 100, task); ask(db, 'north', 1, 100, task);
+  assert.deepEqual(['text', 'reason', 'follows', 'nothing'].map((id) => { const n = S.leadNeeds(db, id); return [n.by, ...n.ids]; }), [['named', 'north'], ['why', 'south'], ['earlier', 'west'], [null]]);
+  db.close();
+});
+
+test('a lead waits when its archive has fewer requests left than a task needs, counting the round\'s other tasks', async () => {
+  const db = plan([['one', 1, 'north.example'], ['two', 1, 'north.example'], ['other', 3, 'south.example']]);
+  assert.equal(O.usualUse(db, S.getSource(db, 'north')), 20, 'a fifteenth of the day until tasks have used it');
+  assert.deepEqual(taken(db), ['one', 'two', 'other']);
+  ask(db, 'north', 270);   // 30 left: enough for one task
+  assert.deepEqual(taken(db), ['one', 'other']);
+  assert.match(why(db, 'two').reason, /other tasks need the requests it has left/);
+  ask(db, 'north', 15, 4);   // 15 left: for none, until those of five hours ago come back
+  const x = why(db, 'one');
+  assert.match(x.reason, /15 of its 300 requests a day are left, and a task needs about 20; enough are free at/);
+  assert.ok(Math.abs(Date.parse(x.until) - (Date.now() + 19 * 36e5)) < 6e4);
+  const all = O.selectLeads(db, { max: 3 });
+  assert.deepEqual([all.take.length, all.moreAt], [1, x.until]);
+  const text = (await callTool(db, 'research_status', {})).text;
+  assert.match(text, /more leads can run at \d{4}-/);
+  assert.match(text, /north archive: 15 of 300 left, a task needs about 20/);
+  db.close();
+});
+
+test('what a task usually needs is learnt from the tasks before, within the limits', () => {
+  const db = plan([], { south: { maxPerTask: 10 } });
+  for (const [i, n] of [3, 40, 8, 9, 100].entries()) { ask(db, 'north', n, 100, 900 + i); ask(db, 'south', n, 100, 900 + i); }
+  assert.equal(O.usualUse(db, S.getSource(db, 'north')), 9);
+  assert.equal(O.usualUse(db, S.getSource(db, 'south')), 9);
+  for (let i = 0; i < 9; i++) { ask(db, 'north', 90, 90, 950 + i); ask(db, 'south', 90, 90, 950 + i); }
+  assert.deepEqual(['north', 'south'].map((id) => O.usualUse(db, S.getSource(db, id))), [60, 10], 'what one task may make');
+  db.close();
+});
+
+test('an archive with half of its day used is spared: the next priority goes first, but no lead of priority 1 and none two below', () => {
+  const leads = [['n2', 2, 'north.example'], ['n2b', 2, 'north.example'], ['s3', 3, 'south.example']];
+  const db = plan(leads);
+  assert.deepEqual(taken(db, 1), ['n2']);
+  ask(db, 'north', 160);
+  assert.deepEqual(taken(db, 1), ['s3']);
+  assert.deepEqual(taken(db, 3), ['s3', 'n2', 'n2b'], 'with nothing else to do it is still used');
+  S.upsertLead(db, 'a', { id: 'n1', title: 'Lead n1', priority: 1, where: 'north.example' }, 9);
+  assert.deepEqual(taken(db, 2), ['n1', 's3']);
+  const far = plan([['n3', 3, 'north.example'], ['s3', 3, 'south.example'], ['n2', 2, 'north.example']]);
+  ask(far, 'north', 160);
+  assert.deepEqual(taken(far, 3), ['s3', 'n2', 'n3']);
+  // two archives of which one is free: it does not give way
+  S.upsertLead(far, 'a', { id: 'both', title: 'Both', priority: 2, where: 'north.example, west.example' }, 9);
+  assert.equal(taken(far, 1)[0], 'both');
+  db.close(); far.close();
+});
+
+test('an archive that rests after a round gets one task of it when others are ready, and leads that need it wait for the end of its pause', () => {
+  const leads = [['n2', 2, 'north.example'], ['n2b', 2, 'north.example'], ['s2', 2, 'south.example'], ['w3', 3, 'west.example'], ['both', 2, 'north.example, south.example']];
+  const db = plan(leads, { north: { cooldownSec: 3600 } });
+  assert.deepEqual(taken(db), ['n2', 's2', 'w3']);
+  assert.deepEqual(taken(plan(leads.slice(0, 2), { north: { cooldownSec: 3600 } })), ['n2', 'n2b'], 'nothing else is ready');
+  ask(db, 'north', 1, 0, 77);
+  assert.deepEqual(taken(db), ['s2', 'w3', 'both'], 'with one of its archives resting a lead gives way');
+  const n = why(db, 'n2');
+  assert.match(n.reason, /resting until/);
+  assert.ok(Math.abs(Date.parse(n.until) - (Date.now() + 36e5)) < 6e4);
+  db.close();
+});
+
+test('a lead that names no archive comes after the others of its priority', () => {
+  const db = plan([['unknown', 2, null], ['s2', 2, 'south.example'], ['w3', 3, 'west.example']]);
+  assert.deepEqual(taken(db), ['s2', 'unknown', 'w3']);
+  db.close();
+});
+
+test('the brief says which archive could not be used when the task was made', async () => {
+  const db = plan([['both', 1, 'north.example, south.example']], { north: { cooldownSec: 3600 } });
+  ask(db, 'north', 1, 0, 77);
+  const r = await O.startRound(db, { max: 1 });
+  const brief = O.getTask(db, r.tasks[0].id).brief_md;
+  assert.match(brief, /north archive[^\n]*\n {2}Not when this task was made: resting until/);
+  assert.doesNotMatch(brief, /south archive[^\n]*\n {2}Not when/);
+  db.close();
+});

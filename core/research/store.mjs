@@ -96,7 +96,26 @@ export const listLeads = (db, areaId = null) => (areaId
   : R(db).prepare('SELECT * FROM research_leads ORDER BY pos, id').all()).map(rowToLead);
 export const getLead = (db, id) => rowToLead(R(db).prepare('SELECT * FROM research_leads WHERE id = ?').get(id));
 export const getArea = (db, id) => rowToArea(R(db).prepare('SELECT * FROM research_areas WHERE id = ?').get(id));
-export const leadSources = (db, leadId) => R(db).prepare('SELECT source_id FROM lead_sources WHERE lead_id = ?').all(leadId).map((r) => r.source_id);
+
+/**
+ * The registered sources a lead needs, as far as it says: { ids, by }. by 'named': its title, where or how names them
+ * (kept in lead_sources); else 'why': its reason does (a title cut short leaves the archive there); else 'earlier':
+ * those the research it follows from used most, a guess; else null.
+ */
+export function leadNeeds(db, leadId) {
+  const named = R(db).prepare('SELECT source_id FROM lead_sources WHERE lead_id = ?').all(leadId).map((r) => r.source_id);
+  if (named.length) return { ids: named, by: 'named' };
+  const lead = getLead(db, leadId);
+  if (!lead) return { ids: [], by: null };
+  const why = sourcesNamed(db, lead.why || '');
+  if (why.length) return { ids: why, by: 'why' };
+  const used = lead.from ? R(db).prepare(`SELECT r.source_id id, COUNT(*) n FROM source_requests r JOIN research_tasks t ON t.id = r.task_id JOIN sources s ON s.id = r.source_id
+    WHERE t.group_id = ? AND s.state != 'new' AND s.access != 'forbidden' GROUP BY r.source_id ORDER BY n DESC`).all(lead.from) : [];
+  const all = used.reduce((n, u) => n + u.n, 0);
+  const ids = used.filter((u) => u.n >= all / 4).map((u) => u.id);
+  return { ids, by: ids.length ? 'earlier' : null };
+}
+export const leadSources = (db, leadId) => leadNeeds(db, leadId).ids;
 
 export function upsertArea(db, a, pos = null) {
   const { id, line = null, kind = null, title, question = null, status = 'open', summary = null, leads, ...rest } = a;
@@ -159,14 +178,15 @@ export function deleteLead(db, id) {
 }
 
 /** Which registered sources a lead's text names (domains and known names). */
-function linkLeadSources(db, leadId, text) {
+function sourcesNamed(db, text) {
   const t = String(text).toLowerCase();
+  if (!t.trim()) return [];
+  return listSources(db).filter((s) => [s.name, ...s.domains, ...(KNOWN_SOURCES.find((k) => k.id === s.id)?.match || [])].some((w) => w && t.includes(w.toLowerCase()))).map((s) => s.id);
+}
+
+function linkLeadSources(db, leadId, text) {
   R(db).prepare('DELETE FROM lead_sources WHERE lead_id = ?').run(leadId);
-  for (const s of listSources(db)) {
-    const known = KNOWN_SOURCES.find((k) => k.id === s.id);
-    const words = [...s.domains, ...(known?.match || [])];
-    if (words.some((w) => t.includes(w.toLowerCase()))) R(db).prepare('INSERT OR IGNORE INTO lead_sources (lead_id, source_id) VALUES (?, ?)').run(leadId, s.id);
-  }
+  for (const id of sourcesNamed(db, text)) R(db).prepare('INSERT OR IGNORE INTO lead_sources (lead_id, source_id) VALUES (?, ?)').run(leadId, id);
 }
 
 // ---------- proposals, events, notes ----------

@@ -13,7 +13,9 @@
    ],
    "match": [
     "arkivalieronline",
-    "rigsarkivet"
+    "rigsarkivet",
+    "danish national archives",
+    "bsid"
    ],
    "policy": {
     "minIntervalSec": 30,

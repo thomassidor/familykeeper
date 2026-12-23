@@ -47,14 +47,14 @@ function peopleIn(tree, ids) {
 /** One lead in full, as text. */
 export function leadText(db, id) {
   const l = S.getLead(db, id) || fail(`There is no lead ${id}. list_leads shows the ids.`);
-  const sources = S.leadSources(db, id).map((s) => S.getSource(db, s)).filter(Boolean);
+  const needs = S.leadNeeds(db, id), sources = needs.ids.map((s) => S.getSource(db, s)).filter(Boolean);
   const task = working(db, id);
   return [`# ${l.title}`, `lead: ${l.id}`, `area: ${l.area} (${S.getArea(db, l.area)?.title || '?'})`,
     `state: ${l.state}${l.waitUntil ? ` until ${l.waitUntil}` : ''}${l.stateNote ? ` (${l.stateNote})` : ''}`, `priority: ${l.priority} (1 is first)`,
     ...['why', 'where', 'how', 'from'].filter((k) => l[k]).map((k) => `${k}: ${l[k]}`),
     `people: ${(l.people || []).join(', ') || 'none'}`,
     l.plannerNote ? `learnt so far (the planner, after round ${l.plannerRound}): ${l.plannerNote}` : null,
-    `sources it names: ${sources.map((s) => `${s.name}${s.access === 'open' ? '' : ` (${s.access})`}`).join(', ') || 'none registered'}`,
+    `${needs.by === 'earlier' ? 'sources its earlier research used (it names none itself)' : 'sources it names'}: ${sources.map((s) => `${s.name}${s.access === 'open' ? '' : ` (${s.access})`}`).join(', ') || 'none registered'}`,
     task ? `Task ${task} is working on it now.` : null].filter(Boolean).join('\n');
 }
 

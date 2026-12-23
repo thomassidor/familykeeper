@@ -60,15 +60,32 @@ function restUntil(db, s) {
   return until > Date.now() ? new Date(until).toISOString() : null;
 }
 
-/** Why a source cannot be used now, or null. browser: the researchers have a browser (sign-in sources usable). */
-function sourceUnavailable(db, s, cooldownSkip = true, browser = false) {
-  if (s.access === 'forbidden' || (s.access !== 'open' && !browser)) return `${s.name}: ${s.access === 'owner' ? 'only the owner can search it' : s.access === 'login' ? 'needs a login' : 'off limits'}`;
-  if (s.state === 'blocked' && (!s.blocked_until || Date.parse(s.blocked_until) > Date.now() || s.canary)) return `${s.name}: blocked${s.blocked_until ? ` until ${s.blocked_until.slice(0, 10)}` : ''}${s.canary && !s.canary.url ? ' (needs a test query)' : ''}`;
-  const rest = cooldownSkip && restUntil(db, s);
-  if (rest) return `${s.name}: resting until ${rest.slice(11, 16)} UTC`;
+/**
+ * How many requests a task usually makes to a source: the middle of its last 20 tasks there, or a fifteenth of its day
+ * until 5 have used it; never more than a task may make, or a quarter of the day.
+ */
+export function usualUse(db, s) {
+  const n = db.raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE source_id = ? AND task_id IS NOT NULL GROUP BY task_id ORDER BY task_id DESC LIMIT 20').all(s.id).map((r) => r.n).sort((a, b) => a - b);
+  const { maxPerTask, dailyCap } = s.policy;
+  return Math.max(1, Math.min(n.length < 5 ? Math.ceil(dailyCap / 15) : n[n.length >> 1], maxPerTask, Math.ceil(dailyCap / 4)));
+}
+
+/**
+ * Can a source be used now? { why, until, passes, need, left, used }: why not (null when it can), until when (null when nobody knows), whether
+ * that passes by itself (a pause, a block, a used-up day; not a sign-in), what a task usually needs of it, and its requests
+ * of the last 24 hours. browser: the researchers have a browser (sign-in sources usable).
+ */
+export function sourceRoom(db, s, { browser = false } = {}) {
   const day = requestUse(db, { sourceId: s.id, limit: s.policy.dailyCap });
-  if (!day.left) return `${s.name}: its ${s.policy.dailyCap} requests a day are used up${day.freeAt(1) ? ` until ${utc(day.freeAt(1))}` : ''}`;
-  return null;
+  const need = usualUse(db, s), base = { need, left: day.left, used: day.used, freeAt: day.freeAt };
+  const no = (why, until = null, passes = true) => ({ ...base, why: `${s.name}: ${why}`, until, passes });
+  if (s.access === 'forbidden' || (s.access !== 'open' && !browser)) return no(s.access === 'owner' ? 'only the owner can search it' : s.access === 'login' ? 'needs a login' : 'off limits', null, false);
+  if (s.state === 'blocked' && (!s.blocked_until || Date.parse(s.blocked_until) > Date.now() || s.canary)) return no(`blocked${s.blocked_until ? ` until ${s.blocked_until.slice(0, 10)}` : ''}${s.canary && !s.canary.url ? ' (needs a test query)' : ''}`, s.blocked_until && Date.parse(s.blocked_until) > Date.now() ? s.blocked_until : null);
+  const rest = restUntil(db, s);
+  if (rest) return no(`resting until ${rest.slice(11, 16)} UTC`, rest);
+  if (!day.left) return no(`its ${s.policy.dailyCap} requests a day are used up${day.freeAt(1) ? ` until ${utc(day.freeAt(1))}` : ''}`, day.freeAt(need));
+  if (day.left < need) return no(`${day.left} of its ${s.policy.dailyCap} requests a day are left, and a task needs about ${need}; enough are free at ${utc(day.freeAt(need))}`, day.freeAt(need));
+  return { ...base, why: null, until: null, passes: true };
 }
 
 /**
@@ -96,10 +113,21 @@ export function directLine(tree) {
   return out;
 }
 
+const HALF = 0.5;        // an archive with this much of its day used is spared
+const GIVES_WAY = 1.5;   // so that it comes after the next priority, and before the one after that
+const UNKNOWN = 0.5;     // a lead that names no archive may need one that is short: after the others of its priority
+
 /**
  * The leads a round would take, in order, and why the others wait. Deterministic: priority, then leads
- * about the root person's direct line before side lines, then plan order.
- * Returns { take: [{lead, sources}], skipped: [{lead, reason}] }.
+ * about the root person's direct line before side lines, then plan order; and the archives are spread, so that
+ * research does not stand still when one is used up:
+ * - a lead waits while none of its archives can be used, or has fewer requests left than a task usually needs
+ *   (what the round's other tasks will need counts as used);
+ * - a lead gives way to leads of the next priority when some of its archives cannot be used now, when one that rests
+ *   after a round is in this round already, or when all of them have half of their day used.
+ * A lead of priority 1 never gives way.
+ * Returns { take: [{lead, sources}], skipped: [{lead, reason, until}], moreAt }: until, when the reason ends (if known);
+ * moreAt, when a round that is not full now could take more.
  */
 export function selectLeads(db, { max = null, runner = 'claude-code' } = {}) {
   const pol = policy(db);
@@ -107,38 +135,69 @@ export function selectLeads(db, { max = null, runner = 'claude-code' } = {}) {
   const limit = max ?? pol.budget.tasksPerRound;
   const tree = JSON.parse(treeJson(db).json);
   const t = today();
-  const candidates = S.listLeads(db).filter((l) => l.state === 'ready' || (l.state === 'waiting' && l.waitUntil && l.waitUntil <= t));
   const line = directLine(tree);
-  const side = (l) => ((l.people || []).some((id) => line.has(id)) ? 0 : 1);
-  candidates.sort((a, b) => (a.priority - b.priority) || (side(a) - side(b)));
   // a lead whose last task waits for the owner's decision is not taken again
   const pending = new Set(db.raw.prepare("SELECT json_extract(payload, '$.lead') l FROM proposals WHERE kind = 'lead-state' AND state = 'open'").all().map((r) => r.l));
   const inRound = new Set(db.raw.prepare("SELECT lead_id FROM research_tasks WHERE status IN ('ready', 'running')").all().map((r) => r.lead_id));
+  const registry = new Map(S.listSources(db).map((s) => [s.id, s])), rooms = new Map();
+  const room = (s) => rooms.get(s.id) || rooms.set(s.id, sourceRoom(db, s, { browser })).get(s.id);
   const busy = new Map();   // source -> tasks taken in this selection
-  const take = [], skipped = [];
-  for (const lead of candidates) {
-    const sources = S.leadSources(db, lead.id).map((id) => S.getSource(db, id)).filter(Boolean);
-    // a lead waits when none of its sources can be used now; it goes ahead with the ones that can
-    const reasons = sources.map((s) => sourceUnavailable(db, s, true, browser));
-    const usable = sources.filter((s, i) => !reasons[i]);
-    const why = (inRound.has(lead.id) ? 'a task is working on it' : null)
+  const tasksOn = (s) => busy.get(s.id) || 0;
+
+  const candidates = S.listLeads(db).filter((l) => l.state === 'ready' || (l.state === 'waiting' && l.waitUntil && l.waitUntil <= t)).map((lead, pos) => ({
+    lead, pos, side: (lead.people || []).some((id) => line.has(id)) ? 0 : 1,
+    sources: S.leadSources(db, lead.id).map((id) => registry.get(id)).filter(Boolean),
+    never: (inRound.has(lead.id) ? 'a task is working on it' : null)
       || (pending.has(lead.id) ? 'its last task waits for your decision (Needs you)' : null)
-      || (sources.length && !usable.length ? reasons.find(Boolean) : null)
-      || usable.filter((s) => (busy.get(s.id) || 0) >= s.policy.maxParallelTasks).map((s) => `${s.name}: ${s.policy.maxParallelTasks} task(s) at once`)[0]
-      || ((lead.people || []).length && (lead.people || []).every((id) => personBlocked(pol, tree.people[id], tree)) ? 'every person in it may be living' : null);
-    if (why) { skipped.push({ lead, reason: why }); continue; }
-    if (take.length >= limit) { skipped.push({ lead, reason: 'round is full' }); continue; }
-    take.push({ lead, sources: usable });
-    for (const s of usable) busy.set(s.id, (busy.get(s.id) || 0) + 1);
+      || ((lead.people || []).length && lead.people.every((id) => personBlocked(pol, tree.people[id], tree)) ? 'every person in it may be living' : null) }));
+
+  /** As things stand with what is taken: { why, until } it waits, or { rank, usable }. */
+  function standing({ lead, sources, never }) {
+    if (never) return { why: never };
+    const state = sources.map((s) => {
+      const r = room(s);
+      if (r.why || r.left >= r.need * (tasksOn(s) + 1)) return { s, ...r };
+      return { s, ...r, why: `${s.name}: this round's other tasks need the requests it has left today`, until: r.freeAt(Math.min(s.policy.dailyCap, r.need * (tasksOn(s) + 1))) };
+    });
+    // it waits when none of its sources can be used now; else it goes ahead with the ones that can
+    const usable = state.filter((x) => !x.why).map((x) => x.s);
+    if (sources.length && !usable.length) {
+      const ends = state.map((x) => x.until).filter(Boolean).sort();
+      return { why: state[0].why, until: ends[0] || null };
+    }
+    const full = usable.find((s) => tasksOn(s) >= s.policy.maxParallelTasks);
+    if (full) return { why: `${full.name}: ${full.policy.maxParallelTasks} task(s) at once` };
+    const halfUsed = (s) => (room(s).used + room(s).need * tasksOn(s)) / s.policy.dailyCap >= HALF;
+    const gives = lead.priority > 1 && sources.length > 0
+      && (state.some((x) => x.why && x.passes) || usable.some((s) => tasksOn(s) > 0 && s.policy.cooldownSec > 0) || usable.every(halfUsed));
+    return { usable, rank: lead.priority + (gives ? GIVES_WAY : lead.priority > 1 && !sources.length ? UNKNOWN : 0) };
   }
+
+  const take = [];
+  let left = candidates;
+  while (take.length < limit) {
+    let best = null;
+    for (const c of left) {
+      const x = standing(c);
+      if (x.why) continue;
+      if (!best || (x.rank - best.rank || c.side - best.c.side || c.pos - best.c.pos) < 0) best = { c, ...x };
+    }
+    if (!best) break;
+    take.push({ lead: best.c.lead, sources: best.usable });
+    for (const s of best.usable) busy.set(s.id, tasksOn(s) + 1);
+    left = left.filter((c) => c !== best.c);
+  }
+  const skipped = left.map((c) => ({ c, x: standing(c) })).sort((a, b) => a.c.lead.priority - b.c.lead.priority || a.c.side - b.c.side || a.c.pos - b.c.pos)
+    .map(({ c, x }) => (x.why ? { lead: c.lead, reason: x.why, until: x.until || null } : { lead: c.lead, reason: 'round is full', until: null }));
+  const moreAt = take.length < limit ? skipped.map((x) => x.until).filter(Boolean).sort()[0] || null : null;
   // with too little of the daily request budget left, its tasks would stop at their first request
   const budget = requestBudget(db, pol);
   if (budget.left < budget.need) {
     const reason = budgetReason(budget);
     const wait = [...take.map(({ lead }) => ({ lead, reason })), ...skipped.map((x) => (x.reason === 'round is full' ? { ...x, reason } : x))];
-    return { take: [], skipped: wait, budget };
+    return { take: [], skipped: wait, budget, moreAt: null };
   }
-  return { take, skipped, budget };
+  return { take, skipped, budget, moreAt };
 }
 
 // ---------- briefs ----------
@@ -301,7 +360,8 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
    finding with a note asking to disregard it. After finish_task nothing can be changed.
 9. End with finish_task: the outcome (answered, partial, not-found or blocked), a 2–4 sentence summary,
    and the open questions as specific next steps, the most useful first (only a few become new leads).
-   An open question is one that records can answer and that names where to look. What the owner has to decide or do
+   An open question is one that records can answer and that names the archive or site it needs, by the name in this
+   brief: a round takes it when that archive can be used. What the owner has to decide or do
    is none: a correction goes in \`change\` of its finding, a double person in a data_note, the rest in ask_owner.
 ${x.dropped}
 ## Finding fields (record_finding)
@@ -330,7 +390,8 @@ export function writeBrief(db, { taskId, lead, group, runner = 'claude-code' }) 
   const sources = S.leadSources(db, lead.id).map((id) => S.getSource(db, id)).filter(Boolean)
     .map((s) => {
       const howto = S.howtoText(s.id);
-      return `- **${s.name}** (${s.domains.join(', ')}): ${S.rulesText(s, { browser })}${s.notes ? `\n  ${s.notes.split('\n')[0]}` : ''}${howto ? `\n${howto.split('\n').map((l) => `  - ${l}`).join('\n')}` : ''}`;
+      const now = sourceRoom(db, s, { browser });
+      return `- **${s.name}** (${s.domains.join(', ')}): ${S.rulesText(s, { browser })}${now.why && now.passes ? `\n  Not when this task was made: ${now.why.slice(s.name.length + 2)}. Use the other sources first; a scan there can be noted with fetch_image.` : ''}${s.notes ? `\n  ${s.notes.split('\n')[0]}` : ''}${howto ? `\n${howto.split('\n').map((l) => `  - ${l}`).join('\n')}` : ''}`;
     });
   const brief = vfs.text('research/BRIEF.md') || '';
   const familyNotes = (brief.match(/## Useful public sources[^\n]*\n([\s\S]*?)(?=\n## |$)/)?.[1] || '').trim();
@@ -853,7 +914,7 @@ export function overview(db) {
   const leads = S.listLeads(db);
   const counts = leads.reduce((m, l) => ((m[l.state] = (m[l.state] || 0) + 1), m), {});
   const round = runningRound(db);
-  const { take, skipped, budget } = selectLeads(db);
+  const { take, skipped, budget, moreAt } = selectLeads(db);
   let tree = null;
   const suggested = (s) => (needsTestQuery(s) ? { testQueries: testQueries(db, s, { tree: (tree ||= JSON.parse(treeJson(db).json)) }) } : {});
   return {
@@ -865,13 +926,14 @@ export function overview(db) {
     crosschecked: crossChecked(db),
     drift: S.packDrift(db),
     leads: counts,
+    moreAt,
     next: take.map(({ lead, sources }) => ({ id: lead.id, title: lead.title, priority: lead.priority, sources: sources.map((s) => s.id) })),
     waiting: skipped.filter((x) => x.reason !== 'round is full').slice(0, 30).map(({ lead, reason }) => ({ id: lead.id, title: lead.title, reason })),
     round: round && { ...round, tasks: roundTasks(db, round.id).map((t) => ({ id: t.id, lead: t.lead_id, group: t.group_id, status: t.status, error: t.error, last_tool: t.last_tool, last_tool_at: t.last_tool_at,
       requests: db.raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE task_id = ?').get(t.id).n, recorded: db.raw.prepare("SELECT COUNT(*) n FROM research_staging WHERE task_id = ? AND kind = 'finding'").get(t.id).n })) },
     rounds: db.raw.prepare('SELECT id, started_at, ended_at, status, runner, trigger, report_md FROM research_rounds ORDER BY id DESC LIMIT 10').all(),
     proposals: S.listProposals(db, 'open').map((p) => (p.payload?.change ? { ...p, changeText: describeChange(p.payload.change) } : p)),
-    sources: S.listSources(db).map((s) => ({ ...s, rules: S.rulesText(s, { browser: pol.browser }), unavailable: sourceUnavailable(db, s, true, pol.browser), restUntil: restUntil(db, s), ...suggested(s),
+    sources: S.listSources(db).map((s) => ({ ...s, rules: S.rulesText(s, { browser: pol.browser }), ...(({ why, need, until }) => ({ unavailable: why, needs: need, usableAt: why ? until : null }))(sourceRoom(db, s, { browser: pol.browser })), restUntil: restUntil(db, s), ...suggested(s),
       ...(({ used, left, freeAt }) => ({ requestsToday: used, requestsLeft: left, freeAt: left ? null : freeAt(1) }))(requestUse(db, { sourceId: s.id, limit: s.policy.dailyCap })) })),
     events: S.listEvents(db, 30),
   };

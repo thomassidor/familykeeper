@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Rounds spread their leads over the archives.** A round took leads by priority alone, and waited for an archive only when a lead's title
+  named it. So round after round could go to one archive until its day was used up. A lead now knows its archive from its reason too, or from
+  the research it follows from. It waits when fewer requests are left than a task needs, and leads for other archives go first when half of an
+  archive's day is used, unless the lead has priority 1. Admin → Research runs shows what each archive has left, and when more leads can run.
 - **A scan is fetched later when a day's requests are used up.** Researchers could only note a scan for later while its archive rested between
   rounds. When a daily limit was used up, the finding stayed without a scan, and nobody could check it. It is now noted then too, and the check
   after each round also fetches the scans that earlier rounds left, puts them on their findings and has them read a second time. Before,

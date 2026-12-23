@@ -83,6 +83,7 @@ export function nextStart(o, resting) {
   if (o.round) return t('Round {id} is running.', { id: o.round.id });
   if (o.paused) return t('No round starts while research is paused.');
   if (o.requests.enoughAt) return t('The next round can start {when}.', { when: at(o.requests.enoughAt) });
+  if (o.next.length && o.moreAt) return `${tn(o.next.length, 'A round can start now, with one lead.', 'A round can start now, with {n} leads.')} ${t('More are ready {when}.', { when: at(o.moreAt) })}`;
   if (o.next.length) return t('A round can start now.');
   return o.waiting.length && resting.length ? t('Nothing can run now. The first archive is back {when}.', { when: at(resting[0].until) }) : t('No ready lead can run now.');
 }
@@ -93,6 +94,11 @@ export function researchTop(o, groups, now = Date.now()) {
   const hour = (x) => new Date(x).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
   const back = (r.back || []).map((b) => ({ label: at(b.at), n: b.n, tip: t('{n} back by {when}', { n: num(b.n), when: hour(b.at) }) }));
   const archive = (s) => html`<li><a href="#src-${s.id}" data-src="${s.id}">${s.name}</a> <span>${t('back {when}', { when: at(s.until) })}</span> <span class="muted small">${t(WHY[s.why])}</span></li>`;
+
+  // what each archive that was used lately has left today, the fullest day first
+  const used = o.sources.filter((s) => s.requestsToday && s.access !== 'forbidden' && s.state !== 'new' && s.policy?.dailyCap).sort((a, b) => a.requestsLeft / a.policy.dailyCap - b.requestsLeft / b.policy.dailyCap);
+  const room = (s) => html`<li><a href="#src-${s.id}" data-src="${s.id}">${s.name}</a> <span>${t('{n} of {cap} left', { n: num(s.requestsLeft), cap: num(s.policy.dailyCap) })}</span>
+    <span class="muted small">${s.requestsLeft < s.needs ? t('too few for a task (about {n})', { n: num(s.needs) }) : t('a task needs about {n}', { n: num(s.needs) })}</span></li>`;
 
   const sum = groups.reduce((a, g) => ({ f: a.f + (g.findings || 0), i: a.i + (g.images || 0) }), { f: 0, i: 0 });
   const time = periods(groups, o.history?.days, new Date(now).toISOString().slice(0, 10));
@@ -108,6 +114,8 @@ export function researchTop(o, groups, now = Date.now()) {
       <p class="muted small">${t('Each look-up in an archive uses one, and it is free again 24 hours later. A round needs {need}.', { need: num(r.need) })}${r.allAt ? ` ${t('All are free again {when}, if nothing runs before.', { when: at(r.allAt) })}` : ''}</p>
       ${back.length ? bars(back, { title: t('Requests that come back, hour by hour'), head: [t('Back by'), t('Requests')], from: t('Now'), to: at(r.back.at(-1).at) }) : ''}
       ${resting.length ? html`<details class="rs-how"><summary>${tn(resting.length, 'One archive rests, until {when}', '{n} archives rest, the first until {when}', { when: at(resting[0].until) })}</summary><ul class="rs-resting">${resting.map(archive)}</ul></details>` : ''}
+      ${used.length ? html`<details class="rs-how"><summary>${t('What each archive has left today')}</summary><ul class="rs-resting">${used.map(room)}</ul>
+        <p class="muted small">${t('A round spreads its leads over the archives. When half of an archive’s day is used, leads for other archives go first, except those of priority 1.')}</p></details>` : ''}
     </section>
     <section aria-labelledby="rs-done"><h2 id="rs-done">${t('Done so far')}</h2>
       ${time ? html`<dl class="rs-tiles">${tile(sum.f, t('Findings'))}${tile(sum.i, t('Record images'))}${tile(o.leads.done, t('Leads finished'))}${tile(o.history?.requests, t('Requests'))}</dl>

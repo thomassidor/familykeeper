@@ -484,7 +484,7 @@ export const researcherTools = [
   },
   {
     name: 'finish_task',
-    description: 'End the task: whether the lead\'s question was answered (outcome), what was found in 2–4 sentences, and the open questions as specific next steps (the most useful first; only a few become new leads). Everything recorded becomes the research group, checked and stored. Call it also when a tool says the task is stopped.',
+    description: 'End the task: whether the lead\'s question was answered (outcome), what was found in 2–4 sentences, and the open questions as specific next steps, each with the archive or site it needs by name (the most useful first; only a few become new leads). Everything recorded becomes the research group, checked and stored. Call it also when a tool says the task is stopped.',
     input: { type: 'object', properties: { task_id: { type: 'integer', description: T },
       outcome: { type: 'string', enum: O.OUTCOMES, description: 'answered: the lead\'s question is settled by records; partial: some of it is; not-found: the sources were searched and do not have it; blocked: what is left needs the owner (a sign-in, a paid record, family knowledge).' },
       summary: { type: 'string' }, open_questions: { type: 'array', items: { type: 'string' } }, report: { type: 'string', description: 'Optional longer notes (Markdown).' } }, required: ['task_id', 'outcome', 'summary'] },
@@ -548,11 +548,14 @@ const driverTools = [
       lines.push(`Model use recorded in the last 24 hours: $${sp.usd.toFixed(2)} at API list prices (${api ? `the API runner stops at $${o.budget.usdPerDay} a day` : 'on a Claude subscription a measure, not a bill'})${sp.unrecorded ? `; ${sp.unrecorded} task(s) of that time have none recorded (for Claude Code tasks: familykeeper research usage)` : ''}.`);
       const full = o.sources.filter((x) => x.access !== 'forbidden' && !x.requestsLeft);
       if (full.length) lines.push(...full.map((x) => `${x.name}: its ${x.policy.dailyCap} requests a day are used up${x.freeAt ? ` until ${utc(x.freeAt)}` : ''}.`));
+      const some = o.sources.filter((x) => x.access !== 'forbidden' && x.requestsToday && x.requestsLeft && x.state !== 'new');
+      if (some.length) lines.push(`Requests left today: ${some.map((x) => `${x.name}: ${x.requestsLeft} of ${x.policy.dailyCap} left, a task needs about ${x.needs}`).join('; ')}.`);
       if (o.round) {
         lines.push('', `Round ${o.round.id} is running:`);
         for (const t of o.round.tasks) lines.push(`- task ${t.id} (${t.lead}): ${t.status}, ${t.requests} request(s), ${t.recorded} finding(s)${t.error ? ` — ${t.error}` : ''}`);
       }
-      lines.push('', 'Next round would take:', ...(o.next.map((l) => `- ${l.id}: ${l.title} [${l.sources.join(', ') || 'no registered source'}]`)), ...(o.next.length ? [] : ['- nothing']));
+      lines.push('', 'Next round would take:', ...(o.next.map((l) => `- ${l.id}: ${l.title} [${l.sources.join(', ') || 'no registered source'}]`)), ...(o.next.length ? [] : ['- nothing']),
+        ...(o.moreAt ? [`That is fewer than the ${o.budget.tasksPerRound} a round can take: more leads can run at ${utc(o.moreAt)}.`] : []));
       if (o.waiting.length) lines.push('', 'Waiting:', ...o.waiting.slice(0, 12).map((w) => `- ${w.id}: ${w.reason}`));
       if (o.proposals.length) lines.push('', `${o.proposals.length} item(s) wait for the owner on Admin → Research runs.`);
       if (o.unconfirmed.length) lines.push(`${o.unconfirmed.length} tree fix(es) and finding check(s) were decided by an agent and wait for the owner's confirmation (Admin → Research runs, or familykeeper research confirm).`);

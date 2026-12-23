@@ -138,6 +138,20 @@ For a round in Claude Code, the session does this by itself (`verify_round`, `pl
 A page behind your own sign-in can't be opened again by the verifier. For a record read in your browser, the second reading is the
 only check.
 
+## What a round takes
+
+By priority, then your direct ancestors before side lines, and spread over the archives, so that research goes on when one is used up:
+
+- **A lead waits while its archive can't be used**, or has fewer requests left today than a task usually makes there (the middle of the last
+  20 tasks), counting what the round's other tasks will need.
+- **An archive with half of its day used is spared.** Leads for other archives go first, if they are at most one priority lower. The same goes
+  for an archive that rests after a round: a round takes one lead for it when others are ready, and a lead of which one archive can't be used
+  now comes later. A lead of priority 1 never gives way.
+- **Which archive a lead needs** is read from its title, *where* and *how*, or else its reason. When it names none, the archives that the
+  research it follows from used most are taken. Name the archive in *where* to be sure.
+
+`familykeeper research status`, and the top of **Research runs**, say what each archive has left today, and when more leads can run.
+
 ## The plan
 
 Ask Claude to change it: *write a lead to find …*, *drop the lead about …*, *make an area for …*, *put the research plan in order*. That
