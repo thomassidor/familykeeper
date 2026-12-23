@@ -63,6 +63,19 @@ test('the planner says which archive a lead needs, when the lead names none', as
   db.close();
 });
 
+test('a session that read the tools before an update gives the archives as lead states', async () => {
+  const db = demo();
+  S.upsertSource(db, { id: 'other', name: 'Harbour archive', url: 'https://harbour.example.org/', domains: ['harbour.example.org'], state: 'ok' });
+  S.upsertLead(db, 'branch', { id: 'd', title: 'Does the entry on page 101 say Milton?', state: 'ready', priority: 2, people: ['I2'], where: 'page 101' });
+  assert.match((await callTool(db, 'plan_round', { tidy: true })).text, /If the tool shows you no archives[^\n]*leadStates/);
+  const { text } = await callTool(db, 'propose_plan', { tidy: true, leadStates: [{ lead: 'd', state: 'ready', why: 'Archive: Harbour archive, marriages 1914' }, PLAN.leadStates[0]] });
+  assert.match(text, /archive is noted on 1 lead/);
+  assert.equal(S.getLead(db, 'd').where, 'page 101; Harbour archive, marriages 1914');
+  assert.equal(S.getLead(db, 'd').state, 'ready');
+  assert.doesNotMatch(text, /Set aside/);
+  db.close();
+});
+
 test('in autonomous mode the planner merges leads, sets priorities and hands the owner what is not research', () => {
   const db = demo({ mode: 'autonomous' });
   const r = applyPlan(db, null, { ...PLAN, newLeads: [{ area: 'branch', title: 'Not asked for', why: 'x' }], questions: [{ question: 'Not asked for either?' }] }, { tidy: true });

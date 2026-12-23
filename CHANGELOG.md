@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.6 (2026-12-23)
+
+- **The planner's archives arrive from sessions that are still open after an update.** Such a session doesn't know the field for them and left it out without
+  a word, so rounds went on without knowing where some leads look. The planner now has a second way to give them.
+
 ## 0.20.5 (2026-12-23)
 
 - **The same person is not asked about twice.** When a later round proposed somebody again with more about them, such as a birth date, both waited for

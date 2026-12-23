@@ -575,7 +575,12 @@ const tidyInstructions = (tool) => `You keep the plan of a family's genealogy re
 const PLAN_SYSTEM = planInstructions(null);
 export const PLAN_INPUT = PLAN_TOOL.input_schema;
 /** The fields of the answer in a line: a client that read the tool before an update still shows the old ones. */
-export const PLAN_FIELDS = `Its lists, each of objects: ${Object.entries(PLAN_INPUT.properties).map(([k, v]) => `${k} (${Object.entries(v.items.properties).map(([f, d]) => `${f}${v.items.required.includes(f) ? '' : '?'}${d.enum ? `: ${d.enum.join('|')}` : ''}`).join(', ')})`).join('; ')}. Use them all, also those the tool does not show you.`;
+export const PLAN_FIELDS = `Its lists, each of objects: ${Object.entries(PLAN_INPUT.properties).map(([k, v]) => `${k} (${Object.entries(v.items.properties).map(([f, d]) => `${f}${v.items.required.includes(f) ? '' : '?'}${d.enum ? `: ${d.enum.join('|')}` : ''}`).join(', ')})`).join('; ')}. If the tool shows you no archives, this session read it before an update and would leave them out: give each as an item of leadStates instead, with the lead's state as it is and a why of only "Archive: " and the where.`;
+/** Archives given that way: { archives, leadStates } with each where it belongs. */
+function archivesGiven(input) {
+  const list = (x) => (Array.isArray(x) ? x : []), whereOf = (x) => String(x?.why || '').match(/^\s*Archive:\s*(\S[\s\S]*)/i)?.[1];
+  return { archives: [...list(input.archives), ...list(input.leadStates).filter(whereOf).map((x) => ({ lead: x.lead, where: whereOf(x) }))], leadStates: list(input.leadStates).filter((x) => !whereOf(x)) };
+}
 
 const OPEN = new Set(['ready', 'waiting', 'blocked', 'needs-human']);
 
@@ -610,7 +615,7 @@ function unnamedLeads(db) {
   if (!all.length) return [];
   const sources = S.listSources(db).filter((s) => s.access !== 'forbidden' && s.state !== 'new'), nameOf = new Map(sources.map((s) => [s.id, s.name]));
   return ['### Leads that name no archive (say in archives where each one\'s record is; leave out those you cannot tell. usedBefore is what the research it follows from used, which may be another archive than the one it needs)',
-    ...all.map(([l, n]) => JSON.stringify({ lead: l.id, title: l.title, ...(l.why && l.why !== l.title ? { why: String(l.why).replace(/\s+/g, ' ').slice(0, 500) } : {}), ...(l.where ? { where: l.where } : {}), ...(n.ids.length ? { usedBefore: n.ids.map((id) => nameOf.get(id) || id) } : {}) })), '',
+    ...all.map(([l, n]) => JSON.stringify({ lead: l.id, title: l.title, state: l.state, ...(l.why && l.why !== l.title ? { why: String(l.why).replace(/\s+/g, ' ').slice(0, 500) } : {}), ...(l.where ? { where: l.where } : {}), ...(n.ids.length ? { usedBefore: n.ids.map((id) => nameOf.get(id) || id) } : {}) })), '',
     `### The archives: ${sources.map((s) => `${s.name} (${s.domains[0] || s.id})`).join('; ')}`, ''];
 }
 
@@ -699,6 +704,7 @@ export async function planAfterRound(db, round, { client, model = null, by = 'pl
  */
 export function applyPlan(db, round, input, { by = 'planner', model = null, usage = null, tidy = false } = {}) {
   if (!(tidy && round == null) && !db.raw.prepare('SELECT 1 FROM research_rounds WHERE id = ?').get(round)) throw new O.OrchestratorError(`There is no round ${round}.`);
+  input = { ...input, ...archivesGiven(input) };
   const pol = policy(db);
   const leads = new Map(S.listLeads(db).map((l) => [l.id, l]));
   const open = S.listProposals(db, 'open');
