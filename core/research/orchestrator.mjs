@@ -50,7 +50,7 @@ export const roundTasks = (db, roundId) => db.raw.prepare('SELECT * FROM researc
 // ---------- choosing the work ----------
 
 /** Researchers have a browser (Claude in Chrome) when research.browser is on and Claude Code runs them (not the API runner, not claude.ai). */
-const hasBrowser = (pol, runner) => pol.browser && runner === 'claude-code';
+export const hasBrowser = (pol, runner) => pol.browser && runner === 'claude-code';
 
 /** When a source's pause after a round ends (from the last request a task made; a test query does not start it), or null. */
 function restUntil(db, s) {
@@ -304,7 +304,7 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
   address. It waits for the archive's limit and records the visit; findings may cite only visited pages.
   Clicking through a site's search counts too: claim each page it leads to.
 - Never sign in or out, type a password, create an account, accept terms, solve a CAPTCHA, or change any
-  setting. If a page wants any of that, leave it and use ask_owner if it matters.
+  setting. If a page wants any of that, leave it, and use ask_owner if it matters.
 - If a site shows a CAPTCHA, "too many requests" or a block page, call **report_block** and stop using it.
 - Prefer fetch_page and fetch_image where they work: they are quicker and keep the images. For a record
   seen only in the browser, quote it in the finding and cite the visited page.
@@ -344,7 +344,9 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
    A page with only text, opened in a browser, cannot be opened again by the check after the round: put the
    entry in the source's \`text\`, word for word.
 6. Never sign in yourself, solve a CAPTCHA, accept terms, or work around a block or a refusal. If something
-   needs the owner (a paid record, a sign-in they do not have, family knowledge), use ask_owner.
+   needs the owner (family knowledge, something they have at home, a choice, a record to pay for), use ask_owner.
+   Never ask them to open a website, or to find, save or read a record: that is research. What you cannot
+   reach now is an open question for a later task.
 7. Write in ${x.pol.language}; keep original wording in \`quote\`, with your translation in \`description\`.
    The owner reads what you write on a phone, without knowing the research: \`title\`, \`description\`,
    \`conflictsWith\`, questions, open questions and the summary. Use whole, plain sentences. Name people by
@@ -352,7 +354,7 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
    abbreviations or archive codes; dates like 26 July 1914. In \`conflictsWith\` say in two or three
    sentences what the tree says, what the record says, and why you trust the record (or do not). A question
    (ask_owner) starts with the one thing you ask, in a sentence of its own; what it is for goes in \`why\`,
-   and the address, film and page numbers in \`where\`.
+   and what they do in \`steps\`, one action in each, every foreign word explained.
 8. Record each finding as soon as it is established (record_finding), and each search that found nothing
    (record_no_result). If you are stopped, what you recorded is kept.
    When something you recorded turns out to be wrong, put it right before you finish: record it again,
@@ -895,7 +897,7 @@ function ownerWords(db, lead) {
   const line = (s) => String(s).replace(/\s+/g, ' ').trim().slice(0, 1500);
   return [
     ...(lead.ownerNote ? [`- About this lead${lead.ownerNoteAt ? ` (${lead.ownerNoteAt})` : ''}: ${line(lead.ownerNote)}`] : []),
-    ...S.answeredQuestions(db).filter((a) => !isAgentActor(a.by) && inArea(a.lead)).slice(0, 12).map((a) => `- Asked: "${line(a.question)}" Answer (${a.date}): ${line(a.answer)}`),
+    ...S.answeredQuestions(db).filter((a) => !isAgentActor(a.by) && inArea(a.lead)).slice(0, 12).map((a) => `- Asked: "${line(a.question)}" Answer (${a.date}): ${line(a.answer) || 'photos'}${a.files.length ? ` (${a.files.length} photo(s): see them with get_answer, question_id ${a.id})` : ''}`),
   ];
 }
 

@@ -9,7 +9,7 @@
 
 import { html, formatDate, tidy, plural, t } from '../util.js';
 import { N_, tn, dateLocale, language } from '../i18n.js';
-import { api } from '../api.js';
+import { api, at } from '../api.js';
 import * as D from '../data.js';
 import { storyHtml, storyPlain } from '../story.js';
 import { loadTree } from '../data.js';
@@ -22,6 +22,8 @@ const HEADINGS = {
   'tree-fix': N_('Correct the tree'), question: N_('Questions for you'), human: N_('Things only you can do'), 'check-finding': N_('Look at a record'),
   'source-review': N_('Websites'), 'lead-state': N_('Changes to the plan'), 'new-lead': N_('Suggested research'), other: N_('Other'), agent: N_('Decided by Claude'),
 };
+/** Why a question is for the owner (core/research/questions.mjs). */
+const ONLY = { knows: N_('Someone in the family may know or remember this.'), has: N_('The family may have this at home.'), decides: N_('This is your choice.'), pays: N_('This takes a payment, an order or a sign-in of your own.') };
 const ORDER = ['tree-fix', 'question', 'human', 'check-finding', 'source-review', 'lead-state', 'new-lead', 'other', 'agent'];
 // the parts of a person a fix can change: [in a question, on its own]
 const FIELD = {
@@ -257,10 +259,21 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
   const question = (p) => {
     const x = p.payload || {}, q = plainNames(x.question || p.title), l = leadById[x.lead];
     const short = brief(q, 130);
+    // asked before the research had to say why it asks: one that points to a website is the researchers' work
+    const theirs = !x.only && l?.area, web = theirs && /https?:|[a-z0-9-]\.[a-z]{2,}(\/|\b)/i.test(`${x.question || ''} ${x.where || ''}`);
+    const send = button('answer', p.id, t('Send my answer'), t('The next research round gets to read it. The tree does not change.'), !web);
+    const give = theirs ? button('research', p.id, t('Let a researcher do it'), t('It becomes a lead in the plan, and a later round takes it.'), web) : '';
+    const cannot = button('reject', p.id, t('I can’t help with this'), t('It leaves this list and is not asked again.'));
+    const about = html`${ONLY[x.only] ? html`<p class="muted">${t(ONLY[x.only])}</p>` : ''}${x.why ? line(t('Why it matters:'), rich(x.why)) : ''}${x.where ? line(t('Where:'), rich(x.where)) : ''}
+        ${arr(x.steps).length ? html`<p class="q-line"><strong>${t('What to do:')}</strong></p><ol class="q-steps">${x.steps.map((s) => html`<li>${rich(s)}</li>`)}</ol>` : ''}${l ? who(l.people) : ''}`;
+    const reply = html`${textBox(p.id, t('Your answer'))}
+        <label class="q-text">${t('Photos, if you have any')}<input type="file" class="q-files" accept=".jpg,.jpeg,.png,.gif,.webp" multiple><small class="muted">${t('A letter, a certificate, the back of a picture: photograph it with your phone. It is used for the research, and not put on the tree.')}</small></label>`;
+    const whole = short === q ? '' : html`<p>${rich(x.question)}</p>`;
     return { ask: short, opened: short === q ? null : t('Can you help with this?'), sub: l ? t('About: {what}', { what: l.title }) : '',
-      body: html`${short === q ? '' : html`<p>${rich(x.question)}</p>`}${x.why ? line(t('Why it matters:'), rich(x.why)) : ''}${x.where ? line(t('Where:'), rich(x.where)) : ''}${l ? who(l.people) : ''}
-        ${textBox(p.id, t('Your answer'))}
-        ${answers(button('answer', p.id, t('Send my answer'), t('The next research round gets to read it. The tree does not change.'), true), button('reject', p.id, t('I can’t help with this'), t('It leaves this list and is not asked again.')))}` };
+      body: web ? html`${whole}<p><strong>${t('You don’t have to do this yourself.')}</strong> ${t('Finding and reading old records is the researchers’ work. Press the first button, and you are done.')}</p>
+        ${answers(give, cannot)}
+        <details class="q-own" id="q-own-${p.id}"><summary>${t('Read more, or answer it yourself')}</summary>${about}${reply}${answers(send)}</details>`
+        : html`${whole}${about}${reply}${answers(send, give, cannot)}` };
   };
 
   /** Two leads that ask the same: one question instead of "give it up?". */
@@ -409,6 +422,11 @@ export function keepTyped(root) {
 export function bindQueue(root, act) {
   bindFindingImages(root);
   const post = (id, what, body = {}) => api(`/api/admin/research/proposals/${encodeURIComponent(id)}/${what}`, { method: 'POST', body });
+  const sendPhoto = async (id, file) => {
+    if (file.size > 40 * 1048576) throw new Error(t('The file is larger than 40 MB.'));
+    const res = await fetch(at(`/api/admin/research/proposals/${encodeURIComponent(id)}/photos?name=${encodeURIComponent(file.name)}`), { method: 'PUT', body: file, credentials: 'same-origin' });
+    if (!res.ok) { const said = (await res.json().catch(() => null))?.error; throw new Error(said ? t(said) : t('The photo could not be sent.')); }
+  };
   const lead = (id, body) => api(`/api/admin/research/leads/${encodeURIComponent(id)}`, { method: 'PUT', body });
   // a tree fix that corrected the tree: load the tree again, so the person pages show it
   const decide = async (id, what, body) => { const r = await post(id, what, body); if (r?.applied?.lines?.length || r?.kind === 'check-finding') { await loadTree(); await refreshOverlay(); } return r; };
@@ -421,13 +439,15 @@ export function bindQueue(root, act) {
     const text = box?.value.trim() || '';
     const many = a === 'certain' || a === 'confirm-all' ? id.split(',').map(Number) : null;
     if (many && !window.confirm(a === 'certain' ? t('Make {n} corrections in the tree?', { n: many.length }) : t('Agree with all {n} things Claude decided?', { n: many.length }))) return;
-    if (a === 'answer' && !text) { box.focus(); box.placeholder = t('Write your answer here first'); return; }
+    const photos = [...(card.querySelector('.q-files')?.files || [])];
+    if (a === 'answer' && !text && !photos.length) { box.focus(); box.placeholder = t('Write your answer here first'); return; }
     card.querySelectorAll('.q-answers button').forEach((x) => { x.disabled = true; });
     const go = (fn, msg) => act(fn, msg, card);
     if (a === 'approve') go(() => decide(id, 'approve', { ...(family ? { family } : {}), ...(card.querySelector('.q-story') ? { story: card.querySelector('.q-story').value } : {}) }), said);
     else if (a === 'reject') go(() => decide(id, 'reject', text ? { note: text } : {}), said);
     else if (a === 'accept-only') go(() => decide(id, 'approve', { apply: false }), said);
-    else if (a === 'answer') go(() => decide(id, 'approve', { note: text }), t('Thank you. The next research round gets your answer.'));
+    else if (a === 'answer') go(async () => { for (const f of photos) await sendPhoto(id, f); return decide(id, 'approve', { note: text }); }, t('Thank you. The next research round gets your answer.'));
+    else if (a === 'research') go(() => post(id, 'research'), t('It is a lead in the plan now. A later round takes it.'));
     else if (a === 'confirm') go(() => decide(id, 'confirm'), t('Confirmed.'));
     else if (a === 'certain') go(async () => { const r = await api('/api/admin/research/certain', { method: 'POST', body: { ids: many } }); await loadTree(); await refreshOverlay(); return r; }, (r) => `${tn(r.done.length, 'One correction is made.', '{n} corrections are made.')}${r.left.length ? ` ${tn(r.left.length, 'One is still on the list: look at it yourself.', '{n} are still on the list: look at them yourself.')}` : ''}`);
     else if (a === 'confirm-all') go(() => api('/api/admin/research/confirm', { method: 'POST', body: { ids: many } }), (r) => (r.left.length ? tn(r.left.length, 'One is still on the list: look at it yourself.', '{n} are still on the list: look at them yourself.') : t('Confirmed.')));

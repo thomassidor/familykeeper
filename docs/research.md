@@ -88,7 +88,10 @@ the record's, and what each answer does.
   and put it on the page. Claude writes none about people who may be living.
 - **A finding to check**: when you call it wrong, it is marked as wrong on the person's page, and later rounds are told.
 - **A new website**: one you say no to is not opened again.
-- **Changes to the plan**, and **questions only you can answer**. What you write goes into the briefs of later rounds.
+- **Changes to the plan**, and **questions only you can answer**: what the family knows, has at home or must decide, or something to pay for.
+  Each says why it is for you, and what to do, step by step. Answer in words, with photos, or both: later rounds read the words in their
+  briefs and look at the photos, which only contributors and admins can open. You are never asked to open a website or read a record; a
+  question that does is turned away, and an older one has **Let a researcher do it**, which makes it a lead.
 
 **How certain is it?** Every finding to check and every tree fix has one verdict, on the list and when you open it:
 

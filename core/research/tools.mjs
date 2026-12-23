@@ -15,6 +15,7 @@ import { checkChange, relativeLike } from '../tree-edit.mjs';
 import { PLAN_INPUT, relativeName, missingIn } from './review.mjs';
 import { agentProblems } from './agents.mjs';
 import { findPages, pageLine } from './pages.mjs';
+import { ONLY_SCHEMA, STEPS_SCHEMA, checkQuestion, answerFor } from './questions.mjs';
 import { recordReportedUsage } from './usage.mjs';
 import { SET_STATES, AREA_KINDS, AREA_STATES, planText, leadText, saveLead, saveArea, whenTaken } from './leads.mjs';
 
@@ -159,7 +160,7 @@ export const researcherTools = [
         page = { status: r.status, url: r.url, text, raw, loginRequired: r.loginRequired, source: r.source.name };
         cachePage(key, page);
       }
-      const head = `${page.url} — HTTP ${page.status} (${page.source})${page.loginRequired ? '\nThis page asks for a password. Research never signs in: use ask_owner if it matters.' : ''}\n\n`;
+      const head = `${page.url} — HTTP ${page.status} (${page.source})${page.loginRequired ? '\nThis page asks for a password. Research never signs in: if it matters, leave an open question that names the page.' : ''}\n\n`;
       const body = format === 'source' ? (page.raw ?? page.text) : page.text;
       if (find) {
         const f = findLines(body, find);
@@ -469,18 +470,27 @@ export const researcherTools = [
   },
   {
     name: 'ask_owner',
-    description: 'Ask the owner something only they can do or know: a login-only or paid record, family knowledge, a decision. It goes to their queue; carry on with other work meanwhile.',
-    input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, question: { type: 'string', description: 'The one thing you ask, first, in a plain sentence someone who has not seen the research understands. No ids, codes or abbreviations.' }, why: { type: 'string', description: 'What the answer would settle, in a sentence.' }, where: { type: 'string', description: 'Where they could look (site, record), with addresses, film and page numbers.' }, different: { type: 'boolean', description: 'Ask although an earlier question reads much like it, because yours asks something else.' } }, required: ['task_id', 'question'] },
-    run(db, { task_id, question, why = null, where = null, different = false }) {
+    description: 'Ask the owner something nobody else can answer: what the family knows or has at home, a choice that is theirs, something to pay for or order. Never to open a website, find, save or read a record: that is your work. They read it on a phone, may not know the language of the records, and answer in words or with photos. It goes to their queue; carry on with other work meanwhile.',
+    input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, question: { type: 'string', description: 'The one thing you ask, first, in a plain sentence someone who has not seen the research understands. No ids, codes or abbreviations.' }, only: ONLY_SCHEMA, steps: STEPS_SCHEMA, why: { type: 'string', description: 'What the answer would settle, in a sentence.' }, different: { type: 'boolean', description: 'Ask although an earlier question reads much like it, because yours asks something else.' } }, required: ['task_id', 'question', 'only'] },
+    run(db, { task_id, question, different = false, ...more }) {
       const t = activeTask(db, task_id);
+      const asked = checkQuestion({ question, ...more }, { browser: O.hasBrowser(policy(db), t.runner) });
       const before = different ? null : S.askedBefore(db, question);
       if (before) {
         const became = before.state === 'open' ? 'It waits for an answer.' : before.state !== 'approved' ? 'They cannot help with it.' : before.note ? `Their answer: ${before.note}` : 'They marked it done.';
-        return { text: `Not asked: the owner was asked this already (question ${before.id}: "${before.q || before.title}"). ${became} If yours asks something else, ask again with different: true.` };
+        const photos = before.state === 'approved' && before.files ? ` It has photos: see get_answer (question_id ${before.id}).` : '';
+        return { text: `Not asked: the owner was asked this already (question ${before.id}: "${before.q || before.title}"). ${became}${photos} If yours asks something else, ask again with different: true.` };
       }
-      const id = S.addProposal(db, { kind: 'question', title: question.slice(0, 200), payload: { question, why, where, lead: t.lead_id, group: t.group_id }, fromTask: t.id });
+      const id = S.addProposal(db, { kind: 'question', title: asked.question.slice(0, 200), payload: { ...asked, lead: t.lead_id, group: t.group_id }, fromTask: t.id });
       return { text: `Asked (question ${id}). Do not wait for the answer.` };
     },
+  },
+  {
+    name: 'get_answer',
+    description: 'What the owner answered to a question, with the photos they sent (one in each call; crop for a part up close).',
+    input: { type: 'object', properties: { question_id: { type: 'integer' }, photo: { type: 'integer', description: 'Which photo: 1 is the first.' },
+      crop: { type: 'object', properties: { left: { type: 'number' }, top: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' } }, description: 'Only this part of the photo, as fractions (0–1) of its width and height.' } }, required: ['question_id'] },
+    run: (db, { question_id, photo = 1, crop = null }) => answerFor(db, question_id, { photo, crop }),
   },
   {
     name: 'finish_task',

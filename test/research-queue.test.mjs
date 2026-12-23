@@ -158,7 +158,7 @@ test('what the owner writes reaches the next brief and the planner, and is not a
   assert.equal(r.tasks[0].lead, 'will');
   assert.match(planBrief(db, r.round).text, /owner answered[\s\S]*My aunt has it/);
   const open = () => S.listProposals(db, 'open').filter((p) => p.kind === 'question').length;
-  const say = async (question, more = {}) => { return (await callTool(db, 'ask_owner', { task_id: id, question, ...more })).text; };
+  const say = async (question, more = {}) => { return (await callTool(db, 'ask_owner', { task_id: id, question, only: 'knows', ...more })).text; };
   assert.match(await say('Who kept Thomas Hartwell’s diary?'), /Not asked[\s\S]*My aunt has it/);
   assert.match(await say('Is there any photograph of the shop?'), /cannot help/);
   assert.equal(open(), 0);

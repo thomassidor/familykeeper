@@ -22,7 +22,7 @@ import { resolveConfig } from '../config.mjs';
 
 const FK = (names) => names.map((n) => `mcp__familykeeper__${n}`);
 const RESEARCH = FK(['get_task', 'fetch_page', 'fetch_image', 'get_person', 'search_tree', 'get_group', 'record_finding',
-  'record_no_result', 'record_note', 'record_pages', 'find_pages', 'withdraw_record', 'ask_owner', 'finish_task']);
+  'record_no_result', 'record_note', 'record_pages', 'find_pages', 'withdraw_record', 'ask_owner', 'get_answer', 'finish_task']);
 // Claude in Chrome without javascript_tool, read_network_requests, read_console_messages, browser_batch,
 // file and image uploads and recordings: a page is opened, read and clicked through, nothing more
 const CHROME = ['tabs_context_mcp', 'tabs_create_mcp', 'tabs_close_mcp', 'navigate', 'computer', 'find', 'form_input', 'read_page', 'get_page_text',

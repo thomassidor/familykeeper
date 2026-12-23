@@ -7,6 +7,8 @@
 //   POST   round/close                    end the running round (tasks stop, what they recorded is kept)
 //   POST   tasks/:id/stop                 stop one task
 //   POST   proposals/:id/approve|reject   the needs-you queue   {note, apply?: false (a tree fix: only record it), story?: the text as the admin wants it, family?: 'new' | id (where its spouse goes)}
+//   PUT    proposals/:id/photos?name=     a photo with the answer to a question; the body is the file
+//   POST   proposals/:id/research         a question that is research after all: it becomes a lead
 //   POST   proposals/:id/confirm|reopen   what an agent decided: it stands, or it goes back to the queue
 //                                         (or the cross-check answered: back to the queue)
 //   POST   certain         {ids}          approve the tree fixes the plain rules are certain of (those the page showed)
@@ -17,6 +19,9 @@
 
 import * as O from '../core/research/orchestrator.mjs';
 import * as S from '../core/research/store.mjs';
+import { addAnswerPhoto, questionToLead } from '../core/research/questions.mjs';
+import { ToolError } from '../core/research/fetcher.mjs';
+import { uploadKind } from '../core/media-edit.mjs';
 import { crossCheck, undoCrossCheck, isCrossChecked } from '../core/research/crosscheck.mjs';
 import { policy, MODES } from '../core/research/policy.mjs';
 
@@ -34,6 +39,17 @@ export function createResearchApi({ svc, json, readJson }) {
     const actor = who?.actor || 'admin';
     const m = req.method;
     const [, a, b, c] = seg;
+    // a photo with an answer: the body is the file
+    if (a === 'proposals' && b && c === 'photos' && m === 'PUT') {
+      const name = new URL(req.url, 'http://x').searchParams.get('name') || '', max = 40 * 1048576;
+      if (uploadKind(name) !== 'photo') return json(res, 415, { error: `"${name || 'This file'}" is not a photo (jpg, png, gif or webp).` });
+      if (Number(req.headers['content-length']) > max) return json(res, 413, { error: 'The file is larger than 40 MB.' });
+      const up = await svc.vfs.store.putStream(req, { maxBytes: max });
+      try {
+        if (!up.size) throw new ToolError('The file is empty.');
+        return json(res, 200, { files: db.transaction(() => addAnswerPhoto(db, Number(b), { name, sha: up.sha, by: actor })) });
+      } catch (e) { svc.vfs.store.dropOrphans(); if (e instanceof ToolError) return json(res, 409, { error: e.message }); throw e; }
+    }
     const body = m === 'POST' || m === 'PUT' ? await readJson(req).catch(() => ({})) : {};
 
     // how much it may do and where it reads stays with the admins
@@ -103,6 +119,10 @@ export function createResearchApi({ svc, json, readJson }) {
     }
     if (a === 'proposals' && b && c === 'reopen' && m === 'POST') {
       try { return json(res, 200, (isCrossChecked(S.getProposal(db, Number(b))) ? undoCrossCheck : O.reopenDecision)(db, Number(b), { by: actor })); }
+      catch (e) { return json(res, 409, { error: e.message }); }
+    }
+    if (a === 'proposals' && b && c === 'research' && m === 'POST') {
+      try { return json(res, 200, { lead: questionToLead(db, Number(b), { by: actor }).id }); }
       catch (e) { return json(res, 409, { error: e.message }); }
     }
     if (a === 'proposals' && b && (c === 'approve' || c === 'reject') && m === 'POST') {

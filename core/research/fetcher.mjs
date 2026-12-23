@@ -103,8 +103,8 @@ function resolveSource(db, url, taskId, { browser = false } = {}) {
     throw new ToolError(browserOn
       ? `${s.name} needs the owner's sign-in, so the fetch tools cannot read it. Open it in the browser instead: call browser_visit before each page.`
       : s.access === 'owner'
-        ? `${s.name} is only searched by the owner, in their own browser. If it matters, say so with ask_owner (what to look up and why).`
-        : `${s.name} needs a login, and research never logs in. If it matters, say so with ask_owner.`);
+        ? `${s.name} is only searched by the owner, in their own browser. If it matters, leave an open question that names it and what to look up.`
+        : `${s.name} needs a login, and research never logs in. If it matters, leave an open question that names it and what to look up.`);
   }
   if (s.state === 'blocked') {
     const until = s.blocked_until ? Date.parse(s.blocked_until) : Infinity;
