@@ -125,6 +125,7 @@ export function applyFields(p, changes, { livingCutoff = 1926 } = {}) {
     else if (to('occupation')) evs.push({ type: 'occupation', value: to('occupation') });
   }
   if (has('about')) p.about = to('about') || null;
+  if (has('story')) { if (to('story')) p.story = to('story'); else delete p.story; }
   return p;
 }
 
@@ -144,15 +145,16 @@ export function fieldsOf(p) {
     deceased: Boolean(p.isDeceased || death),
     occupation: lastOcc?.value || '',
     about: about.trim(),
+    story: String(p.story || '').trim(),
   };
 }
 
 export const FIELD_LABEL = {
   given: 'given names', surname: 'surname', marriedSurname: 'married surname', nickname: 'nickname', sex: 'sex',
   birthDate: 'birth date', birthPlace: 'birth place', deathDate: 'death date', deathPlace: 'death place',
-  deceased: 'has died', occupation: 'occupation', about: 'about',
+  deceased: 'has died', occupation: 'occupation', about: 'about', story: 'life story',
 };
-const LIMIT = { given: 200, surname: 200, marriedSurname: 200, nickname: 200, birthPlace: 300, deathPlace: 300, occupation: 200, about: 20000 };
+const LIMIT = { given: 200, surname: 200, marriedSurname: 200, nickname: 200, birthPlace: 300, deathPlace: 300, occupation: 200, about: 20000, story: 20000 };
 
 /**
  * Compare what the form sent with the person as they are now.
@@ -161,8 +163,8 @@ const LIMIT = { given: 200, surname: 200, marriedSurname: 200, nickname: 200, bi
 export function diffFields(current, sent) {
   const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
   const changes = {};
-  // text as the form stores it: one line with single spaces, or (about) trimmed
-  const tidy = (k, v) => { v = String(v ?? '').replace(/\r\n/g, '\n'); return k === 'about' ? v.trim() : v.replace(/\s+/g, ' ').trim(); };
+  // text as the form stores it: one line with single spaces, or (about and story) trimmed
+  const tidy = (k, v) => { v = String(v ?? '').replace(/\r\n/g, '\n'); return k === 'about' || k === 'story' ? v.trim() : v.replace(/\s+/g, ' ').trim(); };
   for (const k of Object.keys(FIELD_LABEL)) {
     if (!(k in sent)) continue;
     let v = sent[k];

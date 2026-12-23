@@ -703,7 +703,9 @@ export function proposeChange(db, { person, change, why = null, finding = null, 
   const open = S.listProposals(db, 'open').filter((p) => p.kind === 'tree-fix' && p.payload?.person === person);
   const same = open.find((p) => JSON.stringify(p.payload.change) === JSON.stringify(change));
   if (same) return { id: same.id, updated: false };
-  const waits = finding && open.find((p) => p.payload.finding === finding && !p.payload.change);
+  const isStory = (c) => Object.keys(c || {}).join() === 'fields' && Object.keys(c.fields).join() === 'story';
+  // a new version of a life story that waits takes its place
+  const waits = isStory(change) ? open.find((p) => isStory(p.payload.change)) : finding && open.find((p) => p.payload.finding === finding && !p.payload.change);
   const more = { change, ...(why ? { why } : {}), proposedBy: by };
   let id = waits?.id;
   if (waits) S.setProposalPayload(db, waits.id, { ...waits.payload, ...more });

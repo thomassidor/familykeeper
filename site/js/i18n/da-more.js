@@ -529,4 +529,19 @@ export default {
   'Memories and comments': 'Minder og kommentarer',
   // Search in texts
   'Take "{title}" off the site? An admin can put it back from the change log.': 'Fjern »{title}« fra siden? En administrator kan sætte det tilbage fra ændringsloggen.',
+  // Life stories
+  'Life story': 'Livshistorie',
+  'the life story': 'livshistorien',
+  'life story': 'livshistorie',
+  'The life story': 'Livshistorien',
+  'Source: {title}': 'Kilde: {title}',
+  'Their life as a story, in paragraphs. An id in square brackets, such as [smith-1880-f2], shows as a small number that leads to that finding.': 'Deres liv som en historie, i afsnit. Et id i kantede parenteser, som [smith-1880-f2], vises som et lille tal, der fører til fundet.',
+  'Is this life story of {name} good?': 'Er denne livshistorie om {name} god?',
+  'Is this new life story of {name} good?': 'Er denne nye livshistorie om {name} god?',
+  'The life story on the page now': 'Livshistorien på siden nu',
+  'Change the text first': 'Ret teksten først',
+  'Yes, put it on the page': 'Ja, sæt den på siden',
+  'With the changes you made here. You can undo it in the change log.': 'Med de rettelser, du har lavet her. Du kan fortryde det i ændringsloggen.',
+  'No, leave it out': 'Nej, lad den være',
+  'The life story of {who} is here to read': 'Livshistorien om {who} er klar til at læse',
 };

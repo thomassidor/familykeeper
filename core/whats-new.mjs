@@ -20,7 +20,7 @@ const KIND = {
 };
 
 /** The order of a day's news: what someone wrote or added first, upkeep last. */
-const ORDER = ['memory', 'file', 'album', 'found', 'added', 'named', 'changed', 'tidied'];
+const ORDER = ['memory', 'story', 'file', 'album', 'found', 'added', 'named', 'changed', 'tidied'];
 
 export function whatsNew(db, { since = null, until = null, limit = 200, tree = null, actorName = (a) => a, personName = (id) => id, photoTitle = () => null } = {}) {
   const from = since || new Date(Date.now() - 30 * 864e5).toISOString();
@@ -31,7 +31,7 @@ export function whatsNew(db, { since = null, until = null, limit = 200, tree = n
   for (const r of rows) {
     if (undone.has(r.id)) continue;
     const d = r.detail ? JSON.parse(r.detail) : {};
-    const kind = KIND[r.action];
+    const kind = r.action === 'person.update' && d.changes?.story?.to ? 'story' : KIND[r.action];
     const auto = !/^user:\d+$/.test(r.actor || '');   // the command line or an agent, not someone in the family
     const item = { day: r.at.slice(0, 10), at: r.at, kind, by: actorName(r.actor), actor: r.actor, count: 1, ...(auto ? { auto } : {}) };
     if (kind === 'added' || kind === 'changed' || kind === 'merged') {
@@ -43,6 +43,8 @@ export function whatsNew(db, { since = null, until = null, limit = 200, tree = n
         continue;
       }
       Object.assign(item, { person: id, name: personName(id) || d.name || id });
+    } else if (kind === 'story') {
+      Object.assign(item, { person: r.entity_id, name: personName(r.entity_id) || d.name || r.entity_id });
     } else if (kind === 'file') {
       // files one person added on one day are one line, with the first of them
       const key = `file|${item.day}|${r.actor}`, one = { id: r.entity_id, title: d.title || null, kind: d.kind || null };
@@ -67,11 +69,11 @@ export function whatsNew(db, { since = null, until = null, limit = 200, tree = n
       Object.assign(item, { person: a.person, name: personName(a.person), photo: a.media, title: photoTitle(a.media) });
     }
     // one line for repeated changes to one record by one person on one day
-    const key = kind === 'changed' ? `${item.day}|${r.actor}|${item.person}` : null;
+    const key = kind === 'changed' || kind === 'story' ? `${kind}|${item.day}|${r.actor}|${item.person}` : null;
     if (key && seen.has(key)) { seen.get(key).count++; continue; }
     if (key) {
       // a person added and then changed the same day is just "added"
-      if (out.some((o) => o.kind === 'added' && o.person === item.person && o.day === item.day)) continue;
+      if (kind === 'changed' && out.some((o) => o.kind === 'added' && o.person === item.person && o.day === item.day)) continue;
       seen.set(key, item);
     }
     out.push(item);

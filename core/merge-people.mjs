@@ -205,6 +205,7 @@ function mergedPerson(keep, other, take) {
   // about: the chosen text, or both when only one was chosen by default and they differ
   const ak = aboutText(keep), ao = aboutText(other);
   p.about = take.about === 'other' ? ao || ak : ak && ao && ak !== ao && take.about !== 'keep' ? `${ak}\n\n${ao}` : ak || ao || null;
+  if (!keep.story && other.story) p.story = other.story;
   // lists: once each
   for (const k of ['sources', 'attributes', 'notes', 'links', 'occupations']) {
     if (!Array.isArray(keep[k]) && !Array.isArray(other[k])) continue;

@@ -34,6 +34,9 @@
 - **For you**, on the start page and What's new, has all of that; by e-mail too for those who turn it on under Your account.
 - **Search finds what is written, too:** photo captions, stories about people, memories and comments, and what the research found, each with the
   piece of text around the words.
+- **Life stories:** ask Claude for one (`story_material`, `propose_story`). It writes from the tree, the findings and the family's memories
+  alone, with a small number after a sentence that leads to its source. You read it under Admin → Research runs, change it if you like, and
+  approve it. Anyone who may edit can also write one by hand. Not about living people, unless someone in the family writes it.
 - **Research lines are called by who they are about**, not by the name of their file.
 
 ## 0.17.0 (2026-12-23)
