@@ -894,7 +894,6 @@ export default {
   'Suggested: {name}': 'Foreslået: {name}',
   'Unknown person': 'Ukendt person',
   'Unknown': 'Ukendt',
-  'Their close family ({n})': 'Deres nærmeste familie ({n})',
   'Someone else:': 'En anden:',
   'Search by name': 'Søg på navn',
   'Or an unknown person:': 'Eller en ukendt person:',
@@ -1116,4 +1115,7 @@ export default {
   'changed what a user looks after': 'ændrede, hvad en bruger passer',
   'looks after the tree: duplicates, places on the map and photo dates': 'passer træet: dubletter, steder på kortet og billeddatoer',
   'runs the research: its plan, its rounds and what it asks': 'styrer forskningen: planen, runderne og det den spørger om',
+  // Marking faces: likely names
+  'in other photos with them': 'på andre billeder med dem',
+  'Close family, and others often in photos with them ({n})': 'Nær familie og andre, der ofte er på billeder med dem ({n})',
 };

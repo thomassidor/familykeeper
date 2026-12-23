@@ -100,5 +100,16 @@ test('answers stay: a no is not offered again, a relative is not overruled by th
   // undoing the no puts the name back and forgets the no
   revert(svc.db, undo, { actor: 'user:7', role: 'admin' });
   assert.ok(svc.faces().toCheck.some((x) => x.person === p1));
+  // taking back what you said yourself, on the page
+  const at = () => tags().map((t) => [t.person_id, t.status]);
+  const before = at();
+  svc.answerFace(tags()[1].id, { person: p2 }, carl, true);
+  svc.takeBackAnswer(tags()[1].id, carl);
+  assert.deepEqual(at(), before, 'named, then not');
+  svc.takeBackAnswer(tags()[1].id, vic);
+  assert.deepEqual(at(), before, 'what others see in front does not change');
+  assert.throws(() => svc.takeBackAnswer(tags()[1].id, vic), /not said anything/);
+  svc.takeBackAnswer(tags()[1].id, vera);
+  assert.deepEqual(at()[1], [null, 'suggested'], 'a viewer takes back a suggestion');
   svc.db.close();
 });

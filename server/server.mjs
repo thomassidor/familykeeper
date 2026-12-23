@@ -663,9 +663,10 @@ async function api(req, res, rawPath, who) {
   // suggestion a contributor checks.
   if (parts[0] === 'faces') {
     if (parts.length === 1 && m === 'GET') return json(res, 200, { ...svc.faces({ actor: who.actor }), canName: atLeast(role, 'contributor'), canAnswer: !who.guest });
-    if (parts[2] === 'answer' && m === 'POST') {
+    if (parts[2] === 'answer' && (m === 'POST' || m === 'DELETE')) {
       const id = Number(parts[1]);
       const t = svc.db.tag(id);
+      if (m === 'DELETE' && t?.x != null) return json(res, 200, svc.takeBackAnswer(id, who));
       if (!t || t.x == null || t.status === 'rejected') return json(res, 404, { error: 'That face is not on the list any more.' });
       if (t.person_id && t.status === 'confirmed') return json(res, 409, { error: 'Someone has named this face already.' });
       // { person }, { person, no: true } or { unknown: true }
