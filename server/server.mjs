@@ -61,7 +61,7 @@ if (!LIVE && !fs.existsSync(path.join(CONFIG.distDir, 'index.html'))) {
   console.error(`--static: there is no built site in ${CONFIG.distDir}. Run "familykeeper build" first, or serve without --static.`);
   process.exit(1);
 }
-const PORT = Number(opt('port', process.env.PORT || 5175));
+let PORT = Number(opt('port', process.env.PORT || 5175));   // 0: any free port; the start line says which
 const HOST = opt('host', process.env.HOST || '127.0.0.1');
 const BASE = basePath(opt('base', process.env.BASE_PATH || ''));
 const TRUST_PROXY = opt('trust-proxy', process.env.TRUST_PROXY || 'loopback');
@@ -810,6 +810,7 @@ server.on('error', (e) => {
   process.exit(1);
 });
 server.listen(PORT, HOST, () => {
+  PORT = server.address().port;
   console.log(`${NEW_DB ? `New database: ${CONFIG.db}\n` : ''}familykeeper at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}${BASE}/  (${DEMO ? 'public demo: guests look around, nothing can be changed; ' : ''}${LIVE ? 'live: site and data from the database' : `built site in ${CONFIG.distDir}, --static`}; database ${CONFIG.db})${owner ? `\n${ownerText()}` : ''}`);
   const backupDir = DEMO ? null : backupState(svc.db).dir;
   const noBackup = backupDir && folderProblem(backupDir);
