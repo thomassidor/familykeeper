@@ -30,8 +30,11 @@
 - **Photos on a phone:** the search field stays, the other choices are behind **Filters**.
 - **Answers.** Memories and comments can be answered. You are told when someone answers you, or comments on a photo you added or wrote about.
 - **Ask someone in the family** about a photo or a person: they see the question when they visit, and you are told when they answer.
-- **Something wrong?** Viewers can say what should be different about a person or a photo. It waits on To do, and they get an answer.
+- **Something wrong?** Everyone can say what should be different about a person or a photo. It waits on To do, and they get an answer.
 - **For you**, on the start page and What's new, has all of that; by e-mail too for those who turn it on under Your account.
+- **Search finds what is written, too:** photo captions, stories about people, memories and comments, and what the research found, each with the
+  piece of text around the words.
+- **Research lines are called by who they are about**, not by the name of their file.
 
 ## 0.17.0 (2026-12-23)
 

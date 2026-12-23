@@ -1532,6 +1532,11 @@ label.adm-pick { cursor: pointer; }
 .td-sugg p { margin: .3rem 0; }
 .wn-you:not([hidden]) { margin-bottom: 1.5rem; }
 .home-you { margin-bottom: 1.25rem; border-color: var(--gold); }
+.sr-part { margin-top: 1.75rem; }
+.sr-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .9rem; }
+.sr-list p { margin: .2rem 0 0; color: var(--muted); max-width: 75ch; }
+.sr-more { margin-top: .9rem; }
+.sr-more summary { cursor: pointer; margin-bottom: .75rem; }
 .wn-found { margin: .25rem 0 0; padding-left: 1.1rem; font-size: .92rem; }
 .news-dot:not([hidden]) { display: inline-block; width: .55rem; height: .55rem; margin-left: .4rem; border-radius: 50%; background: var(--gold); }
 .two-col > .panel:only-child { grid-column: 1 / -1; }

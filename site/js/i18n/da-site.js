@@ -391,7 +391,6 @@ export default {
   // views/search.js
   'Search': 'Søg',
   'Search names, places and occupations': 'Søg efter navne, steder og erhverv',
-  'A name, a year, a place or a trade: Müller, 1890, born in Bristol, worked as carpenter': 'Et navn, et år, et sted eller et erhverv: Müller, 1890, født i Odense, arbejdede som tømrer',
   '{results} for “{q}”': '{results} for „{q}“',
   'result': 'resultat',
   'results': 'resultater',

@@ -4,7 +4,7 @@
 // new until it is seen, and sent by e-mail to those who asked for that (users.notify).
 //
 //   notify(db, userId, { kind, from, subjectKind, subject, label, text })   -> id, or null (yourself, a user turned off)
-//   noticesFor(db, userId, { limit })     newest first
+//   noticesFor(db, userId, { limit })     newest first; one about a memory or comment that was removed is left out
 //   unseen(db, userId)                    how many
 //   markSeen(db, userId)
 //   aboutComment(db, who, row, opts)      the notices a new memory or comment gives (server/memories-api.mjs)
@@ -21,18 +21,19 @@ const now = () => new Date().toISOString();
 const userOf = (actor) => Number(/^user:(\d+)$/.exec(actor || '')?.[1]) || null;
 const MAX_TEXT = 1000, MAX_ASKS_A_DAY = 30;
 
-export function notify(db, userId, { kind, from, subjectKind, subject, label = null, text = null }) {
+export function notify(db, userId, { kind, from, subjectKind, subject, label = null, text = null, memory = null }) {
   const id = Number(userId);
   if (!id || userOf(from.actor) === id) return null;
   if (!db.raw.prepare('SELECT 1 FROM users WHERE id = ? AND disabled_at IS NULL').get(id)) return null;
-  return Number(db.raw.prepare('INSERT INTO notices (user_id, at, kind, subject_kind, subject, label, from_actor, from_name, text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(id, now(), kind, subjectKind, String(subject), label, from.actor, from.name || null, text == null ? null : String(text).slice(0, MAX_TEXT)).lastInsertRowid);
+  return Number(db.raw.prepare('INSERT INTO notices (user_id, at, kind, subject_kind, subject, label, from_actor, from_name, text, memory_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(id, now(), kind, subjectKind, String(subject), label, from.actor, from.name || null, text == null ? null : String(text).slice(0, MAX_TEXT), memory).lastInsertRowid);
 }
 
-export const noticesFor = (db, userId, { limit = 30 } = {}) => db.raw.prepare(`SELECT n.*, u.name user_name FROM notices n
-    LEFT JOIN users u ON n.from_actor = 'user:' || u.id WHERE n.user_id = ? ORDER BY n.id DESC LIMIT ?`).all(Number(userId), limit)
-  .map((n) => ({ id: n.id, at: n.at, kind: n.kind, about: n.subject_kind, subject: n.subject, label: n.label, from: n.user_name || n.from_name || 'Someone', text: n.text, seen: Boolean(n.seen_at) }));
-export const unseen = (db, userId) => db.raw.prepare('SELECT COUNT(*) n FROM notices WHERE user_id = ? AND seen_at IS NULL').get(Number(userId)).n;
+export const noticesFor = (db, userId, { limit = 30 } = {}) => db.raw.prepare(`SELECT n.*, u.name user_name, m.body memory_body FROM notices n
+    LEFT JOIN users u ON n.from_actor = 'user:' || u.id LEFT JOIN memories m ON m.id = n.memory_id
+    WHERE n.user_id = ? AND (n.memory_id IS NULL OR m.deleted_at IS NULL) ORDER BY n.id DESC LIMIT ?`).all(Number(userId), limit)
+  .map((n) => ({ id: n.id, at: n.at, kind: n.kind, about: n.subject_kind, subject: n.subject, label: n.label, from: n.user_name || n.from_name || 'Someone', text: n.memory_id ? n.memory_body : n.text, seen: Boolean(n.seen_at) }));
+export const unseen = (db, userId) => db.raw.prepare('SELECT COUNT(*) n FROM notices n LEFT JOIN memories m ON m.id = n.memory_id WHERE n.user_id = ? AND n.seen_at IS NULL AND (n.memory_id IS NULL OR m.deleted_at IS NULL)').get(Number(userId)).n;
 export const markSeen = (db, userId) => db.raw.prepare('UPDATE notices SET seen_at = ? WHERE user_id = ? AND seen_at IS NULL').run(now(), Number(userId)).changes;
 
 /**
@@ -49,7 +50,7 @@ export function aboutComment(db, who, row, { label = null, addedBy = null } = {}
     add(addedBy, 'comment');
     for (const m of db.raw.prepare("SELECT DISTINCT author_actor a FROM memories WHERE subject_kind = 'photo' AND subject = ? AND deleted_at IS NULL").all(row.subject)) add(m.a, 'comment');
   }
-  return [...to].map(([u, kind]) => notify(db, u, { kind, from: who, subjectKind: row.subject_kind, subject: row.subject, label, text: row.body })).filter(Boolean);
+  return [...to].map(([u, kind]) => notify(db, u, { kind, from: who, subjectKind: row.subject_kind, subject: row.subject, label, text: row.body, memory: row.id })).filter(Boolean);
 }
 
 /** Ask someone in the family about a photo or a person. */

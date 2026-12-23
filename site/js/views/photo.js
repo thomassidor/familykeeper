@@ -34,7 +34,7 @@ export function renderPhoto(app, key) {
       <button type="button" class="btn" data-share>${t('Send or copy the link')}</button>
       ${edit ? html`<a class="btn" href="${D.photoHref(key)}/who">${t('Mark who is in this photo')}</a>` : ''}
       ${talkTo ? html`<button type="button" class="btn" data-ask>${t('Ask someone about it')}</button>` : ''}
-      ${talkTo && !edit ? html`<button type="button" class="btn" data-suggest>${t('Something wrong?')}</button>` : ''}
+      ${talkTo && !API.isAdmin() ? html`<button type="button" class="btn" data-suggest>${t('Something wrong?')}</button>` : ''}
       <button type="button" class="btn" data-change hidden>${t('Change or remove')}</button>
       ${edit ? html`<label class="pp-album"><span class="sr-only">${t('Put it in an album')}</span><select data-album><option value="">${t('Put it in an album…')}</option>
         ${others.map((a) => html`<option value="+${a.id}">${a.title}</option>`)}<option value="new">${t('New album…')}</option>

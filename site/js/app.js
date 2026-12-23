@@ -3,6 +3,7 @@
 import { html, th, t, tn, debounce, fold } from './util.js';
 import * as D from './data.js';
 import * as API from './api.js';
+import { searchTexts } from './textsearch.js';
 import * as Header from './header.js';
 import { setLanguage, startLanguage, chosenLanguage, loadAdminTexts, translatePage, language, chooseLanguage, LANGUAGES, dateLocale } from './i18n.js';
 
@@ -260,6 +261,9 @@ const suggest = debounce(() => {
   const res = (named.length < 8 ? D.searchAll(q, 9) : named.map((p) => ({ p })));
   const more = res.length >= 8;
   res.splice(8);
+  // captions, stories and findings with these words: one line that opens the search page
+  const texts = q.length >= 3 ? searchTexts(q) : { photos: [], stories: [], findings: [] };
+  const inTexts = texts.photos.length + texts.stories.length + texts.findings.length;
   const found = matchingPages(q);
   list.innerHTML = String(html`${found.length ? html`<li class="sg-group" role="presentation">${t('Pages')}</li>
     ${found.map((pg, i) => html`<li role="option" id="sg-page-${i}" aria-selected="false" data-href="${pg.href}">
@@ -272,8 +276,8 @@ const suggest = debounce(() => {
     <img src="${ph ? D.portraitUrl(p, ph, 'sm') : D.silhouette(p)}" alt="" width="28" height="28" loading="lazy" decoding="async">
     <span class="sg-text"><span class="sg-name">${D.displayName(p)}</span>${why ? html`<span class="sg-why">${why}</span>` : ''}</span> <span class="sg-years">${D.lifeYears(p)}</span></li>`;
   })}
-    ${more ? html`<li role="option" id="sg-all" aria-selected="false" data-all="1" class="sg-all">${t('All results for “{q}”', { q })}</li>` : ''}
-    ${res.length || found.length ? '' : html`<li class="sg-empty" aria-disabled="true">${t('No matches')}</li>`}`);
+    ${more || inTexts ? html`<li role="option" id="sg-all" aria-selected="false" data-all="1" class="sg-all">${inTexts ? t('All results, {n} of them in photos, stories and findings', { n: inTexts }) : t('All results for “{q}”', { q })}</li>` : ''}
+    ${res.length || found.length || inTexts ? '' : html`<li class="sg-empty" aria-disabled="true">${t('No matches')}</li>`}`);
   list.hidden = false;
   input.setAttribute('aria-expanded', 'true');
   active = -1;

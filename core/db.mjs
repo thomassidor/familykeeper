@@ -317,6 +317,7 @@ const MIGRATIONS = [
        from_actor TEXT NOT NULL,
        from_name TEXT,
        text TEXT,
+       memory_id INTEGER,
        seen_at TEXT)`,
     'CREATE INDEX IF NOT EXISTS notices_user ON notices (user_id, seen_at)',
     `CREATE TABLE IF NOT EXISTS suggestions (

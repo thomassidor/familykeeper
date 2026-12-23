@@ -519,4 +519,14 @@ export default {
   'Leave it as it is': 'Lad det stå',
   'E-mail': 'E-mail',
   'E-mail me when someone answers me or asks me something': 'Send mig en e-mail, når nogen svarer mig eller spørger mig om noget',
+  // Search in texts
+  'All results, {n} of them in photos, stories and findings': 'Alle resultater, {n} af dem i billeder, historier og fund',
+  '{name} and {other}': '{name} og {other}',
+  '{name} and {n} other': '{name} og {n} anden',
+  '{name} and {n} others': '{name} og {n} andre',
+  'A name, a place, a trade, or words from a caption or story': 'Et navn, et sted, et erhverv eller ord fra en billedtekst eller historie',
+  'Stories': 'Historier',
+  'Memories and comments': 'Minder og kommentarer',
+  // Search in texts
+  'Take "{title}" off the site? An admin can put it back from the change log.': 'Fjern »{title}« fra siden? En administrator kan sætte det tilbage fra ændringsloggen.',
 };

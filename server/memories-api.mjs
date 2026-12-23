@@ -2,6 +2,7 @@
 //
 //   GET    /api/memories?person=<id> | ?photo=<media key>   { items, canWrite }
 //   POST   /api/memories   { person | photo, body, replyTo? }   replyTo: the id of the one it answers
+//   GET    /api/memories/search?q=<words>                   { items }: with the name of who or what each is about
 //   PATCH  /api/memories/<id>   { body }                    the author, or an admin
 //   DELETE /api/memories/<id>                               the author, or an admin (it can be undone)
 //
@@ -9,7 +10,7 @@
 
 import { aboutComment } from '../core/notices.mjs';
 import { mailLater } from './talk-api.mjs';
-import { memoriesFor, shownMemory, addMemory, editMemory, removeMemory, memoryRow } from '../core/memories.mjs';
+import { memoriesFor, searchMemories, shownMemory, addMemory, editMemory, removeMemory, memoryRow } from '../core/memories.mjs';
 
 export function createMemoriesApi({ svc, json, readJson }) {
   const label = (kind, subject) => (kind === 'person' ? svc.catalog.life(subject)?.name || subject : svc.catalog.get(subject)?.title || subject);
@@ -30,6 +31,15 @@ export function createMemoriesApi({ svc, json, readJson }) {
       if (!person && !photo) return json(res, 400, { error: 'Say whose memories: ?person=<id> or ?photo=<key>.' });
       const rows = person ? memoriesFor(db, 'person', aliasesOf(person)) : memoriesFor(db, 'photo', [photo]);
       return json(res, 200, { items: rows.map((r) => shownMemory(db, r, who)), canWrite: !who.guest });
+    }
+    if (parts[1] === 'search' && m === 'GET') {
+      const items = searchMemories(db, query.get('q')).map((r) => {
+        let subject = r.subject;
+        const merged = svc.catalog.merged();
+        if (r.subject_kind === 'person') for (let i = 0; i < 50 && merged[subject]; i++) subject = merged[subject];
+        return { ...shownMemory(db, { ...r, subject }, who), label: label(r.subject_kind, subject), there: Boolean(r.subject_kind === 'person' ? svc.catalog.life(subject) : svc.catalog.get(subject)) };
+      }).filter((x) => x.there);
+      return json(res, 200, { items });
     }
     if (parts.length === 1 && m === 'POST') {
       const b = (await readJson(req)) || {};

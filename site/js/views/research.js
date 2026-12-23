@@ -231,7 +231,15 @@ function newPeopleSection(rows, canAdd = false) {
 }
 
 const TABS = [['overview', N_('Overview')], ['people', N_('People')], ['new', N_('New people')], ['background', N_('Background')], ['places', N_('Places')], ['problems', N_('Tree problems')], ['lines', N_('Research lines')]];
-const lineTitle = (id) => cap(String(id).replace(/[-_]+/g, ' '));
+const fileTitle = (id) => cap(String(id).replace(/[-_]+/g, ' '));
+/** What a research line is called: who it is about, or, when nobody it names is in the tree, the name of its file. */
+const lineTitle = (id, g) => {
+  const names = [...new Set(arr(g?.people))].map(D.person).filter((p) => p && !D.isPrivate(p)).map((p) => D.displayName(p));
+  if (names.length === 1) return names[0];
+  if (names.length === 2) return t('{name} and {other}', { name: names[0], other: names[1] });
+  if (names.length) return tn(names.length - 1, '{name} and {n} other', '{name} and {n} others', { name: names[0] });
+  return fileTitle(id);
+};
 const peopleLinks = (ids) => arr(ids).map(D.person).filter(Boolean).map((p, i) => html`${i ? ', ' : ''}<a href="#/person/${encodeURIComponent(p.id)}">${D.displayName(p)}</a>`);
 const paragraphs = (text, link = false) => String(text || '').split(/\n{2,}/).filter((x) => x.trim()).map((x) => html`<p>${link ? linkIds(x) : x}</p>`);
 const personCard = (p) => html`<a class="pcard" href="#/person/${encodeURIComponent(p.id)}" data-name="${D.displayName(p).toLowerCase()}">
@@ -263,7 +271,7 @@ export function renderResearch(app, tab) {
   const overview = html`
     ${latest.length ? html`<section class="panel"><h2>${t('Latest research')}</h2>
       <ol class="research-latest">${latest.slice(0, 5).map(({ id, g }) => { const d = findingDate({ iso: g.researchedAt }); return html`<li>
-        <div class="research-latest-head"><a href="#/research/lines" data-tab="lines" data-to="line-${id}"><strong>${lineTitle(id)}</strong></a>${d ? html` <span class="muted small">${formatDate(d)}</span>` : ''}</div>
+        <div class="research-latest-head"><a href="#/research/lines" data-tab="lines" data-to="line-${id}"><strong>${lineTitle(id, g)}</strong></a>${d ? html` <span class="muted small">${formatDate(d)}</span>` : ''}</div>
         ${arr(g.people).map(D.person).filter(Boolean).length ? html`<p class="small">${peopleLinks(g.people)}</p>` : ''}
         ${g.summary ? html`<p class="research-latest-text">${linkIds(g.summary)}</p>` : ''}
       </li>`; })}</ol>
@@ -294,7 +302,7 @@ export function renderResearch(app, tab) {
     problems: html`<section class="panel"><h2>${D.primaryLabel() ? t('Problems found in the {source} data', { source: D.primaryLabel() }) : t('Problems found in the imported tree')} <span class="muted">(${notes.length})</span></h2>
       <p class="muted small">${t('Possible duplicate profiles and conflicting parents spotted while researching. They are not changed automatically.')}${fixed ? html` ${tn(fixed, 'One more is fixed already.', '{n} more are fixed already.')}` : ''}</p>
       <ul class="data-notes">${notes.map((n) => html`<li>${arr(n.ids).map(D.person).filter(Boolean).map((o, i) => html`${i ? ' · ' : ''}<a href="#/person/${encodeURIComponent(o.id)}">${D.displayName(o)} <span class="muted">(${D.lifeYears(o)})</span></a>`)}<div class="small">${linkIds(n.note)}</div></li>`)}</ul></section>`,
-    lines: html`<section class="panel"><h2>${t('Research lines')} <span class="muted">(${groups.length})</span></h2>${latest.map(({ id, g }) => { const d = findingDate({ iso: g.researchedAt }); return html`<details class="context" id="line-${id}"><summary><strong>${lineTitle(id)}</strong>${d ? html` <span class="muted">· ${formatDate(d)}</span>` : ''}</summary>
+    lines: html`<section class="panel"><h2>${t('Research lines')} <span class="muted">(${groups.length})</span></h2>${latest.map(({ id, g }) => { const d = findingDate({ iso: g.researchedAt }); return html`<details class="context" id="line-${id}"><summary><strong>${lineTitle(id, g)}</strong>${d ? html` <span class="muted">· ${formatDate(d)}</span>` : ''}</summary>
       ${peopleLinks(g.people).length ? html`<p class="small">${peopleLinks(g.people)}</p>` : ''}
       ${g.summary ? html`<p>${linkIds(g.summary)}</p>` : ''}
       ${showQuestions && arr(g.openQuestions).length ? html`<h4>${t('Open questions')}</h4><ul>${arr(g.openQuestions).map((q) => html`<li>${typeof q === 'string' ? q : JSON.stringify(q)}</li>`)}</ul>` : ''}

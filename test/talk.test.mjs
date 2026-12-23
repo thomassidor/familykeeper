@@ -64,6 +64,12 @@ test('answers, questions and suggestions reach the one they are for', async (t) 
   assert.deepEqual((await mine('Vera'))[0], ['comment', 'Ada', 'photo', 'In the garden.']);
   assert.equal((await mine('Ada')).length, 0);
 
+  // a comment that is removed is not kept in what others were told
+  const slip = (await call('Ada', 'POST', 'memories', { photo, body: 'Not for here.' })).body.item;
+  assert.equal((await mine('Vera'))[0][3], 'Not for here.');
+  await call('Ada', 'DELETE', `memories/${slip.id}`);
+  assert.equal((await mine('Vera'))[0][3], 'In the garden.');
+
   // a suggestion waits for a contributor, and its answer goes back
   assert.equal((await call('Vera', 'POST', 'suggestions', { person: 'I1', body: '  ' })).status, 400);
   assert.equal((await call('Vera', 'POST', 'suggestions', { person: 'NOPE', body: 'x' })).status, 404);
