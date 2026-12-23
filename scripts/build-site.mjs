@@ -20,6 +20,8 @@
 //   - people who are (or may be) living keep only first name + surname, sex and family links;
 //     no dates, places, events, photos, attributes, about text, notes, sources, other names
 //   - marriage/divorce details are removed from families where a spouse may be living
+//   - photos and files that show someone who may be living are left out, whether the tree says so or someone marked
+//     them on the site
 //   - remote media URLs (often signed links) and street-level event addresses are dropped
 //   - who added or edited a person on the site is dropped
 
@@ -109,7 +111,17 @@ function mayBeLiving(p) {
 const out = structuredClone(tree);
 let redacted = 0, contactsRemoved = 0;
 const livingIds = new Set(Object.values(people).filter(mayBeLiving).map((p) => p.id));
-const showsLiving = (m) => arr(m.tagged).some((id) => livingIds.has(id));
+// who is in a photo: the names the tree has with it, and those given on the site (photo_tags), also a name that is only
+// suggested. A name someone said is wrong does not count
+const marked = new Map(), inFile = new Map();   // photo -> people; the content of a file -> people, as the same photo can be here twice
+const note = (map, k, ids) => { if (k) { if (!map.has(k)) map.set(k, new Set()); for (const id of ids) map.get(k).add(id); } };
+const contentOf = (m) => (m.local && vfs.meta(m.local)?.sha256) || null;
+for (const t of DB.allTags()) if (t.person_id && t.status !== 'rejected') note(marked, t.media_key, [t.person_id]);
+for (const m of [...Object.values(people), ...Object.values(obj(tree.families)), ...Object.values(obj(tree.albums)).flatMap((s) => arr(s?.albums).map((a) => ({ media: a.photos })))].flatMap((x) => arr(x.media))) {
+  note(inFile, contentOf(m), [...arr(m.tagged), ...(marked.get(mediaId(m)) || [])]);
+}
+const peopleIn = (m) => [...arr(m.tagged), ...(marked.get(mediaId(m)) || []), ...(inFile.get(contentOf(m)) || [])];
+const showsLiving = (m) => peopleIn(m).some((id) => livingIds.has(id));
 
 for (const p of Object.values(obj(out.people))) {
   if (MODE === 'public') {
@@ -161,7 +173,7 @@ for (const set of Object.values(obj(out.albums))) {
       return { ...m, tagged: n };
     });
     if (MODE === 'public') {
-      al.photos = al.photos.filter((m) => m.tagged.length && !m.tagged.some((id) => livingIds.has(id)))
+      al.photos = al.photos.filter((m) => peopleIn(m).some((id) => out.people[id]) && !showsLiving(m))
         .map((m) => { const { uploadedBy, uploadedByActor, fileName, ...rest } = m; return m.origin === 'upload' ? rest : m; });
       delete al.by; delete al.byActor;   // who made an album on the site names the family's own accounts
     }
