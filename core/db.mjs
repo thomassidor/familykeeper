@@ -357,6 +357,10 @@ const MIGRATIONS = [
        answered_at TEXT)`,
     'CREATE INDEX IF NOT EXISTS offers_status ON offers (status)',
   ] },
+  // what a contributor may do besides, as a JSON list (server/auth.mjs RIGHTS)
+  { version: 17, name: 'extra rights for contributors', sql: [], js(db) {
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'rights'").get()) db.exec('ALTER TABLE users ADD COLUMN rights TEXT');
+  } },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
 

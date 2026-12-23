@@ -17,6 +17,10 @@ test('a contributor sees only what they can do', () => {
   assert.deepEqual(box.rows.map((r) => r.id), ['faces-check', 'faces-name']);
   assert.equal(box.waiting, 3);
   assert.deepEqual(inbox({}), { waiting: 0, rows: [] });
+  // a contributor who looks after the tree, or runs the research, sees what waits there too, but not who says who they are
+  const ids = (x) => inbox({ ...have, ...x }).rows.map((r) => r.id);
+  assert.ok(ids({ looksAfter: true }).includes('duplicates') && !ids({ looksAfter: true }).includes('research'));
+  assert.ok(ids({ runsResearch: true }).includes('research') && !ids({ runsResearch: true }).includes('claims'));
 });
 
 test('photo dates to look at', () => {

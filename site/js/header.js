@@ -68,8 +68,8 @@ header.addEventListener('focusout', (e) => {
 // ---------- pages only the live site has ----------
 /** Show the pages that need the server ("Who is this?", What's new), To do for editors and the Admin
  *  room for admins. */
-export function showLivePages({ canEdit, isAdmin }) {
-  const may = { server: true, edit: canEdit, admin: isAdmin };
+export function showLivePages({ canEdit, isAdmin, tree, research }) {
+  const may = { server: true, edit: canEdit, admin: isAdmin, tree, research, 'admin-room': tree || research };
   for (const el of document.querySelectorAll('[data-needs]')) if (may[el.dataset.needs]) el.hidden = false;
 }
 /** Every page in the rooms that is shown, for search: { href, label, room }. */

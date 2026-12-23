@@ -59,6 +59,8 @@ export const currentRole = () => me.role;
 /** { role, name, userId, guest, canEdit, live, person, claim } from /api/me. */
 export const whoAmI = () => me;
 export const isAdmin = () => me.role === 'admin';
+/** An admin, or a contributor who was given this besides: 'tree' (duplicates, places, photo dates) or 'research'. */
+export const may = (right) => isAdmin() || Boolean(me.rights?.includes(right));
 /** Looking around the public demo (familykeeper demo): sees the whole site and writes nothing. */
 export const isGuest = () => Boolean(me.guest);
 /** Contributors and admins: they answer what waits, mark people in photos and see the history. */

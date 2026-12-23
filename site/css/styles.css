@@ -1608,3 +1608,4 @@ label.adm-pick { cursor: pointer; }
 .td-offers > li { display: grid; grid-template-columns: 9rem 1fr; gap: 1rem; align-items: start; }
 .td-offers .pm-thumb img { width: 9rem; height: 9rem; }
 @media (max-width: 40rem) { .td-offers > li { grid-template-columns: 1fr; } }
+.us-rights { display: grid; gap: .2rem; margin-top: .4rem; max-width: 16rem; }

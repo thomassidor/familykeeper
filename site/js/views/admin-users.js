@@ -14,6 +14,9 @@ const ROLE_HELP = {
   admin: N_('also manages users, photo dates, places, research and data, and undoes any change'),
 };
 
+// what a contributor can be given besides (server/auth.mjs RIGHTS)
+const RIGHTS = [['tree', N_('looks after the tree: duplicates, places on the map and photo dates')], ['research', N_('runs the research: its plan, its rounds and what it asks')]];
+
 export async function renderAdminUsers(app) {
   let state = await api('/api/admin/users');
 
@@ -128,7 +131,8 @@ export async function renderAdminUsers(app) {
           <td><input class="us-login us-name" value="${u.name}" maxlength="80" autocomplete="off" aria-label="${t('Name of {name}', { name: u.name })}">${self ? html` <span class="badge">${t('you')}</span>` : ''}${u.owner ? html` <span class="badge" title="${t('No other admin can turn off this account or change how it signs in.')}">${t('owner')}</span>` : ''}${u.disabledAt ? html` <span class="badge">${t('turned off')}</span>` : ''}${u.note ? html`<div class="muted small">${u.note}</div>` : ''}</td>
           <td class="us-sign"><input class="us-login" value="${u.login || ''}" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="${t('User name of {name}', { name: u.name })}" ${u.disabledAt || shut ? 'disabled' : ''}>
             <div class="muted small">${u.hasPassword ? t('with a password') : u.setupUntil ? t('invited: the link works until {until}', { until: until(u.setupUntil) }) : u.hasCode ? t('with a personal code') : t('cannot sign in yet')}</div></td>
-          <td><select class="us-role" aria-label="${t('Role of {name}', { name: u.name })}" ${self || shut || u.disabledAt ? 'disabled' : ''}>${state.roles.map((r) => html`<option value="${r}" ${r === u.role ? 'selected' : ''}>${roleName(r)}</option>`)}</select></td>
+          <td><select class="us-role" aria-label="${t('Role of {name}', { name: u.name })}" ${self || shut || u.disabledAt ? 'disabled' : ''}>${state.roles.map((r) => html`<option value="${r}" ${r === u.role ? 'selected' : ''}>${roleName(r)}</option>`)}</select>
+            ${u.role === 'contributor' && !u.disabledAt ? html`<span class="us-rights small">${RIGHTS.map(([k, l]) => html`<label><input type="checkbox" value="${k}" ${u.rights.includes(k) ? 'checked' : ''}> ${t(l)}</label>`)}</span>` : ''}</td>
           <td class="us-person">${personCell(u)}</td>
           <td>${u.lastSeenAt ? shortDay(u.lastSeenAt) : html`<span class="muted">${t('never')}</span>`}</td>
           <td class="small">${shortDay(u.createdAt)}</td>
@@ -152,6 +156,11 @@ export async function renderAdminUsers(app) {
       });
       tr.querySelector('.us-role').addEventListener('change', async (e) => {
         try { warnBackup(await api(`/api/admin/users/${id}`, { method: 'PATCH', body: { role: e.target.value } }), u); await refresh(); }
+        catch (err) { alert(err.message); await refresh(); }
+      });
+      tr.querySelector('.us-rights')?.addEventListener('change', async (e) => {
+        const rights = [...e.currentTarget.querySelectorAll('input:checked')].map((x) => x.value);
+        try { await api(`/api/admin/users/${id}`, { method: 'PATCH', body: { rights } }); u.rights = rights; }
         catch (err) { alert(err.message); await refresh(); }
       });
       const setPerson = async (person) => {

@@ -36,6 +36,8 @@ export function createResearchApi({ svc, json, readJson }) {
     const [, a, b, c] = seg;
     const body = m === 'POST' || m === 'PUT' ? await readJson(req).catch(() => ({})) : {};
 
+    // how much it may do and where it reads stays with the admins
+    if (['mode', 'budget', 'sources'].includes(a) && who.role !== 'admin') return json(res, 403, { error: 'Only admins change the limits, the sources and how much the research decides itself.' });
     if ((a === 'pause' || a === 'resume') && m === 'POST') {
       db.setSetting('research.paused', a === 'pause' ? '1' : '0');
       if (a === 'pause') db.setSetting('research.pausedSince', new Date().toISOString().slice(0, 10));

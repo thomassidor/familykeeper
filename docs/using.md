@@ -50,6 +50,9 @@ any page. The sign-in page, the weekly e-mail and the calendar come in Danish to
 | **Admin** | also manage users, photo dates, places, research, data and settings, remove any memory or comment, and undo any change |
 | **Owner** | the admin the other admins cannot shut out: see below |
 
+On **Admin → Users** a contributor can be given more: **looks after the tree** (duplicates, places on the map and photo dates, which can ask the
+AI) or **runs the research** (its plan, its rounds and what it asks; not its limits and sources). They then have those pages under Admin.
+
 Everyone has an account of their own, so every change in the log has a name.
 
 **The owner** is the first admin, and is marked on **Admin → Users**. No other admin can turn off that account, take its role or change how it

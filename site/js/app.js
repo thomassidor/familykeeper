@@ -157,9 +157,11 @@ function draw(pg, v, full) {
   draw.ran = true;
 }
 
-// ---------- admin pages (loaded only for admins) ----------
+// ---------- admin pages (loaded only for who may see them) ----------
 async function renderAdmin(rest, params) {
-  if (!API.isAdmin()) {
+  // a contributor may have been given some of these pages
+  const right = !rest[0] ? null : ['photo', 'duplicates', 'places', 'dating'].includes(rest[0]) ? 'tree' : rest[0] === 'research' ? 'research' : 'admin';
+  if (!(API.isAdmin() || (right ? API.may(right) : API.may('tree') || API.may('research')))) {
     app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${t('Admins only')}</h1><p>${t('Sign in with an admin code to use this page.')}</p></section>`);
     return;
   }
@@ -374,7 +376,7 @@ function languageSwitch() {
   } else Header.hideBuildBadge();
   footerMeta();
   document.getElementById('footer-source').textContent = ` · ${t('Built with familykeeper')}`;
-  if (withServer) { Header.initAccount(); Header.showLivePages({ canEdit: API.helps(), isAdmin: API.isAdmin() }); D.setMe(API.whoAmI().person); }
+  if (withServer) { Header.initAccount(); Header.showLivePages({ canEdit: API.helps(), isAdmin: API.isAdmin(), tree: API.may('tree'), research: API.may('research') }); D.setMe(API.whoAmI().person); }
   addEventListener('hashchange', route);
   route();
   // pictures in research findings open in the lightbox, on any page that shows them
