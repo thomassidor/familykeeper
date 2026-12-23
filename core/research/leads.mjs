@@ -50,7 +50,7 @@ export function leadText(db, id) {
   const needs = S.leadNeeds(db, id), sources = needs.ids.map((s) => S.getSource(db, s)).filter(Boolean);
   const task = working(db, id);
   return [`# ${l.title}`, `lead: ${l.id}`, `area: ${l.area} (${S.getArea(db, l.area)?.title || '?'})`,
-    `state: ${l.state}${l.waitUntil ? ` until ${l.waitUntil}` : ''}${l.stateNote ? ` (${l.stateNote})` : ''}`, `priority: ${l.priority} (1 is first)`,
+    `state: ${l.state}${l.waitUntil ? ` until ${l.waitUntil}` : ''}${l.stateNote ? ` (${l.stateNote})` : ''}`, `priority: ${l.priority} (1 is first${l.prioritySet ? '; set by the owner, so the planner leaves it' : ''})`,
     ...['why', 'where', 'how', 'from'].filter((k) => l[k]).map((k) => `${k}: ${l[k]}`),
     `people: ${(l.people || []).join(', ') || 'none'}`,
     l.plannerNote ? `learnt so far (the planner, after round ${l.plannerRound}): ${l.plannerNote}` : null,
@@ -106,6 +106,7 @@ export function saveLead(db, x, { by = 'owner' } = {}) {
   if (x.priority !== undefined) {
     if (![1, 2, 3].includes(x.priority)) fail('priority is 1 (first), 2 or 3.');
     next.priority = x.priority;
+    next.prioritySet = true;   // the owner's word: the planner's order leaves it alone
   }
 
   if (x.state !== undefined && !SET_STATES.includes(x.state)) fail(`state is one of ${SET_STATES.join(', ')}.`);
@@ -138,7 +139,8 @@ export function saveLead(db, x, { by = 'owner' } = {}) {
     }
   }
 
-  const changed = ['area', ...TEXTS, 'people', 'priority', 'state', 'waitUntil', 'stateNote'].filter((k) => JSON.stringify(next[k] ?? null) !== JSON.stringify(old?.[k] ?? null));
+  const changed = ['area', ...TEXTS, 'people', 'priority', 'state', 'waitUntil', 'stateNote'].filter((k) => JSON.stringify(next[k] ?? null) !== JSON.stringify(old?.[k] ?? null)
+    || (k === 'priority' && next.prioritySet && !old?.prioritySet));
   if (!changed.length) return { id: old.id, created: false, changed };
   const id = old?.id || newId(next.title, 'lead', (x) => S.getLead(db, x));
   db.transaction(() => {

@@ -6,6 +6,7 @@ import { openDb } from '../core/db.mjs';
 import { dbVfs } from '../core/vfs.mjs';
 import * as S from '../core/research/store.mjs';
 import { callTool } from '../core/research/tools.mjs';
+import { applyPlan } from '../core/research/review.mjs';
 import { AGENTS } from '../core/research/agents.mjs';
 import { tmpdir } from './helpers.mjs';
 
@@ -74,7 +75,14 @@ test('save_lead changes only the fields given; clearing, moving and re-linking w
   assert.deepEqual(S.leadSources(db, 'anna-death'), []);
   // the same again changes and logs nothing
   assert.match((await call('save_lead', { lead: 'anna-death', priority: 1 })).text, /^Nothing to change/);
-  assert.equal(log('research.lead.edit').length, 2);
+  // the owner's own priority: the planner leaves it, also where it was the same before they said it
+  assert.match((await call('list_leads', { lead: 'anna-death' })).text, /priority: 1 \(1 is first; set by the owner, so the planner leaves it\)/);
+  S.upsertLead(db, 'example-branch', { id: 'by-planner', title: 'Something else entirely', state: 'ready', priority: 1, why: 'x' }, 2);
+  assert.doesNotMatch((await call('save_lead', { lead: 'by-planner', priority: 1 })).text, /^Nothing to change/);
+  const plan = applyPlan(db, null, { priorities: [{ lead: 'anna-death', priority: 3 }, { lead: 'by-planner', priority: 2 }] }, { tidy: true });
+  assert.match(plan.rejected.join(), /priority of anna-death: the owner set it to 1.*by-planner: the owner set it to 1/);
+  assert.deepEqual([S.getLead(db, 'anna-death').priority, plan.ranked], [1, []]);
+  assert.equal(log('research.lead.edit').length, 3);
   db.close();
 });
 
