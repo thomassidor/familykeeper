@@ -251,7 +251,7 @@ export async function renderAdminResearch(app, tab) {
         <span class="muted small">${s.domains.join(', ')}${s.requestsToday ? ` · ${t('{n} of {cap} requests in 24 h', { n: s.requestsToday, cap: s.policy.dailyCap })}` : ''}${s.freeAt ? ` · ${t('more from {when}', { when: when(s.freeAt) })}` : ''}</span></div>
       <p>${s.rules}${s.blocked_until ? html` <strong>${t('Blocked until {when}.', { when: when(s.blocked_until) })}</strong>` : ''}${s.unavailable && s.access === 'open' ? html` <span class="muted">(${s.unavailable})</span>` : ''}</p>
       ${s.notes ? html`<details><summary>${t('Notes')}</summary><p class="small" style="white-space:pre-line">${s.notes}</p></details>` : ''}
-      ${s.testQueries?.length ? html`<div class="rs-tests"><p>${t('It is used again once a test search shows what it should. These gave a known answer here before; choose one:')}</p><ul>${s.testQueries.map((q) => html`<li>${q.title || q.finding} · ${person(q.person)} <span class="muted small">${t('the answer must show “{word}”', { word: q.mustMatch.join('”, “') })}</span> <a href="${q.url}" target="_blank" rel="noopener noreferrer">${t('Look at the search')}</a> <button type="button" class="btn btn-quiet" data-test="${s.id}" data-url="${q.url}" data-match="${q.mustMatch.join(' ')}">${t('Use this one')}</button></li>`)}</ul></div>` : ''}
+      ${s.testQueries?.length ? html`<div class="rs-tests"><p>${t('It is used again once a test search shows what it should. These gave an answer here before. Look at one, check that its answer shows the names below, and choose it:')}</p><ul>${s.testQueries.map((q) => html`<li>${q.title || q.finding} · ${person(q.person)} <br><a href="${q.url}" target="_blank" rel="noopener noreferrer">${t('Look at the search')}</a><br><label>${t('Its answer must show')} <input value="${q.mustMatch.join(', ')}"></label> <button type="button" class="btn btn-quiet" data-test="${s.id}" data-url="${q.url}">${t('Use this one')}</button></li>`)}</ul></div>` : ''}
       <details><summary>${t('Change')}</summary><form class="rs-src-form" data-src="${s.id}">
         <label>${t('Access')} <select name="access">${Object.entries(ACCESS).map(([k, v]) => html`<option value="${k}" ${k === s.access ? 'selected' : ''}>${t(v)}</option>`)}</select></label>
         <label>${t('State')} <select name="state">${Object.entries(SRC).map(([k, [v]]) => html`<option value="${k}" ${k === s.state ? 'selected' : ''}>${t(v)}</option>`)}</select></label>
@@ -377,7 +377,7 @@ export async function renderAdminResearch(app, tab) {
     setTimeout(() => { out.hidden = true; }, 6000);
   };
   bindQueue(app.querySelector('.rs'), act);
-  app.querySelectorAll('[data-test]').forEach((b) => b.addEventListener('click', () => act(() => api(`/api/admin/research/sources/${encodeURIComponent(b.dataset.test)}`, { method: 'PUT', body: { canary: { url: b.dataset.url, mustMatch: b.dataset.match.split(' ') } } }), t('Saved. The next round tries it before it uses the website.'))));
+  app.querySelectorAll('[data-test]').forEach((b) => b.addEventListener('click', () => act(() => api(`/api/admin/research/sources/${encodeURIComponent(b.dataset.test)}`, { method: 'PUT', body: { canary: { url: b.dataset.url, mustMatch: b.closest('li').querySelector('input').value.split(',').map((x) => x.trim()).filter(Boolean) } } }), t('Saved. The next round tries it before it uses the website.'))));
   app.querySelector('.rs').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-act]');
     if (!b || b.closest('.q-answers')) return;

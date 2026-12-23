@@ -11,7 +11,8 @@ import { fold } from '../text.mjs';
 import * as S from './store.mjs';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
-const PLAIN = /^[A-Za-z]{4,}$/;   // no accents: a page may write those in other ways (&oacute;, \u00f3)
+/** The names in a text: words with a capital, of four letters or more. */
+const names = (x) => [...new Set(String(x || '').split(/[^\p{L}]+/u).filter((w) => /^\p{Lu}\p{L}{3,}$/u.test(w)))];
 
 export const needsTestQuery = (s) => s.state === 'blocked' && s.access === 'open' && Boolean(s.canary) && !s.canary.url;
 
@@ -19,18 +20,21 @@ export function testQueries(db, source, { max = 3, tree = JSON.parse(treeJson(db
   const out = [];
   for (const [person, p] of Object.entries(tree.people)) for (const f of arr(p.research?.findings)) {
     if (f.rejected || !['confirmed', 'probable'].includes(f.confidence)) continue;
+    // a title starts with what the record is ("Baptism of …", "Son … married …"), which is no name
+    const title = String(f.title || '').replace(/^\P{L}*\p{L}+/u, ''), about = ` ${fold([f.title, p.name?.full, f.relative?.name].join(' '))} `;
     for (const s of arr(f.sources)) {
       let u;
       try { u = new URL(s.url); } catch { continue; }
       if (!u.search || arr(f.unverifiedSources).includes(s.url) || S.sourceForHost(db, u.hostname)?.id !== source.id || out.some((x) => x.url === s.url)) continue;
-      const asked = fold([...u.searchParams.values()].join(' ')), site = fold([source.name, ...source.domains].join(' '));
-      const words = (x) => [...new Set(String(x || '').split(/[^\p{L}]+/u))].filter((w) => PLAIN.test(w) && /^[A-Z]/.test(w) && !asked.includes(fold(w)) && !site.includes(fold(w)));
-      // names in the record's own words, up to three, as made-up data can hit on one; else one the finding gives
-      // (the tree may spell it another way)
-      const mustMatch = words(f.quote).slice(0, 3);
-      if (!mustMatch.length) mustMatch.push(...words([f.relative?.name, p.name?.full].join(' ')).slice(0, 1));
-      if (mustMatch.length) out.push({ url: s.url, mustMatch, finding: f.id, title: f.title, person, sure: f.confidence === 'confirmed' });
+      // a finding may cite searches for other people too: this one must be about whom the finding is about
+      const values = [...u.searchParams.values()].join(' ');
+      if (!names(values).length || !names(values).every((w) => about.includes(` ${fold(w)} `))) continue;
+      const known = fold([values, source.name, ...source.domains].join(' '));
+      const unasked = (x) => names(x).filter((w) => !known.includes(fold(w))).slice(0, 3);
+      // the title says it as the archive does more often than a quote, which may be from the scan
+      const fromTitle = unasked(title), mustMatch = fromTitle.length ? fromTitle : unasked(f.quote);
+      if (mustMatch.length) out.push({ url: s.url, mustMatch, finding: f.id, title: f.title, person, rank: (f.confidence === 'confirmed' ? 1 : 0) + (fromTitle.length ? 2 : 0) + mustMatch.length });
     }
   }
-  return out.sort((a, b) => Number(b.sure) - Number(a.sure)).slice(0, max).map(({ sure, ...x }) => x);
+  return out.sort((x, y) => y.rank - x.rank).slice(0, max).map(({ rank, ...x }) => x);
 }

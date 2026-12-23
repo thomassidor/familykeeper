@@ -48,13 +48,19 @@ function ofSource(x, s, db) {
   return Boolean(said) && words.some((w) => w && said.includes(w));
 }
 
-/** The notes that matter to a lead, the closest first. The lead's own earlier group is given in full elsewhere (skip). */
-export function pagesFor(db, lead, sources, { max = 25, skip = null } = {}) {
+/**
+ * The notes that matter to a lead, the closest first: a word few notes have says more than one many have, so a note
+ * must share a rare one (a parish, a year, a surname) or several common ones.
+ * The lead's own earlier group is given in full elsewhere (skip).
+ */
+export function pagesFor(db, lead, sources, { max = 15, skip = null } = {}) {
   if (!sources.length) return [];
   const words = telling([lead.title, lead.why, lead.where, lead.how].join(' '));
-  return pagesLog(db).filter((x) => x.group !== skip && sources.some((s) => ofSource(x, s, db)))
-    .map((x) => { const t = telling(textOf(x)); return { x, score: [...words].filter((w) => t.has(w)).length }; })
-    .filter(({ score }) => score > 0).sort((a, b) => b.score - a.score).slice(0, max).map(({ x }) => x);
+  const notes = pagesLog(db).filter((x) => x.group !== skip && sources.some((s) => ofSource(x, s, db)))
+    .map((x) => ({ x, t: telling(textOf(x)) }));
+  const weight = new Map([...words].map((w) => { const n = notes.filter(({ t }) => t.has(w)).length; return [w, n ? 1 / Math.sqrt(n) : 0]; }));
+  return notes.map(({ x, t }) => ({ x, score: [...words].reduce((s, w) => s + (t.has(w) ? weight.get(w) : 0), 0) }))
+    .filter(({ score }) => score >= 0.5).sort((a, b) => b.score - a.score).slice(0, max).map(({ x }) => x);
 }
 
 export function findPages(db, words, { max = 60 } = {}) {

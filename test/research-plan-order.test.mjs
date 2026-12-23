@@ -19,7 +19,7 @@ import { applyPlan, tidyBrief, queueReadings } from '../core/research/review.mjs
 import { crossCheck } from '../core/research/crosscheck.mjs';
 import { findPages, pagesFor } from '../core/research/pages.mjs';
 import { testQueries } from '../core/research/test-query.mjs';
-import { runCanary } from '../core/research/fetcher.mjs';
+import { runCanary, unescaped } from '../core/research/fetcher.mjs';
 import { usageReport } from '../core/research/usage.mjs';
 import { callTool } from '../core/research/tools.mjs';
 import { installAgents } from '../core/research/agents.mjs';
@@ -271,9 +271,14 @@ test('a search with a known answer is suggested, and a test that fails is tried 
   const url = `${base}/search?surname=Example&name=Carl`;
   const f = (id, more) => ({ id, title: `Baptism ${id}`, kind: 'event', confidence: 'confirmed', quote: 'Carl Example, son of Bo and Margrethe', sources: [{ url }], ...more });
   applyChanges(db, [{ path: 'research/g1.json', bytes: JSON.stringify({ group: 'g1', people: { I3: { findings: [f('g1-f1'), f('g1-f2', { sources: [{ url: `${base}/page/1` }] }), f('g1-f3', { confidence: 'possible', sources: [{ url: `${url}&x=1` }] })] } } }) }], { actor: 'cli', action: 'research.import' });
-  const [q, ...none] = testQueries(db, S.getSource(db, 'index'));
+  // a search the finding cites for somebody else, and one whose title names more people than the search does
+  const wed = `${base}/search?surname=Example&name=Bo`;
+  applyChanges(db, [{ path: 'research/g2.json', bytes: JSON.stringify({ group: 'g2', people: { I2: { findings: [{ id: 'g2-f1', title: 'Marriage of Bo Example and Irena Wiśniewska', kind: 'event', confidence: 'confirmed', quote: 'Bonem Exemplum', sources: [{ url: wed }, { url: `${base}/search?surname=Example&name=Hedvig` }] }] } } }) }], { actor: 'cli', action: 'research.import' });
+  const [first, q, ...none] = testQueries(db, S.getSource(db, 'index'));
+  assert.deepEqual([first.url, first.mustMatch], [wed, ['Irena', 'Wiśniewska']], 'the names in its title before a quote');
+  assert.equal(unescaped('Wi\\u015bniewska &oacute; &#322; &oslash; &amp;'), 'Wiśniewska ó ł ø &amp;');
   assert.deepEqual([q.url, q.mustMatch, none.length], [url, ['Margrethe'], 0], 'words the search itself does not name');
-  assert.equal(O.overview(db).sources.find((s) => s.id === 'index').testQueries.length, 1);
+  assert.equal(O.overview(db).sources.find((s) => s.id === 'index').testQueries.length, 2);
 
   S.upsertSource(db, { ...S.getSource(db, 'index'), canary: { url: q.url, mustMatch: ['Nobody'] } });
   assert.equal((await runCanary(db, S.getSource(db, 'index'))).ok, false);
