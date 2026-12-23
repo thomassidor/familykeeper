@@ -37,7 +37,7 @@ export function shownMemory(db, r, who = null) {
   return {
     id: r.id, kind: r.subject_kind, subject: r.subject, body: r.body, author: authorOf(db, r),
     at: r.created_at, edited: r.updated_at || null, mine: Boolean(who && r.author_actor === who.actor),
-    canChange: mayChangeMemory(r, who),
+    canChange: mayChangeMemory(r, who), replyTo: r.reply_to || null,
   };
 }
 
@@ -50,15 +50,18 @@ export function memoriesFor(db, kind, subjects) {
   return db.raw.prepare(`SELECT * FROM memories WHERE subject_kind = ? AND deleted_at IS NULL AND subject IN (${list.map(() => '?').join(',')}) ORDER BY created_at, id`).all(kind, ...list);
 }
 
-export function addMemory(db, who, { kind, subject, body, label = null }, opts = {}) {
+export function addMemory(db, who, { kind, subject, body, label = null, replyTo = null }, opts = {}) {
   if (!KINDS.has(kind)) throw bad('A memory is about a person or a photo.');
   if (!subject) throw bad('Say who or which photo it is about.');
   const text = cleanBody(body);
+  // an answer to an answer belongs to the one that started it
+  const to = replyTo == null ? null : memoryRow(db, replyTo);
+  if (replyTo != null && (!to || to.deleted_at || to.subject_kind !== kind)) throw bad('What you are answering is not there any more.', 404);
   const author = who.name || null;
   const at = now();
-  const id = Number(db.raw.prepare('INSERT INTO memories (subject_kind, subject, body, author_actor, author_name, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(kind, String(subject), text, who.actor, author, at).lastInsertRowid);
-  db.audit(who.actor, 'memory.add', 'memory', String(id), { kind, subject: String(subject), label, body: text, author, ...(opts.reverts ? { reverts: opts.reverts } : {}) });
+  const id = Number(db.raw.prepare('INSERT INTO memories (subject_kind, subject, body, author_actor, author_name, created_at, reply_to) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(kind, String(subject), text, who.actor, author, at, to ? to.reply_to || to.id : null).lastInsertRowid);
+  db.audit(who.actor, 'memory.add', 'memory', String(id), { kind, subject: String(subject), label, body: text, author, ...(to ? { replyTo: to.reply_to || to.id } : {}), ...(opts.reverts ? { reverts: opts.reverts } : {}) });
   return id;
 }
 

@@ -3,7 +3,7 @@
 // decided (a person who says who they are, a research question, a name someone gave a face), and `time`, what
 // can be put right whenever there is time (the page adds the checks on the tree itself, core/checks.mjs).
 //
-//   inbox({ admin, claims, research, decided, faces, duplicates, places, photos })
+//   inbox({ admin, suggestions, claims, research, decided, faces, duplicates, places, photos })
 //     -> { waiting, rows: [{ id, tier: 'answer' | 'time', n, href }] }   rows with nothing in them are left out
 //   photosToReview(photos)   how many photos have a date to look at
 
@@ -11,8 +11,9 @@ import { photoNeedsReview } from '../site/js/life.js';
 
 export const photosToReview = (photos) => photos.filter(photoNeedsReview).length;
 
-export function inbox({ admin = false, claims = 0, research = 0, decided = 0, faces = {}, duplicates = 0, places = {}, photos = 0 }) {
+export function inbox({ admin = false, suggestions = 0, claims = 0, research = 0, decided = 0, faces = {}, duplicates = 0, places = {}, photos = 0 }) {
   const rows = [
+    ['suggestions', 'answer', suggestions, '#/todo'],
     admin && ['claims', 'answer', claims, '#/admin/users'],
     admin && ['research', 'answer', research, '#/admin/research'],
     ['faces-check', 'answer', faces.toCheck || 0, '#/faces'],

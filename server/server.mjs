@@ -114,7 +114,7 @@ const BASE_HEADERS = {
 };
 let researchApi = null;
 let dataApi = null;   // made on first use (needs json/send, defined below)
-let setupApi = null, usersApi = null, peopleApi = null, placesApi = null, duplicatesApi = null, mediaApi = null, memoriesApi = null;
+let setupApi = null, usersApi = null, peopleApi = null, placesApi = null, duplicatesApi = null, mediaApi = null, memoriesApi = null, talkApi = null;
 
 function resolveFile(urlPath) {
   for (const [prefix, dir] of mounts) {
@@ -410,7 +410,8 @@ async function inboxFor(role, { quick = false } = {}) {
   const { inbox, photosToReview } = await import('../core/inbox.mjs');
   const admin = role === 'admin';
   const f = svc.faces();
-  const have = { admin, faces: { toCheck: f.toCheck.length, unnamed: f.unnamed.length } };
+  const { openCount } = await import('../core/suggestions.mjs');
+  const have = { admin, suggestions: openCount(svc.db), faces: { toCheck: f.toCheck.length, unnamed: f.unnamed.length } };
   if (admin) {
     const [{ listProposals }, { unconfirmed }] = await Promise.all([import('../core/research/store.mjs'), import('../core/research/orchestrator.mjs')]);
     have.claims = auth.listUsers().filter((u) => u.claim && !u.disabledAt).length;
@@ -520,7 +521,7 @@ async function api(req, res, rawPath, who) {
   if (urlPath === '/api/inbox' && m === 'GET') {
     const news = (await newsSince(30, 60)).filter((x) => x.kind !== 'tidied' && x.actor !== who.actor);
     const newest = news.reduce((a, x) => (x.at > a ? x.at : a), '') || null;
-    return json(res, 200, { waiting: atLeast(role, 'contributor') ? (await inboxFor(role, { quick: true })).waiting : 0, newest });
+    return json(res, 200, { waiting: atLeast(role, 'contributor') ? (await inboxFor(role, { quick: true })).waiting : 0, newest, forYou: who.userId && !who.guest ? (await import('../core/notices.mjs')).unseen(svc.db, who.userId) : 0 });
   }
 
   // the to-do page: checks on the tree and what waits elsewhere (contributors and admins)
@@ -563,8 +564,8 @@ async function api(req, res, rawPath, who) {
     if (m === 'PUT') {
       const b = (await readJson(req)) || {};
       const before = auth.mailOf(who.userId);
-      const after = auth.setMail(who.userId, { email: b.email, digest: b.digest });
-      if (before.email !== after.email || before.digest !== after.digest) svc.db.audit(who.actor, 'user.mail', 'user', String(who.userId), { name: who.name, digest: after.digest, email: Boolean(after.email) });
+      const after = auth.setMail(who.userId, { email: b.email, digest: b.digest, notify: b.notify });
+      if (JSON.stringify(before) !== JSON.stringify(after)) svc.db.audit(who.actor, 'user.mail', 'user', String(who.userId), { name: who.name, digest: after.digest, notify: after.notify, email: Boolean(after.email) });
       return json(res, 200, view());
     }
     if (m === 'POST' && new URL(req.url, 'http://x').searchParams.get('renew') === 'calendar') {
@@ -648,6 +649,14 @@ async function api(req, res, rawPath, who) {
       return json(res, 200, { ok: true, confirmed: atLeast(role, 'contributor') });
     }
     return json(res, 404, { error: 'Not found' });
+  }
+
+  // suggestions, questions to someone in the family, and what is there for you: everyone signed in
+  if (['notices', 'ask', 'suggestions'].includes(parts[0])) {
+    talkApi ||= (await import('./talk-api.mjs')).createTalkApi({ svc, auth, json, readJson, livePerson });
+    const handled = await talkApi(req, res, parts, { ...who, role });
+    if (handled !== null) return handled;
+    return json(res, 405, { error: 'Not allowed' });
   }
 
   // memories about a person and comments on a photo: everyone signed in

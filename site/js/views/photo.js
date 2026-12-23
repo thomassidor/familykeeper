@@ -19,6 +19,7 @@ export function renderPhoto(app, key) {
   const { m } = ph;
   const tagged = [...new Set([...(m.tagged || []), ...ph.on])].map((id) => D.person(id)).filter((p) => p && !D.isPrivate(p));
   const edit = API.canEdit() && API.hasServer();
+  const talkTo = API.hasServer() && API.currentRole() && !API.isGuest();
   const title = m.caption || m.title || t('Photo');
   const own = D.ownAlbums(), inOwn = ph.albums.filter((a) => a.set === 'site');
   const others = own.filter((a) => !inOwn.some((x) => x.id === a.id));
@@ -32,6 +33,8 @@ export function renderPhoto(app, key) {
     <div class="pp-actions">
       <button type="button" class="btn" data-share>${t('Send or copy the link')}</button>
       ${edit ? html`<a class="btn" href="${D.photoHref(key)}/who">${t('Mark who is in this photo')}</a>` : ''}
+      ${talkTo ? html`<button type="button" class="btn" data-ask>${t('Ask someone about it')}</button>` : ''}
+      ${talkTo && !edit ? html`<button type="button" class="btn" data-suggest>${t('Something wrong?')}</button>` : ''}
       <button type="button" class="btn" data-change hidden>${t('Change or remove')}</button>
       ${edit ? html`<label class="pp-album"><span class="sr-only">${t('Put it in an album')}</span><select data-album><option value="">${t('Put it in an album…')}</option>
         ${others.map((a) => html`<option value="+${a.id}">${a.title}</option>`)}<option value="new">${t('New album…')}</option>
@@ -47,6 +50,9 @@ export function renderPhoto(app, key) {
   if (talk) $('.photo-page').append(talk);   // the comments last, under what can be done with the photo
   if (talk) import('../memories.js').then((x) => x.mountMemories(talk, { photo: key }, { compact: true }));
   $('[data-share]').addEventListener('click', () => shareLink(D.photoHref(key), title, out));
+  const about = { photo: key, name: title };
+  $('[data-ask]')?.addEventListener('click', async (e) => { const b = e.currentTarget; (await import('./talk.js')).openAsk(about, b); });
+  $('[data-suggest]')?.addEventListener('click', async (e) => { const b = e.currentTarget; (await import('./talk.js')).openSuggest(about, b); });
   $('[data-album]')?.addEventListener('change', async (e) => {
     const v = e.target.value;
     if (!v) return;

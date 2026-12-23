@@ -13,21 +13,27 @@ export async function mountMemories(el, subject, { compact = false } = {}) {
   let state;
   try { state = await api(`/api/memories?${q}`); }
   catch (e) { el.innerHTML = String(html`<p class="muted small">${word === 'memory' ? t('Memories could not be loaded: {error}', { error: e.message }) : t('Comments could not be loaded: {error}', { error: e.message })}</p>`); return; }
-  let editing = null;
+  let editing = null, answering = null;
 
+  // answers stand under what they answer; one whose start was removed stands by itself
+  const has = (id) => state.items.some((x) => x.id === id);
+  const answersTo = (id) => state.items.filter((x) => x.replyTo === id);
   const item = (x) => html`<li class="mem" data-id="${x.id}">
     ${editing === x.id
       ? html`<form class="mem-edit"><label class="sr-only" for="mem-e-${x.id}">${word === 'memory' ? t('Change the memory') : t('Change the comment')}</label><textarea id="mem-e-${x.id}" name="body" rows="4" maxlength="5000">${x.body}</textarea>
           <p class="mem-actions"><button class="btn btn-small btn-primary">${t('Save')}</button> <button type="button" class="btn btn-small btn-quiet" data-cancel>${t('Cancel')}</button></p></form>`
       : html`<p class="mem-text">${x.body}</p>`}
     <p class="mem-by muted small">${x.author} · ${when(x.at)}${x.edited ? ` · ${t('edited')}` : ''}
-      ${x.canChange && editing !== x.id ? html` · <button type="button" class="linkish" data-edit>${t('Change')}</button> · <button type="button" class="linkish" data-remove>${t('Remove')}</button>` : ''}</p>
+      ${x.canChange && editing !== x.id ? html` · <button type="button" class="linkish" data-edit>${t('Change')}</button> · <button type="button" class="linkish" data-remove>${t('Remove')}</button>` : ''}${state.canWrite && editing !== x.id ? html` · <button type="button" class="linkish" data-answer>${t('Answer')}</button>` : ''}</p>
+    ${answersTo(x.id).length ? html`<ol class="mem-list mem-answers">${answersTo(x.id).map(item)}</ol>` : ''}
+    ${answering === x.id ? html`<form class="mem-answer"><label class="sr-only" for="mem-a-${x.id}">${t('Your answer to {name}', { name: x.author })}</label><textarea id="mem-a-${x.id}" name="body" rows="2" maxlength="5000" placeholder="${t('Your answer to {name}', { name: x.author })}"></textarea>
+      <p class="mem-actions"><button class="btn btn-small btn-primary">${t('Answer')}</button> <button type="button" class="btn btn-small btn-quiet" data-cancel>${t('Cancel')}</button></p></form>` : ''}
   </li>`;
 
   function draw(focus = null) {
     const n = state.items.length;
     el.innerHTML = String(html`
-      ${n ? html`<ol class="mem-list ${compact ? 'compact' : ''}">${state.items.map(item)}</ol>`
+      ${n ? html`<ol class="mem-list ${compact ? 'compact' : ''}">${state.items.filter((x) => !x.replyTo || !has(x.replyTo)).map(item)}</ol>`
         : compact ? '' : html`<p class="muted">${state.canWrite ? t('No memories yet. Do you remember them, or a story about them? Write it here for the family.') : t('No memories yet.')}</p>`}
       ${state.canWrite ? html`<form class="mem-add">
         <label for="mem-new-${subject.person || 'photo'}" class="${compact ? 'sr-only' : ''}">${compact ? t('Add a comment') : t('Add a memory')}</label>
@@ -44,9 +50,10 @@ export async function mountMemories(el, subject, { compact = false } = {}) {
     const btn = f.querySelector('button.btn-primary');
     btn.disabled = true;
     try {
-      if (f.matches('.mem-add')) {
-        const r = await api('/api/memories', { method: 'POST', body: { ...subject, body: f.body.value } });
+      if (f.matches('.mem-add, .mem-answer')) {
+        const r = await api('/api/memories', { method: 'POST', body: { ...subject, body: f.body.value, ...(f.matches('.mem-answer') ? { replyTo: answering } : {}) } });
         state.items.push(r.item);
+        answering = null;
         draw();
         el.querySelector(`.mem[data-id="${r.item.id}"]`)?.scrollIntoView({ block: 'nearest' });
       } else {
@@ -62,8 +69,9 @@ export async function mountMemories(el, subject, { compact = false } = {}) {
     const li = e.target.closest('.mem');
     if (!li) return;
     const id = Number(li.dataset.id);
-    if (e.target.closest('[data-edit]')) { editing = id; draw(`#mem-e-${id}`); }
-    if (e.target.closest('[data-cancel]')) { editing = null; draw(`.mem[data-id="${id}"] [data-edit]`); }
+    if (e.target.closest('[data-edit]')) { editing = id; answering = null; draw(`#mem-e-${id}`); }
+    if (e.target.closest('[data-answer]')) { answering = id; editing = null; draw(`#mem-a-${id}`); }
+    if (e.target.closest('[data-cancel]')) { const back = answering === id ? 'data-answer' : 'data-edit'; editing = answering = null; draw(`.mem[data-id="${id}"] [${back}]`); }
     if (e.target.closest('[data-remove]')) {
       if (!confirm(word === 'memory' ? t('Remove this memory?') : t('Remove this comment?'))) return;
       try { await api(`/api/memories/${id}`, { method: 'DELETE' }); state.items = state.items.filter((x) => x.id !== id); draw(); }

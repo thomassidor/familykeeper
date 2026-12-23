@@ -7,7 +7,7 @@ import { comingUp, onThisDay } from '../days.js';
 import { placeIndex, placeTitle, isVague } from '../map/routes.js';
 import * as API from '../api.js';
 import { lifeBrief } from '../brief.js';
-import { newsLine } from './whats-new.js';
+import { newsLine, forYou } from './whats-new.js';
 
 const DAY_FMT = { weekday: 'long', day: 'numeric', month: 'long' };
 const names = (ids) => ids.map((id) => D.person(id)).filter(Boolean);
@@ -189,6 +189,7 @@ export function renderHome(app) {
     </dl>
   </section>
 
+  ${API.hasServer() && !API.isGuest() ? html`<section class="panel home-you" aria-labelledby="h-foryou" hidden></section>` : ''}
   <div class="two-col">
     ${API.hasServer() ? html`<section class="panel home-news" aria-labelledby="h-news"><h2 id="h-news">${t("What's new")}</h2><p class="muted">${t('Loading…')}</p></section>` : ''}
     ${meetSection(visible)}
@@ -217,6 +218,8 @@ export function renderHome(app) {
   setupList(app);
   const news = app.querySelector('.home-news');
   if (news) fillNews(news);
+  const you = app.querySelector('.home-you');
+  if (you) forYou(you, { onlyNew: true });
   const bars = app.querySelector('.bars');
   if (bars) birthPlacesByLocation(bars, visible);
 }

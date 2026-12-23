@@ -1,12 +1,14 @@
 // Memories about a person and comments on a photo (core/memories.mjs). Everyone signed in:
 //
 //   GET    /api/memories?person=<id> | ?photo=<media key>   { items, canWrite }
-//   POST   /api/memories   { person | photo, body }
+//   POST   /api/memories   { person | photo, body, replyTo? }   replyTo: the id of the one it answers
 //   PATCH  /api/memories/<id>   { body }                    the author, or an admin
 //   DELETE /api/memories/<id>                               the author, or an admin (it can be undone)
 //
 // A person merged into another (Duplicates) keeps their memories: they show on the person kept.
 
+import { aboutComment } from '../core/notices.mjs';
+import { mailLater } from './talk-api.mjs';
 import { memoriesFor, shownMemory, addMemory, editMemory, removeMemory, memoryRow } from '../core/memories.mjs';
 
 export function createMemoriesApi({ svc, json, readJson }) {
@@ -36,8 +38,10 @@ export function createMemoriesApi({ svc, json, readJson }) {
       if (!kind) return json(res, 400, { error: 'Say who or which photo it is about.' });
       if (kind === 'person' && !svc.catalog.life(subject)) return json(res, 404, { error: `There is no person ${subject} in the tree.` });
       if (kind === 'photo' && !svc.catalog.get(subject)) return json(res, 404, { error: 'There is no such photo.' });
-      const id = addMemory(db, who, { kind, subject, body: b.body, label: label(kind, subject) });
-      return json(res, 200, { item: shownMemory(db, memoryRow(db, id), who) });
+      const id = addMemory(db, who, { kind, subject, body: b.body, label: label(kind, subject), replyTo: b.replyTo ?? null });
+      const row = memoryRow(db, id);
+      mailLater(db, aboutComment(db, who, row, { label: label(kind, subject), addedBy: kind === 'photo' ? svc.catalog.get(subject).uploadedByActor : null }));
+      return json(res, 200, { item: shownMemory(db, row, who) });
     }
     if (parts.length === 2) {
       const r = memoryRow(db, parts[1]);

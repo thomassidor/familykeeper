@@ -37,10 +37,29 @@ export function newsLine(x) {
   }
 }
 
+// what someone wrote to you (core/notices.mjs)
+const NOTICE = {
+  reply: (v) => th('{by} answered you about {what}', v), comment: (v) => th('{by} wrote a comment on {title}', { by: v.by, title: v.what }), ask: (v) => th('{by} asks you about {what}', v),
+  answer: (v) => th('{by} followed your suggestion about {what}', v), kept: (v) => th('{by} looked at your suggestion about {what} and left it as it is', v),
+};
+/** Fill `box` with what is there for the reader; it is taken away when there is nothing. onlyNew: not what was seen. */
+export async function forYou(box, { onlyNew = false } = {}) {
+  let items = [];
+  try { ({ items } = await api('/api/notices')); } catch { /* a guest */ }
+  if (onlyNew) items = items.filter((x) => !x.seen);
+  if (!items.length || !box.isConnected) { box.remove(); return []; }
+  box.hidden = false;
+  box.innerHTML = String(html`<h2 id="h-foryou">${t('For you')}</h2><ul class="wn-list">${items.slice(0, onlyNew ? 5 : 30).map((x) => html`<li class="${x.seen ? '' : 'wn-unseen'}">
+    ${x.seen ? '' : html`<span class="badge">${t('new')}</span> `}${NOTICE[x.kind]?.({ by: html`<strong>${t(x.from)}</strong>`, what: x.about === 'person' ? who(D.person(x.subject) ? x.subject : D.mergedInto(x.subject), x.label) : photo(x.subject, x.label ? quoted(x.label) : t('a photo')) }) || ''}
+    ${x.text ? html`<blockquote class="wn-quote">${x.text}</blockquote>` : ''}${x.kind === 'ask' ? html`<a class="btn btn-small" href="${x.about === 'person' ? `#/person/${encodeURIComponent(x.subject)}` : D.photoHref(x.subject)}">${t('Look and answer')}</a>` : ''}</li>`)}</ul>`);
+  return items;
+}
+
 export async function renderWhatsNew(app, params) {
   const days = Number(params.get('days')) || 30;
   app.innerHTML = String(html`<section class="panel wn-page" aria-labelledby="wn-h"><h1 id="wn-h" tabindex="-1">${t("What's new")}</h1>
-    <p class="muted">${t('What the family added and changed in the last {n} days.', { n: days })}</p><div class="wn-body"><p class="muted">${t('Loading…')}</p></div></section>`);
+    <p class="muted">${t('What the family added and changed in the last {n} days.', { n: days })}</p><div class="wn-you" hidden></div><div class="wn-body"><p class="muted">${t('Loading…')}</p></div></section>`);
+  forYou(app.querySelector('.wn-you')).then((list) => { if (list.some((x) => !x.seen)) api('/api/notices', { method: 'POST' }).catch(() => {}); });
   const { items } = await api(`/api/whats-new?days=${days}`);
   const seen = localStorage.getItem(SEEN);
   const groups = new Map();

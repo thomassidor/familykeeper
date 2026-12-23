@@ -389,12 +389,16 @@ function contactSection(p) {
   </dl></section>`;
 }
 
+/** Whether the reader may write to others here: signed in, and not a guest of the public demo. */
+const mayTalk = () => API.hasServer() && API.currentRole() && !API.isGuest();
+
 /** What is done less often, under one button: adding a relative, the files, and everything to print. */
 function moreMenu(p) {
   const id = encodeURIComponent(p.id);
   return html`<details class="more-menu"><summary class="btn">${t('More')}</summary><div class="more-items">
     ${API.canEdit() ? html`<button type="button" data-add-relative>${t('Add relative')}</button>
       ${(p.media || []).some(API.mayChangeFile) ? html`<button type="button" data-manage-media>${t('Change or remove files')}</button>` : ''}` : ''}
+    ${mayTalk() ? html`<button type="button" data-ask>${t('Ask someone about them')}</button>` : ''}
     <button type="button" data-print>${t('Print this page')}</button>
     <a href="#/book/${id}">${t('Family book')}</a>
     <a href="#/poster/${id}">${t('Pedigree poster')}</a>
@@ -459,6 +463,7 @@ export function renderPerson(app, id) {
           ${priv ? '' : html`<a class="btn" href="#/map?person=${encodeURIComponent(p.id)}">${t('Show on map')}</a>`}
           ${API.canEdit() ? html`<button type="button" class="btn" data-edit>${t('Edit details')}</button>
             <button type="button" class="btn" data-add-media>${t('Add photos or files')}</button>` : ''}
+          ${mayTalk() && !API.canEdit() ? html`<button type="button" class="btn" data-suggest>${t('Something wrong?')}</button>` : ''}
           ${moreMenu(p)}
         </div>
         ${outLinks.length ? html`<p class="out-links muted small">${th('Also on {links}', { links: html`${outLinks.map((l, i) => html`${i ? (i === outLinks.length - 1 ? ` ${t('and')} ` : ', ') : ''}<a href="${l.url}" target="_blank" rel="noopener noreferrer">${l.label}<span aria-hidden="true"> ↗</span></a>`)}` })}</p>` : ''}
@@ -538,6 +543,9 @@ export function renderPerson(app, id) {
       dispatchEvent(new HashChangeEvent('hashchange'));
     } catch (err) { b.disabled = false; alert(err.message); }
   });
+  const about = { person: p.id, name: D.displayName(p) };
+  app.querySelector('[data-ask]')?.addEventListener('click', async (e) => { const b = e.currentTarget; (await import('./talk.js')).openAsk(about, b); });
+  for (const b of app.querySelectorAll('[data-suggest]')) b.addEventListener('click', async () => (await import('./talk.js')).openSuggest(about, b));
   if (API.canEdit()) {
     const load = () => import('./person-edit.js');
     app.querySelector('[data-edit]')?.addEventListener('click', async (e) => (await load()).openEditPerson(p, e.currentTarget));

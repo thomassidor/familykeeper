@@ -89,7 +89,7 @@ export function createCatalog({ tree, vfs, exifStore = null }) {
       head: (n) => vfs.head?.(m.local, n) ?? null,
       title: m.title || m.caption || null,
       album: m.album || null,
-      uploadedBy: m.uploadedBy || null,
+      uploadedBy: m.uploadedBy || null, uploadedByActor: m.uploadedByActor || null, uploadedAt: m.uploadedAt || null,
       location: m.location || null,
       // the date the source gave (Geni's date, a caption's year …): often when a copy was made
       sourceDate: m.taken ? { raw: m.taken.raw, year: m.taken.year ?? null, origin: m.taken.origin || m.origin || null } : null,

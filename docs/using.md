@@ -44,7 +44,7 @@ any page. The sign-in page, the weekly e-mail and the calendar come in Danish to
 
 | role | may |
 |---|---|
-| **Viewer** | see the whole site, write memories and comments, answer *Who is this?* |
+| **Viewer** | see the whole site, write memories and comments, ask someone in the family, suggest a change, answer *Who is this?* |
 | **Contributor** | also add and change people and family links, add photos and files, and say who is in a photo |
 | **Admin** | also manage users, photo dates, research, data and settings |
 
@@ -137,6 +137,18 @@ When was it taken? Admins find out on **Photo dating**: see [photo-dating.md](ph
 Everyone, viewers too, can write a memory on a person's page and a comment under a photo. You can change or remove your own. An
 admin can remove any, and a removal can be undone from the change log.
 
+**Answer** under a memory or a comment starts a conversation. Everyone in it is told of the next answer, and whoever added a photo or wrote about
+it is told of a new comment.
+
+**Ask someone.** On a photo's page, or under **More** on a person's page, choose who in the family may know and write a question. When they
+answer there, you are told.
+
+**Something wrong?** Viewers have this button on people and photos. What they write waits at the top of **To do** for contributors and admins, who put it
+right or leave it, and can send a few words back.
+
+What is there for you is under **For you**, on the start page and on **What's new**. To get it by e-mail too, turn that on under
+**Your account**.
+
 ## The map
 
 **Map** shows every event with a place, through time. Drag the slider or press Play: places light up as things happen
@@ -150,12 +162,13 @@ How places get on the map, and what the map loads from elsewhere: [data.md](data
 ## Birthdays, calendar and weekly e-mail
 
 The start page shows the birthdays and anniversaries of the next two weeks, and what happened on this day in the family's
-history. **What's new** lists what the family added lately.
+history, someone to meet, and the newest of **What's new**: what the family added and the research found.
 
 Under **Your account** (in the menu under your initials) everyone can:
 
 - get a private **calendar link** with the family's birthdays and anniversaries, for Google, Apple or Outlook calendars;
 - ask for the **weekly e-mail**: what comes up in the week, and what is new;
+- ask for an e-mail when someone answers them or asks them something;
 - change their user name and password.
 
 The e-mail needs a mail account, which an admin sets once: [deploying.md](deploying.md#the-weekly-e-mail).

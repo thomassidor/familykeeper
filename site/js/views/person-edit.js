@@ -49,7 +49,7 @@ function linkLabel(l) {
 }
 
 /** A modal dialog; resolves when it closes. `build(dialog, close)` fills and wires it. */
-function modal(title, body, opener, build) {
+export function modal(title, body, opener, build) {
   const dlg = document.createElement('dialog');
   dlg.className = 'pe-dialog';
   dlg.setAttribute('aria-labelledby', 'pe-title');
@@ -110,7 +110,7 @@ async function done(dlg, close, hash, msg) {
 }
 
 /** Disable the form while a change is sent. Read its fields first: FormData skips disabled fields. */
-function busy(form, on) { form.querySelectorAll('button, input, textarea, select').forEach((el) => { el.disabled = on; }); }
+export function busy(form, on) { form.querySelectorAll('button, input, textarea, select').forEach((el) => { el.disabled = on; }); }
 
 // ---------- life events, marriages and sources in the edit form ----------
 
