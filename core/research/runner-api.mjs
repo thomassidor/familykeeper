@@ -18,7 +18,7 @@ import { closeRenderer } from './fetcher.mjs';
 import * as O from './orchestrator.mjs';
 import * as S from './store.mjs';
 import { mediaStore } from '../media-store.mjs';
-import { MODEL, costOf, spentSince, spentInRound } from './usage.mjs';
+import { MODEL, spentSince, spentInRound } from './usage.mjs';
 import { defaultClient, loopOptions, runToolLoop } from 'keeperkit/llm';
 
 // a safety net only: the budgets end a task long before this
@@ -33,8 +33,6 @@ const SYSTEM = `You are a careful genealogy researcher. You work only through th
  * least 30,000 a time; the fallback on models that have one; a task budget from 20,000 tokens).
  */
 export const requestOptions = (model, effort, tokensPerTask) => loopOptions(model, { effort, tokenBudget: tokensPerTask });
-
-export { MODEL, costOf };
 
 // no browser here: browser_visit and report_block are for researchers run by Claude Code
 const apiTools = (db, taskId, fetchImpl) => researcherTools.filter((t) => !['get_task', 'browser_visit', 'report_block'].includes(t.name)).map((t) => ({

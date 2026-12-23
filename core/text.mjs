@@ -16,10 +16,10 @@ export function fold(s) {
 }
 
 /** Words for a parish in several languages (English, Scandinavian, German, Dutch, Romance, Slavic, Finnish). */
-export const PARISH_WORDS = ['parish', 'sogn', 'socken', 'sokn', 'prestegjeld', 'pfarrei', 'kirchspiel', 'parochie', 'paroisse',
+const PARISH_WORDS = ['parish', 'sogn', 'socken', 'sokn', 'prestegjeld', 'pfarrei', 'kirchspiel', 'parochie', 'paroisse',
   'parroquia', 'parrocchia', 'parafia', 'farnost', 'fara', 'plebania', 'seurakunta', 'pitaja'];
 /** Words for other areas a place name may carry. */
-export const AREA_WORDS = ['village', 'herred', 'hundred', 'township', 'gemeinde', 'gmina', 'kommune'];
+const AREA_WORDS = ['village', 'herred', 'hundred', 'township', 'gemeinde', 'gmina', 'kommune'];
 
 const words = (list) => new RegExp(`\\b(${list.join('|')})\\b`, 'gi');
 export const PARISH_RE = words(PARISH_WORDS);

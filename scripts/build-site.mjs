@@ -59,7 +59,6 @@ if (refusal) {
 
 const arr = (x) => (Array.isArray(x) ? x : []);
 const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
-const thisYear = new Date().getFullYear();
 
 // ---------- load ----------
 const tree = JSON.parse(treeJson(DB).json);

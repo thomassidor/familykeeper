@@ -12,6 +12,9 @@ No database change.
   a new site takes one GEDCOM and no enrichment files or external trees, `import photos` takes only pictures, and what is sent to Claude.
 - `familykeeper` alone also lists `research pages`, `research schedule`, `research approve --certain`, `research confirm --all` and
   `research usage --report`. When films or documents are missing after an import, it names the command that takes them.
+- **Admin → Data explains the research settings**, and fits a phone: each setting is stacked, with room for its value.
+- `node scripts/serve.mjs` only serves a built site now (`familykeeper build`). The site itself is `familykeeper serve`.
+- A clean-up of unused and repeated code.
 
 ## 0.13.1 (2026-12-23)
 

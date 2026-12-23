@@ -15,7 +15,7 @@ import { storagePaths } from './media-store.mjs';
 const num = (v, d, min = 1) => { const n = Number(v); return Number.isFinite(n) && n >= min ? n : d; };
 
 /** The schedule as the settings give it: { dir, everyHours, keep }. dir is null when not set. */
-export function backupSettings(db) {
+function backupSettings(db) {
   const dir = (db.setting('backup.dir') || '').trim();
   return { dir: dir ? path.resolve(path.dirname(db.file), dir) : null, everyHours: num(db.setting('backup.everyHours'), 24, 0.25), keep: Math.round(num(db.setting('backup.keep'), 14)) };
 }
@@ -32,7 +32,7 @@ const isScheduledName = (dbFile, name) => {
 };
 
 /** The last backup and the last failure, from the audit log. */
-export function lastBackups(db) {
+function lastBackups(db) {
   const row = (sql) => {
     const r = db.raw.prepare(sql).get();
     return r ? { at: r.at, actor: r.actor, action: r.action, ...(r.detail ? JSON.parse(r.detail) : {}) } : null;

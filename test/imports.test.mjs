@@ -60,7 +60,7 @@ test('a file that fails its check is not stored, and nothing else changes', () =
 });
 
 test('a dry run reports the effect and stores nothing', () => {
-  const { db, v } = fresh();
+  const { db } = fresh();
   const people = Object.keys(tree(db).people).length;
   const r = applyChanges(db, [{ path: 'sources/family.ged', bytes: ged('0 @I4@ INDI\n1 NAME Dora /Example/\n') }], { dryRun: true });
   assert.equal(r.dryRun, true);

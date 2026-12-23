@@ -1,5 +1,6 @@
 // Media files of a GEDCOM import in the data folder. linkMediaFiles sets media[].local on every item
-// whose file is there; it never touches the network. A file is found by, in order:
+// whose file is there; it never touches the network. (photoFileName and photoItems are also for the download
+// scripts of a private copy.) A file is found by, in order:
 //   1. the GEDCOM's own path (FILE), when it is relative: media/<FILE>, then <FILE> itself;
 //   2. the name a media download gives it: media/photos/<owner>_<media id>.<ext> (photos only).
 
@@ -12,7 +13,7 @@ export const photoFileName = (owner, m) => {
 export function photoItems(tree) {
   return mediaItems(tree).filter(([, m]) => m.kind === 'photo');
 }
-export function mediaItems(tree) {
+function mediaItems(tree) {
   const items = [];
   for (const p of Object.values(tree.people)) (p.media || []).forEach((m) => items.push([p.id, m]));
   for (const f of Object.values(tree.families)) (f.media || []).forEach((m) => items.push([f.id, m]));
@@ -40,6 +41,3 @@ export function linkMediaFiles(tree, vfs) {
   }
   return { linked, missing };
 }
-
-/** The older name: photos only, by download name. */
-export const linkDownloadedPhotos = linkMediaFiles;

@@ -9,8 +9,9 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
-import { mediaStore } from './media-store.mjs';
+import { mediaStore, sha256 } from './media-store.mjs';
+
+export { sha256 };
 
 /** NTFS-like order (case-insensitive by upper case, then ordinal): what the pipeline was built with. */
 export const nameOrder = (a, b) => {
@@ -35,7 +36,7 @@ function helpers(base) {
   };
 }
 
-/** The data folder on disk. */
+/** The data folder on disk: for the tests and the scripts of a private copy. */
 export function diskVfs(root) {
   root = path.resolve(root);
   const abs = (rel) => { const r = cleanRel(rel); return r == null ? null : path.join(root, r); };
@@ -111,8 +112,7 @@ const MIME = {
   '.bmp': 'image/bmp', '.tif': 'image/tiff', '.tiff': 'image/tiff', '.pdf': 'application/pdf', '.json': 'application/json',
   '.md': 'text/markdown', '.htm': 'text/html', '.html': 'text/html', '.txt': 'text/plain', '.ged': 'text/plain', '.svg': 'image/svg+xml',
 };
-export const mimeOf = (rel) => MIME[path.extname(rel).toLowerCase()] || 'application/octet-stream';
-export const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+const mimeOf = (rel) => MIME[path.extname(rel).toLowerCase()] || 'application/octet-stream';
 
 /**
  * The data folder inside the database: `files` (path -> sha) over `blobs` (sha -> bytes).

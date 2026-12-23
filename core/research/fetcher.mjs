@@ -22,7 +22,7 @@ import { fold } from '../text.mjs';
 import { policy } from './policy.mjs';
 import { mediaStore } from '../media-store.mjs';
 
-export const USER_AGENT = 'familykeeper-research/0.1 (family history research; paced requests)';
+const USER_AGENT = 'familykeeper-research/0.1 (family history research; paced requests)';
 const now = () => new Date().toISOString();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -39,7 +39,7 @@ export class ToolError extends Error {
 // connection when the process was busy meanwhile. The request never got an answer, so it is sent once
 // more, on a new connection; any other failure, a timeout included, is not repeated.
 const STALE_SOCKET = new Set(['ECONNRESET', 'EPIPE', 'UND_ERR_SOCKET', 'UND_ERR_CLOSED']);
-export const staleSocket = (e) => e?.name !== 'TimeoutError' && e?.name !== 'AbortError' && STALE_SOCKET.has(e?.cause?.code);
+const staleSocket = (e) => e?.name !== 'TimeoutError' && e?.name !== 'AbortError' && STALE_SOCKET.has(e?.cause?.code);
 
 /** fetchImpl(url, init()), sent once more if it failed on a connection the server had already closed. */
 export async function fetchOnce(fetchImpl, url, init) {
@@ -116,7 +116,7 @@ function resolveSource(db, url, taskId, { browser = false } = {}) {
 }
 
 /** Block a source after a refusal and stop every running task that used it or needs it. */
-export function blockSource(db, source, reason, { taskId = null } = {}) {
+function blockSource(db, source, reason, { taskId = null } = {}) {
   const hours = Math.max(6, (source.policy.cooldownSec || 0) / 3600);
   const until = new Date(Date.now() + hours * 3600e3).toISOString();
   setSourceState(db, source.id, 'blocked', { blockedUntil: until, note: reason });
@@ -159,7 +159,7 @@ export function requestUse(db, { sourceId = null, limit, now = Date.now() }) {
  * request in an earlier round (or, for a task outside a round, by another task); requests outside a task
  * (a test query) do not start it, and a round's own requests do not hold it up.
  */
-export function restUntil(db, source, task) {
+function restUntil(db, source, task) {
   const sec = source.policy.cooldownSec;
   if (!sec || !task) return null;
   const last = db.raw.prepare(`SELECT MAX(r.at) at FROM source_requests r JOIN research_tasks t ON t.id = r.task_id
@@ -214,6 +214,16 @@ async function claimSlot(db, source, task, url, kind, pol) {
   }
 }
 
+/** The rules as they are now; throws when the owner has paused research. */
+function policyNow(db) {
+  const pol = policy(db);
+  if (pol.paused) throw new ToolError('Research is paused by the owner. Call finish_task now with what you have.', { stop: true });
+  return pol;
+}
+function webAddress(url) {
+  try { return new URL(url); } catch { throw new ToolError(`Not a web address: ${url}`); }
+}
+
 /**
  * Fetch a URL for a task, through the rules. Returns { status, url, contentType, body (Buffer), source, loginRequired }.
  * Throws ToolError with a message for the agent.
@@ -221,10 +231,8 @@ async function claimSlot(db, source, task, url, kind, pol) {
  * in review.mjs). It counts as the task's, so the archive's pause, the limits and the log hold as they did.
  */
 export async function fetchForTask(db, { taskId = null, forTask = null, url, kind = 'page', fetchImpl = globalThis.fetch, maxBytes = 25 * 1048576, alias = null }) {
-  const pol = policy(db);
-  if (pol.paused) throw new ToolError('Research is paused by the owner. Call finish_task now with what you have.', { stop: true });
-  let u;
-  try { u = new URL(url); } catch { throw new ToolError(`Not a web address: ${url}`); }
+  const pol = policyNow(db);
+  const u = webAddress(url);
   const task = forTask || taskInfo(db, taskId);
   await checkHost(pol, u);
   const source = resolveSource(db, u, task?.id ?? null);
@@ -351,10 +359,8 @@ export async function closeRenderer() {
  * not loaded. Returns { status, url, html (the rendered page), source, loginRequired }.
  */
 export async function renderForTask(db, { taskId = null, url }) {
-  const pol = policy(db);
-  if (pol.paused) throw new ToolError('Research is paused by the owner. Call finish_task now with what you have.', { stop: true });
-  let u;
-  try { u = new URL(url); } catch { throw new ToolError(`Not a web address: ${url}`); }
+  const pol = policyNow(db);
+  const u = webAddress(url);
   const task = taskInfo(db, taskId);
   await checkHost(pol, u);
   const source = resolveSource(db, u, taskId);
@@ -419,11 +425,9 @@ export async function renderForTask(db, { taskId = null, url }) {
  * in a session the owner already has. Returns { source }.
  */
 export async function claimForBrowser(db, { taskId, url }) {
-  const pol = policy(db);
-  if (pol.paused) throw new ToolError('Research is paused by the owner. Call finish_task now with what you have.', { stop: true });
+  const pol = policyNow(db);
   if (!pol.browser) throw new ToolError('A browser is not part of research here (the setting research.browser is off). Use fetch_page; it can render pages that need JavaScript (render: true).');
-  let u;
-  try { u = new URL(url); } catch { throw new ToolError(`Not a web address: ${url}`); }
+  const u = webAddress(url);
   const task = taskInfo(db, taskId);
   await checkHost(pol, u);
   const source = resolveSource(db, u, taskId, { browser: true });
@@ -435,8 +439,7 @@ export async function claimForBrowser(db, { taskId, url }) {
 
 /** The researcher saw a refusal in the browser (a CAPTCHA, "too many requests", a block page). */
 export function reportRefusal(db, { taskId, url, what }) {
-  let u;
-  try { u = new URL(url); } catch { throw new ToolError(`Not a web address: ${url}`); }
+  const u = webAddress(url);
   const source = sourceForHost(db, u.hostname);
   if (!source) throw new ToolError(`${u.hostname} is not a registered source; nothing to block. Stop using it.`);
   const b = blockSource(db, source, `seen in the browser: ${String(what || 'a refusal').slice(0, 150)}`, { taskId });

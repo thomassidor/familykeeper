@@ -19,7 +19,7 @@ const QUAL = { about: 'ABT', before: 'BEF', after: 'AFT', estimated: 'EST', calc
 const clean = (s) => String(s ?? '').replace(/\r\n?/g, '\n').replace(/@/g, '@@').trim();
 
 /** A tree date as GEDCOM writes it: the raw text when it is already GEDCOM, else built from its parts. */
-export function gedcomDate(d) {
+function gedcomDate(d) {
   if (!d) return null;
   const raw = String(d.raw || '').trim();
   if (raw && /^((ABT|BEF|AFT|EST|CAL|BET|FROM|TO|INT)\b.*|(\d{1,2} )?([A-Z]{3} )?\d{3,4})$/.test(raw)) return raw;

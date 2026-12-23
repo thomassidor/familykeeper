@@ -91,7 +91,7 @@ function page({ parts, params }) {
     case 'account': return { view: 'account', draw: (v) => v.renderAccount(app), title: t('Your account') };
     case 'relationship': return { view: 'relationship', draw: (v) => v.renderRelationship(app, params), title: t('How are they related?') };
     case 'faces': return { view: 'faces', draw: (v) => v.renderFaces(app), title: t('Who is this?') };
-    case 'photo': return API.canEdit() ? { view: 'photo', draw: (v) => v.renderAdminPhoto(app, arg, params, { admin: false }), title: t('Photo') }
+    case 'photo': return API.canEdit() ? { view: 'photo', draw: (v) => v.renderAdminPhoto(app, arg, { admin: false }), title: t('Photo') }
       : { draw: notice(t('Contributors only'), t('Marking people in photos is for contributors and admins.')) };
     case 'admin': return { draw: () => renderAdmin(parts.slice(1), params) };
     default: return { draw: notice(t('Page not found'), html`<a href="#/">${t('Go to the start page')}</a>`), title: t('Page not found') };
@@ -163,7 +163,7 @@ async function renderAdmin(rest, params) {
   const [page, key] = rest;
   if (page === 'photo' && key) {
     const { renderAdminPhoto } = await import('./views/admin-photo.js');
-    await renderAdminPhoto(app, key, params);
+    await renderAdminPhoto(app, key);
     titled(`${t('Photo')} · ${t('Admin')}`);
   } else if (page === 'research') {
     const { renderAdminResearch } = await import('./views/admin-research.js');
@@ -348,7 +348,7 @@ function languageSwitch() {
     console.error(e);
     app.innerHTML = String(html`<section class="panel"><h1>${t('Could not load the family tree')}</h1>
       <p>${th('The data file {file} could not be loaded ({error}).', { file: html`<code>data/tree.json</code>`, error: e?.message || e })}</p>
-      <p>${th('If you opened {file} directly from disk, start the preview server instead: {command}.', { file: html`<code>index.html</code>`, command: html`<code>node scripts/serve.mjs</code>` })}</p></section>`);
+      <p>${th('If you opened {file} directly from disk, start the server instead: {command}.', { file: html`<code>index.html</code>`, command: html`<code>familykeeper serve</code>` })}</p></section>`);
     return;
   }
   const root = D.person(D.rootId());

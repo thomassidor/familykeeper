@@ -45,7 +45,7 @@ export function bloodWord(up, down, b, half = false) {
 }
 
 /** By blood: { up, down, path: [a … common ancestor … b], ancestor, half, words } or null. */
-export function bloodRelation(aId, bId) {
+function bloodRelation(aId, bId) {
   if (!D.person(aId) || !D.person(bId)) return null;
   const A = ancestors(aId), B = ancestors(bId);
   let best = null;
@@ -117,7 +117,7 @@ export function relationship(aId, bId) {
 }
 
 /** One step of a path, for showing: what `to` is to `from` ("father", "daughter", "wife"; Danish "far" …). */
-export function stepWord(fromId, toId) {
+function stepWord(fromId, toId) {
   const from = D.person(fromId), to = D.person(toId);
   const da = language() === 'da';
   if (D.parentFamilies(from).some((f) => f.husband === toId || f.wife === toId)) return da ? pick(to, 'far', 'mor', 'forælder') : pick(to, 'father', 'mother', 'parent');

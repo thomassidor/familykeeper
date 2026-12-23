@@ -28,7 +28,7 @@ const word = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s).
 const addr = (s) => String(s).replace(/[\r\n<>]/g, '').trim();
 
 /** The message: headers and a base64 body, lines of 76. */
-export function buildMessage({ from, to, subject, text, fromName = null, date = new Date(), id = null }) {
+function buildMessage({ from, to, subject, text, fromName = null, date = new Date(), id = null }) {
   const domain = addr(from).split('@')[1] || 'localhost';
   const body = Buffer.from(String(text).replace(/\r?\n/g, '\r\n')).toString('base64').replace(/.{76}/g, '$&\r\n');
   return [

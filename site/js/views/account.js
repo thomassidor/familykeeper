@@ -4,13 +4,13 @@
 import { html, t, th } from '../util.js';
 import { N_ } from '../i18n.js';
 import * as D from '../data.js';
-import { api, whoAmI, ROLE_LABEL } from '../api.js';
+import { api, whoAmI, roleName } from '../api.js';
 
 export async function renderAccount(app) {
   const me = whoAmI();
   let st = await api('/api/me/account');
   app.innerHTML = String(html`<section class="adm acct-page" aria-labelledby="ac-h"><h1 id="ac-h" tabindex="-1">${t('Your account')}</h1>
-    <p class="muted">${me.name} · ${ROLE_LABEL[me.role] ? t(ROLE_LABEL[me.role]) : me.role}</p>
+    <p class="muted">${me.name} · ${roleName(me.role)}</p>
     <section class="panel" aria-labelledby="ac-s"><h2 id="ac-s" tabindex="-1">${t('Signing in')}</h2><div class="ac-sign"></div></section>
     <section class="panel" aria-labelledby="ac-p"><h2 id="ac-p">${t('You in the tree')}</h2><div class="ac-person"></div></section>
     <section class="panel" aria-labelledby="ac-c"><h2 id="ac-c">${t('Birthdays in your calendar')}</h2><div class="ac-cal"></div></section>

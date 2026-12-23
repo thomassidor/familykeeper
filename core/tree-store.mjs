@@ -19,7 +19,7 @@
 // shows p.edited = { at, by } and p.addedBy = { at, by } with the name of whoever made it.
 
 import { dbVfs } from './vfs.mjs';
-import { buildTree } from './pipeline.mjs';
+import { buildTree, roundTrip } from './pipeline.mjs';
 import { pipelineOptions } from './materialize.mjs';
 import { attachResearch, clearResearch } from './research/merge.mjs';
 import { finishTree } from './tree-shape.mjs';
@@ -31,7 +31,6 @@ const RESEARCH_TOP = ['people', 'families', 'research'];
 
 const nowIso = () => new Date().toISOString();
 const without = (o, keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
-const roundTrip = (x) => JSON.parse(JSON.stringify(x));
 
 /** JSON with object keys sorted: two trees are the same when these are equal. */
 export const canonical = (x) => JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v));
@@ -102,7 +101,7 @@ const groupBy = (rows, key) => {
 };
 
 /** The stored tree (without research), put together from the rows. */
-export function loadStoredTree(db) {
+function loadStoredTree(db) {
   const raw = db.raw;
   const nameOf = actorNames(db);
   const ev = groupBy(raw.prepare('SELECT owner_kind || \':\' || owner_id k, data FROM tree_events ORDER BY owner_kind, owner_id, pos').all(), 'k');
@@ -185,7 +184,7 @@ function writeFamilyRow(st, f, { at, actor, created = false }) {
  * Store a whole tree (the move). The research-derived parts are left out. Existing rows are replaced.
  * Returns { people, families, events, media }.
  */
-function storeWholeTree(db, tree, { at, actor }) {
+function storeWholeTree(db, tree, { at }) {
   const raw = db.raw;
   for (const t of ['tree_members', 'tree_events', 'tree_media', 'tree_people', 'tree_families', 'tree_meta']) raw.exec(`DELETE FROM ${t}`);
   const t = roundTrip(tree);
@@ -223,7 +222,7 @@ function storeWholeTree(db, tree, { at, actor }) {
   return { people: Object.keys(t.people).length, families: Object.keys(t.families).length, events, media };
 }
 
-export class StoreMismatch extends Error {}
+class StoreMismatch extends Error {}
 
 /**
  * Move the tree into the database: build it from the imported files as now, store it as rows, and
@@ -247,7 +246,7 @@ export function storeTree(db, { actor = 'cli', now = new Date(), check = false }
       const sha = vfs.write(rel, bytes);
       if (before?.sha256 !== sha) { generated.push(rel); db.audit(actor, 'tree.store.file', 'file', rel, { sha256: sha, previous: before?.sha256 || null }); }
     }
-    const counts = storeWholeTree(db, built.tree, { at, actor });
+    const counts = storeWholeTree(db, built.tree, { at });
     const st = statements(db);
     const info = { at, by: actor, ...counts };
     st.setMeta.run('stored', JSON.stringify(info));

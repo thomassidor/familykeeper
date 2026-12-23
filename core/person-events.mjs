@@ -13,8 +13,7 @@
 
 import crypto from 'node:crypto';
 import { parseDate, dateInput } from './person-fields.mjs';
-
-const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
+import { bad, nameOf } from './tree-edit.mjs';
 
 /** The events a person's form edits, by type, with their labels (as the site names them). */
 export const PERSON_EVENT_TYPES = [
@@ -38,7 +37,7 @@ const text = (v, k) => {
 const hash = (x) => crypto.createHash('sha256').update(JSON.stringify(x ?? null)).digest('hex').slice(0, 16);
 
 /** One source as the form edits it: { title, page, url }; null when empty. */
-export function cleanSource(s) {
+function cleanSource(s) {
   if (!s || typeof s !== 'object') throw bad('A source is { title, page, url }.');
   const out = { title: text(s.title, 'title'), page: text(s.page, 'page'), url: text(s.url, 'url') };
   if (out.url && !/^https?:\/\/\S+$/i.test(out.url)) throw bad(`"${out.url}" is not a web address (it should start with https://).`);
@@ -194,5 +193,3 @@ export function setSources(ed, id, list, { base = null, why = null, reverts = nu
   ed.audit('person.sources', 'person', id, { name: nameOf(p), changes, before, after: sources, ...(why ? { why } : {}), ...(reverts ? { reverts } : {}) });
   return { id, changes };
 }
-
-const nameOf = (p) => (p ? (p.name?.full || [p.name?.given, p.name?.surname].filter(Boolean).join(' ') || p.id) : null);

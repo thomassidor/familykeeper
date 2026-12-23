@@ -16,7 +16,7 @@ import { parseDate } from './person-fields.mjs';
 import { bad, nameOf } from './tree-edit.mjs';
 
 /** File types taken from uploads, by extension. Nothing that a browser would run (html, svg, js). */
-export const UPLOAD_TYPES = {
+const UPLOAD_TYPES = {
   jpg: 'photo', jpeg: 'photo', png: 'photo', gif: 'photo', webp: 'photo',
   mp4: 'video', m4v: 'video', mov: 'video', webm: 'video', ogv: 'video',
   mp3: 'audio', m4a: 'audio', wav: 'audio', ogg: 'audio',

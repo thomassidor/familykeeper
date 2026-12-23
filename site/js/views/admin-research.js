@@ -110,7 +110,6 @@ export async function renderAdminResearch(app, tab) {
 
   // ---------- research plan ----------
   const areas = plan?.areas || [];
-  const areaById = Object.fromEntries(areas.map((a) => [a.id, a]));
   const allLeads = areas.flatMap((a) => (a.leads || []).map((l) => ({ ...l, area: a })));
   const leadCount = count(allLeads, 'state');
   const areaCount = count(areas, 'status');

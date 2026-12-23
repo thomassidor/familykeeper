@@ -14,6 +14,7 @@
 //     ai / search / sleep: replaceable for tests
 
 import { collectPlaces, placeRows, setPlace } from '../core/places.mjs';
+import { DEFAULT_MODEL } from 'keeperkit/llm';
 import * as z from 'zod/v4';
 import { aiError, askSiteAi } from './llm.mjs';
 import fs from 'node:fs';
@@ -24,16 +25,15 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version; } catch { return '0'; } })();
 /** Nominatim asks every client to say who it is; the setting places.contact (an e-mail or a web address) adds a contact. */
 export const userAgent = (contact = '') => `familykeeper/${VERSION} (self-hosted family history site${contact ? `; ${String(contact).replace(/[^\x20-\x7e]/g, '').slice(0, 100)}` : ''})`;
-export const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
-export const MIN_INTERVAL_MS = 1100;
-export const BATCH = 50;
-export const PROMPT_VERSION = 'places-v2';
-export const DEFAULT_MODEL = 'claude-opus-5-5';
+const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
+const MIN_INTERVAL_MS = 1100;
+const BATCH = 50;
+const PROMPT_VERSION = 'places-v2';
 
 // how far (km) OpenStreetMap's answer may lie from Claude's estimate, by kind of place
 const TRUST_KM = { exact: 40, town: 60, area: 250, country: 1500 };
 
-export const Answer = z.object({
+const Answer = z.object({
   places: z.array(z.object({
     n: z.number().int().describe('the number of the place name in the list'),
     isPlace: z.boolean().describe('false when the text is not a place at all (an occupation, a note, a date)'),
@@ -48,7 +48,7 @@ export const Answer = z.object({
   })),
 });
 
-export const SYSTEM = `You place the names of places from a family tree on a map.
+const SYSTEM = `You place the names of places from a family tree on a map.
 
 Each place name comes with a number, how it is used in the tree (events and years) and other places where the same people lived. The names were typed by many people over many years: in capitals, abbreviated, misspelled, in an old spelling or a former country's name, or naming a building (a hospital, church, cemetery, town hall) instead of the town. Use the other places as context to choose between places that share a name, and give the present-day location.
 
@@ -88,7 +88,7 @@ export const caseText = (cases) => cases.map((c) => `${c.n}. ${c.name}${c.spelli
 
 const ANSWER_SCHEMA = z.toJSONSchema(Answer);
 /** Ask Claude about one batch of cases (llm.mjs: the Claude API or Claude Code); returns the answers by number. */
-export async function askClaude(cases, { model = DEFAULT_MODEL, familyContext = '', backend = 'auto' } = {}) {
+async function askClaude(cases, { model = DEFAULT_MODEL, familyContext = '', backend = 'auto' } = {}) {
   let r;
   try {
     r = await askSiteAi({ backend, model, effort: 'medium', maxTokens: 32000 }, {

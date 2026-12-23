@@ -9,14 +9,14 @@
 
 const QUALIFIED = /^(ABT|BEF|AFT|EST|CAL|BET|FROM|TO|INT)\b|^(about|before|after|between|circa|c\.)/i;
 /** A date with a day and a month that is not a guess. */
-export const exactDay = (d) => Boolean(d && d.year && d.month && d.day && !QUALIFIED.test(d.raw || ''));
+const exactDay = (d) => Boolean(d && d.year && d.month && d.day && !QUALIFIED.test(d.raw || ''));
 const birthOf = (p) => p?.birth || (p?.events || []).find((e) => e?.type === 'birth') || null;
 const deathOf = (p) => p?.death || (p?.events || []).find((e) => e?.type === 'death') || null;
 const marriageOf = (f) => (f?.events || []).find((e) => e?.type === 'marriage') || f?.marriage || null;
 const divorced = (f) => (f?.events || []).some((e) => e?.type === 'divorce');
 const MAX_AGE = 105;
 /** Living, as far as the tree knows: no death, not marked as dead, born less than 105 years ago. */
-export function living(p, year = new Date().getFullYear()) {
+function living(p, year = new Date().getFullYear()) {
   if (!p || p.isDeceased || deathOf(p)) return false;
   const by = birthOf(p)?.date?.year;
   return !by || year - by < MAX_AGE;

@@ -148,7 +148,8 @@ function groupIdFor(db, lead) {
   }
 }
 
-const lifeOf = (p) => [p.birth?.date?.raw || p.birth?.date?.year, p.death?.date?.raw || p.death?.date?.year].map((x) => x || '?').join(' – ');
+/** A person's years, for a brief or a list: "1841 – 1902". */
+export const lifeOf = (p) => [p.birth?.date?.raw || p.birth?.date?.year, p.death?.date?.raw || p.death?.date?.year].map((x) => x || '?').join(' – ');
 
 function relatives(tree, id) {
   const out = [];
@@ -773,8 +774,6 @@ function hintFor(p, approve, apply) {
   if (!apply) return 'Recorded only; nothing in the tree changed.';
   return `Recorded. Nothing in the tree changed, because the finding proposed no change. Make it with: familykeeper person set ${p.payload?.person || '<id>'} field=value …, or on the person page.`;
 }
-
-export { describeChange };
 
 // ---------- overview ----------
 

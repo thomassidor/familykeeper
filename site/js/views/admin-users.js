@@ -1,11 +1,10 @@
 // Admin → Users: who can sign in. Each person has their own user name and password, and a role. Someone
 // new gets a setup code to choose their password with; Reset sign-in makes a new one. Data: /api/admin/users/…
-import { html, debounce, t, th } from '../util.js';
+import { html, debounce, shortDay, t, th } from '../util.js';
 import { N_, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
-import { api, at, ROLE_LABEL } from '../api.js';
+import { api, at, roleName } from '../api.js';
 
-const when = (iso) => (iso ? new Date(iso).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 const until = (iso) => new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 // what the server may answer here, so they are translated too
 N_('Someone else has that user name.'); N_('A user name is 2 to 100 letters, digits or . _ @ + -, with no spaces.'); N_('Give them a user name first.');
@@ -14,7 +13,6 @@ const ROLE_HELP = {
   contributor: N_('also adds people, changes their details and their family links'),
   admin: N_('also manages users, photos, research and data'),
 };
-const role = (r) => (ROLE_LABEL[r] ? t(ROLE_LABEL[r]) : r);
 
 export async function renderAdminUsers(app) {
   let state = await api('/api/admin/users');
@@ -22,7 +20,7 @@ export async function renderAdminUsers(app) {
   app.innerHTML = String(html`<section class="adm adm-data adm-users" aria-labelledby="us-h">
     <header class="adm-head"><h1 id="us-h" tabindex="-1">${t('Users')}</h1>
       <p class="muted">${t('Everyone signs in with their own user name and password, so every change shows who made it. Roles:')}
-        ${Object.entries(ROLE_HELP).map(([r, help], i) => html`${i ? '; ' : ''}<strong>${role(r)}</strong> ${t(help)}`)}.</p></header>
+        ${Object.entries(ROLE_HELP).map(([r, help], i) => html`${i ? '; ' : ''}<strong>${roleName(r)}</strong> ${t(help)}`)}.</p></header>
     <div class="us-reveal" aria-live="polite"></div>
     <section class="panel" aria-labelledby="us-l"><h2 id="us-l">${t('People who can sign in')}</h2><div class="us-list"></div></section>
     <section class="panel" aria-labelledby="us-x"><h2 id="us-x">${t('Connected apps')}</h2><div class="us-apps"></div></section>
@@ -30,7 +28,7 @@ export async function renderAdminUsers(app) {
         <form class="us-add pe-grid">
           <label class="pe-field" for="us-name"><span>${t('Name')}</span><input id="us-name" name="name" required maxlength="80" autocomplete="off"></label>
           <label class="pe-field" for="us-login"><span>${t('User name')}</span><input id="us-login" name="login" required maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-          <label class="pe-field" for="us-role"><span>${t('Role')}</span><select id="us-role" name="role">${state.roles.map((r) => html`<option value="${r}">${role(r)}</option>`)}</select></label>
+          <label class="pe-field" for="us-role"><span>${t('Role')}</span><select id="us-role" name="role">${state.roles.map((r) => html`<option value="${r}">${roleName(r)}</option>`)}</select></label>
           <label class="pe-field wide" for="us-note"><span>${t('Note')} <span class="muted">${t('(optional, only admins see it)')}</span></span><input id="us-note" name="note" maxlength="300" autocomplete="off"></label>
           <div class="wide"><button class="btn btn-primary">${t('Add and make an invitation')}</button></div>
         </form>
@@ -78,10 +76,10 @@ export async function renderAdminUsers(app) {
           <td><input class="us-login us-name" value="${u.name}" maxlength="80" autocomplete="off" aria-label="${t('Name of {name}', { name: u.name })}">${self ? html` <span class="badge">${t('you')}</span>` : ''}${u.disabledAt ? html` <span class="badge">${t('turned off')}</span>` : ''}${u.note ? html`<div class="muted small">${u.note}</div>` : ''}</td>
           <td class="us-sign"><input class="us-login" value="${u.login || ''}" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="${t('User name of {name}', { name: u.name })}" ${u.disabledAt ? 'disabled' : ''}>
             <div class="muted small">${u.hasPassword ? t('with a password') : u.setupUntil ? t('setup code until {until}', { until: until(u.setupUntil) }) : u.hasCode ? t('with a personal code') : t('cannot sign in yet')}</div></td>
-          <td><select class="us-role" aria-label="${t('Role of {name}', { name: u.name })}" ${self || u.disabledAt ? 'disabled' : ''}>${state.roles.map((r) => html`<option value="${r}" ${r === u.role ? 'selected' : ''}>${role(r)}</option>`)}</select></td>
+          <td><select class="us-role" aria-label="${t('Role of {name}', { name: u.name })}" ${self || u.disabledAt ? 'disabled' : ''}>${state.roles.map((r) => html`<option value="${r}" ${r === u.role ? 'selected' : ''}>${roleName(r)}</option>`)}</select></td>
           <td class="us-person">${personCell(u)}</td>
-          <td>${u.lastSeenAt ? when(u.lastSeenAt) : html`<span class="muted">${t('never')}</span>`}</td>
-          <td class="small">${when(u.createdAt)}</td>
+          <td>${u.lastSeenAt ? shortDay(u.lastSeenAt) : html`<span class="muted">${t('never')}</span>`}</td>
+          <td class="small">${shortDay(u.createdAt)}</td>
           <td class="dt-actions">
             <button type="button" class="btn btn-small btn-quiet us-reset" ${u.disabledAt ? 'disabled' : ''}>${t('Reset sign-in')}</button>
             ${self ? '' : html`<button type="button" class="btn btn-small btn-quiet us-toggle">${u.disabledAt ? t('Turn on') : t('Turn off')}</button>`}
@@ -169,8 +167,8 @@ export async function renderAdminUsers(app) {
       ? html`<p>${th('Claude can run research here: in claude.ai or a Claude app, add a custom connector with the address {url}; in Claude Code, {command}. You allow each one once, as an admin.', { url: html`<code>${c.url}</code>`, command: html`<code>claude mcp add --transport http familykeeper ${c.url}</code>` })}</p>`
       : html`<p class="muted">${t(WHY_OFF[c.problem] || WHY_OFF.off)}</p>`}
       ${c.apps.length ? html`<table class="dt-table us-apps-table"><thead><tr><th>${t('App')}</th><th>${t('Goes back to')}</th><th>${t('Allowed by')}</th><th>${t('Since')}</th><th>${t('Last used')}</th><th><span class="sr-only">${t('Actions')}</span></th></tr></thead><tbody>
-        ${c.apps.map((a) => html`<tr data-app="${a.id}"><td><strong>${a.name}</strong></td><td class="small">${a.redirectHost || ''}</td><td>${a.by}</td><td class="small">${when(a.since)}</td>
-          <td>${a.lastUsed ? when(a.lastUsed) : html`<span class="muted">${t('never')}</span>`}</td>
+        ${c.apps.map((a) => html`<tr data-app="${a.id}"><td><strong>${a.name}</strong></td><td class="small">${a.redirectHost || ''}</td><td>${a.by}</td><td class="small">${shortDay(a.since)}</td>
+          <td>${a.lastUsed ? shortDay(a.lastUsed) : html`<span class="muted">${t('never')}</span>`}</td>
           <td class="dt-actions"><button type="button" class="btn btn-small btn-quiet us-disconnect">${t('Disconnect')}</button></td></tr>`)}</tbody></table>`
         : c.on ? html`<p class="muted">${t('No app is connected.')}</p>` : ''}`);
     app.querySelectorAll('.us-apps-table tr[data-app]').forEach((tr) => {

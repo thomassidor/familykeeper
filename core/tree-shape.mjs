@@ -42,7 +42,8 @@ export function finishTree(tree, { root = null, systems = {} } = {}) {
 
 /**
  * The tree as it was before the neutral fields (for comparing with a tree saved then).
- * Removes what finishTree, the dialect hooks and the adapters' neutral additions put in.
+ * Removes what finishTree, the dialect hooks and the adapters' neutral additions put in. Nothing here
+ * calls it: the scripts of a private copy do.
  */
 export function legacyView(tree) {
   const t = JSON.parse(JSON.stringify(tree));

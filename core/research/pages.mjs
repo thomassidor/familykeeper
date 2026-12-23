@@ -3,7 +3,6 @@
 // Researchers note the pages they read (record_pages) with the names of the family's surnames they saw; the
 // notes are kept in the task's research group (pagesRead), go into later briefs, and are searched with find_pages.
 //
-//   pagesLog(db)                       every note, and every search without result, of all groups
 //   pagesFor(db, lead, sources)        those that matter to a lead: the same archives, the closest first
 //   findPages(db, words)               those with all these words
 //   surnamesFor(db, lead, tree)        the surnames to look out for while reading for a lead
@@ -16,7 +15,7 @@ const arr = (x) => (Array.isArray(x) ? x : []);
 const NOT_GROUPS = new Set(['plan.json', 'log.json']);
 
 /** All notes on pages read, newest group first: [{ group, date, read (pages were read, not only searched), source, book, pages, years, url, complete, names, note }]. */
-export function pagesLog(db) {
+function pagesLog(db) {
   const vfs = dbVfs(db);
   const out = [];
   for (const f of vfs.list('research').filter((x) => x.endsWith('.json') && !NOT_GROUPS.has(x))) {

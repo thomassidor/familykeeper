@@ -17,7 +17,7 @@
 
 const TRAVEL = 1.5;
 /** Event types that do not place a person: shown at their place, never a move. */
-export const NOT_WHEREABOUTS = new Set(['education']);
+const NOT_WHEREABOUTS = new Set(['education']);
 
 /** A lookup for place names: `norm` makes the names in places.json and those asked for comparable. */
 export function placeIndex(placesJson, norm = (s) => String(s).toLowerCase().replace(/\s+/g, ' ').trim()) {

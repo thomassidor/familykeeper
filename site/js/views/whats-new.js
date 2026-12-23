@@ -8,7 +8,6 @@ import { api } from '../api.js';
 const SEEN = 'fk.whatsNewSeen';
 const dayName = (day) => new Date(`${day}T12:00`).toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const who = (id, name) => (D.person(id) ? html`<a href="#/person/${encodeURIComponent(id)}">${D.displayName(D.person(id))}</a>` : html`${name || id}`);
-const photoLink = (key, title) => (key ? html`<a href="#/photo/${encodeURIComponent(key)}" data-photo-key="${key}">${title || t('a photo')}</a>` : html`${title || t('a photo')}`);
 const FILE_KIND = { photo: N_('a photo'), video: N_('a film'), audio: N_('a recording'), document: N_('a document') };
 const quoted = (s) => `“${s}”`;
 

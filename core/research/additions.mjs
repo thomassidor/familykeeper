@@ -11,7 +11,7 @@
 
 const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
-export function toDate(s) {
+function toDate(s) {
   if (!s) return null;
   const about = /^(ABT|ABOUT|C\.?)\s+/i.test(s);
   const t = String(s).replace(/^(ABT|ABOUT|C\.?)\s+/i, '').trim();

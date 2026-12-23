@@ -115,21 +115,23 @@ export function upsertLead(db, areaId, l, pos = null) {
   linkLeadSources(db, id, `${rest.where || ''} ${rest.how || ''} ${rest.title || ''}`);
 }
 
-/** Set (or with null, clear) fields of a lead's data, such as its model or effort. */
-export function setLeadFields(db, id, fields) {
+/** A lead's row's `data`: the lead without what has a column of its own. Throws when there is no such lead. */
+function leadData(db, id) {
   const lead = getLead(db, id);
   if (!lead) throw new Error(`no lead ${id}`);
-  const data = { ...lead };
-  for (const k of ['id', 'area', 'state', 'priority', 'waitUntil']) delete data[k];
+  const { id: _id, area, state, priority, waitUntil, ...data } = lead;
+  return data;
+}
+
+/** Set (or with null, clear) fields of a lead's data, such as its model or effort. */
+export function setLeadFields(db, id, fields) {
+  const data = leadData(db, id);
   for (const [k, v] of Object.entries(fields)) { if (v == null || v === '') delete data[k]; else data[k] = v; }
   R(db).prepare('UPDATE research_leads SET data = ? WHERE id = ?').run(J(data), id);
 }
 
 export function setLeadState(db, id, state, { waitUntil = null, note = null } = {}) {
-  const lead = getLead(db, id);
-  if (!lead) throw new Error(`no lead ${id}`);
-  const data = { ...lead };
-  for (const k of ['id', 'area', 'state', 'priority', 'waitUntil']) delete data[k];
+  const data = leadData(db, id);
   if (note) data.stateNote = note;
   R(db).prepare('UPDATE research_leads SET state = ?, wait_until = ?, data = ? WHERE id = ?').run(state, waitUntil, J(data), id);
 }
@@ -157,7 +159,7 @@ export function deleteLead(db, id) {
 }
 
 /** Which registered sources a lead's text names (domains and known names). */
-export function linkLeadSources(db, leadId, text) {
+function linkLeadSources(db, leadId, text) {
   const t = String(text).toLowerCase();
   R(db).prepare('DELETE FROM lead_sources WHERE lead_id = ?').run(leadId);
   for (const s of listSources(db)) {
@@ -199,8 +201,8 @@ export function logEvent(db, kind, text, { roundId = null, taskId = null, at = n
   R(db).prepare('INSERT INTO research_events (at, round_id, task_id, kind, text) VALUES (?, ?, ?, ?, ?)').run(at || now(), roundId, taskId, kind, text);
 }
 export const listEvents = (db, limit = 100) => R(db).prepare('SELECT * FROM research_events ORDER BY id DESC LIMIT ?').all(limit);
-export const listNotes = (db, kind = null) => (kind ? R(db).prepare('SELECT * FROM research_notes WHERE kind = ? ORDER BY id').all(kind) : R(db).prepare('SELECT * FROM research_notes ORDER BY id').all()).map((n) => ({ ...n, data: P(n.data) }));
-export const listLines = (db) => R(db).prepare('SELECT * FROM research_lines ORDER BY pos, id').all().map((l) => ({ ...P(l.data, {}), id: l.id, title: l.title }));
+const listNotes = (db, kind = null) => (kind ? R(db).prepare('SELECT * FROM research_notes WHERE kind = ? ORDER BY id').all(kind) : R(db).prepare('SELECT * FROM research_notes ORDER BY id').all()).map((n) => ({ ...n, data: P(n.data) }));
+const listLines = (db) => R(db).prepare('SELECT * FROM research_lines ORDER BY pos, id').all().map((l) => ({ ...P(l.data, {}), id: l.id, title: l.title }));
 
 // ---------- the shapes the admin research page reads (plan.json / log.json before) ----------
 

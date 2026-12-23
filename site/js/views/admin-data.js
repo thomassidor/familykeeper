@@ -2,12 +2,11 @@
 // upload, remove), settings and the latest changes (the whole log is Admin → Change log; sign-in is
 // Admin → Users). Every change is checked and
 // previewed first ("what it does to the tree"), then stored. Data: /api/admin/data/…
-import { html, raw, plural, t, tn, th } from '../util.js';
-import { N_, dateLocale } from '../i18n.js';
+import { html, raw, plural, dayAndTime, t, tn, th } from '../util.js';
+import { N_ } from '../i18n.js';
 import { api, at } from '../api.js';
 
 const mb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : t('{n} bytes', { n }));
-const when = (iso) => (iso ? new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 const ACTIONS = {
   'files.upload': N_('uploaded'), 'files.remove': N_('removed'), 'files.put': N_('stored'), 'import.gedcom': N_('imported GEDCOM'), 'research.import': N_('research stored'),
   'research.import.remove': N_('research image removed'), 'research.brief': N_('research workspace'), 'settings.set': N_('setting changed'), 'settings.unset': N_('setting removed'),
@@ -60,7 +59,7 @@ function reportView(r, { dryRun }) {
 /** Scheduled backups: where, how often, the last one, and what is wrong (core/backup-schedule.mjs). */
 function backupsHtml(b) {
   if (!b) return '';
-  const at = b.last && when(b.last.at);
+  const at = b.last && dayAndTime(b.last.at);
   const last = !b.last ? t('No backup has been made yet.')
     : b.last.file ? th('The last backup: {when} ({file}).', { when: at, file: html`<code>${b.last.file}</code>` })
       : b.last.action === 'backup.download' ? t('The last backup: {when} (downloaded).', { when: at }) : t('The last backup: {when}.', { when: at });
@@ -94,7 +93,7 @@ export async function renderAdminData(app, params = {}) {
         <p class="muted small">${th('"Without sign-in secrets" leaves out the code hashes and session key, for a copy you hand to someone else. Restore with {restore}.', { restore: html`<code>familykeeper restore &lt;file&gt;</code>` })}</p>
       </section>
       ${status.stored && !status.stored.empty ? html`<section class="panel" aria-labelledby="dt-g"><h2 id="dt-g">GEDCOM</h2>
-        <p>${th('The tree is kept in the database since {when}: people are added and changed on their own pages, and every change is in the {log}. The imported files stay in the data folder as the record of where the tree came from; a new GEDCOM import would no longer change it.', { when: when(status.stored.at), log: html`<a href="#/admin/log?action=person.">${t('change log')}</a>` })}</p>
+        <p>${th('The tree is kept in the database since {when}: people are added and changed on their own pages, and every change is in the {log}. The imported files stay in the data folder as the record of where the tree came from; a new GEDCOM import would no longer change it.', { when: dayAndTime(status.stored.at), log: html`<a href="#/admin/log?action=person.">${t('change log')}</a>` })}</p>
         <p class="dt-row"><a class="btn" href="api/admin/data/export.ged" download>${t('Download the tree as GEDCOM')}</a></p>
         <p class="muted small">${t('For another genealogy program: people, names, events, notes, photo references and families. Research findings stay here.')}</p>
       </section>` : html`<section class="panel" aria-labelledby="dt-g"><h2 id="dt-g">${status.stored ? t('Import your tree') : t('Import a new GEDCOM export')}</h2>
@@ -122,14 +121,14 @@ export async function renderAdminData(app, params = {}) {
     $('.dt-status-body').innerHTML = String(html`<dl class="dt-dl">
       <dt>${t('File')}</dt><dd><code>${s.db.file}</code> · ${mb(s.db.bytes)} · ${t('schema {n}', { n: s.db.schema })}</dd>
       <dt>${t('Data folder')}</dt><dd>${plural(s.files.count, 'file')}, ${mb(s.files.bytes)}${s.files.distinct !== s.files.count ? html` (${t('{n} distinct, {size}', { n: s.files.distinct, size: mb(s.files.distinctBytes) })})` : ''}</dd>
-      <dt>${t('Kept')}</dt><dd>${s.stored ? t('in the database since {when} ({changes} since)', { when: when(s.stored.at), changes: plural(s.stored.revision - 1, 'change') }) : t('built from the imported files')}</dd>
-      <dt>${t('Tree')}</dt><dd>${tree ? html`${t('built {when}', { when: when(tree.builtAt) })}${tree.fresh ? '' : html` <span class="dt-bad">${t('(out of date: rebuilds on the next page load)')}</span>`}` : t('not built yet')}</dd>
+      <dt>${t('Kept')}</dt><dd>${s.stored ? t('in the database since {when} ({changes} since)', { when: dayAndTime(s.stored.at), changes: plural(s.stored.revision - 1, 'change') }) : t('built from the imported files')}</dd>
+      <dt>${t('Tree')}</dt><dd>${tree ? html`${t('built {when}', { when: dayAndTime(tree.builtAt) })}${tree.fresh ? '' : html` <span class="dt-bad">${t('(out of date: rebuilds on the next page load)')}</span>`}` : t('not built yet')}</dd>
       <dt>${t('Site')}</dt><dd>${s.site.mode === 'live' ? t('served straight from the database: changes show at once')
-        : html`${s.site.dist ? t('served from the build in dist/ (--static), made {when}', { when: when(s.site.dist.builtAt) }) : t('served from the build in dist/ (--static)')}${stale ? html`. <span class="dt-bad">${th('The data changed since: run {cmd} to show it.', { cmd: html`<code>familykeeper build</code>` })}</span>` : ''}`}</dd>
+        : html`${s.site.dist ? t('served from the build in dist/ (--static), made {when}', { when: dayAndTime(s.site.dist.builtAt) }) : t('served from the build in dist/ (--static)')}${stale ? html`. <span class="dt-bad">${th('The data changed since: run {cmd} to show it.', { cmd: html`<code>familykeeper build</code>` })}</span>` : ''}`}</dd>
     </dl>
     ${tree?.warnings?.length ? html`<details><summary>${tn(tree.warnings.length, '{n} warning from the last build of the tree', '{n} warnings from the last build of the tree')}</summary><ul>${tree.warnings.map((w) => html`<li>${w}</li>`)}</ul></details>` : ''}
     ${tree?.log?.length ? html`<details><summary>${t('How the tree was built')}</summary><ul class="dt-log">${tree.log.map((l) => html`<li>${l}</li>`)}</ul></details>` : ''}
-    ${s.imports?.length ? html`<details><summary>${t('Import history')}</summary><ul class="dt-log">${s.imports.map((i) => html`<li>${when(i.imported_at)} · ${i.kind} · ${i.label || ''} · ${i.actor}${i.stats ? ` · ${Object.entries(i.stats).map(([k, v]) => `${v} ${k}`).join(', ')}` : ''}</li>`)}</ul></details>` : ''}`);
+    ${s.imports?.length ? html`<details><summary>${t('Import history')}</summary><ul class="dt-log">${s.imports.map((i) => html`<li>${dayAndTime(i.imported_at)} · ${i.kind} · ${i.label || ''} · ${i.actor}${i.stats ? ` · ${Object.entries(i.stats).map(([k, v]) => `${v} ${k}`).join(', ')}` : ''}</li>`)}</ul></details>` : ''}`);
   }
   renderStatus(status);
   const refresh = async () => { const s = await api('/api/admin/data'); renderStatus(s); renderSettings(s); loadLog(); };
@@ -204,7 +203,7 @@ export async function renderAdminData(app, params = {}) {
     const shown = files.slice(0, 300);
     $('.dt-files-body').innerHTML = String(html`<nav class="dt-crumbs" aria-label="${t('Folder')}"><button class="btn-link" data-dir="">data</button>${parts.map((p, i) => html` / <button class="btn-link" data-dir="${parts.slice(0, i + 1).join('/')}">${p}</button>`)}</nav>
       <ul class="dt-list">${items.filter((i) => i.folder).map((i) => html`<li><button class="btn-link dt-folder" data-dir="${i.path}">📁 ${i.name}/</button></li>`)}
-      ${shown.map((i) => html`<li data-p="${i.path}"><span class="dt-name">${i.name}</span><span class="muted small">${mb(i.size)} · ${when(i.updated)}</span>
+      ${shown.map((i) => html`<li data-p="${i.path}"><span class="dt-name">${i.name}</span><span class="muted small">${mb(i.size)} · ${dayAndTime(i.updated)}</span>
         <span class="dt-actions"><a class="btn btn-small btn-quiet" href="api/admin/data/file?path=${encodeURIComponent(i.path)}" download>${t('Download')}</a>
         <label class="btn btn-small btn-quiet">${t('Replace')}<input type="file" class="dt-replace" hidden></label>
         <button class="btn btn-small btn-quiet dt-rm">${t('Remove')}</button></span></li>`)}</ul>
@@ -236,7 +235,7 @@ export async function renderAdminData(app, params = {}) {
     const { log } = await api('/api/admin/data/log?limit=30');
     const shown = log.filter((r) => !r.action.endsWith('.done'));
     $('.dt-log-body').innerHTML = String(shown.length ? html`<table class="dt-table dt-audit"><thead><tr><th>${t('When')}</th><th>${t('Who')}</th><th>${t('What')}</th><th>${t('Which')}</th></tr></thead><tbody>
-      ${shown.map((r) => html`<tr><td>${when(r.at)}</td><td>${ACTOR[r.actor] ? t(ACTOR[r.actor]) : r.actorName || r.actor}</td><td>${ACTIONS[r.action] ? t(ACTIONS[r.action]) : r.action}</td><td><code>${r.entity_id || ''}</code></td></tr>`)}</tbody></table>`
+      ${shown.map((r) => html`<tr><td>${dayAndTime(r.at)}</td><td>${ACTOR[r.actor] ? t(ACTOR[r.actor]) : r.actorName || r.actor}</td><td>${ACTIONS[r.action] ? t(ACTIONS[r.action]) : r.action}</td><td><code>${r.entity_id || ''}</code></td></tr>`)}</tbody></table>`
       : html`<p class="muted">${t('No changes recorded yet.')}</p>`);
   }
   loadLog();
