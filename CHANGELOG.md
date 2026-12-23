@@ -70,6 +70,8 @@
 - **The AI no longer goes by how much faces look alike**, is not told its own earlier guesses as facts, and is told what the family said about
   a face.
 - `familykeeper faces` says how often the right name is offered, on the faces that have one. It shows numbers only.
+- **See which pages the family uses**, if you want to: `site.countPages` counts page views with tallykeeper, which you host yourself. It is off by
+  default. Only the kind of page is counted, such as a person or the photos, never which one or by whom, and *Your account* tells everyone while it is on.
 
 ## 0.17.0 (2026-12-23)
 

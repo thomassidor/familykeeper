@@ -18,6 +18,9 @@ export async function renderAccount(app) {
     ${helps() && !isGuest() ? html`<section class="panel" aria-labelledby="ac-g"><h2 id="ac-g">${t('The tree in another program')}</h2>
       <p>${t('A GEDCOM file has everybody in the tree with their dates, places and sources, and opens in any genealogy program. It has living people too: keep it in the family.')}</p>
       <p><a class="btn" href="api/export.ged" download>${t('Download the tree as GEDCOM')}</a></p></section>` : ''}
+    ${me.countPages ? html`<section class="panel" aria-labelledby="ac-v"><h2 id="ac-v">${t('What the site counts')}</h2>
+      <p>${t('The site counts which kinds of pages are opened, such as a person or the photos, with the time, the country and the kind of browser and device. It does not note who you are, which person or photo you looked at, or what you searched for.')}</p>
+      <p class="muted small">${t('Those who run the site use it to see what is worth improving. Nothing is stored in your browser for it. If your browser asks sites not to track you, you are not counted.')}</p></section>` : ''}
   </section>`);
   const $ = (s) => app.querySelector(s);
 
