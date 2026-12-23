@@ -1,4 +1,4 @@
-// Merge research results (research/*.json in the data folder, format in research/BRIEF.md)
+// Merge research results (research/*.json in the data folder, format in core/research/brief.md)
 // into the tree. Safe to re-run: research data is replaced, not appended.
 //
 // mergeResearch(tree, { vfs }) -> { summary, warnings }
@@ -162,7 +162,7 @@ export function attachResearch(tree, { vfs, livingCutoff = 1926, aliases = null,
   }
   tree.research.places = [...byName.values()];
 
-  // ---------- photo dates (data/photo-dating/results-*.json, format in data/photo-dating/BRIEF.md) ----------
+  // ---------- photo dates (photo-dating/results-*.json: { batch, photos: { <media id>: { year, from, to, confidence, basis, … } } }) ----------
   const DATING = 'photo-dating';
   const mediaByKey = new Map();
   for (const p of Object.values(tree.people)) for (const m of p.media || []) {

@@ -3,7 +3,7 @@
 //
 // Inputs:
 //   - the imported tree's events of type occupation (value = title) and residence (address / place)
-//   - research findings with a `facts` array (format in data/research/BRIEF.md):
+//   - research findings with a `facts` array (format in core/research/brief.md):
 //       { type: 'occupation', person, name, title, original?, former?, place?, date | from/to }
 //       { type: 'residence',  person, name, place, address?, date | from/to }
 //     `person` may be someone other than the person the finding is filed under (a parent named
