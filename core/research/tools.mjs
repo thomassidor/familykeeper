@@ -671,11 +671,11 @@ const driverTools = [
   },
   {
     name: 'propose_plan',
-    description: "The planner's answer after a round (see plan_round): a state for leads the round worked on, new leads that follow from it, leads to merge, priorities, and questions only the owner can answer. They go to the owner's queue (in autonomous mode, plan changes apply at once). What does not fit the plan is set aside, and the reply says why.",
+    description: "The planner's answer after a round (see plan_round): a state for leads the round worked on, new leads that follow from it, leads to merge, priorities, where leads look that name no archive, and questions only the owner can answer. They go to the owner's queue (in autonomous mode, plan changes apply at once). What does not fit the plan is set aside, and the reply says why.",
     input: { type: 'object', properties: { round_id: { type: 'integer', description: 'The round you planned after (not with tidy).' }, tidy: { type: 'boolean', description: 'true: the answer to plan_round with tidy (merges, priorities and lead states).' }, ...PLAN_INPUT.properties } },
-    async run(db, { round_id = null, tidy = false, leadStates = [], newLeads = [], questions = [], merges = [], priorities = [] }, ctx = {}) {
-      const input = { leadStates, newLeads, questions, merges, priorities };
-      const did = (p) => `${p.merged.length ? `\n${p.merged.length} lead(s) merged into another: ${p.merged.join(', ')}.` : ''}${p.ranked.length ? `\nA new priority for ${p.ranked.length} lead(s).` : ''}${p.rejected.length ? `\nSet aside: ${p.rejected.join('; ')}.` : ''}`;
+    async run(db, { round_id = null, tidy = false, leadStates = [], newLeads = [], questions = [], merges = [], priorities = [], archives = [] }, ctx = {}) {
+      const input = { leadStates, newLeads, questions, merges, priorities, archives };
+      const did = (p) => `${p.merged.length ? `\n${p.merged.length} lead(s) merged into another: ${p.merged.join(', ')}.` : ''}${p.ranked.length ? `\nA new priority for ${p.ranked.length} lead(s).` : ''}${p.placed?.length ? `\nThe archive is noted on ${p.placed.length} lead(s).` : ''}${p.rejected.length ? `\nSet aside: ${p.rejected.join('; ')}.` : ''}`;
       if (tidy === true) {
         const { applyPlan } = await import('./review.mjs');
         const p = applyPlan(db, null, input, { by: actorOf(ctx), tidy: true });

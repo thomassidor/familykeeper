@@ -151,7 +151,8 @@ By priority, then your direct ancestors before side lines, and spread over the a
   for an archive that rests after a round: a round takes one lead for it when others are ready, and a lead of which one archive can't be used
   now comes later. A lead of priority 1 never gives way.
 - **Which archive a lead needs** is read from its title, *where* and *how*, or else its reason. When it names none, the archives that the
-  research it follows from used most are taken. Name the archive in *where* to be sure.
+  research it follows from used most are taken. Name the archive in *where* to be sure; after each round the planner fills it in
+  on leads that name none.
 
 `familykeeper research status`, and the top of **Research runs**, say what each archive has left today, and when more leads can run.
 

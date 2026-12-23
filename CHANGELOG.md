@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **The planner says which archive a lead needs.** Older leads often named none, so a round guessed from the research they follow from, and
+  could take one whose archive had no requests left. The planner now gets a list of those leads after each round, and fills in where they look.
+
 ## 0.20.1 (2026-12-23)
 
 - **A photo says where it comes from, and why it is here.** Its page, and the page for dating it, name the source with a link to the original page,

@@ -47,6 +47,22 @@ function demo({ mode = 'supervised' } = {}) {
 const state = (db, id) => S.getLead(db, id).state;
 const PLAN = { merges: [{ lead: 'b', into: 'a' }], priorities: [{ lead: 'a', priority: 1 }, { lead: 'nope', priority: 1 }], leadStates: [{ lead: 'c', state: 'needs-human', why: 'Only the owner can decide.' }] };
 
+test('the planner says which archive a lead needs, when the lead names none', async () => {
+  const db = demo();
+  S.upsertSource(db, { id: 'other', name: 'Harbour archive', url: 'https://harbour.example.org/', domains: ['harbour.example.org'], state: 'ok' });
+  S.upsertLead(db, 'branch', { id: 'd', title: 'Does the entry on page 101 say Milton?', state: 'ready', priority: 2, people: ['I2'], where: 'page 101' });
+  const text = tidyBrief(db).text;
+  assert.match(text, /name no archive[^\n]*\n\{"lead":"d"[^\n]*\n\n### The archives:[^\n]*Harbour archive \(harbour\.example\.org\)/);
+  const r = applyPlan(db, null, { archives: [{ lead: 'd', where: 'the parish office' }, { lead: 'a', where: 'Harbour archive' }, { lead: 'nope', where: 'Harbour archive' }] }, { tidy: true });
+  assert.equal(r.placed.length, 0);
+  assert.match(r.rejected.join('; '), /none of the archives listed[\s\S]*names one already[\s\S]*no such lead/);
+  assert.match((await callTool(db, 'propose_plan', { tidy: true, archives: [{ lead: 'd', where: 'Harbour archive, marriages 1914' }] })).text, /archive is noted on 1 lead/);
+  assert.equal(S.getLead(db, 'd').where, 'page 101; Harbour archive, marriages 1914');
+  assert.deepEqual(S.leadNeeds(db, 'd'), { ids: ['other'], by: 'named' });
+  assert.doesNotMatch(tidyBrief(db).text, /name no archive/);
+  db.close();
+});
+
 test('in autonomous mode the planner merges leads, sets priorities and hands the owner what is not research', () => {
   const db = demo({ mode: 'autonomous' });
   const r = applyPlan(db, null, { ...PLAN, newLeads: [{ area: 'branch', title: 'Not asked for', why: 'x' }], questions: [{ question: 'Not asked for either?' }] }, { tidy: true });
