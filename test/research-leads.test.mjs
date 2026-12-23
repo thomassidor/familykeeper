@@ -161,5 +161,37 @@ test('list_leads: the open leads by area, narrowed by area, state or words, and 
 });
 
 test('the research sub-agents do not get save_lead', () => {
-  for (const [name, a] of Object.entries(AGENTS)) assert.ok(!a.tools.some((x) => /save_lead/.test(x)), name);
+  for (const [name, a] of Object.entries(AGENTS)) assert.ok(!a.tools.some((x) => /save_(lead|area)/.test(x)), name);
+});
+
+test('a new site: save_area makes the first area, and a lead goes in it', async () => {
+  const db = openDb(path.join(tmpdir('leads'), 'new.fkdb'));
+  dbVfs(db).write('sources/family.ged', GED);
+  const call = (name, args) => callTool(db, name, args, { actor: 'agent:claude-code' });
+  const none = await call('save_lead', { ...NEW, area: undefined });
+  assert.equal(none.isError, true);
+  assert.match(none.text, /The areas: none yet \(save_area makes one\)/);
+  const r = await call('save_area', { title: 'The Examples of Hillside', question: 'Where did they come from?', people: ['I1', 'I1'] });
+  assert.equal(r.isError, undefined, r.text);
+  assert.match(r.text, /^Area the-examples-of-hillside is in the plan\./);
+  const a = S.getArea(db, 'the-examples-of-hillside');
+  assert.deepEqual([a.title, a.question, a.kind, a.status, a.people], ['The Examples of Hillside', 'Where did they come from?', 'branch', 'open', ['I1']]);
+  const lead = await call('save_lead', { ...NEW, area: a.id });
+  assert.equal(lead.isError, undefined, lead.text);
+  assert.match(lead.text, /The next round would take it\./);
+  // changing it: only the fields given, logged; the leads stay
+  await call('save_area', { area: a.id, status: 'active', question: '' });
+  const b = S.getArea(db, a.id);
+  assert.deepEqual([b.title, b.question, b.status, b.people], [a.title, null, 'active', ['I1']]);
+  assert.equal(S.listLeads(db, a.id).length, 1);
+  assert.match((await call('save_area', { area: a.id, status: 'active' })).text, /^Nothing to change/);
+  assert.deepEqual(db.raw.prepare("SELECT action FROM audit_log WHERE action LIKE 'research.area.%' ORDER BY id").all().map((x) => x.action), ['research.area.add', 'research.area.edit']);
+  for (const [bad, re] of [[{}, /needs a title/], [{ title: 'the examples of HILLSIDE' }, /has the area the-examples-of-hillside/], [{ area: 'nope', title: 'x' }, /no area nope/],
+    [{ title: 'y', people: ['I99'] }, /Not in the tree: I99/], [{ title: 'y', kind: 'z' }, /kind is one of/], [{ title: 'y', status: 'z' }, /status is one of/]]) {
+    const no = await call('save_area', bad);
+    assert.equal(no.isError, true, no.text);
+    assert.match(no.text, re);
+  }
+  assert.equal(S.listAreas(db).length, 1);
+  db.close();
 });

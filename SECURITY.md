@@ -7,7 +7,7 @@ details, research notes. Treat a running instance like any other private web app
 
 - **Personal accounts** with a role (viewer, contributor, admin): a user name and a password (at least
   10 characters, stored as a scrypt hash). An admin adds someone and gets a setup code, shown once and
-  good for 24 hours (or the same code in a link to send them); its session can do nothing but choose the password. Codes (setup codes, and the
+  good for 24 hours, also as a link to send them; its session can do nothing but choose the password. Codes (setup codes, and the
   personal codes of older versions, which work until their owner chooses a password) are random (about
   59 bits), stored as an HMAC (to find the account) and a scrypt hash. The role is read on every request,
   so a change of role or a turned-off account takes effect at once. A new password, a reset or a
@@ -27,7 +27,7 @@ details, research notes. Treat a running instance like any other private web app
   its owner up. Wrong current passwords, when changing yours, are limited by address.
 - **Roles are checked on the server**: viewers only read; contributors may add and change people and
   their family links (and remove only people they added themselves); only admins reach the admin API.
-  A removed person is kept in the change log, so a mistake can be put right by hand.
+  A removed person is kept in the change log, and the removal can be undone.
 - **Session cookies** are signed, `HttpOnly` and `SameSite=Lax` (and `Secure` behind HTTPS).
 - **Requests that change something** must come from the site's own origin.
 - **Every change** to the data is checked before it is stored, previewed, and written to an audit log
@@ -37,7 +37,11 @@ details, research notes. Treat a running instance like any other private web app
 - **Pages** are sent with `noindex` and a Content-Security-Policy that allows scripts only from the site.
 - **Research agents** reach the web only through familykeeper's own tools, which refuse local
   addresses, logins and sites marked off limits, and keep to each archive's rate limits.
-
+- **Claude from outside** (`research.remote`, off by default) signs in with OAuth. An admin allows each app on a page that says which app it
+  is, and it can only use the research tools: it reads the whole tree, living people included, and records findings. It stops when that admin is no longer an admin, is turned off, or
+  gets a new password; **Admin → Users** disconnects it at once.
+- **What leaves the server** when an admin asks Claude about photos or places is listed in
+  [docs/photo-dating.md](docs/photo-dating.md#connecting-claude).
 - **The public demo** (`familykeeper demo`) lets anyone in as a guest, who is not an account: a cookie that only that
   command accepts. The server then refuses every request but GET and HEAD, except coming and going as a guest. Its
   database is a new one with the made-up family, without an admin or anyone who can sign in. No setting turns this on

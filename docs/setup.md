@@ -126,6 +126,12 @@ Photos find their people by the file name in the GEDCOM, wherever the folder was
 ones to `import` and run the command again; what is there already is skipped. Afterwards you can empty `import`: the
 photos are in the site's database.
 
+**Films, recordings and documents:** that command takes only pictures. For everything in the folder, run:
+
+```sh
+docker compose exec familykeeper familykeeper import folder /import media/photos
+```
+
 Photos the GEDCOM doesn't name are stored, but show only once they are on someone: use **Add photos or files** on that
 person's page.
 
@@ -182,11 +188,18 @@ sudo chown 1000 backups        # or the folder BACKUP_DIR names
 ## 9. Invite the family
 
 On **Admin → Users**, add someone with a name and a user name, and choose what they may do: a *Viewer* sees everything,
-a *Contributor* also adds and changes people. You get a link. Send it to them in a private message: it opens the site,
+a *Contributor* also adds and changes people, an *Administrator* everything. You get a link. Send it to them in a private message: it opens the site,
 where they choose their own password. It works once, for a day; **Reset sign-in** makes a new one, also when someone
 forgets their password.
 
 That's it. The site works in the browser of any phone, tablet or computer; there is no app to install.
+
+**What now?** Press **This is me** on your own page, so the site says how everyone is related to you. [Using the site](using.md) goes
+through the rest: adding people, photos, the map, undoing a mistake. Three things are off until you set them up:
+
+- **Places on the map** are looked up with Claude's help: [connect Claude](photo-dating.md#connecting-claude), then **Admin → Places**.
+- **Photo dating** works without Claude, and better with it: [Dating photos](photo-dating.md).
+- **The weekly e-mail** needs a mail account: [deploying.md](deploying.md#the-weekly-e-mail).
 
 ---
 
@@ -253,5 +266,5 @@ Do steps 1 and 2 there, copy your `.env` and the newest backup (into `backups`) 
 
 ### Every command
 
-What familykeeper can do from the command line is in the [README](../README.md). Where it says `familykeeper …`, write
-`docker compose exec familykeeper familykeeper …`.
+[The data](data.md) is about the command line, settings and exports. Where it says `familykeeper …`, write
+`docker compose exec familykeeper familykeeper …`. `docker compose exec familykeeper familykeeper` alone lists every command.

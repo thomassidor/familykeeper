@@ -52,6 +52,8 @@ export default {
   'wrote a research lead': 'skrev et spor',
   'changed a research lead': 'ændrede et spor',
   'changed the state of a research lead': 'ændrede status for et spor',
+  'added an area to the research plan': 'tilføjede et område til forskningsplanen',
+  'changed an area of the research plan': 'ændrede et område i forskningsplanen',
   'made a scheduled backup': 'lavede en planlagt sikkerhedskopi',
   'could not make a scheduled backup': 'kunne ikke lave en planlagt sikkerhedskopi',
   'made a backup': 'lavede en sikkerhedskopi',

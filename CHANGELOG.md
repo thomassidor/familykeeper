@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+No database change.
+
+- **Research can be started on a new site.** Every lead belongs to an area of the research plan, and nothing could make the first one.
+  Now Claude can, when you ask (`save_area`), and so can `familykeeper research area "<title>"`. How to begin is in
+  [docs/research.md](docs/research.md#the-first-round).
+- **The documentation is in parts.** The README is an introduction; new pages are about [using the site](docs/using.md), [the
+  data](docs/data.md), [dating photos](docs/photo-dating.md) and [research](docs/research.md). They say what was wrong or missing before:
+  a new site takes one GEDCOM and no enrichment files or external trees, `import photos` takes only pictures, and what is sent to Claude.
+- `familykeeper` alone also lists `research pages`, `research schedule`, `research approve --certain`, `research confirm --all` and
+  `research usage --report`. When films or documents are missing after an import, it names the command that takes them.
+
 ## 0.13.1 (2026-12-23)
 
 The database changes (schema 14), once and by itself at the first start: a backup from before it is needed to go back to 0.13.0.

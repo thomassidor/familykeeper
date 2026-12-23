@@ -15,7 +15,7 @@ import { PLAN_INPUT, relativeName } from './review.mjs';
 import { agentProblems } from './agents.mjs';
 import { findPages, pageLine } from './pages.mjs';
 import { recordReportedUsage } from './usage.mjs';
-import { SET_STATES, planText, leadText, saveLead, whenTaken } from './leads.mjs';
+import { SET_STATES, AREA_KINDS, AREA_STATES, planText, leadText, saveLead, saveArea, whenTaken } from './leads.mjs';
 
 const now = () => new Date().toISOString();
 const PAGE = 20000;
@@ -677,7 +677,7 @@ export const planTools = [
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     input: { type: 'object', properties: {
       lead: { type: 'string', description: 'The id of the lead to change; leave it out for a new one.' },
-      area: { type: 'string', description: 'The id of its area (needed for a new lead; list_leads shows them).' },
+      area: { type: 'string', description: 'The id of its area (needed for a new lead; list_leads shows them, save_area makes one).' },
       title: { type: 'string', description: 'What to find, for whom, where and about when, in at most 140 characters. A date no record has given is an estimate: "about 1861".' },
       why: { type: 'string', description: 'What it would settle, and what points to it (needed for a new lead).' },
       where: { type: 'string', description: "The archives and record series to look in, by name or address: this is what ties the lead to its sources and their limits. Do not name a site that is not to be used." },
@@ -693,6 +693,22 @@ export const planTools = [
       const r = saveLead(db, { ...x, allowSimilar: allow_similar }, { by: actorOf(ctx) });
       const head = r.created ? `Lead ${r.id} is in the plan.` : r.changed.length ? `Lead ${r.id} is changed: ${r.changed.map((k) => (k === 'stateNote' ? 'note' : k)).join(', ')}.` : `Nothing to change: lead ${r.id} is like that already.`;
       return { text: `${head} ${whenTaken(db, r.id, { runner: runnerOf(ctx) })}\n\n${leadText(db, r.id)}` };
+    },
+  },
+  {
+    name: 'save_area',
+    description: 'Write a new area of the research plan, or change one (give its id as area; only the fields you give change). An area is a part of the family history with questions of its own, such as one branch, and holds the leads about it. Only when the owner asks for it, or when they ask for a lead and no area fits. Read list_leads first. It takes effect at once, and is in the change log.',
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    input: { type: 'object', properties: {
+      area: { type: 'string', description: 'The id of the area to change; leave it out for a new one.' },
+      title: { type: 'string', description: 'What it is about, in at most 140 characters, such as "The Hartwells of Bristol".' },
+      question: { type: 'string', description: 'What the owner wants to know about it, in a sentence or two.' },
+      kind: { type: 'string', enum: AREA_KINDS, description: 'branch (a family branch, if left out), person, event (a world event the family lived through) or theme.' },
+      people: { type: 'array', items: { type: 'string' }, description: 'The ids of the people it is about (search_tree finds them). Replaces the list.' },
+      status: { type: 'string', enum: AREA_STATES, description: 'open (not started, if left out), active, stuck, parked or done.' } } },
+    run(db, x, ctx = {}) {
+      const r = saveArea(db, x, { by: actorOf(ctx) });
+      return { text: `${r.created ? `Area ${r.id} is in the plan. Write its leads with save_lead.` : r.changed.length ? `Area ${r.id} is changed: ${r.changed.join(', ')}.` : `Nothing to change: area ${r.id} is like that already.`}\n\n${planText(db, { area: r.id })}` };
     },
   },
 ];

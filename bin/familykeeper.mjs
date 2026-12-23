@@ -47,6 +47,8 @@
 //   familykeeper import <adapter-command> …      an installed adapter's own import (adapters/<name>)
 //   familykeeper import photos <dir> [--into media/photos]   add photo files; the ones the GEDCOM names go on
 //                                                their people, found by path or by name, before or after the GEDCOM
+//                                                (pictures only: import folder <dir> media/photos also takes films
+//                                                and documents)
 //   familykeeper import folder <dir> <path> [--replace]      put a folder from disk into the data folder
 //
 //   familykeeper research list                   the research groups
@@ -57,10 +59,15 @@
 //   familykeeper research round [--runner api] [--max N]   start a round (api: run it here with the Claude API)
 //   familykeeper research tasks [round]          a round's tasks;  research task <id> [--brief]
 //   familykeeper research stop <task> | close-round   stop a task (keeps what it recorded) | end the round
+//   familykeeper research area "<title>" [--question "…"] [--people id,id]   a new area of the plan; leads are
+//                                                written in one, by Claude (save_lead)
 //   familykeeper research plan                   areas and leads;  research lead <id> <state> | model <id> | effort <level>
 //   familykeeper research verify <round> | --group <g>   re-open the pages findings cite; flag what they don't show
 //   familykeeper research review <round>         verify, then a planner (Claude API) proposes lead states, leads, questions
 //   familykeeper research usage [--transcripts <dir>] [--dry-run]   record Claude Code tasks' model use from its transcripts
+//   familykeeper research usage --report --tasks 12,13   print it instead, for a round on a site online (opens no database)
+//   familykeeper research pages <words>          which pages of which books are read already
+//   familykeeper research schedule               the text for a scheduled task that runs a round by itself
 //   familykeeper research sources                the source registry and its limits
 //   familykeeper research pack <name>            add a source pack's archives (packs/sources/<name>.json)
 //   familykeeper research source <id> [--state ok|blocked] [--access open|owner|login|forbidden]
@@ -74,14 +81,15 @@
 //                                                for fixes decided before there were opinions, worked out now
 //   familykeeper research readings <round> [--compare]   a round's second readings; --compare: compare them
 //                                                with their findings again and put the results on their checks
-//   familykeeper research confirm [<id>]         decisions an agent made on tree fixes and findings: list them,
-//                                                or confirm one as the owner (not from Claude Code)
+//   familykeeper research confirm [<id> | --all] decisions an agent made on tree fixes and findings: list them,
+//                                                or confirm one, or all, as the owner (not from Claude Code)
 //   familykeeper research agents                 install the Claude Code sub-agents research runs with
 //                                                (.claude/agents next to familykeeper.json)
 //   familykeeper research approve <id> [field=value …] [--no-apply]   an approved tree fix corrects the tree:
 //                                                with the change the researcher proposed, or the one given here;
 //                                                --family new|<id>: where its spouse goes (a family of their own,
 //                                                or that family of the person's, as its children's other parent)
+//   familykeeper research approve --certain [--dry-run]   every waiting tree fix the plain rules are certain of
 //   familykeeper research pause | resume | mode manual|supervised|autonomous
 //   familykeeper research browser on|off         let researchers (Claude Code) also use Claude in Chrome
 //   familykeeper research requests [--limit N]   the request log (what every task fetched, when)
@@ -121,7 +129,7 @@ import { cliActor as actorFor } from '../core/research/agents.mjs';
 const argv = process.argv.slice(2);
 const flags = new Set(argv.filter((a) => a.startsWith('--')));
 const VALUE_FLAGS = ['--undo', '--base', '--trust-proxy', '--user', '--take', '--db', '--port', '--host', '--out', '--born-before', '--limit', '--key', '--people', '--note', '--group', '--into',
-  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--login', '--as', '--of', '--by', '--family', '--scope', '--kind', '--to-dir', '--keep', '--transcripts', '--tasks'];
+  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--login', '--as', '--of', '--by', '--family', '--scope', '--kind', '--to-dir', '--keep', '--transcripts', '--tasks', '--question'];
 const words = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && VALUE_FLAGS.includes(argv[i - 1])));
 const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : null; };
 // who the change log names for a change made here: "Command line", or with --by <name> that name; a
@@ -155,6 +163,7 @@ async function db() {
 /** Print the outcome of a change (core/imports.mjs). */
 async function report(r, what) {
   const { formatReport } = await import('../core/impact.mjs');
+  const { IMAGE } = await import('../core/imports.mjs');
   if (r.warnings?.length) console.log(`Warnings:\n  ${r.warnings.join('\n  ')}`);
   console.log(`${r.dryRun ? 'Dry run, nothing stored. It would change' : `Stored ${what}. Changed`}: ${r.written.length} file(s) written, ${r.removed.length} removed.`);
   const m = r.media;   // photos and files the tree names (core/media-link.mjs)
@@ -164,7 +173,7 @@ async function report(r, what) {
     console.log(`The tree names ${m.named} ${m.named === 1 ? 'photo or file' : 'photos and files'}: ${m.here} here, ${m.named - m.here} not.`);
     if (m.unclear.length) console.log(`More than one file fits (put the right one on the person's page):\n  ${m.unclear.slice(0, 10).join('\n  ')}`);
     const rest = m.missing.filter((f) => !m.unclear.includes(f));
-    if (rest.length) console.log(`Not found by name:\n  ${rest.slice(0, 10).join('\n  ')}${rest.length > 10 ? `\n  and ${rest.length - 10} more` : ''}\nAdd them with: familykeeper import photos <folder>`);
+    if (rest.length) console.log(`Not found by name:\n  ${rest.slice(0, 10).join('\n  ')}${rest.length > 10 ? `\n  and ${rest.length - 10} more` : ''}\nAdd them with: familykeeper import ${rest.every((f) => IMAGE.test(f)) ? 'photos <folder>' : 'folder <folder> media/photos   (pictures, films and documents)'}`);
   }
 }
 
@@ -466,7 +475,7 @@ switch (cmd) {
       await change(() => W.researchImport(d, a, { group: opt('group'), dryRun, force }), 'the research group');
     } else if (sub) {
       await researchCommand(d, rest);
-    } else throw new Error('usage: familykeeper research list | brief | import | status | round | tasks | task | stop | close-round | verify | review | plan | lead | sources | source | queue | approve | reject | crosscheck | opinions | readings | confirm | pages | schedule | pause | resume | mode | requests');
+    } else throw new Error('usage: familykeeper research list | brief | import | status | round | tasks | task | stop | close-round | verify | review | area | plan | lead | sources | source | queue | approve | reject | crosscheck | opinions | readings | confirm | pages | schedule | pause | resume | mode | requests');
     break;
   }
 
@@ -738,6 +747,14 @@ async function researchCommand(d, [sub, a, b, ...more]) {
         const p = await R.planAfterRound(d, round, { client: new Anthropic(), by: actor });
         console.log(`The planner proposed ${p.proposals.length} change(s)${p.rejected.length ? `; set aside: ${p.rejected.join('; ')}` : ''}. See: familykeeper research queue`);
       }
+      return;
+    }
+    case 'area': {
+      const title = [a, b, ...more].filter(Boolean).join(' ');
+      if (!title) throw new Error('usage: familykeeper research area "<title>" [--question "…"] [--people id,id]');
+      const { saveArea } = await import('../core/research/leads.mjs');
+      const r = saveArea(d, { title, ...(opt('question') ? { question: opt('question') } : {}), ...(opt('people') ? { people: opt('people').split(',').map((x) => x.trim()).filter(Boolean) } : {}) }, { by: actor });
+      console.log(`Area ${r.id} is in the plan. Now ask Claude to write leads in it, or see it with: familykeeper research plan`);
       return;
     }
     case 'plan': {

@@ -16,8 +16,8 @@ under the same address ([docs/deploying.md](../docs/deploying.md#a-public-demo))
 - `index.html`, `style.css`: the page.
 - `mark.svg`, `mark-on-dark.svg`, `favicon.svg`: familykeeper's mark, copied from `site/img/`.
 - `fonts/`: Cormorant Garamond and Hanken Grotesk (latin), copied from `site/fonts/` (SIL Open Font License).
-- `img/`: screenshots of the made-up demo family, light and dark. `node scripts/screenshots.mjs` makes them
-  again, together with `docs/screenshots/`, from a new demo database (it needs `playwright-core` and Chrome
+- `img/`: screenshots of the made-up demo family, light and dark, on a computer and a phone, and `share.jpg`, which a
+  shared link shows. `node scripts/screenshots.mjs` makes them again, together with `docs/screenshots/`, from a new demo database (it needs `playwright-core` and Chrome
   or Edge).
 
 `test/website.test.mjs` checks that the page has no inline script or style and no script but the counter,

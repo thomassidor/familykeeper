@@ -15,6 +15,9 @@ Thanks for helping. A few things keep familykeeper easy to work on:
   pieces glued together, and add the Danish to `site/js/i18n/da-*.js`. `test/i18n.test.mjs` fails on a
   text without its Danish (`I18N_ONLY=views/x.js` checks one file).
 - **Formats:** if you change a data format, update `docs/formats.md` and keep old files readable.
+- **Documentation:** a new command goes in the list at the top of `bin/familykeeper.mjs`, and what a user notices goes in
+  `CHANGELOG.md` and the page of `docs/` it belongs to. `test/docs.test.mjs` checks the links and that every command the documentation
+  names is in that list. When the app looks different, `node scripts/screenshots.mjs` makes the pictures again.
 - **Schema changes** go in a new migration in `core/db.mjs`; never edit an existing one.
 - **Your own sources** (a parser for one website, say) belong in an adapter in your own copy, not in
   familykeeper itself, unless they are general enough for others.

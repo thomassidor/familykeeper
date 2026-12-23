@@ -1,0 +1,164 @@
+# Using the site
+
+For the family, and for whoever looks after the site. To set one up, see [setup.md](setup.md).
+
+- [Finding your way](#finding-your-way)
+- [Who may do what](#who-may-do-what), and [adding people who sign in](#adding-people-who-sign-in)
+- [You in the tree](#you-in-the-tree)
+- [Adding and changing people](#adding-and-changing-people), [undoing a change](#every-change-is-logged-and-can-be-undone)
+- [Photos, films and documents](#photos-films-and-documents)
+- [Memories and comments](#memories-and-comments)
+- [The map](#the-map)
+- [Birthdays, calendar and weekly e-mail](#birthdays-calendar-and-weekly-e-mail)
+- [Printing](#printing)
+- [Keeping the tree right](#keeping-the-tree-right): to do, duplicates
+
+## Finding your way
+
+The menu has four rooms, and a fifth for admins. On a phone they are the bar at the bottom.
+
+| room | pages |
+|---|---|
+| **Family** | the tree around one person, the full tree, surnames, *How are they related?*, the family book and the pedigree poster |
+| **Places & time** | the map, the timeline, and every place with who was born, married, lived and died there |
+| **Photos** | all photos (by person, decade or source), the image cloud, and *Who is this?* |
+| **Research** | what was found in the archives, with its sources, and for contributors and admins the to-do list |
+| **Admin** | overview, photo dating, research, places on the map, duplicates, data and settings, users, change log |
+
+**Search** (press `/`) forgives spelling and accents: `Muller` finds `Müller`. It also finds people by place and
+occupation (*born in Bristol*, *worked as carpenter*), and the site's own pages.
+
+**In the tree**, ancestors are above, descendants below, brothers and sisters to the left and partners to the right. Drag,
+pinch or scroll to move and zoom; the keyboard works too. In the full tree, point at someone to light up all their ancestors.
+
+**English or Danish**: `site.locale` sets the site's language (`da` for Danish). Anyone can switch for themselves at the foot of
+any page. The sign-in page, the weekly e-mail and the calendar come in Danish too.
+
+**Light or dark**: in the menu under your initials.
+
+## Who may do what
+
+| role | may |
+|---|---|
+| **Viewer** | see the whole site, write memories and comments, answer *Who is this?* |
+| **Contributor** | also add and change people and family links, add photos and files, and say who is in a photo |
+| **Admin** | also manage users, photo dates, research, data and settings |
+
+Everyone has an account of their own, so every change in the log has a name.
+
+## Adding people who sign in
+
+On **Admin → Users**, add someone with a name, a user name and a role. You get a **link**, shown once and good for a day. Send
+it to them in a private message: it opens the site, where they choose a password. (Or tell them the setup code in it, for
+*I have a code* on the sign-in page.)
+
+- **A forgotten password:** **Reset sign-in** stops the old one and makes a new link.
+- **Another role** takes effect at once.
+- **Someone who should no longer get in:** turn the account off, which signs them out. Accounts are never deleted, so the log
+  can always say who did what.
+
+From the command line: `familykeeper user add "Anna" --login anna --role contributor`, `familykeeper user list` and
+`familykeeper user reset-sign-in <id>`.
+
+A site from before version 0.4.0 may have people who sign in with a *personal code*. It keeps working until they choose a password
+on **Your account**.
+
+## You in the tree
+
+Press **This is me** on your own page; an admin confirms it. (Admins can also set it on **Admin → Users**.) The tree and the
+start page then start from you, and every person's page says how they are related to you, such as *Your second cousin
+once removed*, with the line between you. **How are they related?** finds the relationship between any two people.
+
+## Adding and changing people
+
+Contributors and admins have these buttons on every person's page:
+
+- **Edit details**: names, birth and death; the life events (baptism, confirmation, schooling, work, homes,
+  emigration, military service, burial and more), each with a date, a place, a description, a note and its sources; marriages,
+  engagements and divorces; and the person's own sources.
+- **Add relative**: a parent, partner, child, brother or sister, someone new or someone already in the tree.
+
+Dates can be as rough as what you know: `1871-03-02`, `2 March 1871`, `1871` or `about 1870`.
+
+**Several sets of parents.** A child belongs to a family by birth, or as adopted, step or foster child. Each set has its own heading
+on the person's page. The tree follows the parents by birth; its **Show** menu switches to another set.
+
+No such buttons, though you are a contributor? Then the tree is still built from imported files:
+see [data.md](data.md#a-tree-still-built-from-files).
+
+The same changes work from the command line: [data.md](data.md#changing-people-from-the-command-line).
+
+## Every change is logged, and can be undone
+
+The log says who made a change, when, and the value before and after. See it on **Admin → Change log**, under **History**
+on a person's page, or with `familykeeper log`.
+
+**Undo** is next to each change (or `familykeeper revert <id>`). It works for details, people who were added, linked, taken out or
+removed, marriages, memories, files, photo tags and dates, merges and places on the map. The undo is a change in the log too, and
+can itself be undone. When the same thing was changed again since, it is refused and says why: undo the later change first.
+Contributors undo their own changes; admins undo any.
+
+## Photos, films and documents
+
+**Add them** on a person's page with **Add photos or files**: several at once, each with what it shows, when, and who is in it.
+Without a date, a JPEG's camera date is used. The file shows on the page of everyone in it. Whoever added a file, or an admin, changes
+or removes it with **Change or remove files**.
+
+For a whole folder at once, see [setup.md, step 6](setup.md#6-bring-your-photos).
+
+**Say who is in a photo.** Open the photo and choose **Mark who is in this photo**: drag a box around a face and say who it is.
+Contributors can also confirm or correct what the AI suggested.
+
+**Who is this?** lists the faces nobody has named yet, and everyone can answer. A contributor's answer names the face. A viewer's is
+a suggestion that waits under *Names to check*.
+
+**The round picture** of a person is their face, once it is marked and confirmed. A photo of only that person comes
+first; among photos with others in them, the one with the biggest face.
+
+When was it taken? Admins find out on **Photo dating**: see [photo-dating.md](photo-dating.md).
+
+## Memories and comments
+
+Everyone, viewers too, can write a memory on a person's page and a comment under a photo. You can change or remove your own. An
+admin can remove any, and a removal can be undone from the change log.
+
+## The map
+
+**Map** shows every event with a place, through time. Drag the slider or press Play: places light up as things happen
+there, and every person is a dot that travels from place to place, leaving a fading line. Click a person to follow their
+route, or a place for everything that happened there. **Show on map** on a person's page opens it on them.
+
+Where someone was between two events is a guess, from their own events, their children's births and the homes found in research.
+
+How places get on the map, and what the map loads from elsewhere: [data.md](data.md#places-on-the-map).
+
+## Birthdays, calendar and weekly e-mail
+
+The start page shows the birthdays and anniversaries of the next two weeks, and what happened on this day in the family's
+history. **What's new** lists what the family added lately.
+
+Under **Your account** (in the menu under your initials) everyone can:
+
+- get a private **calendar link** with the family's birthdays and anniversaries, for Google, Apple or Outlook calendars;
+- ask for the **weekly e-mail**: what comes up in the week, and what is new;
+- change their user name and password.
+
+The e-mail needs a mail account, which an admin sets once: [deploying.md](deploying.md#the-weekly-e-mail).
+
+## Printing
+
+- **Print this page** on a person's page gives it in black on white, without menus and buttons.
+- **Family book**: a person's ancestors or descendants, a page each, to print or save as a PDF.
+- **Pedigree poster**: three to nine generations of ancestors as an SVG file, which a print shop can print at any size.
+
+## Keeping the tree right
+
+**To do** (under Research, for contributors and admins) lists what may need putting right: impossible dates, children born
+after a parent died, very young or old parents, lives over 110 years, and people with no dates or linked to no one. It also
+counts faces to name, and for admins likely duplicates and places not on the map. Each links to where you fix it. One that is right
+as it is can be marked so, and does not come back.
+
+**People who are in the tree twice** are on **Admin → Duplicates**, with why the site thinks so. **Compare and merge** shows where
+the two differ and what comes over. One person stays and gets the other's life events, photos, sources, other names, family links
+and photo tags; families that become the same are merged too. Old links to the other person open the one that stayed. **Not the same person** hides a
+pair for good.

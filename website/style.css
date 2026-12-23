@@ -55,6 +55,12 @@ main > section { margin-top: clamp(72px, 10vw, 120px); }
 
 /* Hero */
 .hero { padding-top: 30px; border-top: 5px solid var(--gold); }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 12px; top: 12px; z-index: 1; padding: 10px 16px; background: var(--surface); border: 2px solid var(--gold); }
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 28px; }
+.top nav { display: flex; flex-wrap: wrap; gap: 4px 22px; font-size: 0.95rem; font-weight: 500; }
+.top nav a { padding: 6px 0; text-decoration-color: transparent; }
+.top nav a:hover { text-decoration-color: var(--gold); }
 .brand { display: flex; align-items: center; gap: 12px; font: 500 1.6rem/1 var(--serif); }
 .brand img { width: 52px; height: auto; }
 .hero h1 { font-size: clamp(2.6rem, 6.4vw, 4.8rem); letter-spacing: -0.01em; margin: clamp(40px, 7vw, 76px) 0 22px; max-width: 15ch; }
@@ -67,7 +73,7 @@ main > section { margin-top: clamp(72px, 10vw, 120px); }
 }
 .button.ghost { background: transparent; color: var(--accent); }
 .button:hover { opacity: 0.88; }
-.hero-shot { margin-top: clamp(40px, 6vw, 64px); }
+.hero .hero-shot { margin-top: clamp(40px, 6vw, 64px); }
 .note { margin-top: 14px; font-size: 0.85rem; color: var(--muted); }
 
 /* Screenshots, in a plain browser frame */
@@ -86,8 +92,19 @@ h2 { font-size: clamp(2rem, 4.2vw, 3rem); letter-spacing: -0.005em; }
 
 /* A text beside a screenshot */
 .feature { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.35fr); gap: clamp(28px, 5vw, 64px); align-items: center; }
+.feature.flip { grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr); }
 .feature.flip .txt { order: 2; }
 .feature .txt p:not(.eyebrow) { color: var(--muted); margin-top: 16px; }
+
+/* Phones */
+.phone-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(10px, 2vw, 22px); }
+.phone { margin: 0; border: 5px solid var(--text); border-radius: clamp(14px, 2.4vw, 28px); overflow: hidden; box-shadow: var(--shadow); background: var(--surface); }
+@media (prefers-color-scheme: dark) { .phone { border-color: var(--border); } }
+
+/* Questions */
+.faq { margin: 34px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 28px 48px; }
+.faq dt { font: 500 1.45rem/1.15 var(--serif); margin-bottom: 6px; }
+.faq dd { margin: 0; color: var(--muted); font-size: 0.97rem; }
 
 /* Navy bands */
 .band { background: var(--band); color: var(--band-text); padding: clamp(56px, 8vw, 96px) 0; }
@@ -95,7 +112,7 @@ h2 { font-size: clamp(2rem, 4.2vw, 3rem); letter-spacing: -0.005em; }
 .band .intro, .band p { color: var(--band-muted); }
 .band h2 { color: var(--band-text); }
 .band code { background: rgb(255 255 255 / .08); }
-.ticks { list-style: none; padding: 0; margin: 34px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px 40px; }
+.ticks { list-style: none; padding: 0; margin: 34px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 18px 40px; }
 .ticks li { position: relative; padding-left: 30px; color: var(--band-muted); }
 .ticks li::before { content: ""; position: absolute; left: 0; top: 0.62em; width: 14px; height: 2px; background: var(--band-gold); }
 .ticks strong { color: var(--band-text); font-weight: 600; }
@@ -127,5 +144,6 @@ h2 { font-size: clamp(2rem, 4.2vw, 3rem); letter-spacing: -0.005em; }
   .feature.flip .txt { order: 0; }
   .steps { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .term { font-size: 12px; padding: 16px 18px; }
+  .phone { border-width: 3px; }
   body { font-size: 16px; }
 }
