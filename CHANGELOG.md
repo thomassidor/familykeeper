@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.2 (2026-12-24)
+
+- What is to be translated about someone with many findings is given out in several portions. Before, it came as one, too big for the sub-agent to receive.
+
 ## 0.27.1 (2026-12-24)
 
 - An archive's search page without any results is no longer taken for made-up data when its search form stands in a table. That closed Geneteka for hours after one ordinary search. The Polish pack says how to get its results.

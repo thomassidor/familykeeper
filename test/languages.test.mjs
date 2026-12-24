@@ -59,6 +59,10 @@ test('what is written in the tree is translated for who reads in that language, 
   const tree0 = JSON.parse(treeJson(db).json), pol = policy(db), blocked = Object.values(tree0.people).filter((p) => personBlocked(pol, p, tree0));
   const given = new Set(untranslated(db, { max: Infinity }).items.flatMap((x) => Object.values(x.texts)));
   const theirs = blocked.flatMap((p) => [p.story, p.about, ...(p.notes || []), ...(p.media || []).map((m) => m.caption)].flat()).filter((s) => typeof s === 'string');
+  // a portion never outgrows its size, whoever it is about, and the portions together are everything
+  const small = untranslated(db, { max: 300 }), sizes = small.items.flatMap((x) => Object.values(x.texts)).map((s) => s.length);
+  assert.ok(sizes.length === 1 || sizes.reduce((a, b) => a + b, 0) <= 300);
+  assert.equal(sizes.length + small.left, untranslated(db, { max: Infinity }).items.flatMap((x) => Object.keys(x.texts)).length);
   assert.ok(theirs.length && given.size);
   assert.deepEqual(theirs.filter((s) => given.has(s)), []);
   assert.match((await callTool(db, 'save_translations', { translations: [{ id, text: `Oversat ${years} ${(text.match(/\[[^\]\s]+-f\d+\]/g) || []).join(' ')}` }] })).text, /^1 saved/);
