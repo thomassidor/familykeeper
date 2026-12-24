@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.10 (2026-12-24)
+
+- **You aren't asked the same thing twice in other words.** The planner now sees the questions that already wait for you, also those a researcher asked in the same round.
+
 ## 0.20.9 (2026-12-24)
 
 - **A question isn't researched twice while it waits for a closed archive.** When a lead was worked on in the last day and one of its archives is still closed, it now
