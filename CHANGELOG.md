@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.14 (2026-12-24)
+
+- **A wife's record is no longer taken for her husband's.** When the plan had "Parents of Bo, who married Anna", a new suggestion "Parents of Anna, who married Bo" was refused as
+  the same question. Now the planner is told which one it is like, and can say that it asks something else;
+  the check that clears repeats from your list leaves it there.
+
 ## 0.20.13 (2026-12-24)
 
 - **An archive that keeps refusing gets longer breaks.** Before, it was asked again after six hours, however often it had refused. Now each new refusal soon after a break
