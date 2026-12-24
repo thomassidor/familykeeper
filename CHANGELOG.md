@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.3 (2026-12-24)
+
+- **Researchers know their way around one more Danish archive**, Københavns Stadsarkiv: how to find a street's police census lists, and how to get the scans themselves,
+  so they are kept and can be read a second time. Before, they were read in the browser and nothing was kept.
+
 ## 0.21.2 (2026-12-24)
 
 - **A planner in a session from before an update can say which questions ask the same too.** Its tools do not show the new list, so it gives them as leads to merge.

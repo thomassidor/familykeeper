@@ -760,3 +760,8 @@ test('other people\'s trees are secondary sources; pack limits that differ from 
   assert.deepEqual([d.field, d.registry, d.pack], ['tasks at once', pack.policy.maxParallelTasks + 1, pack.policy.maxParallelTasks]);
   db.close();
 });
+
+test('an archive added from its address gets the notes of its pack', () => {
+  assert.equal(S.KNOWN_SOURCES.find((k) => k.domains.includes('kbharkiv.dk')).id, 'kbharkiv');
+  assert.match(S.howtoText('kbharkiv'), /fetch_image https:\/\/api\.kbharkiv\.dk\/file\/legacy\//);
+});
