@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.24.0 (2026-12-24)
+
+- **Choose whose family you see.** The tree, the family book and the pedigree poster open on you, and a button at the top changes the person.
+- **The direct line of anybody.** *Direct line only* on the timeline, the map and the image cloud shows your own line, and beside it you can choose somebody else: them, all
+  of their ancestors and all of their descendants.
+- **See every photo on the timeline.** In crowded years they are piled higher than their strip. A button says how many are above and moves up to them; dragging and
+  Shift + scroll do too.
+- **The family book looks like a book**: a cover with a portrait, a page with who is in it, and pages as they come out on paper.
+- **The poster has room for long names**, on two lines, a colour for each grandparent's line, and the date in the site's language.
+
 ## 0.23.0 (2026-12-24)
 
 - **Everything somebody can answer is on Research → To review, one kind on each tab**: corrections to the tree, *The same person?*, *Mistakes in the tree?*, questions, *Can

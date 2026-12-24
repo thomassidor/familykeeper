@@ -288,7 +288,6 @@ export default {
   'Jump to year': 'Gå til år',
   'Photos': 'Billeder',
   'Timeline of events. Scroll or drag sideways to move through time.': 'Tidslinje over begivenheder. Rul eller træk til siden for at bevæge dig gennem tiden.',
-  'Scroll or drag to move through time (Shift + scroll: up and down). Quiet years are squeezed: the axis is dashed there.': 'Rul eller træk for at bevæge dig gennem tiden (Shift + rul: op og ned). Stille år er trykket sammen: der er aksen stiplet.',
   'Bold = your direct line, marriages and big moves · ✓ checked in the records · ≈ estimated photo date · dashed photo = undated.': 'Fed = din direkte linje, ægteskaber og store flytninger · ✓ tjekket i kilderne · ≈ anslået billeddato · stiplet billede = udateret.',
   '{date} (estimated, not confirmed)': '{date} (anslået, ikke bekræftet)',
   'undated, shown within their lifetime': 'udateret, vist inden for personens levetid',

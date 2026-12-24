@@ -10,6 +10,7 @@ import { html, fixMojibake, t, th, tn } from '../util.js';
 import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 import * as API from '../api.js';
+import { personPick, bindPersonPick } from '../person-pick.js';
 import * as Hs from '../history.js';
 import { createVectorMap } from '../map/vector.js';
 import { placeIndex, buildRoutes, positionAt, legsUntil, coreBounds, isVague, placeTitle } from '../map/routes.js';
@@ -127,6 +128,7 @@ export async function renderMap(app, params) {
           <button type="button" class="chip" data-opt="people" aria-pressed="${state.people}"><span class="map-key-dot" aria-hidden="true"></span>${t('People')}</button>
           <button type="button" class="chip" data-opt="trails" aria-pressed="${state.trails}"><span class="map-key-trail" aria-hidden="true"></span>${t('Moves')}</button>
           <button type="button" class="chip" data-opt="direct" aria-pressed="${state.direct}">${t('Direct line only')}</button>
+          <span class="tl-line"></span>
         </span>
       </div>
     </div>
@@ -160,8 +162,9 @@ export async function renderMap(app, params) {
   const eraEl = app.querySelector('.map-era');
   const playBtn = app.querySelector('.map-play');
 
-  const evOk = (e) => state.cats.has(e.cat) && (!state.direct || e.direct);
-  const personOk = (id) => !state.direct || Hs.isDirect(id);
+  let line = state.direct ? Hs.straightLine(Hs.lineChoice()) : null;   // the people shown, or everybody
+  const evOk = (e) => state.cats.has(e.cat) && (!line || e.people.some((id) => line.has(id)));
+  const personOk = (id) => !line || line.has(id);
   const sexColour = (id, C) => { const s = D.person(id)?.sex; return s === 'M' ? C.M : s === 'F' ? C.F : C.U; };
 
   // ---------- drawing ----------
@@ -529,11 +532,21 @@ export async function renderMap(app, params) {
     bins.forEach((v, i) => { if (v) { const bh = Math.max(1.5, (h - 2) * Math.sqrt(v / max)); g.fillRect(i * bw, h - bh, Math.max(1, bw - 0.5), bh); } });
   }
 
+  // whose direct line is shown, beside its chip while that is on
+  function drawLine() {
+    const box = app.querySelector('.tl-line'), who = Hs.lineChoice();
+    line = state.direct ? Hs.straightLine(who) : null;
+    box.innerHTML = line ? String(personPick(D.displayName(D.person(who)))) : '';
+    if (line) bindPersonPick(box, { chosen: who, choose: (id) => { Hs.chooseLine(id); drawLine(); histogram(); panel(); map.redraw(); } });
+  }
+  drawLine();
+
   // ---------- filters ----------
   app.querySelectorAll('.tl-filters .chip').forEach((b) => b.addEventListener('click', () => {
     const on = b.getAttribute('aria-pressed') !== 'true';
     b.setAttribute('aria-pressed', String(on));
     if (b.dataset.cat) { if (on) state.cats.add(b.dataset.cat); else state.cats.delete(b.dataset.cat); } else state[b.dataset.opt] = on;
+    if (b.dataset.opt === 'direct') drawLine();
     save();
     histogram();
     panel();

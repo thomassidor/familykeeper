@@ -14,11 +14,12 @@ export const NOW_YEAR = new Date().getFullYear();
 // Everything below is worked out once per loaded tree: D.version() goes up when the tree is loaded
 // again after an edit, and then the caches start over (and let go of the old tree).
 let cacheVersion = null;
-let directSet = null, sideMap = null, eventsCache = null, photosCache = null;
+let directSet = null, lines = new Map(), sideMap = null, eventsCache = null, photosCache = null;
 function fresh() {
-  if (cacheVersion === D.version()) return;
-  cacheVersion = D.version();
-  directSet = null; sideMap = null; eventsCache = null; photosCache = null;
+  const now = `${D.version()} ${D.startId()}`;   // the direct line is the reader's own, once the site knows who they are
+  if (cacheVersion === now) return;
+  cacheVersion = now;
+  directSet = null; lines = new Map(); sideMap = null; eventsCache = null; photosCache = null;
 }
 
 // ---------- the direct line ----------
@@ -34,12 +35,30 @@ export function lineOf(start) {
   }
   return out;
 }
-/** The root person and all of their ancestors. */
+/** You (or the root person, when the site does not know who you are) and all of your ancestors. */
 export function directLine() {
   fresh();
-  return (directSet ||= lineOf(D.rootId()));
+  return (directSet ||= lineOf(D.startId()));
 }
 export const isDirect = (id) => directLine().has(id);
+
+/** The people straight above and below someone: them, all of their ancestors and all of their descendants. */
+export function straightLine(id) {
+  fresh();
+  if (lines.has(id)) return lines.get(id);
+  const out = lineOf(id), seen = new Set(), todo = [id];
+  while (todo.length) {
+    const p = D.person(todo.pop());
+    if (!p || seen.has(p.id)) continue;
+    seen.add(p.id); out.add(p.id);
+    for (const f of D.spouseFamilies(p)) for (const c of D.childrenOf(f)) todo.push(c.id);
+  }
+  lines.set(id, out);
+  return out;
+}
+/** Whose line "Direct line only" shows, on the timeline, the map and the image cloud alike: you until somebody else is chosen. */
+export const lineChoice = () => D.person(localStorage.getItem('line.of'))?.id || D.startId();
+export function chooseLine(id) { if (id === D.startId()) localStorage.removeItem('line.of'); else localStorage.setItem('line.of', id); }
 
 /** Which side of the root's family a person hangs off: -1 father's, 1 mother's, 0 neither or both. */
 export function sideOf(id) {

@@ -1,14 +1,16 @@
 // Horizontal timeline: scroll through time. Photos in a strip along the top, the time
 // axis along the bottom, every dated event stacked just above the axis, and world
-// history just above the events. Both parts scroll sideways together.
+// history just above the events. Both parts scroll sideways together. In crowded years the photos are piled higher
+// than their strip: it moves up through them by dragging, by Shift + scroll, or with the button that says how many are above.
 
-import { html, raw, t } from '../util.js';
+import { html, raw, t, tn } from '../util.js';
 import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 import { packLanes } from '../lanes.js';
 import { openLightbox } from '../lightbox.js';
 import * as Hs from '../history.js';
 import { busiestYear } from '../life.js';
+import { personPick, bindPersonPick } from '../person-pick.js';
 
 const AXIS_H = 46, LANE = 22, HIST_LANE = 26, PAD = 40;
 const CHUNK = 800;   // px of timeline put into the page at a time
@@ -72,18 +74,20 @@ export function renderTimeline(app, params) {
           <button type="button" class="chip cat-world" data-opt="world" aria-pressed="${state.world}"><span class="tl-dot"></span>${t('World history')}</button>
           <button type="button" class="chip" data-opt="undated" aria-pressed="${state.undated}">${t('Undated photos')}</button>
           <button type="button" class="chip" data-opt="direct" aria-pressed="${state.direct}">${t('Direct line only')}</button>
+          <span class="tl-line"></span>
         </span>
       </div>
       <label class="tl-range"><span class="sr-only">${t('Jump to year')}</span><input type="range" min="${start}" max="${end}" step="1" value="${start}"></label>
     </div>
     <div class="tl-wrap">
-      <div class="tl-photos" aria-label="${t('Photos')}"><div class="tl-photo-stage"></div></div>
+      <div class="tl-photo-wrap"><div class="tl-photos" tabindex="0" aria-label="${t('Photos')}"><div class="tl-photo-stage"></div></div>
+        <span class="tl-more"><button type="button" class="btn btn-small" data-up hidden></button> <button type="button" class="btn btn-small" data-down hidden>${t('Back down')}</button></span></div>
       <div class="tl-scroll" tabindex="0" aria-label="${t('Timeline of events. Scroll or drag sideways to move through time.')}">
         <div class="tl-stage"></div>
       </div>
       <div class="tl-cursor" aria-hidden="true"></div>
     </div>
-    <p class="tree-hint muted">${t('Scroll or drag to move through time (Shift + scroll: up and down). Quiet years are squeezed: the axis is dashed there.')}
+    <p class="tree-hint muted">${t('Scroll or drag to move through time (Shift + scroll: up and down, also in the photos). Quiet years are squeezed: the axis is dashed there.')}
       ${t('Bold = your direct line, marriages and big moves · ✓ checked in the records · ≈ estimated photo date · dashed photo = undated.')}</p>
   </section>`);
 
@@ -99,9 +103,22 @@ export function renderTimeline(app, params) {
   let shown = new Map();       // chunk number → its elements in the page
   let fillChunks = () => {};
 
+  // whose direct line is shown, beside its chip while that is on
+  function drawLine() {
+    const box = app.querySelector('.tl-line'), who = Hs.lineChoice();
+    box.innerHTML = state.direct ? String(personPick(D.displayName(D.person(who)))) : '';
+    if (state.direct) bindPersonPick(box, { chosen: who, choose: (id) => { Hs.chooseLine(id); drawLine(); draw(centerYear()); } });
+  }
+
+  let aboveAt = () => 0;       // how many of them start above a height
+  let rise = 0;                // how far up through the photos the strip is, in px
+  let reach = 0;               // the height up to which the photos are in the page
+  let pileAt = () => 0;        // how high they are piled between two places
   function draw(centerYear) {
-    const evs = allEvents.filter((e) => state.cats.has(e.cat) && (!state.direct || e.direct));
-    const phs = allPhotos.filter((p) => (state.undated || p.estimated !== 'lifetime') && (!state.direct || p.direct));
+    const line = state.direct ? Hs.straightLine(Hs.lineChoice()) : null;
+    const inLine = (x) => !line || x.people.some((id) => line.has(id));
+    const evs = allEvents.filter((e) => state.cats.has(e.cat) && inLine(e));
+    const phs = allPhotos.filter((p) => (state.undated || p.estimated !== 'lifetime') && inLine(p));
     scale = Hs.makeTimeScale([...evs.map((e) => e.yf), ...phs.map((p) => p.yf)], { start, end, base: 42 * state.zoom });
     const X = (yf) => scale.x(yf) + PAD;
     const width = scale.total + PAD * 2;
@@ -179,6 +196,9 @@ export function renderTimeline(app, params) {
       for (const b of binsOf(best.l, best.r)) (bins.get(b) || bins.set(b, []).get(b)).push(placed.length);
       placed.push({ ...best, p: it.p, cx });
     }
+    const pile = Math.max(0, ...placed.map((q) => q.y + q.s)) + 14;
+    pileAt = (lo, hi) => Math.max(0, ...placed.filter((q) => q.r > lo && q.l < hi).map((q) => q.y + q.s)) + 14;
+    aboveAt = (lo, hi, top) => placed.filter((q) => q.r > lo && q.l < hi && q.y + q.s * 0.6 > top).length;
     photoList = [...placed].sort((a, b) => a.p.yf - b.p.yf);
     const listIndex = new Map(photoList.map((q, i) => [q, i]));
 
@@ -228,6 +248,8 @@ export function renderTimeline(app, params) {
     const marksHtml = (list) => html`${list.map((e) => html`<line class="mark cat-${e.cat}" x1="${X(e.yf)}" x2="${X(e.yf)}" y1="-6" y2="0"/>`)}`;
 
     photoStage.style.width = `${width}px`;
+    photoStage.style.height = `${Math.max(bandH, pile)}px`;
+    reach = 0;
     photoStage.innerHTML = '<div class="tl-layer tl-stems"></div><div class="tl-layer tl-phs"></div>';
     stage.style.width = `${width}px`;
     stage.innerHTML = String(html`
@@ -240,10 +262,15 @@ export function renderTimeline(app, params) {
     const layers = { stems: photoStage.querySelector('.tl-stems'), phs: photoStage.querySelector('.tl-phs'), evs: stage.querySelector('.tl-evs'), mk: stage.querySelector('.tl-marks') };
     const SVGNS = 'http://www.w3.org/2000/svg';
     shown = new Map();
-    // in crowded years photos are stacked far above the strip, where nobody can get to see them: only their
-    // stems are drawn (40: a shadow, and a strip that grew too little to be laid out again)
-    const inStrip = (q) => q.y < bandH + 40;
+    // in crowded years photos are stacked far above the strip: they come into the page as it moves up to them
+    const inStrip = (q) => q.y < reach;
+    const more = () => {
+      if (photoBox.clientHeight + rise + 40 <= reach) return;
+      reach = photoBox.clientHeight + rise + 40 + (rise ? bandH : 0);
+      for (const [c, els] of shown) els[1].innerHTML = String(photosHtml(chunks.get(c).ph.filter(inStrip)));
+    };
     fillChunks = (lo, hi, top, height) => {
+      more();
       const c0 = Math.floor(lo / CHUNK), c1 = Math.floor(hi / CHUNK);
       for (const [c, els] of shown) if (c < c0 - 1 || c > c1 + 1) { for (const el of els) el.remove(); shown.delete(c); }
       for (let c = c0; c <= c1; c++) {
@@ -278,6 +305,13 @@ export function renderTimeline(app, params) {
     const { scrollLeft: left, scrollTop: top, clientWidth: w, clientHeight: h } = scroller;
     const y = Math.floor(centerYear());
     photoBox.scrollLeft = left;
+    // up through the photos no further than they are piled here
+    const low = pileAt(left, left + w), band = photoBox.clientHeight;
+    rise = Math.max(0, Math.min(rise, low - band));
+    photoBox.scrollTop = photoBox.scrollHeight - band - rise;
+    const above = aboveAt(left, left + w, band + rise), up = app.querySelector('[data-up]');
+    up.hidden = !above; if (above) up.textContent = `↑ ${tn(above, '{n} more photo above', '{n} more photos above')}`;
+    app.querySelector('[data-down]').hidden = rise < 5;
     fillChunks(left - w / 2, left + 1.5 * w, top, h);
     yearEl.textContent = String(y);
     eraEl.textContent = Hs.worldHistory().filter((h) => h.to && h.from <= y && y <= h.to).map((h) => h.title).join(' · ');
@@ -297,13 +331,35 @@ export function renderTimeline(app, params) {
     scroller.scrollLeft += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
   };
   scroller.addEventListener('wheel', onWheel, { passive: false });
-  photoBox.addEventListener('wheel', onWheel, { passive: false });
+  const move2 = (up) => { rise = Math.max(0, rise + up); sync(); };
+  photoBox.addEventListener('wheel', (e) => {
+    if (!e.shiftKey || e.ctrlKey) return onWheel(e);
+    e.preventDefault(); move2(-(e.deltaY || e.deltaX));
+  }, { passive: false });
+  const glide = (to) => {   // the button: smoothly, so it is seen where the photos went
+    const from = rise, t0 = performance.now(), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const step = (now) => { const k = calm ? 1 : Math.min(1, (now - t0) / 250); rise = Math.max(0, from + (to - from) * k * (2 - k)); sync(); if (k < 1 && photoBox.isConnected) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  };
+  app.querySelector('[data-up]').addEventListener('click', () => glide(rise + photoBox.clientHeight * 0.8));
+  app.querySelector('[data-down]').addEventListener('click', () => glide(0));
+  photoBox.addEventListener('keydown', (e) => {
+    const by = { ArrowUp: [0, 80], ArrowDown: [0, -80], ArrowLeft: [-80, 0], ArrowRight: [80, 0] }[e.key];
+    if (!by || e.target !== photoBox) return;
+    e.preventDefault(); scroller.scrollLeft += by[0]; if (by[1]) move2(by[1]);
+  });
+  // a photo reached with the Tab key scrolls the strip by itself: go along
+  photoBox.addEventListener('focusin', (e) => {
+    if (e.target === photoBox) return;
+    rise = Math.max(0, photoBox.scrollHeight - photoBox.clientHeight - photoBox.scrollTop);
+    if (Math.abs(photoBox.scrollLeft - scroller.scrollLeft) > 1) scroller.scrollLeft = photoBox.scrollLeft; else sync();
+  });
 
   // drag to move with a mouse (touch scrolls natively); the photo strip follows
   let drag = null, dragged = false;
   const down = (e) => {
     if (e.button !== 0) return;
-    drag = { x: e.clientX, y: e.clientY, l: scroller.scrollLeft, t: scroller.scrollTop, el: e.currentTarget, touch: e.pointerType !== 'mouse' }; dragged = false;
+    drag = { x: e.clientX, y: e.clientY, l: scroller.scrollLeft, t: scroller.scrollTop, r: rise, el: e.currentTarget, touch: e.pointerType !== 'mouse' }; dragged = false;
   };
   const move = (e) => {
     if (!drag) return;
@@ -313,6 +369,7 @@ export function renderTimeline(app, params) {
     if (!dragged) { dragged = true; drag.el.setPointerCapture(e.pointerId); drag.el.classList.add('dragging'); }
     scroller.scrollLeft = drag.l - dx;
     if (drag.el === scroller) scroller.scrollTop = drag.t - dy;
+    else if (Math.abs(dy) > 5) { rise = Math.max(0, drag.r + dy); sync(); }
   };
   const up = () => { if (drag) drag.el.classList.remove('dragging'); drag = null; setTimeout(() => { dragged = false; }, 0); };
   for (const el of [scroller, photoBox]) {
@@ -337,6 +394,7 @@ export function renderTimeline(app, params) {
     b.setAttribute('aria-pressed', String(on));
     if (b.dataset.cat) { if (on) state.cats.add(b.dataset.cat); else state.cats.delete(b.dataset.cat); }
     else state[b.dataset.opt] = on;
+    if (b.dataset.opt === 'direct') drawLine();
     save();
     draw(centerYear());
   }));
@@ -353,6 +411,7 @@ export function renderTimeline(app, params) {
     else if (e.key === '-') zoom(1 / 1.5);
   });
 
+  drawLine();
   const y0 = Number(params?.get('y'));
   // without a year asked for: where the family has the most to show, not at the first lone baptism
   draw(y0 >= start && y0 <= end ? y0 : busiestYear(years));
