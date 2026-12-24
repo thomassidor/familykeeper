@@ -230,7 +230,7 @@ export const researcherTools = [
   },
   {
     name: 'browser_visit',
-    description: 'Before you open a page in the browser (when your brief allows a browser): claims the page under the archive\'s limits (this may wait for the next free slot), refuses sites that are off limits, and records the visit, so findings may cite the page. Call it for every page you open or navigate to, then open exactly that address.',
+    description: 'Before you open a page in the browser (when your brief allows a browser): claims the page under the archive\'s limits (this may wait for the next free slot), refuses sites that are off limits, and records the visit, so findings may cite the page. Call it for every page you open or navigate to, wait for its answer, then open exactly that address: never send it together with the step that opens the page, as it may say no.',
     input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, url: { type: 'string', description: 'The address you are about to open.' } }, required: ['task_id', 'url'] },
     async run(db, { task_id, url }) {
       const t = activeTask(db, task_id);

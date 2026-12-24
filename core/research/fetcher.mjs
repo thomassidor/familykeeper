@@ -17,7 +17,7 @@
 import dns from 'node:dns';
 import net from 'node:net';
 import sharp from 'sharp';
-import { sourceForHost, upsertSource, setSourceState, addProposal, logEvent, DEFAULT_POLICY, KNOWN_SOURCES } from './store.mjs';
+import { sourceForHost, upsertSource, setSourceState, addProposal, setProposalPayload, logEvent, DEFAULT_POLICY, KNOWN_SOURCES } from './store.mjs';
 import { fold } from '../text.mjs';
 import { policy } from './policy.mjs';
 import { mediaStore } from '../media-store.mjs';
@@ -115,24 +115,35 @@ function resolveSource(db, url, taskId, { browser = false } = {}) {
   return s;
 }
 
+const DAY = 864e5;
+
 /**
  * Block a source after a refusal. Nothing reaches it until the block ends (checkSource refuses every request), but the
  * tasks go on: what they read elsewhere is still to be recorded, and their other sources still answer.
+ * Six hours, or its rest after a round if that is longer. One that refuses again within a day of the end of its last
+ * block is left alone twice as long as then, up to three days. The owner gets one item about it, however often it refuses.
  */
-function blockSource(db, source, reason, { taskId = null } = {}) {
-  const hours = Math.max(6, (source.policy.cooldownSec || 0) / 3600);
-  const until = new Date(Date.now() + hours * 3600e3).toISOString();
+function blockSource(db, source, reason, { taskId = null, shown = '' } = {}) {
+  const least = Math.max(6, (source.policy.cooldownSec || 0) / 3600);
+  const row = db.raw.prepare("SELECT id, state, title, created_at, payload FROM proposals WHERE kind = 'source-review' AND json_extract(payload, '$.source') = ? AND json_extract(payload, '$.until') IS NOT NULL ORDER BY id DESC LIMIT 1").get(source.id);
+  const last = row && JSON.parse(row.payload), ended = last ? Date.now() - Date.parse(last.until) : Infinity;
+  const was = last?.hours || (last ? Math.max(least, Math.round((Date.parse(last.until) - Date.parse(row.created_at)) / 3600e3) || 0) : 0);
+  // ended < 0: another request of the same time was refused a moment ago, which is the same refusal
+  const hours = ended < 0 ? Math.max(least, was) : ended < DAY ? Math.max(least, Math.min(LONGEST_BLOCK, was * 2)) : least;
+  const until = ended < 0 && Date.parse(last.until) > Date.now() + hours * 3600e3 ? last.until : new Date(Date.now() + hours * 3600e3).toISOString();
   setSourceState(db, source.id, 'blocked', { blockedUntil: until, note: reason });
-  logEvent(db, 'source-blocked', `${source.name} refused requests (${reason}); blocked until ${until.slice(0, 16)} UTC.`, { taskId });
-  addProposal(db, { kind: 'source-review', title: `${source.name} refused requests and is blocked`, payload: { source: source.id, reason, until }, fromTask: taskId });
+  logEvent(db, 'source-blocked', `${source.name} refused requests (${reason}); blocked until ${until.slice(0, 16)} UTC.${shown ? ` Its answer showed: ${shown}` : ''}`, { taskId });
+  const payload = { source: source.id, reason, until, hours, ...(shown ? { shown } : {}) };
+  if (row?.state === 'open') setProposalPayload(db, row.id, payload);
+  else addProposal(db, { kind: 'source-review', title: `${source.name} refused requests and is blocked`, payload, fromTask: taskId });
   return { until };
 }
+const LONGEST_BLOCK = 72;   // hours
 /** What a researcher does when a source is blocked under them. */
 export const AFTER_BLOCK = 'Do not retry it, or reach it another way. First record what you have found so far, then go on with the other sources; when the question needs this one, finish with it as an open question.';
 
 // ---------- the rate limiter ----------
 
-const DAY = 864e5;
 /** An ISO time as "2026-12-20 17:37 UTC". */
 export const utc = (iso) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 
@@ -301,6 +312,14 @@ export function noResults(text) {
   return ![...body.matchAll(/<(td|li)\b[^>]*>([\s\S]*?)(?=<\/?(?:td|li|tr|table|ul|ol)\b|$)/gi)].some((m) => /[\p{L}\p{N}]/u.test(m[2].replace(/<a\b[\s\S]*?<\/a\s*>/gi, m[1].toLowerCase() === 'li' ? ' ' : '$&').replace(/<[^>]*>/g, ' ')));
 }
 
+/** The first words of an answer's results (of the whole page when it has none), to see later what it was. */
+function firstResults(text) {
+  const plain = (s) => s.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+  const body = String(text).replace(/<(script|style|textarea|select|nav|template)\b[\s\S]*?<\/\1\s*>/gi, ' ');
+  const cells = [...body.matchAll(/<(td|li)\b[^>]*>([\s\S]*?)(?=<\/?(?:td|li|tr|table|ul|ol)\b|$)/gi)].map((m) => plain(m[2])).filter(Boolean);
+  return (cells.length ? cells.slice(0, 15).join(' | ') : plain(body)).slice(0, 240);
+}
+
 /** What a search's answer should show and does not ([] when it does, or there is no rule). */
 export function resultMismatch(rc, url, text) {
   if (!rc?.params?.length || !text) return [];
@@ -330,8 +349,8 @@ function checkResult(db, source, task, url, text) {
   if (!task) throw Object.assign(new ToolError(`${source.name}: its answer does not show what was searched (${missing.join(', ')}), so it says nothing for or against a finding.`), { silent: true });
   if (noResults(text)) return;
   const reason = `its results do not show what was searched (${missing.join(', ')}): likely made-up data after too many searches`;
-  const b = blockSource(db, source, reason, { taskId: task?.id });
-  throw new ToolError(`${source.name}: ${reason}. Nothing from this answer may be used. The source is blocked until ${utc(b.until)}. ${AFTER_BLOCK}`, { blocked: true });
+  const shown = firstResults(text), b = blockSource(db, source, reason, { taskId: task?.id, shown });
+  throw new ToolError(`${source.name}: ${reason}. It showed "${shown}". Nothing from this answer may be used. The source is blocked until ${utc(b.until)}. ${AFTER_BLOCK}`, { blocked: true });
 }
 
 /** A refusal (429, 403, 503 with Retry-After, "too many requests", a CAPTCHA): block the source. */

@@ -152,6 +152,29 @@ test('an empty results page blocks nothing; made-up results still do, but never 
   const r = await callTool(other.db, 'fetch_page', { task_id: other.id, url: decoy });
   assert.ok(r.isError && !r.stop);
   assert.match(r.text, /likely made-up data[\s\S]*go on with the other sources/);
+  assert.match(r.text, /It showed "Nowhere"/);
   assert.equal(S.getSource(other.db, 'geneteka').state, 'blocked');
   other.db.close();
+});
+
+test('a site that refuses again soon after its break is left alone longer, and the owner has one item about it', async () => {
+  const { db, id } = await task('geneteka');
+  const decoy = `${base}/decoy?search_lastname=Example`;
+  const items = () => S.listProposals(db, 'open').filter((p) => p.kind === 'source-review' && p.payload.until);
+  // the break ends (hoursAgo), and the next request is refused too
+  const again = async (hoursAgo = 1) => {
+    const [p] = items(), until = new Date(Date.now() - hoursAgo * 3600e3).toISOString();
+    if (p) { S.setProposalPayload(db, p.id, { ...p.payload, until }); S.setSourceState(db, 'geneteka', 'blocked', { blockedUntil: until }); }
+    const r = await callTool(db, 'fetch_page', { task_id: id, url: decoy });
+    assert.match(r.text, /likely made-up data/);
+    assert.equal(items().length, 1);
+    const left = (Date.parse(S.getSource(db, 'geneteka').blocked_until) - Date.now()) / 3600e3;
+    assert.ok(Math.abs(left - items()[0].payload.hours) < 0.1);
+    return items()[0].payload.hours;
+  };
+  const hours = [];
+  for (let i = 0; i < 6; i++) hours.push(await again());
+  assert.deepEqual(hours, [6, 12, 24, 48, 72, 72]);
+  assert.equal(await again(30), 6, 'after a day without a refusal it starts over');
+  db.close();
 });

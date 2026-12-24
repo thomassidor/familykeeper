@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.20.13 (2026-12-24)
+
+- **An archive that keeps refusing gets longer breaks.** Before, it was asked again after six hours, however often it had refused. Now each new refusal soon after a break
+  doubles the next one, up to three days, and you get one item about it instead of one each time.
+- **A researcher waits for the go-ahead before opening a page in the browser.** Some asked and opened the page in one step, so a page past an archive's daily limit opened
+  before the "no" had arrived.
+- **You can see why an answer was taken for made-up data.** The log keeps the first words of what the archive showed.
+
 ## 0.20.12 (2026-12-24)
 
 - **The planner isn't asked after every round where the same questions can be looked up.** It can now name a site that isn't among the archives, by its address. Before, that
