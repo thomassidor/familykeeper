@@ -63,6 +63,20 @@ test('the planner says which archive a lead needs, when the lead names none', as
   db.close();
 });
 
+test('a lead can need a site that is not among the archives, by its address', async () => {
+  const db = demo();
+  S.upsertLead(db, 'branch', { id: 'd', title: 'Does the entry on page 101 say Milton?', state: 'ready', priority: 2, people: ['I2'], where: 'page 101' });
+  assert.match(tidyBrief(db).text, /name no archive[^\n]*give its address[^\n]*\n\{"lead":"d"/);
+  const r = applyPlan(db, null, { archives: [{ lead: 'd', where: 'Harbour Books' }] }, { tidy: true });
+  assert.match(r.rejected.join(), /none of the archives listed \(for another site, give its address/);
+  assert.deepEqual(applyPlan(db, null, { archives: [{ lead: 'd', where: 'Harbour Books (books.example.net), registers 1870' }] }, { tidy: true }).placed, ['d']);
+  assert.deepEqual(S.leadNeeds(db, 'd'), { ids: [], by: 'elsewhere' });
+  assert.doesNotMatch(tidyBrief(db).text, /name no archive/, 'it is not asked for again');
+  db.close();
+  for (const x of ['see example.org', 'www.example.co.uk, vol. 2', '(example.com)']) assert.ok(S.givesAddress(x), x);
+  for (const x of ['', 'page 101', 'scan.pdf and 12-3.jpg', 'St.Mary, vol.2', 'f.eks. here', 'me@example.org']) assert.ok(!S.givesAddress(x), x);
+});
+
 test('a session that read the tools before an update gives the archives as lead states', async () => {
   const db = demo();
   S.upsertSource(db, { id: 'other', name: 'Harbour archive', url: 'https://harbour.example.org/', domains: ['harbour.example.org'], state: 'ok' });

@@ -99,14 +99,16 @@ export const getArea = (db, id) => rowToArea(R(db).prepare('SELECT * FROM resear
 
 /**
  * The registered sources a lead needs, as far as it says: { ids, by }. by 'named': its title, where or how names them
- * (kept in lead_sources); else 'why': its reason does (a title cut short leaves the archive there); else 'earlier':
- * those the research it follows from used most, a guess; else null.
+ * (kept in lead_sources); else 'elsewhere': it gives the address of a site that is not registered (no ids); else 'why':
+ * its reason does (a title cut short leaves the archive there); else 'earlier': those the research it follows from
+ * used most, a guess; else null.
  */
 export function leadNeeds(db, leadId) {
   const named = R(db).prepare('SELECT source_id FROM lead_sources WHERE lead_id = ?').all(leadId).map((r) => r.source_id);
   if (named.length) return { ids: named, by: 'named' };
   const lead = getLead(db, leadId);
   if (!lead) return { ids: [], by: null };
+  if (givesAddress(lead.where)) return { ids: [], by: 'elsewhere' };
   const why = sourcesNamed(db, lead.why || '');
   if (why.length) return { ids: why, by: 'why' };
   const used = lead.from ? R(db).prepare(`SELECT r.source_id id, COUNT(*) n FROM source_requests r JOIN research_tasks t ON t.id = r.task_id JOIN sources s ON s.id = r.source_id
@@ -185,7 +187,10 @@ export function deleteLead(db, id) {
   R(db).prepare('DELETE FROM research_leads WHERE id = ?').run(id);
 }
 
-/** Which registered sources a lead's text names (domains and known names). */
+/** Does a text give a site's address (example.org)? A file's name (scan.pdf) or "St.Mary" is not one. */
+export const givesAddress = (text) => (String(text || '').match(/(?<![\w.@-])(?:[a-z0-9-]+\.)*[a-z0-9-]{2,}\.[a-z]{2,24}(?![\w-])/g) || [])
+  .some((x) => !/\.(pdf|jpe?g|png|tiff?|gif|webp|txt|html?|docx?|xlsx?|csv|json)$/.test(x));
+
 /** The registered sources a text names, by name, address or a word of their own: ids. */
 export function sourcesNamed(db, text) {
   const t = String(text).toLowerCase();

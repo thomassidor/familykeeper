@@ -570,7 +570,7 @@ const PLAN_TOOL = {
     priorities: { type: 'array', description: 'Leads whose priority should change.', items: { type: 'object', properties: {
       lead: { type: 'string' }, priority: { type: 'integer', enum: [1, 2, 3], description: '1 is taken first.' } }, required: ['lead', 'priority'] } },
     archives: { type: 'array', description: 'For the leads listed as naming no archive: where the record is that answers them.', items: { type: 'object', properties: {
-      lead: { type: 'string' }, where: { type: 'string', description: 'The archive or site by its name from the list of archives, and the record series, parish or page when the lead gives them.' } }, required: ['lead', 'where'] } },
+      lead: { type: 'string' }, where: { type: 'string', description: 'The archive or site by its name from the list of archives, or the address (example.org) of a site that is not on it, and the record series, parish or page when the lead gives them.' } }, required: ['lead', 'where'] } },
     questions: { type: 'array', items: { type: 'object', properties: { question: { type: 'string', description: 'The one thing you ask, in a plain sentence.' }, only: ONLY_SCHEMA, steps: STEPS_SCHEMA, why: { type: 'string' } }, required: ['question', 'only'] } },
   } },
 };
@@ -623,10 +623,10 @@ const UNNAMED = 40;   // leads without an archive in one brief: the next one has
 /** The part of a planner's brief about the leads that name no archive (none: no lines). A round can only guess whether it can take them. */
 function unnamedLeads(db) {
   const all = S.listLeads(db).filter((l) => l.state === 'ready' || l.state === 'waiting').map((l) => [l, S.leadNeeds(db, l.id)])
-    .filter(([, n]) => n.by !== 'named' && n.by !== 'why').sort(([a], [b]) => a.priority - b.priority).slice(0, UNNAMED);
+    .filter(([, n]) => !['named', 'why', 'elsewhere'].includes(n.by)).sort(([a], [b]) => a.priority - b.priority).slice(0, UNNAMED);
   if (!all.length) return [];
   const sources = S.listSources(db).filter((s) => s.access !== 'forbidden' && s.state !== 'new'), nameOf = new Map(sources.map((s) => [s.id, s.name]));
-  return ['### Leads that name no archive (say in archives where each one\'s record is; leave out those you cannot tell. usedBefore is what the research it follows from used, which may be another archive than the one it needs)',
+  return ['### Leads that name no archive (say in archives where each one\'s record is; for a site that is not among the archives, give its address, like example.org; leave out those you cannot tell. usedBefore is what the research it follows from used, which may be another archive than the one it needs)',
     ...all.map(([l, n]) => JSON.stringify({ lead: l.id, title: l.title, state: l.state, ...(l.why && l.why !== l.title ? { why: String(l.why).replace(/\s+/g, ' ').slice(0, 500) } : {}), ...(l.where ? { where: l.where } : {}), ...(n.ids.length ? { usedBefore: n.ids.map((id) => nameOf.get(id) || id) } : {}) })), '',
     `### The archives: ${sources.map((s) => `${s.name} (${s.domains[0] || s.id})`).join('; ')}`, ''];
 }
@@ -786,7 +786,7 @@ export function applyPlan(db, round, input, { by = 'planner', model = null, usag
   const placed = [];
   for (const x of list(input.archives)) {
     const l = leads.get(x.lead), where = String(x.where || '').replace(/\s+/g, ' ').trim().slice(0, 500);
-    const why = !l ? 'no such lead' : !OPEN.has(l.state) || gone.has(l.id) ? 'it is not open' : S.leadNeeds(db, l.id).by === 'named' ? 'it names one already' : !S.sourcesNamed(db, where).length ? `"${where.slice(0, 60)}" is none of the archives listed` : null;
+    const why = !l ? 'no such lead' : !OPEN.has(l.state) || gone.has(l.id) ? 'it is not open' : S.leadNeeds(db, l.id).by === 'named' ? 'it names one already' : !S.sourcesNamed(db, where).length && !S.givesAddress(where) ? `"${where.slice(0, 60)}" is none of the archives listed (for another site, give its address, like example.org)` : null;
     if (why) { rejected.push(`archive of ${x.lead}: ${why}`); continue; }
     S.addLeadWhere(db, l.id, where);
     placed.push(l.id);
