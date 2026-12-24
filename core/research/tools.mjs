@@ -15,7 +15,7 @@ import { checkChange, relativeLike } from '../tree-edit.mjs';
 import { PLAN_INPUT, PLAN_FIELDS, relativeName, missingIn, subjectOf } from './review.mjs';
 import { agentProblems } from './agents.mjs';
 import { findPages, pageLine } from './pages.mjs';
-import { ONLY_SCHEMA, STEPS_SCHEMA, checkQuestion, answerFor } from './questions.mjs';
+import { ONLY_SCHEMA, STEPS_SCHEMA, CHANGE_FORMS, checkQuestion, answerFor } from './questions.mjs';
 import { recordReportedUsage } from './usage.mjs';
 import { SET_STATES, AREA_KINDS, AREA_STATES, planText, leadText, saveLead, saveArea, whenTaken } from './leads.mjs';
 
@@ -709,7 +709,7 @@ const driverTools = [
     input: { type: 'object', properties: { round_id: { type: 'integer', description: 'The round you planned after (not with tidy).' }, tidy: { type: 'boolean', description: 'true: the answer to plan_round with tidy (merges, priorities and lead states).' }, ...PLAN_INPUT.properties } },
     async run(db, { round_id = null, tidy = false, leadStates = [], newLeads = [], questions = [], merges = [], priorities = [], archives = [], sameQuestions = [], treeNotes = [], asks = [] }, ctx = {}) {
       const input = { leadStates, newLeads, questions, merges, priorities, archives, sameQuestions, treeNotes, asks };
-      const did = (p) => `${p.merged.length ? `\n${p.merged.length} lead(s) merged into another: ${p.merged.join(', ')}.` : ''}${p.ranked.length ? `\nA new priority for ${p.ranked.length} lead(s).` : ''}${p.sameQuestions?.length ? `\n${p.sameQuestions.length} question(s) taken off the owner's list, as another asks the same.` : ''}${p.placed?.length ? `\nThe archive is noted on ${p.placed.length} lead(s).` : ''}${p.rejected.length ? `\nSet aside: ${p.rejected.join('; ')}.` : ''}`;
+      const did = (p) => `${p.merged.length ? `\n${p.merged.length} lead(s) merged into another: ${p.merged.join(', ')}.` : ''}${p.ranked.length ? `\nA new priority for ${p.ranked.length} lead(s).` : ''}${p.sameQuestions?.length ? `\n${p.sameQuestions.length} question(s) taken off the owner's list, as another asks the same.` : ''}${p.placed?.length ? `\nThe archive is noted on ${p.placed.length} lead(s).` : ''}${p.rejected.length ? `\nSet aside: ${p.rejected.join('; ')}. What only had the wrong form you may send once more, put right, and nothing else.` : ''}`;
       if (tidy === true) {
         const { applyPlan } = await import('./review.mjs');
         const p = applyPlan(db, null, input, { by: actorOf(ctx), tidy: true });
@@ -813,7 +813,7 @@ const changeTools = [
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     input: { type: 'object', properties: {
       person_id: { type: 'string', description: 'The tree id of the person who changes, or whose relative is added.' },
-      change: { type: 'object', description: 'One of: { fields: { birthDate, birthPlace, deathDate, deathPlace, given, surname, marriedSurname, sex, occupation, … } }; { spouse: "<id>" or { given, surname, sex, birthDate, … }, marriage: { date, place } }; { relative: { as: "parent" or "child", person: "<id>" or { given, surname, sex, birthDate, birthPlace, deathDate, deathPlace, occupation } } }. family: "new", or the id of the family they join, when that is known; otherwise the owner is asked. Dates as 1871-03-02, 1871 or "about 1870".' },
+      change: { type: 'object', description: `${CHANGE_FORMS} family: "new", or the id of the family they join, when that is known; otherwise the owner is asked.` },
       why: { type: 'string', description: 'What it rests on, in a sentence or two, for the owner.' },
       finding: { type: 'string', description: 'The id of the research finding that supports it, if any: its record is then shown beside the change.' } }, required: ['person_id', 'change'] },
     run(db, { person_id, change, why = null, finding = null }, ctx = {}) {

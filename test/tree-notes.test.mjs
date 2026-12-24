@@ -97,3 +97,19 @@ test('a lead that only waits for the owner becomes a question they can answer, a
   assert.deepEqual(['one', 'two', 'three'].map((id) => S.getLead(db, id).state), ['ready', 'blocked', 'needs-human']);
   db.close();
 });
+
+test('a note can need several corrections, and the planner is told what form they have', () => {
+  const { db, free, open } = setup(), e = free[4];
+  assert.match(tidyBrief(db).text, /an object and never text[\s\S]*fields: \{ birthDate[\s\S]*as: "parent" or "child"/);
+  const r = sortNotes(db, [
+    { note: 'made-up#2', is: 'correction', person: e, change: 'another nickname' },
+    { note: 'made-up#2', is: 'correction', person: e, change: { fields: { nickname: 'Bo' } } },
+    { note: 'made-up#2', is: 'correction', person: e, change: { relative: { as: 'child', person: { given: 'Tilda', surname: 'Quill', sex: 'F' } } } },
+    { note: 'made-up#2', is: 'explains' }]);
+  assert.deepEqual([r.sorted, r.proposals.length, r.rejected.length], [1, 2, 2]);
+  O.decide(db, r.proposals[0], true, { by: 'user:1' }); sortNotes(db, []);
+  assert.ok(open().includes('made-up#2'), 'the second correction still waits');
+  O.decide(db, r.proposals[1], false, { by: 'user:1' });
+  assert.ok(!open().includes('made-up#2'));
+  db.close();
+});

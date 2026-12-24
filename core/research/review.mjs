@@ -28,7 +28,7 @@ import { shortTitle, similarText, fold } from '../text.mjs';
 import { treeJson } from '../materialize.mjs';
 import { policy } from './policy.mjs';
 import { applyChanges } from '../imports.mjs';
-import { ONLY_SCHEMA, STEPS_SCHEMA, NOTE_KINDS, checkQuestion } from './questions.mjs';
+import { ONLY_SCHEMA, STEPS_SCHEMA, NOTE_KINDS, CHANGE_FORMS, checkQuestion } from './questions.mjs';
 import { fetchForTask, htmlToText, scriptDataText, imageAddress, cropImage, ToolError } from './fetcher.mjs';
 import * as S from './store.mjs';
 import * as O from './orchestrator.mjs';
@@ -579,7 +579,7 @@ const PLAN_TOOL = {
     treeNotes: { type: 'array', description: 'What each of the notes about the tree listed as not sorted yet is, so that somebody can answer it.', items: { type: 'object', properties: {
       note: { type: 'string', description: 'The id of the note.' }, is: { type: 'string', enum: NOTE_KINDS },
       people: { type: 'array', items: { type: 'string' }, description: 'With same-person: the two tree ids.' },
-      person: { type: 'string', description: 'With correction: the tree id of the person to correct.' }, change: { type: 'object', description: 'With correction: { fields: { birthDate, birthPlace, deathDate, deathPlace, given, surname, marriedSurname, sex, occupation } }, only what the note itself gives from a record.' },
+      person: { type: 'string', description: 'With correction: the tree id of the person to correct.' }, change: { type: 'object', description: `With correction: an object, only what the note itself gives from a record. ${CHANGE_FORMS}` },
       area: { type: 'string', description: 'With lead: an area id from the plan.' }, title: { type: 'string', description: 'With lead: what to find out.' }, where: { type: 'string', description: 'With lead: the archive by its name, and the record series.' },
       why: { type: 'string', description: 'For the family: what it rests on, in one or two plain sentences.' } }, required: ['note', 'is'] } },
     asks: { type: 'array', description: 'For the leads listed as waiting for the owner without a question: what they are asked to do.', items: { type: 'object', properties: {
@@ -670,7 +670,7 @@ function deadEnds(db) {
   const facts = (id) => { const f = personFacts(tree, id); return f && { id, name: f.name, born: f.born, died: f.died, parents: f.parents, partners: f.partners }; };
   const notes = treeNotes(db, { tree }).filter((n) => !n.sorted), leads = unasked(db);
   return [
-    ...(notes.length ? [`### Notes about the tree, not sorted yet (say in treeNotes what each is. same-person: two of its people may be one person; the family is asked. correction: a record it cites shows that a date, place or name in the tree is wrong; give the change, only what the note itself says. lead: something looks wrong but the note does not settle it, and records can. explains: it explains the records and asks for nothing. solved: the tree says it right by now)${notes.length > NOTES ? `, the first ${NOTES} of ${notes.length}` : ''}`,
+    ...(notes.length ? [`### Notes about the tree, not sorted yet (say in treeNotes what each is. same-person: two of its people may be one person; the family is asked. correction: a record it cites shows that a date, place or name in the tree is wrong; give the tree id of the person and the change, an object and never text, only what the note itself says. ${CHANGE_FORMS} A note that needs several changes is given once for each. No change takes a parent or a partner away: make that a lead. lead: something looks wrong but the note does not settle it, and records can. explains: it explains the records and asks for nothing. solved: the tree says it right by now)${notes.length > NOTES ? `, the first ${NOTES} of ${notes.length}` : ''}`,
       ...notes.slice(0, NOTES).map((n) => JSON.stringify({ note: n.id, text: short(n.note, 1500), people: n.ids.slice(0, 6).map(facts) })), ''] : []),
     ...(leads.length ? [`### Leads that wait for the owner, who cannot tell what to do (for each, one of: asks, when only the family can do it: one plain question with steps, no foreign or technical word left unexplained, no web page to open; leadStates ready, when a researcher can do it with the archives and tools there are, or can work out the tree corrections it speaks of; leadStates dropped or done, when it no longer matters or was answered)${leads.length > ASKS ? `, the first ${ASKS} of ${leads.length}` : ''}`,
       ...leads.slice(0, ASKS).map((l) => JSON.stringify({ lead: l.id, title: l.title, why: short(l.why, 600), ...(l.how ? { how: short(l.how, 400) } : {}), ...(l.where ? { where: short(l.where, 300) } : {}), ...(l.stateNote ? { note: short(l.stateNote, 300) } : {}) })), ''] : []),

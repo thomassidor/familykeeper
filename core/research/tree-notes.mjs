@@ -70,7 +70,9 @@ export function sortNotes(db, items, { by = 'planner', round = null, fromTask = 
     const n = notes.get(String(x?.note || '')), why = String(x?.why || '').trim() || n?.note;
     const no = (reason) => rejected.push(`note ${x?.note}: ${reason}`);
     if (!n) { no('there is no such note, or it is settled'); continue; }
-    if (n.sorted || marks.has(n.id)) { no('it is sorted already'); continue; }
+    // one note can need several corrections: a death to add, and a name to put right
+    const again = x.is === 'correction' && marks.get(n.id)?.sorted.as === 'correction' ? marks.get(n.id).sorted : null;
+    if (n.sorted || (marks.has(n.id) && !again)) { no('it is sorted already'); continue; }
     const done = (more = {}) => marks.set(n.id, { sorted: { as: x.is, at: now(), by, ...more }, ...(x.is === 'solved' ? { resolved: why === n.note ? 'Settled since.' : why } : {}) });
     if (x.is === 'explains' || x.is === 'solved') done();
     else if (x.is === 'same-person') {
@@ -86,7 +88,8 @@ export function sortNotes(db, items, { by = 'planner', round = null, fromTask = 
       if (!tree.people[person]) { no(`there is no person ${x.person}`); continue; }
       try {
         const r = O.proposeChange(db, { person, change: x.change, why, by });
-        proposals.push(r.id); done({ proposal: r.id });
+        proposals.push(r.id);
+        if (again) again.more = [...arr(again.more), r.id]; else done({ proposal: r.id });
       } catch (e) { if (!(e instanceof O.OrchestratorError)) throw e; no(e.message); }
     } else if (x.is === 'lead') {
       const title = String(x.title || '').replace(/\s+/g, ' ').trim().slice(0, 300), people = n.ids;
@@ -107,7 +110,7 @@ export function settleNotes(db, { by = 'crosscheck' } = {}) {
   const marks = new Map();
   for (const n of treeNotes(db).filter((x) => x.sorted?.proposal || x.sorted?.lead)) {
     const p = n.sorted.proposal ? S.getProposal(db, n.sorted.proposal) : null;
-    if (p?.state === 'open') continue;
+    if ([p, ...arr(n.sorted.more).map((id) => S.getProposal(db, id))].some((q) => q?.state === 'open')) continue;
     const lead = S.getLead(db, n.sorted.lead || (p?.kind === 'new-lead' && p.state === 'approved' ? O.leadIdOf(p) : ''));
     if (lead && !['done', 'dropped'].includes(lead.state)) continue;
     marks.set(n.id, { resolved: p?.kind === 'same-person' && p.state === 'rejected' ? 'They are two different people.' : p?.kind === 'tree-fix' && p.state === 'rejected' ? 'The tree is right as it is.' : 'Settled since.' });
