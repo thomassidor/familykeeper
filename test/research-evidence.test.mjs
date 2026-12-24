@@ -132,6 +132,10 @@ test('a page read only in a browser is not opened again, and nothing is held aga
 test('an empty results page blocks nothing; made-up results still do, but never from the check', async () => {
   assert.ok(noResults(SHELL));
   assert.ok(!noResults(SHELL.replace('<tbody></tbody>', '<tr><td>Nowhere</td></tr>')));
+  // the whole page in one cell, its search form too: the form's words are no result, a row below it is
+  const inCell = (rows) => `<html><body><table><tr><td>Back <form>Area: Person: <input name="search_lastname"> <label>Exact</label></form> Catalogue, <table>${rows}</table></td></tr></table></body></html>`;
+  assert.ok(noResults(inCell('')));
+  assert.ok(!noResults(inCell('<tr><td>Nowhere</td></tr>')));
   assert.ok(!noResults('{"data":[["Nowhere"]]}'), 'data is not a page');
 
   const { db, id, round, call, finding, finish } = await task('geneteka');   // a source whose pack has the rule

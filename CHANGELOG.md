@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.1 (2026-12-24)
+
+- An archive's search page without any results is no longer taken for made-up data when its search form stands in a table. That closed Geneteka for hours after one ordinary search. The Polish pack says how to get its results.
+
 ## 0.27.0 (2026-12-24)
 
 - **The whole site in each of its languages**, not only the menus. Findings, life stories, notes, captions, albums and occupations are shown in the reader's language when there is a translation, and as they were written when there is none. A translated finding or story says so, and shows what was written. Search finds both.

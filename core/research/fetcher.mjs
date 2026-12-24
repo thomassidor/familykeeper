@@ -306,18 +306,21 @@ export async function fetchForTask(db, { taskId = null, forTask = null, url, kin
   return { status: res.status, url: current.href, contentType, body: buf, source: final, loginRequired: PASSWORD.test(text) };
 }
 
+// a cell with fields to fill in is the search form, not a result (some pages stand in one big cell, form and all)
+const isForm = (cell) => /<(input|select|button|label|form)\b/i.test(cell);
+
 /** Is this a web page without any result on it: no table cell or list item with words in it? */
 export function noResults(text) {
   if (!/<(html|body|table|div|form)\b/i.test(text)) return false;   // data, not a page
   const body = String(text).replace(/<(script|style|textarea|select|nav|template)\b[\s\S]*?<\/\1\s*>/gi, ' ');
-  return ![...body.matchAll(/<(td|li)\b[^>]*>([\s\S]*?)(?=<\/?(?:td|li|tr|table|ul|ol)\b|$)/gi)].some((m) => /[\p{L}\p{N}]/u.test(m[2].replace(/<a\b[\s\S]*?<\/a\s*>/gi, m[1].toLowerCase() === 'li' ? ' ' : '$&').replace(/<[^>]*>/g, ' ')));
+  return ![...body.matchAll(/<(td|li)\b[^>]*>([\s\S]*?)(?=<\/?(?:td|li|tr|table|ul|ol)\b|$)/gi)].some((m) => !isForm(m[2]) && /[\p{L}\p{N}]/u.test(m[2].replace(/<a\b[\s\S]*?<\/a\s*>/gi, m[1].toLowerCase() === 'li' ? ' ' : '$&').replace(/<[^>]*>/g, ' ')));
 }
 
 /** The first words of an answer's results (of the whole page when it has none), to see later what it was. */
 function firstResults(text) {
   const plain = (s) => s.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
   const body = String(text).replace(/<(script|style|textarea|select|nav|template)\b[\s\S]*?<\/\1\s*>/gi, ' ');
-  const cells = [...body.matchAll(/<(td|li)\b[^>]*>([\s\S]*?)(?=<\/?(?:td|li|tr|table|ul|ol)\b|$)/gi)].map((m) => plain(m[2])).filter(Boolean);
+  const cells = [...body.matchAll(/<(td|li)\b[^>]*>([\s\S]*?)(?=<\/?(?:td|li|tr|table|ul|ol)\b|$)/gi)].filter((m) => !isForm(m[2])).map((m) => plain(m[2])).filter(Boolean);
   return (cells.length ? cells.slice(0, 15).join(' | ') : plain(body)).slice(0, 240);
 }
 
