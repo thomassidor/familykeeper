@@ -72,6 +72,7 @@ before(async () => {
     }
     if (req.url.startsWith('/scan/')) { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(png); }
     if (req.url === '/refuse') { res.writeHead(429, { 'Content-Type': 'text/plain' }); return res.end('Too Many Requests'); }
+    if (req.url === '/env.js') { res.writeHead(200, { 'Content-Type': 'application/javascript' }); return res.end('window.env = { CAPTCHA_KEY: "x", retry: "too many requests" };'); }
     if (req.url === '/captcha') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<p>Unusual traffic from your network. Please solve the CAPTCHA.</p>'); }
     if (req.url === '/book.pdf') { res.writeHead(200, { 'Content-Type': 'application/pdf' }); return res.end('%PDF-1.7 made up'); }
     if (req.url === '/login') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<main><form><input name="u"><input type="password" name="p"></form></main>'); }
@@ -198,6 +199,8 @@ test('a page that says "too many requests" or shows a CAPTCHA counts as a refusa
   assert.match(login.text, /asks for a password/);
   const form = await callTool(db, 'fetch_page', { task_id: id, url: `${base}/form` });
   assert.ok(!form.isError, 'a page whose scripts mention a CAPTCHA is no refusal');
+  const env = await callTool(db, 'fetch_page', { task_id: id, url: `${base}/env.js`, format: 'source' });
+  assert.ok(!env.isError, 'nor is a script that names one');
   const c = await callTool(db, 'fetch_page', { task_id: id, url: `${base}/captcha` });
   assert.ok(c.isError && !c.stop, 'the task goes on without this archive');
   assert.equal(S.getSource(db, 'demo-archive').state, 'blocked');

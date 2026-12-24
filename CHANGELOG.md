@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.15 (2026-12-24)
+
+- **A word in a site's script no longer closes the site.** A settings file that named a CAPTCHA was taken for a refusal, and the whole site was left alone for six hours. When a
+  page does refuse, the message now gives its words.
+
 ## 0.20.14 (2026-12-24)
 
 - **A wife's record is no longer taken for her husband's.** When the plan had "Parents of Bo, who married Anna", a new suggestion "Parents of Anna, who married Bo" was refused as

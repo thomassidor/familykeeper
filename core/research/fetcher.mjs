@@ -300,7 +300,8 @@ export async function fetchForTask(db, { taskId = null, forTask = null, url, kin
 
   const text = /text|html|json|xml|javascript/.test(contentType) && buf.length < 400000 ? buf.toString('utf8') : '';
   const final = sourceForHost(db, current.hostname) || source;
-  checkRefusal(db, final, task, res.status, res.headers.get('retry-after'), text);
+  // a script or stylesheet names a CAPTCHA in its settings; only a page or data can say that it refuses
+  checkRefusal(db, final, task, res.status, res.headers.get('retry-after'), /javascript|ecmascript|\/css/i.test(contentType) || (/\.(js|mjs|css)$/i.test(current.pathname) && !/html/i.test(contentType)) ? '' : text);
   checkResult(db, final, task, current, text);
   return { status: res.status, url: current.href, contentType, body: buf, source: final, loginRequired: PASSWORD.test(text) };
 }
@@ -357,7 +358,7 @@ function checkResult(db, source, task, url, text) {
 function checkRefusal(db, source, task, status, retryAfter, text) {
   // what the page says, not what its scripts mention (a reCAPTCHA script on a normal page is no refusal)
   if (text) text = text.replace(/<(script|style|noscript|template)\b[\s\S]*?<\/\1\s*>/gi, ' ');
-  const said = text && REFUSAL_TEXT.test(text.slice(0, 20000)) && !/<article|<main/i.test(text.slice(0, 5000));
+  const said = text && !/<article|<main/i.test(text.slice(0, 5000)) && REFUSAL_TEXT.exec(text.slice(0, 20000));
   // a plain 403 may be one page that is not public: the first in an hour refuses only that page
   if (status === 403 && !said) {
     const recent = db.raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE source_id = ? AND status = 403 AND at > ?').get(source.id, new Date(Date.now() - 3600e3).toISOString()).n;
@@ -365,7 +366,7 @@ function checkRefusal(db, source, task, status, retryAfter, text) {
   }
   const refused = status === 429 || status === 403 || (status === 503 && retryAfter) || said;
   if (!refused) return;
-  const reason = status === 429 || status === 403 || status === 503 ? `HTTP ${status}` : 'the page says too many requests or asks for a CAPTCHA';
+  const reason = status === 429 || status === 403 || status === 503 ? `HTTP ${status}` : `the page says “${said[0]}”`;
   const b = blockSource(db, source, reason, { taskId: task?.id });
   throw new ToolError(`${source.name} refused the request (${reason}). It is now blocked until ${utc(b.until)}. ${AFTER_BLOCK}`, { blocked: true });
 }
