@@ -147,8 +147,8 @@ After a round:
 2. **A second reading.** A scan has no text to compare. So another agent sees the image and the person's name, not the finding, and writes down
    what the entry says. When the image is a part of a page, the whole page is kept too, for the year and the parish in its headings.
    Code compares the two, and a difference waits for you with both readings. This is done in rounds with Claude Code, for up to
-   `research.readingsPerRound` (24) findings a round, first those behind tree fixes that wait. Findings that show the same entry share a reading;
-   one that it does not back up is read by itself.
+   `research.readingsPerRound` (24) findings a round, first those behind tree fixes that wait. Findings that show the same entry share a reading,
+   as do those about the people of one household in a census; one that it does not back up is read by itself.
    A scan that could not be fetched, because its archive rested or a day's requests were used up, is noted. The check after this round or a
    later one fetches it by itself, puts it on its finding, and has it read.
    A finding that cites a scan it did not keep gets it the same way.

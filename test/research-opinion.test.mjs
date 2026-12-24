@@ -209,6 +209,20 @@ test('the site and the command line show it', async (t) => {
   assert.match(out, /1 tree fix\(es\) with an opinion wait for you[\s\S]*birthDate 1875-11-24: certain \(2 records and a second reading\)[\s\S]*0 tree fix\(es\) you decided or confirmed/);
 });
 
+test('one reading of a household counts for everybody it names, and only for them', () => {
+  const db = stored('op-household', []);
+  applyChanges(db, [{ path: 'research/images/h.jpg', bytes: Buffer.from('h') }], { actor: 'agent:task-1', action: 'research.import' });
+  db.raw.prepare("INSERT INTO research_rounds (id, status, started_at) VALUES (1, 'done', '2026-01-01')").run();
+  db.raw.prepare("INSERT INTO research_tasks (round_id, group_id, status) VALUES (1, 'one', 'done')").run();
+  const at = (id, entry, more = {}) => ({ ...CENSUS, id, entry, title: `Census: ${entry}`, sources: src(305), images: [{ file: 'images/h.jpg' }], ...more });
+  put(db, 'one', [at('one-f1', 'Amos Hartwell'), at('one-f2', 'Philippa Hartwell'), at('one-f3', 'Silas Hartwell'), at('one-f4', 'Agnes Hartwell', { date: { raw: '1 January 1700', iso: '1700-01-01' } })]);
+  const open = () => queueReadings(db, { round: 1 }).map((r) => [r.finding, r.with.sort()]).sort();
+  assert.deepEqual(open(), [['one-f1', ['one-f2', 'one-f3']], ['one-f4', []]], 'a record of another day is read by itself');
+  recordReading(db, queueReadings(db, { round: 1 })[0].id, { found: true, name: 'Amos Hartwell', event: 'census', date: CENSUS.date, relatives: [{ name: 'Filippa Hartwell', relation: 'wife' }, { name: 'Edith Hartwell', relation: 'daughter' }] });
+  assert.deepEqual(open(), [['one-f3', []], ['one-f4', []]], 'the wife it names is settled; a surname alone settles nobody');
+  db.close();
+});
+
 test('findings that show the same entry share a reading; one it does not back up gets a reader of its own', () => {
   const db = stored('op-shared', []);
   applyChanges(db, ['a', 'b'].map((n) => ({ path: `research/images/${n}.jpg`, bytes: Buffer.from(n) })), { actor: 'agent:task-1', action: 'research.import' });
@@ -217,9 +231,9 @@ test('findings that show the same entry share a reading; one it does not back up
   const images = [{ file: 'images/a.jpg' }], rel = (id, name) => ({ ...CENSUS, id, kind: 'relative', eventType: null, date: null, place: null, title: `His father ${name}`, relative: { name, relation: 'father' }, sources: src(305), images });
   put(db, 'one', [rel('one-f1', 'Amos Hartwell'), { ...SCAN, id: 'one-f2', images }, rel('one-f3', 'Silas Croft'), { ...SCAN, id: 'one-f4', images: [{ file: 'images/b.jpg' }] }, { ...SCAN, id: 'one-f5', entry: 'Edith Pell', images }]);
   const open = () => queueReadings(db, { round: 1 }).map((r) => [r.finding, r.with.sort()]).sort();
-  assert.deepEqual(open(), [['one-f2', ['one-f1', 'one-f3']], ['one-f4', []], ['one-f5', []]], 'the event is read, and an entry of somebody else or another image is not shared');
+  assert.deepEqual(open(), [['one-f2', ['one-f1', 'one-f3', 'one-f5']], ['one-f4', []]], 'the event is read, and another image is not shared');
   recordReading(db, queueReadings(db, { round: 1 }).find((r) => r.finding === 'one-f2').id, { ...ENTRY, relatives: [{ name: 'Amos Hartwell', relation: 'father' }] });
-  assert.deepEqual(open(), [['one-f3', []], ['one-f4', []], ['one-f5', []]], 'the father it names is settled, the other is not');
+  assert.deepEqual(open(), [['one-f3', []], ['one-f4', []], ['one-f5', []]], 'the father it names is settled; the other, and somebody it does not name, are not');
   const row = (id) => db.raw.prepare('SELECT id, status, result FROM research_readings WHERE finding = ?').get(id);
   assert.deepEqual([row('one-f1').status, JSON.parse(row('one-f1').result).agree, JSON.parse(row('one-f1').result).shared], ['done', true, row('one-f2').id]);
   assert.equal(S.listProposals(db, 'open').filter((p) => p.kind === 'check-finding').length, 0, 'nobody is asked about the one that is still to be read');

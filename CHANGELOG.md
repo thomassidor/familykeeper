@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28.5 (2026-12-25)
+
+- **One second reading covers a whole household.** Findings about several people in one census entry, or another record of the same day on the same image, share a reader. It counts for everybody the reading names with a given name and a surname; anybody else gets a reading of their own.
+
 ## 0.28.4 (2026-12-25)
 
 - **When two questions to the family ask the same, the easy one stays.** What somebody can answer from memory, or with what is at home, is no longer taken off the list for a question that asks them to write to an archive or to pay. The planner is shown which kind each question is.

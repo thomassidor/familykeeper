@@ -31,6 +31,7 @@ import { applyChanges } from '../imports.mjs';
 import { ONLY_SCHEMA, STEPS_SCHEMA, NOTE_KINDS, CHANGE_FORMS, checkQuestion } from './questions.mjs';
 import { fetchForTask, htmlToText, scriptDataText, imageAddress, scanPage, cropImage, ToolError } from './fetcher.mjs';
 import { fetchPictures, excerptOf } from './source-images.mjs';
+import { named } from './fact-person.mjs';
 import * as S from './store.mjs';
 import * as O from './orchestrator.mjs';
 import { isAgentActor } from './agents.mjs';
@@ -392,14 +393,16 @@ export function queueReadings(db, { round, saved = [], max = policy(db).readings
   // findings that show the same entry share a reader, who reads it for the one about the event itself: that gives the
   // relatives and their details too. What this does not settle keeps its reading open (recordReading), and is next
   const open = db.raw.prepare("SELECT * FROM research_readings WHERE round_id = ? AND status = 'open' ORDER BY id").all(round).map((r) => ({ ...r, f: findingOf(db, r) }));
-  const groups = new Map();
-  for (const r of open) groups.set(sameEntry(r, r.f), [...(groups.get(sameEntry(r, r.f)) || []), r]);
-  return [...groups.values()].map((list) => { const first = list.find((r) => r.f?.kind === 'event') || list[0]; return { id: first.id, finding: first.finding, earlier: !own.includes(first.group_id), with: list.filter((r) => r !== first).map((r) => r.finding) }; })
+  const groups = [];
+  for (const r of open) { const g = groups.find((list) => list.some((x) => entryOf(x, x.f) === entryOf(r, r.f) || sameRecord(x, x.f, r, r.f))); if (g) g.push(r); else groups.push([r]); }
+  return groups.map((list) => { const first = list.find((r) => r.f?.kind === 'event') || list[0]; return { id: first.id, finding: first.finding, earlier: !own.includes(first.group_id), with: list.filter((r) => r !== first).map((r) => r.finding) }; })
     .sort((a, b) => a.id - b.id);
 }
 
 /** Two readings with the same key read the same entry: one image, for one person, and for the same name when the finding gives one. */
-const sameEntry = (r, f) => JSON.stringify([r.image, r.person, fold(String(f?.entry || ''))]);
+const entryOf = (r, f) => JSON.stringify([r.image, r.person, fold(String(f?.entry || ''))]);
+/** Two readings of one record about different people, such as a household in a census: one image, and the same event on the same day. */
+const sameRecord = (a, f, b, g) => a.image === b.image && Boolean(f?.eventType && f.eventType === g?.eventType && isoOf(f.date) && isoOf(f.date) === isoOf(g.date));
 
 /** A relative's name as a finding gives it: whole (name), or in parts (given and surname). */
 export const relativeName = (rel) => String(rel?.name || '').trim() || [rel?.given, rel?.surname].map((x) => String(x || '').trim()).filter(Boolean).join(' ');
@@ -465,7 +468,7 @@ Answer with record_reading (reading_id ${r.id}):
 - otherDates: every other date the entry gives, each with what it is (a birth with a baptism, a burial
   with a death, a birth date in a marriage entry, …)
 - place: where the event took place (church or parish), as written; residence: where they lived, as written
-- relatives: everyone named with them, with how they relate (father, mother, spouse, godparent, …)
+- relatives: everyone named with them, with how they relate (father, mother, spouse, godparent, …); in a census, the whole household
 - transcription: the entry word for word; notes: what you could not read, in ${pol.language}
 
 Write only what the image shows. Leave out what you cannot read rather than guess.`, image };
@@ -555,6 +558,12 @@ export function recordReading(db, id, reading, { by = 'agent:reader' } = {}) {
   const f = findingOf(db, r);
   const tree = JSON.parse(treeJson(db).json);
   const compare = (y) => compareReading(y, subjectOf(y, tree.people[r.person], tree), reading);
+  // another person's finding on the same record: only when the reading names them, with a given name and a surname
+  const compareOther = (x, y) => {
+    const who = subjectOf(y, tree.people[x.person], tree);
+    const name = [reading.name, ...(reading.relatives || []).map((p) => p?.name)].find((n) => n && named(who, n));
+    return name && reading.found ? compareReading(y, who, { ...reading, name }) : null;
+  };
   const store = (x, y, res, shared = null) => {
     db.raw.prepare("UPDATE research_readings SET status = 'done', reading = ?, result = ?, read_at = ? WHERE id = ?").run(JSON.stringify(reading), JSON.stringify(shared ? { ...res, shared } : res), new Date().toISOString(), x.id);
     if (y) readingToCheck(db, x, y, reading, res);
@@ -566,9 +575,9 @@ export function recordReading(db, id, reading, { by = 'agent:reader' } = {}) {
   if (f) {
     for (const x of readingsOf(db, r.round_id).filter((y) => y.status === 'open')) {
       const y = findingOf(db, x);
-      if (!y || sameEntry(x, y) !== sameEntry(r, f)) continue;
-      const res = compare(y);
-      if (res.agree || res.picture) store(x, y, res, r.id);
+      const own = y && entryOf(x, y) === entryOf(r, f);
+      const res = own ? compare(y) : y && sameRecord(x, y, r, f) ? compareOther(x, y) : null;
+      if (res?.agree || res?.picture) store(x, y, res, r.id);
     }
   }
   if (!readingsOf(db, r.round_id).some((x) => x.status === 'open')) afterRound(db, r.round_id);
