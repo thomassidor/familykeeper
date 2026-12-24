@@ -111,6 +111,10 @@ reader, who did not see the answer, read the same; how many separate records say
 - a person recorded as dead;
 - an empty field, or the same date made more precise.
 
+**Approving many at once.** The tree fixes are listed with what changes, the record's words, its picture and what speaks for or against them, the sure matches first. Tick the
+right ones and approve them together. Those that ask for a choice, are in doubt or have a text to read are answered one at a time. Each is looked at again right before it is
+made: if the tree has changed so that it would do something else than the page showed, it stays on the list.
+
 A partner, a parent, a child, a marriage, or another value than the tree has is never certain. The opinion decides nothing, but one button makes every
 fix that is certain, each judged again right before.
 

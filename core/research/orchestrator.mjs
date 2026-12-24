@@ -12,6 +12,7 @@
 //   unconfirmed(db)       tree fixes and findings an agent decided, until the owner confirms them
 //                         (confirmDecision): an agent's yes is recorded as one, never as the owner's
 //                         or puts them back in the queue (reopenDecision)
+//   decideTogether(db, …) the owner approves the tree fixes they ticked on the list, in one go
 //   decideCertain(db, …)  the owner approves the tree fixes the plain rules are certain of, in one go
 //   tidyDue(db)           is it time for the planner to go through the whole plan?
 //                         (what needs no decision any more, crosscheck.mjs takes off the queue)
@@ -32,6 +33,7 @@ import { daySpend } from './usage.mjs';
 import { isAgentActor } from './agents.mjs';
 import { afterRound, crossChecked } from './crosscheck.mjs';
 import { refreshOpinions } from './opinion.mjs';
+import { queueViews } from './queue.mjs';
 import { pagesFor, pageLine, surnamesFor } from './pages.mjs';
 import { needsTestQuery, testQueries } from './test-query.mjs';
 import { schedulePrompt } from './schedule.mjs';
@@ -875,6 +877,29 @@ export function decideCertain(db, { by, ids = null, dryRun = false } = {}) {
       const r = decide(db, id, true, { by, dryRun, note: dryRun ? null : 'approved with the others the rules are certain of' });
       done.push({ id, title, lines: r.applied?.lines || [] });
     } catch (e) { if (!(e instanceof OrchestratorError)) throw e; left.push({ id, title, why: e.message }); }
+  }
+  return { done, left };
+}
+
+/**
+ * The owner approves, in one go, tree fixes they saw on the list: items [{ id, stamp }], the stamp being that of its view
+ * (queueViews). Each is looked at again right before, as the ones before it change the tree: one that would no longer
+ * do what the page showed, that asks for a choice now, or that the tree refuses, stays in the queue.
+ * Returns { done: [{ id, title, lines }], left: [{ id, title, why }] }.
+ */
+export function decideTogether(db, items, { by }) {
+  if (isAgentActor(by)) throw new OrchestratorError('Only the owner approves tree fixes together, on the admin page.');
+  const done = [], left = [];
+  for (const { id, stamp } of items) {
+    const p = S.getProposal(db, Number(id)), title = p?.title || '';
+    if (p?.kind !== 'tree-fix' || p.state !== 'open') { left.push({ id: Number(id), title, why: 'it is not on the list any more' }); continue; }
+    const tree = JSON.parse(treeJson(db).json);
+    const view = queueViews(db, { vfs: dbVfs(db), people: tree.people, families: tree.families, merged: tree.merged || {}, proposals: [p] }).views[p.id];
+    if (!view.stamp || view.stamp !== stamp) { left.push({ id: p.id, title, why: 'the tree says something else than when the list was shown' }); continue; }
+    try {
+      const r = decide(db, p.id, true, { by, note: 'approved with others on the list' });
+      done.push({ id: p.id, title, lines: r.applied?.lines || [] });
+    } catch (e) { if (!(e instanceof OrchestratorError)) throw e; left.push({ id: p.id, title, why: e.message }); }
   }
   return { done, left };
 }
