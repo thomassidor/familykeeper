@@ -92,7 +92,7 @@ function page({ parts, params }) {
     case 'photos': return { view: 'photos', draw: (v) => v.renderPhotos(app, params) };
     case 'todo': return API.helps() ? { view: 'todo', draw: (v) => v.renderTodo(app), title: t('To do') }
       : { draw: notice(t('Contributors only'), t('The to-do list is for contributors and admins.')) };
-    case 'review': return ['review', 'research', 'tree'].some(API.may) ? { view: 'review', draw: (v) => v.renderReview(app, params, arg), title: t('To review') }
+    case 'review': return API.helps() || ['review', 'research', 'tree'].some(API.may) ? { view: 'review', draw: (v) => v.renderReview(app, params, arg), title: t('To review') }
       : { draw: notice(t('To review'), t('An admin can let you review what the research found.')) };
     case 'whats-new': return { view: 'whatsNew', draw: (v) => v.renderWhatsNew(app, params), title: t("What's new") };
     case 'my-changes': return { view: 'myChanges', draw: (v) => v.renderMyChanges(app), title: t('Your changes') };
@@ -208,11 +208,7 @@ async function renderAdmin(rest, params) {
     const { renderAdminHome } = await import('./views/admin-home.js');
     renderAdminHome(app);
     titled(t('Admin'));
-  } else {
-    const { renderAdminDating } = await import('./views/admin-dating-ai.js');
-    await renderAdminDating(app);
-    titled(`${t('Photo dating')} · ${t('Admin')}`);
-  }
+  } else location.replace('#/admin');   // a page that is gone, such as Photo dating: it is on the overview
 }
 
 /** Reload what the server adds to the data (tags, dates) after an admin change. */
@@ -381,7 +377,7 @@ function languageSwitch() {
   } else Header.hideBuildBadge();
   footerMeta();
   document.getElementById('footer-source').textContent = ` · ${t('Built with familykeeper')}`;
-  if (withServer) { Header.initAccount(); Header.showLivePages({ canEdit: API.helps(), isAdmin: API.isAdmin(), tree: API.may('tree'), research: API.may('research'), review: ['review', 'research', 'tree'].some(API.may) }); D.setMe(API.whoAmI().person); }
+  if (withServer) { Header.initAccount(); Header.showLivePages({ canEdit: API.helps(), isAdmin: API.isAdmin(), tree: API.may('tree'), research: API.may('research'), review: API.helps() || ['review', 'research', 'tree'].some(API.may) }); D.setMe(API.whoAmI().person); }
   addEventListener('hashchange', route);
   route();
   // pictures in research findings open in the lightbox, on any page that shows them

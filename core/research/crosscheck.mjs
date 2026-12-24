@@ -14,6 +14,7 @@
 //   state-already   a lead-state whose lead has that state
 //   tree-has-it     a tree-fix whose whole change the tree has
 //   like-item       a tree-fix that a newer one for the same person says too, with as much or more about them
+//   (and a same-person whose two are one person by now, or were said to be two on Admin → Duplicates)
 //   finding-gone    a check-finding whose finding is no longer stored
 //   reading-agrees  a check-finding whose finding a second reading of its image backs up
 //   no-name-needed  a check-finding only because the page does not name the person, of a context finding
@@ -32,6 +33,8 @@ import { queueViews } from './queue.mjs';
 import { sameName } from '../tree-edit.mjs';
 import * as S from './store.mjs';
 import * as O from './orchestrator.mjs';
+import { dismissedPairs, pairKey } from '../merge-people.mjs';
+import { settleNotes } from './tree-notes.mjs';
 import { compareReading, subjectOf, norm } from './review.mjs';
 
 const ACTOR = 'crosscheck';
@@ -134,6 +137,15 @@ function answers(db) {
     gone.add(p.id);
   }
 
+  const pairs = of('same-person');
+  if (pairs.length) {
+    const tree = P(treeJson(db).json), apartOnes = dismissedPairs(db);
+    for (const p of pairs) {
+      const [a, b] = p.payload.people.map((id) => (tree.people[id] ? id : tree.merged?.[id] || id));
+      if (a === b || !tree.people[a] || !tree.people[b] || apartOnes.includes(pairKey(a, b))) answer(p, 'tree-has-it');
+    }
+  }
+
   const fixes = of('tree-fix').filter((p) => p.payload.person && p.payload.change && !p.payload.applied);
   const checks = of('check-finding').filter((p) => p.payload.finding && p.payload.group);
   if (!fixes.length && !checks.length) return out;
@@ -190,7 +202,7 @@ export function crossCheck(db, { by = null, dryRun = false, roundId = null } = {
 
 /** After a round, or a step of its review: a cross-check that fails is logged and never loses the round. */
 export function afterRound(db, roundId = null) {
-  try { return crossCheck(db, { roundId }); } catch (e) {
+  try { const r = crossCheck(db, { roundId }); settleNotes(db); return r; } catch (e) {
     S.logEvent(db, 'crosscheck', `The cross-check failed: ${e.message}`, { roundId });
     return { items: [] };
   }

@@ -97,7 +97,6 @@ export default {
   'Change log': 'Ændringslog',
   'Duplicates': 'Dubletter',
   'Data': 'Data',
-  'Photo dating': 'Datering af billeder',
   '{n} person · updated {date}': '{n} person · opdateret {date}',
   '{n} people · updated {date}': '{n} personer · opdateret {date}',
   '{n} person': '{n} person',

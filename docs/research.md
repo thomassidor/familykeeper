@@ -76,12 +76,17 @@ This is for Claude Code on the computer that has the database. Is the site onlin
 
 ## What waits for you
 
-**Research → To review** lists corrections to the tree, questions for the family and records to look at, and **Needs you**, on **Admin →
-Research runs**, what is about the research itself or only yours to do. Each opens to who it is about, the record, the tree's value next to
-the record's, and what each answer does.
+**Research → To review** has one kind of item on each tab: corrections to the tree, two people who may be one, what the tree itself
+hints at, questions for the family, what the research cannot do itself, records to look at, and photo dates. **Needs you**, on **Admin →
+Research runs**, has what is about the research plan. Each opens to who it is about, the record, the tree's value next to the record's,
+and what each answer does.
 
 - **A tree fix** changes the tree when you approve it, with the same checks and change log as an edit on the site. You can correct it
   first.
+- **The same person?** shows two people side by side. A yes makes them one, with the details you choose; undo it under History on their page.
+  A no is remembered. Only somebody in the family can answer it.
+- **Can you help?** is what no researcher can do: a sign-in, a payment, a letter, a visit. Only those who run the research see it. The planner
+  turns each into a question with steps, or gives it back to the researchers.
 - **Someone to add to the tree**: a parent or child the records name. For a child you say who the other parent is. You can also add them
   yourself with **Add to the tree**, on **Research → New people**, which fills in the form from the record. To have someone put on the list,
   ask Claude: *propose Oswin Quarrel as the father of …* (`propose_change`). The tree changes when you approve it.

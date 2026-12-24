@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.23.0 (2026-12-24)
+
+- **Everything somebody can answer is on Research → To review, one kind on each tab**: corrections to the tree, *The same person?*, *Mistakes in the tree?*, questions, *Can
+  you help?*, records to look at, and photo dates. The tabs say how many there are, and one choice at the top says whose family it is about.
+- **Two people who may be one** are shown side by side, with what speaks for it and which details to keep. A yes makes them one, which can be undone; a no is not asked again.
+- **Notes about the tree no longer pile up.** What researchers noted about errors and doubles stood on a tab nobody could answer. The planner now sorts them: a question of
+  whether two are one, a correction to say yes to, a task for a researcher, or an explanation that stays on the person's page. What is settled goes away by itself.
+- **Things only the owner can do become questions they can answer**, with steps, or go back to the researchers.
+- **What may be wrong in the tree itself**, such as a death before a birth, moved from To do to To review, and is said in the site's language. To do is the button at the top.
+- **The findings page is calmer**, and its research lines are divided by family line, with what each found. That list was a tab under Admin before.
+- **AI dating is started on Admin → Overview**, which also says so when there is nothing left to look at. Its own page is gone.
+- **A researcher can cut several parts out of one scan** without asking the archive for the scan again each time.
+
 ## 0.22.1 (2026-12-24)
 
 - **The dot for news stands beside What's new** in the Research menu, not on a line of its own, and shows on its tab too.

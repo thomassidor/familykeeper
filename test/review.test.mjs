@@ -51,6 +51,8 @@ test('a reviewer sees and answers what is about their family; the rest is not se
   const fixIn = fix(inside, 'Bo'), fixOut = fix(outside, 'Mo'), ask = add('question', { question: 'What was the shop called?', lead: 'in', only: 'knows' });
   const askOut = add('question', { question: 'Who is on the picture?', lead: 'out', only: 'knows' }), pay = add('question', { question: 'Would you pay for a copy?', lead: 'in', only: 'pays' });
   const plan = add('lead-state', { lead: 'in', state: 'done' });
+  S.upsertLead(db, 'a', { id: 'wait', title: 'Order a copy', state: 'needs-human', priority: 1, people: [inside] });
+  db.raw.prepare('INSERT INTO research_lines (id, title, pos, data) VALUES (?, ?, 0, ?)').run('one', 'The first line', JSON.stringify({ groups: ['a-'], people: [inside] }));
   const auth = createAuth(db), who = {};
   for (const [name, role] of [['owner', 'admin'], ['kept', 'contributor'], ['free', 'contributor'], ['plain', 'contributor'], ['viewer', 'viewer']]) who[name] = await auth.addUser({ name, role });
   const id = (name) => (who[name].user || who[name]).id;
@@ -87,6 +89,10 @@ test('a reviewer sees and answers what is about their family; the rest is not se
   const now = openDb(file);
   assert.deepEqual([S.getProposal(now, ask).note, S.getProposal(now, fixIn).decided_by, S.getProposal(now, fixOut).state], ['The Blue Door.', `user:${id('kept')}`, 'open']);
   now.close();
+
+  // what waits for the owner without a question is only for who runs the research
+  assert.deepEqual([(await call('owner', 'GET', '/api/review')).body.help.map((l) => l.id), (await call('kept', 'GET', '/api/review')).body.help], [['wait'], []]);
+  assert.deepEqual((await call('viewer', 'GET', '/api/research/lines')).body, [{ id: 'one', title: 'The first line', people: [inside], groups: ['a-'] }]);
 
   // photo dates: those with somebody of the family in them; the AI is not a reviewer's to start
   const photos = async (name, q = '') => (await call(name, 'GET', `/api/admin/photos${q}`)).body, ofLine = (p) => p.people.some((x) => line.has(x.id));

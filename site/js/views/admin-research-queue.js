@@ -3,8 +3,9 @@
 // from the item's data and the tree as it is now (core/research/queue.mjs), so items read the same
 // whatever words an agent stored; the agent's own words are kept behind "The researcher's own notes".
 //
-//   queueParts(data, { review })     { html, todo: [[key, heading, count]], count } from /api/admin/research, or what the
-//                                    family can answer, for the Review page (review.js, from /api/review)
+//   queueParts(data, { review, only })     { html, todo: [[key, heading, count]], count } from /api/admin/research, or what
+//                                    the family can answer, for the Review page (review.js, from /api/review): one kind at
+//                                    a time (only), without its heading, which is the page's tab
 //   bindQueue(root, act, { base })   the answers; act(fn, message) makes the request and draws the page again
 //   answering(app, redraw)           such an act
 //   keepTyped(root)          what is open, ticked and typed, to put back after the page is drawn again: () => {}
@@ -21,14 +22,14 @@ import { linkIds, findingDate, sourcesList, bindFindingImages, imageCaption } fr
 const arr = (x) => (Array.isArray(x) ? x : []);
 const PRIORITY = { 1: N_('First'), 2: N_('Next'), 3: N_('Later') };
 const HEADINGS = {
-  'tree-fix': N_('Correct the tree'), question: N_('Questions for you'), human: N_('Things only you can do'), 'check-finding': N_('Look at a record'),
+  'tree-fix': N_('Correct the tree'), 'same-person': N_('The same person?'), question: N_('Questions for you'), human: N_('Can you help?'), 'check-finding': N_('Look at a record'),
   'source-review': N_('Websites'), 'lead-state': N_('Changes to the plan'), 'new-lead': N_('Suggested research'), other: N_('Other'), agent: N_('Decided by Claude'),
 };
 /** Why a question is for the owner (core/research/questions.mjs). */
 const ONLY = { knows: N_('Someone in the family may know or remember this.'), has: N_('The family may have this at home.'), decides: N_('This is your choice.'), pays: N_('This takes a payment, an order or a sign-in of your own.') };
 /** What anybody who reviews can answer (server/review.mjs); the rest is about running the research. */
-const REVIEWED = new Set(['tree-fix', 'question', 'check-finding']);
-const ORDER = ['tree-fix', 'question', 'human', 'check-finding', 'source-review', 'lead-state', 'new-lead', 'other', 'agent'];
+const REVIEWED = new Set(['tree-fix', 'same-person', 'question', 'human', 'check-finding']);
+const ORDER = ['tree-fix', 'same-person', 'question', 'human', 'check-finding', 'source-review', 'lead-state', 'new-lead', 'other', 'agent'];
 // the parts of a person a fix can change: [in a question, on its own]
 const FIELD = {
   given: [N_('the given names'), N_('Given names')], surname: [N_('the surname'), N_('Surname')], marriedSurname: [N_('the married surname'), N_('Married surname')],
@@ -57,10 +58,10 @@ const LEAD_ASK = {
 const LEAD_YES = {
   done: [N_('Yes, it is finished'), N_('No later round looks into it.')], dropped: [N_('Yes, give it up'), N_('No later round looks into it.')],
   waiting: [N_('Yes, wait'), N_('No round looks into it until then.')], ready: [N_('Yes, keep looking'), N_('A later round looks into it again.')],
-  'needs-human': [N_('Yes, I will'), N_('It moves to “Things only you can do”.')], blocked: [N_('Yes, put it on hold'), N_('No round looks into it.')],
+  'needs-human': [N_('Yes, I will'), N_('It moves to “Can you help?”.')], blocked: [N_('Yes, put it on hold'), N_('No round looks into it.')],
 };
 const LEAD_NO = {
-  ready: N_('It stays ready: a later round looks into it.'), waiting: N_('It keeps waiting, as now.'), 'needs-human': N_('It stays with you, under “Things only you can do”.'),
+  ready: N_('It stays ready: a later round looks into it.'), waiting: N_('It keeps waiting, as now.'), 'needs-human': N_('It stays with you, under “Can you help?”.'),
   blocked: N_('It stays on hold.'), done: N_('It stays finished.'), dropped: N_('It stays given up.'),
 };
 const OUTCOME = {
@@ -95,7 +96,8 @@ const button = (act, id, label, does, main = false) => html`<button type="button
 const line = (label, text) => (text ? html`<p class="q-line"><strong>${label}</strong> ${text}</p>` : '');
 const when = (iso) => (iso ? new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '');
 
-export function queueParts({ plan, groups, orchestrator: o, queue }, { review = false } = {}) {
+export function queueParts(data, { review = false, only = null } = {}) {
+  const { plan, groups, orchestrator: o, queue } = data;
   const { views = {}, cards = {} } = queue || {};
   const areas = arr(plan?.areas);
   const areaById = Object.fromEntries(areas.map((a) => [a.id, a]));
@@ -241,6 +243,26 @@ export function queueParts({ plan, groups, orchestrator: o, queue }, { review = 
       <p class="q-line"><a href="${personPage}">${t('Open {name}’s page', { name })}</a></p>` };
   };
 
+  /** Two people who may be one: side by side, what speaks for it, and which details stay when they differ. */
+  const PARTS = { name: N_('Name'), sex: N_('Sex'), birth: N_('Birth'), death: N_('Death'), about: N_('About') };
+  const samePerson = (p, v) => {
+    const x = p.payload || {}, two = v.pair, names = arr(x.people).map(nameOf);
+    const side = (f) => html`<div class="dup-person"><a href="#/person/${encodeURIComponent(f.id)}"><strong>${f.name}</strong></a>
+      <div>${f.years || html`<span class="muted">${t('no years')}</span>`}</div>
+      ${f.born ? html`<div class="small">${t('Born {date}', { date: f.born })}</div>` : ''}${f.died ? html`<div class="small">${t('Died {date}', { date: f.died })}</div>` : ''}
+      ${f.parents.length ? html`<div class="small">${t('Child of {parents}', { parents: and(f.parents) })}</div>` : ''}${f.partners.length ? html`<div class="small">${t('Partner of {partners}', { partners: and(f.partners) })}</div>` : ''}
+      <div class="muted small">${[f.children ? tn(f.children, '{n} child', '{n} children') : '', f.photos ? tn(f.photos, '{n} photo', '{n} photos') : ''].filter(Boolean).join(' · ')}</div></div>`;
+    const why = x.why ? html`<p>${rich(plainNames(x.why))}</p>` : '';
+    const ask = names[0] === names[1] ? t('Are these two {name} the same person?', { name: names[0] }) : t('Are {name} and {other} the same person?', { name: names[0], other: names[1] });
+    const no = button('reject', p.id, t('No, two different people'), t('Nothing in the tree changes, and it is not asked again.'));
+    if (!two || two.refused) return { ask, sub: '', body: html`${two ? html`<div class="dup-two">${side(two.keep)}<span class="dup-eq" aria-hidden="true">=</span>${side(two.other)}</div>` : who(v.people)}${why}
+      ${two ? html`<p class="rs-warn">${t('The tree has them as closely related, so they cannot be made one here.')}</p>` : ''}${answers(no)}` };
+    return { ask, sub: [two.keep, two.other].map((f) => f.years || t('no years')).join(' = '), body: html`<div class="dup-two">${side(two.keep)}<span class="dup-eq" aria-hidden="true">=</span>${side(two.other)}</div>${why}
+      ${two.differ.length ? html`<div class="q-differ" data-keep="${two.keep.id}"><p><strong>${t('If they are the same person, which is right?')}</strong></p>${two.differ.map((d) => { const read = (s) => (d.part === 'sex' ? t(s) : d.part === 'about' ? brief(s, 160) : s);
+        return html`<fieldset class="pe-mode"><legend>${t(PARTS[d.part] || N_('Other'))}</legend><label class="pe-check"><input type="radio" name="take-${p.id}-${d.part}" data-part="${d.part}" value="keep" checked> ${read(d.keep)}</label><label class="pe-check"><input type="radio" name="take-${p.id}-${d.part}" data-part="${d.part}" value="other"> ${read(d.other)}</label></fieldset>`; })}</div>` : html`<div class="q-differ" data-keep="${two.keep.id}"></div>`}
+      ${answers(button('same', p.id, t('Yes, the same person'), t('They become one, with the photos, family and sources of both. You can undo it under History on their page.'), true), no)}` };
+  };
+
   const checkFinding = (p, v) => {
     const x = p.payload || {}, f = v.finding, r = x.secondReading ? x.reading || {} : null;
     const name = nameOf(x.person), title = f?.title || x.title || p.title;
@@ -370,13 +392,13 @@ export function queueParts({ plan, groups, orchestrator: o, queue }, { review = 
         ${answers(button('confirm', p.id, t('Yes, I agree'), t('Nothing in the tree changes, and this leaves the list.'), true), back)}` };
   };
 
-  const human = (l) => ({ ask: t('Can you do this: {what}?', { what: plainNames(l.title).replace(/[.?!]+$/, '') }), sub: l.area?.title || '',
+  const human = (l) => ({ ask: plainNames(l.title), sub: l.area?.title || '',
     body: html`<p>${t('The research cannot do this itself: it may take a sign-in, a payment, a letter or a visit.')}</p>${l.how ? line(t('What to do:'), rich(l.how)) : ''}${l.where ? line(t('Where:'), rich(l.where)) : ''}${l.why ? line(t('Why it matters:'), rich(l.why)) : ''}${who(l.people)}${notes(l.plannerNote, l.stateNote)}
       ${textBox(`l-${l.id}`, t('What you found, if anything'))}
       ${answers(button('lead-done', l.id, t('Done, carry on'), t('A later round looks into it again and reads what you wrote.'), true), button('lead-drop', l.id, t('Drop it'), t('No later round looks into it. The tree does not change.')))}` });
 
   // ---------- the list ----------
-  const MAKE = { 'tree-fix': treeFix, 'check-finding': checkFinding, question, 'lead-state': leadState, 'lead-order': leadOrder, 'new-lead': newLead, 'source-review': sourceReview };
+  const MAKE = { 'tree-fix': treeFix, 'same-person': samePerson, 'check-finding': checkFinding, question, 'lead-state': leadState, 'lead-order': leadOrder, 'new-lead': newLead, 'source-review': sourceReview };
   const row = (id, kind, { ask, opened = null, sub, body }, sure = '') => html`<li><details class="q-card k-${kind}" id="${id}"><summary><span class="q-ask${opened ? ' q-short' : ''}">${ask}</span>${opened ? html`<span class="q-ask q-opened">${opened}</span>` : ''}${sure || sub ? html`<span class="q-sub">${sure}${sure && sub ? ' ' : ''}${sub}</span>` : ''}</summary><div class="q-body">${body}</div></details></li>`;
   const none = { people: [], finding: null, change: null };
   const item = (p) => row(`q-p${p.id}`, p.kind, (MAKE[p.kind] || other)(p, views[p.id] || none), ['tree-fix', 'check-finding'].includes(p.kind) ? badge(views[p.id]?.certainty) : '');
@@ -418,9 +440,12 @@ export function queueParts({ plan, groups, orchestrator: o, queue }, { review = 
 
   const by = Object.fromEntries(ORDER.map((k) => [k, []]));
   for (const p of arr(o.proposals)) by[p.kind === 'lead-order' ? 'lead-state' : MAKE[p.kind] ? p.kind : 'other'].push(p);
-  by.human = leads.filter((l) => l.state === 'needs-human');
+  // a lead somebody is asked a question about is that question, not a second item
+  const asked = new Set(by.question.map((p) => p.payload?.lead).filter(Boolean));
+  by.human = data.help ? data.help.map((l) => ({ ...l, area: null })) : leads.filter((l) => l.state === 'needs-human' && !asked.has(l.id));
   by.agent = arr(o.unconfirmed);
-  const todo = ORDER.filter((k) => by[k].length && REVIEWED.has(k) === review).map((k) => [k, HEADINGS[k], by[k].length]);
+  const all = ORDER.filter((k) => by[k].length && REVIEWED.has(k) === review).map((k) => [k, HEADINGS[k], by[k].length]);
+  const todo = only ? all.filter(([k]) => k === only) : all;
   const count = todo.reduce((n, x) => n + x[2], 0);
 
   // suggested research, by the area it would join
@@ -439,15 +464,15 @@ export function queueParts({ plan, groups, orchestrator: o, queue }, { review = 
   };
   const content = html`<div class="q-said" role="status" hidden></div>
     ${review ? '' : html`<p>${th('Corrections, questions and records to look at are on {page} ({n}).', { page: html`<a href="#/review">${t('To review')}</a>`, n: ORDER.reduce((n, k) => n + (REVIEWED.has(k) ? by[k].length : 0), 0) })}</p>`}
-    ${count ? '' : html`<p class="muted">${t('Nothing waits for you.')}</p>`}
+    ${count ? '' : html`<p class="muted">${only ? t('Nothing waits here.') : t('Nothing waits for you.')}</p>`}
     ${todo.length > 1 ? html`<p class="rs-jump">${todo.map(([k, label, n]) => html`<a class="chip" href="#q-${k}" data-to="q-${k}">${t(label)} <span class="muted">${n}</span></a>`)}</p>` : ''}
     ${!review && arr(o.proposals).length ? html`<div class="q-tidy"><div class="q-answers">${button('crosscheck', '', t('Take off what is answered already'),
       html`${t('What the tree, the plan or a second reading has answered. The tree does not change, and you can put each item back.')}${o.mode === 'autonomous' ? html` ${t('Older suggestions and plan changes go into the plan.')}` : ''}`)}</div></div>` : ''}
-    ${todo.map(([k, label, n]) => html`<section class="rs-qgroup" id="q-${k}"><h2>${t(label)} <span class="muted small">${n}</span></h2>
+    ${todo.map(([k, label, n]) => html`<section class="rs-qgroup" id="q-${k}"><h2${only ? html` class="sr-only"` : ''}>${t(label)} <span class="muted small">${n}</span></h2>
       ${together[k] ? html`<div class="q-tidy">${answers(together[k])}</div>` : ''}${k === 'new-lead' ? byArea(by[k]) : k === 'tree-fix' ? treeFixes(by[k]) : html`<ul class="q-list">${by[k].map((x) => (k === 'human' ? row(`q-l-${x.id}`, k, human(x)) : k === 'agent' ? row(`q-p${x.id}`, k, byAgent(x, views[x.id] || none), badge(views[x.id]?.certainty)) : item(x)))}</ul>`}</section>`)}
     ${closed.length ? html`<details class="q-closed" id="q-closed"><summary>${t('Answered without you ({n})', { n: closed.length })}</summary>
       <p class="muted small">${t('In the last 30 days. After each round, plain rules take off what is answered already.')}</p><ul class="q-list">${closed.map(closedItem)}</ul></details>` : ''}`;
-  return { html: content, todo, count };
+  return { html: content, todo: all, count };
 }
 
 /** The bar with the button for the ticked corrections: how many there are, or no bar. */
@@ -567,6 +592,10 @@ export function bindQueue(root, act, { base = '/api/admin/research' } = {}) {
     card.querySelectorAll('.q-answers button').forEach((x) => { x.disabled = true; });
     const go = (fn, msg) => act(fn, msg, card);
     if (a === 'approve') go(() => decide(id, 'approve', { ...(family ? { family } : {}), ...(card.querySelector('.q-story') ? { story: card.querySelector('.q-story').value } : {}) }), said);
+    else if (a === 'same') {
+      const box = card.querySelector('.q-differ'), take = Object.fromEntries([...box.querySelectorAll('input:checked')].map((x) => [x.dataset.part, x.value]));
+      go(() => decide(id, 'approve', { keep: box.dataset.keep, take }), t('They are one person now. You can undo it under History on their page.'));
+    }
     else if (a === 'reject') go(() => decide(id, 'reject', text ? { note: text } : {}), said);
     else if (a === 'accept-only') go(() => decide(id, 'approve', { apply: false }), said);
     else if (a === 'answer') go(async () => { for (const f of photos) await sendPhoto(id, f); return decide(id, 'approve', { note: text }); }, t('Thank you. The next research round gets your answer.'));

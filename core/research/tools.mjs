@@ -23,6 +23,19 @@ const now = () => new Date().toISOString();
 const PAGE = 20000;
 const CONF = ['confirmed', 'probable', 'possible'];
 const NAME = /^[a-z0-9][a-z0-9._-]{0,80}\.(jpe?g|png|gif|webp|tiff?)$/i;
+// the last scans of each task, so that cutting out another part of one does not ask the archive for it again:
+// in memory, a few at a time (SCANS, SCAN_BYTES together), for an hour
+const SCANS = 8, SCAN_BYTES = 80e6, scans = new WeakMap();
+function recentScan(db, task, url) {
+  const list = scans.get(db) || [], x = list.find((y) => y.task === task && y.url === url && Date.now() - y.at < 36e5);
+  return x ? x.r : null;
+}
+function keepScan(db, task, url, { url: from, contentType, body }) {
+  const list = [{ task, url, at: Date.now(), r: { url: from, contentType, body } }, ...(scans.get(db) || [])].slice(0, SCANS);
+  let bytes = 0;
+  scans.set(db, list.filter((x, i) => { bytes += x.r.body.length; return i === 0 || bytes <= SCAN_BYTES; }));
+}
+
 const VIEWS = { full: 1600, small: 800, none: 0 };   // the long side of the copy fetch_image shows
 
 const tree = (db) => JSON.parse(treeJson(db).json);
@@ -180,7 +193,7 @@ export const researcherTools = [
     input: { type: 'object', properties: {
       task_id: { type: 'integer', description: T }, url: { type: 'string' },
       name: { type: 'string', description: 'File name: lower-case letters, digits, dots, dashes; ends in .jpg, .png, .gif, .webp or .tif.' },
-      crop: { type: 'object', properties: { left: { type: 'number' }, top: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' } }, description: 'Optional crop, as fractions of the image.' },
+      crop: { type: 'object', properties: { left: { type: 'number' }, top: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' } }, description: 'Optional crop, as fractions of the image. Another part of a scan fetched a moment ago costs no new request: give the same url, another name and the crop.' },
       description: { type: 'string', description: 'What the image shows.' },
       view: { type: 'string', enum: ['full', 'small', 'none'], description: 'What you get to look at: full (default, up to 1600 px), small (up to 800 px) or none (the image is only kept).' },
     }, required: ['task_id', 'url', 'name'] },
@@ -191,8 +204,9 @@ export const researcherTools = [
       const exists = db.raw.prepare("SELECT id, sha256 FROM research_staging WHERE task_id = ? AND kind IN ('image', 'page') AND json_extract(payload, '$.name') = ?").get(t.id, name);
       if (exists?.sha256) throw new ToolError(`An image named ${name} is kept already in this task: choose another name.`);
       const direct = imageAddress(url);
-      let r;
-      try { r = await fetchForTask(db, { taskId: t.id, url: direct, kind: 'image', fetchImpl: ctx.fetchImpl, alias: direct !== url ? url : null }); }
+      const had = recentScan(db, t.id, direct);
+      let r = had;
+      if (!r) try { r = await fetchForTask(db, { taskId: t.id, url: direct, kind: 'image', fetchImpl: ctx.fetchImpl, alias: direct !== url ? url : null }); }
       catch (e) {
         // the archive is on its pause, or a daily limit is used up: note the scan, and verify_round fetches it after
         // this round or a later one (savePendingScans).
@@ -205,6 +219,7 @@ export const researcherTools = [
         throw new ToolError(`${r.url} is a web page (${r.contentType.split(';')[0]}), not an image. Open it with fetch_page: the image addresses are in its text (![…](…)) or in its scripts' data; the source's notes in your brief may say how its images are addressed.`);
       }
       const im = await storeImage(db, r.body, crop);
+      if (!had) keepScan(db, t.id, direct, r);
       if (exists) db.raw.prepare('DELETE FROM research_staging WHERE id = ?').run(exists.id);   // noted before, fetched now
       const finalName = crop && !/\.jpe?g$/i.test(name) ? name.replace(/\.[a-z]+$/i, '.jpg') : name;
       // a crop loses what is written elsewhere on the page (the year, the parish): keep the page too, once
@@ -219,7 +234,7 @@ export const researcherTools = [
         }
       }
       stage(db, t.id, 'image', { name: finalName, ...(page ? { page } : {}), url: direct !== url ? url : r.url, meta: { source: direct !== url ? url : r.url, image: direct !== url ? r.url : undefined, description, width: im.width, height: im.height, crop: crop || undefined } }, im.sha);
-      const text = `Kept as ${finalName} (${im.width}×${im.height}${crop ? `, cropped${page ? '; the whole page is kept too' : ''}` : ''}). Refer to it in record_finding images: ["${finalName}"].`;
+      const text = `Kept as ${finalName} (${im.width}×${im.height}${crop ? `, cropped${page ? '; the whole page is kept too' : ''}` : ''}). Refer to it in record_finding images: ["${finalName}"].${had ? ' It was cut from the scan fetched before: no new request.' : ''}`;
       if (view === 'none') return { text };
       // a copy the model can read: at most 1600 px (small: 800 px) on the long side
       const px = VIEWS[view];
@@ -278,6 +293,8 @@ export const researcherTools = [
         lines.push('', '## Earlier findings');
         for (const f of findings.slice(0, 40)) lines.push(`- [${f.id}] ${f.title} (${f.confidence || '?'})${f.date?.raw ? `, ${f.date.raw}` : ''}${f.place ? `, ${f.place}` : ''}; sources: ${(f.sources || []).map((s) => s.url || s.citation || s.title).filter(Boolean).join(' | ')}`);
       }
+      const notes = (p.dataNotes || []).filter((n) => !n.resolved);
+      if (notes.length) lines.push('', '## Notes of earlier researchers about the tree and the records', ...notes.slice(0, 12).map((n) => `- [${n.group}] ${String(n.note).slice(0, 1200)}`));
       return { text: lines.filter((x) => x != null).join('\n') };
     },
   },
@@ -421,10 +438,11 @@ export const researcherTools = [
   },
   {
     name: 'record_note',
-    description: 'Record something for the research group that is not a finding about one person: context (history of a place or event, with sources), a place (name, coordinates, notes), a data_note (possible duplicates or errors in the tree, with the ids), or an open_question (a specific next step). Returns its id. Not for taking something back: correct it with replaces, or use withdraw_record.',
+    description: 'Record something for the research group that is not a finding about one person: context (history of a place or event, with sources), a place (name, coordinates, notes), a data_note (about the tree itself, with the ids: two people who may be one, given in same as well, or what the next researcher should know; an error that a record shows goes in change of its finding instead), or an open_question (a specific next step). Returns its id. Not for taking something back: correct it with replaces, or use withdraw_record.',
     input: { type: 'object', properties: {
       task_id: { type: 'integer', description: T }, kind: { type: 'string', enum: ['context', 'place', 'data_note', 'open_question'] },
       title: { type: 'string' }, text: { type: 'string' }, appliesTo: { type: 'array', items: { type: 'string' } }, ids: { type: 'array', items: { type: 'string' } },
+      same: { type: 'array', items: { type: 'string' }, description: 'With a data_note: the tree ids of the two people who may be one person. The family is asked, with the two side by side; say in text what speaks for it and against it.' },
       name: { type: 'string' }, lat: { type: 'number' }, lon: { type: 'number' }, sources: { type: 'array', items: { type: 'object' } },
       replaces: { type: 'string', description: REPLACES('a note') },
     }, required: ['task_id', 'kind'] },
@@ -433,6 +451,11 @@ export const researcherTools = [
       const old = replaces ? recorded(db, t.id, replaces, 'note') : null;
       if (kind === 'open_question' && !rest.text) throw new ToolError('An open question needs text.');
       if (kind === 'data_note') rest.note = rest.note || rest.text;
+      if (rest.same !== undefined) {
+        const people = tree(db).people, two = [...new Set(Array.isArray(rest.same) ? rest.same : [])];
+        if (kind !== 'data_note' || two.length !== 2 || two.some((id) => !people[id]) || !rest.note) throw new ToolError('same goes with a data_note: the tree ids of two people (search_tree), and in text what speaks for and against it.');
+        rest.same = two; rest.ids = [...new Set([...two, ...(rest.ids || [])])];
+      }
       if (old) { restage(db, old.id, { kind, ...rest }); return { text: `Corrected ${replaces}.` }; }
       return { text: `Recorded as note-${stage(db, t.id, 'note', { kind, ...rest })}.` };
     },
@@ -684,8 +707,8 @@ const driverTools = [
     name: 'propose_plan',
     description: "The planner's answer after a round (see plan_round): a state for leads the round worked on, new leads that follow from it, leads to merge, priorities, where leads look that name no archive, questions only the owner can answer, and which of those that wait ask the same. They go to the owner's queue (in autonomous mode, plan changes apply at once). What does not fit the plan is set aside, and the reply says why.",
     input: { type: 'object', properties: { round_id: { type: 'integer', description: 'The round you planned after (not with tidy).' }, tidy: { type: 'boolean', description: 'true: the answer to plan_round with tidy (merges, priorities and lead states).' }, ...PLAN_INPUT.properties } },
-    async run(db, { round_id = null, tidy = false, leadStates = [], newLeads = [], questions = [], merges = [], priorities = [], archives = [], sameQuestions = [] }, ctx = {}) {
-      const input = { leadStates, newLeads, questions, merges, priorities, archives, sameQuestions };
+    async run(db, { round_id = null, tidy = false, leadStates = [], newLeads = [], questions = [], merges = [], priorities = [], archives = [], sameQuestions = [], treeNotes = [], asks = [] }, ctx = {}) {
+      const input = { leadStates, newLeads, questions, merges, priorities, archives, sameQuestions, treeNotes, asks };
       const did = (p) => `${p.merged.length ? `\n${p.merged.length} lead(s) merged into another: ${p.merged.join(', ')}.` : ''}${p.ranked.length ? `\nA new priority for ${p.ranked.length} lead(s).` : ''}${p.sameQuestions?.length ? `\n${p.sameQuestions.length} question(s) taken off the owner's list, as another asks the same.` : ''}${p.placed?.length ? `\nThe archive is noted on ${p.placed.length} lead(s).` : ''}${p.rejected.length ? `\nSet aside: ${p.rejected.join('; ')}.` : ''}`;
       if (tidy === true) {
         const { applyPlan } = await import('./review.mjs');

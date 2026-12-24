@@ -236,7 +236,7 @@ export function logEvent(db, kind, text, { roundId = null, taskId = null, at = n
 }
 export const listEvents = (db, limit = 100) => R(db).prepare('SELECT * FROM research_events ORDER BY id DESC LIMIT ?').all(limit);
 const listNotes = (db, kind = null) => (kind ? R(db).prepare('SELECT * FROM research_notes WHERE kind = ? ORDER BY id').all(kind) : R(db).prepare('SELECT * FROM research_notes ORDER BY id').all()).map((n) => ({ ...n, data: P(n.data) }));
-const listLines = (db) => R(db).prepare('SELECT * FROM research_lines ORDER BY pos, id').all().map((l) => ({ ...P(l.data, {}), id: l.id, title: l.title }));
+export const listLines = (db) => R(db).prepare('SELECT * FROM research_lines ORDER BY pos, id').all().map((l) => ({ ...P(l.data, {}), id: l.id, title: l.title }));
 
 // ---------- the shapes the admin research page reads (plan.json / log.json before) ----------
 

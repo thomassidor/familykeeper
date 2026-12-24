@@ -30,7 +30,7 @@ const surnames = (p) => [p.name?.surname, p.name?.marriedSurname, ...(p.otherNam
 const yearOf = (e) => (Number.isInteger(e?.date?.year) ? e.date.year : null);
 const placeKey = (e) => nameKey(e?.placeLabel || e?.place || '').split(' ')[0] || '';
 
-const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+export const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
 /**
  * Likely duplicates in a tree (tree.people, tree.families): the same first given name and surname,

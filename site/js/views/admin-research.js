@@ -1,9 +1,11 @@
 // Admin: research. The switch, the running round, when research can go on and what is done so far
 // (admin-research-overview.js) on top, then tabs, so the page reads at a glance:
 // an overview (what needs you, each family line, the next round, the latest events), the needs-you
-// queue (admin-research-queue.js), the research plan, the findings of every round, the sources and their limits, and the log.
+// queue (admin-research-queue.js), the research plan, the sources and their limits, and the
+// log. What the rounds found is on Research → Findings (research.js).
 // Data: /api/admin/research (server/research.mjs); changes: server/admin-research.mjs.
-import { html, raw, esc, plural, t, th } from '../util.js';
+import { html, plural, t, th } from '../util.js';
+import { markdown } from '../markdown.js';
 import { N_, tn, dateLocale } from '../i18n.js';
 import { api, isAdmin } from '../api.js';
 import { tabBar, tabPanel, bindTabs } from '../tabs.js';
@@ -36,7 +38,7 @@ const modeName = (m) => (MODE[m] ? t(MODE[m]) : m);
 const TASK = { ready: [N_('Waiting to start'), 's-wait'], running: [N_('Running'), 's-ok'], done: [N_('Done'), 's-done'], stopped: [N_('Stopped'), 's-bad'], failed: [N_('Failed'), 's-bad'] };
 const SRC = { ok: [N_('Working'), 's-ok'], blocked: [N_('Blocked'), 's-bad'], new: [N_('New'), 's-wait'] };
 const ACCESS = { open: N_('Fetched by the tools'), owner: N_('Owner only'), login: N_('Needs a login'), forbidden: N_('Off limits') };
-const TABS = [['overview', N_('Overview')], ['queue', N_('Needs you')], ['plan', N_('Plan')], ['findings', N_('Findings')], ['sources', N_('Sources')], ['log', N_('Log')]];
+const TABS = [['overview', N_('Overview')], ['queue', N_('Needs you')], ['plan', N_('Plan')], ['sources', N_('Sources')], ['log', N_('Log')]];
 const tl = (label) => (label ? t(label) : label);   // a label from the tables above
 
 let pollGen = 0;   // each drawing of the page starts its own refresh; older ones stop
@@ -57,27 +59,6 @@ function roundBox(o) {
 
 const state = (s, extra = '') => { const [label, cls] = STATE[s] || [s, 's-off']; return html`<span class="rs-state ${cls}">${tl(label)}${extra}</span>`; };
 
-/** Minimal, safe markdown for the group reports: escape first, then headings, lists, bold, links, tables as text. */
-function markdown(md) {
-  const inline = (s) => esc(s)
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (m, t, u) => `<a href="${u.replace(/"/g, '%22')}" target="_blank" rel="noopener noreferrer">${t}</a>`);
-  const out = []; let list = null;
-  const close = () => { if (list) { out.push(`</${list}>`); list = null; } };
-  for (const line of md.split(/\r?\n/)) {
-    let m;
-    if ((m = line.match(/^(#{1,4})\s+(.*)/))) { close(); const n = Math.min(6, m[1].length + 2); out.push(`<h${n}>${inline(m[2])}</h${n}>`); }
-    else if ((m = line.match(/^\s*[-*]\s+(.*)/))) { if (list !== 'ul') { close(); out.push('<ul>'); list = 'ul'; } out.push(`<li>${inline(m[1])}</li>`); }
-    else if ((m = line.match(/^\s*\d+\.\s+(.*)/))) { if (list !== 'ol') { close(); out.push('<ol>'); list = 'ol'; } out.push(`<li>${inline(m[1])}</li>`); }
-    else if (/^\s*\|/.test(line)) { close(); if (!/^\s*\|[\s|:-]+\|\s*$/.test(line)) out.push(`<p class="rs-row">${inline(line.replace(/^\s*\||\|\s*$/g, '').split('|').map((c) => c.trim()).join('  ·  '))}</p>`); }
-    else if (!line.trim()) close();
-    else { close(); out.push(`<p>${inline(line)}</p>`); }
-  }
-  close();
-  return raw(out.join('\n'));
-}
-
 export async function renderAdminResearch(app, tab) {
   currentTab = TABS.some(([id]) => id === tab) ? tab : 'overview';   // the address says which tab; drawing again after a change passes the current one
   const data = await api('/api/admin/research');
@@ -87,28 +68,9 @@ export async function renderAdminResearch(app, tab) {
   const lines = [...(log.lines || [])];
   if (groups.some((g) => g.line === 'other')) lines.push({ id: 'other', title: t('Other'), groups: [], people: [] });
   const lineTitle = Object.fromEntries(lines.map((l) => [l.id, l.title]));
-  const total = groups.reduce((a, g) => ({ f: a.f + g.findings, i: a.i + g.images, c: a.c + g.conflicts }), { f: 0, i: 0, c: 0 });
   const today = new Date().toISOString().slice(0, 10);
   const count = (xs, key) => xs.reduce((m, x) => ((m[x[key]] = (m[x[key]] || 0) + 1), m), {});
   const isOpen = (l) => !['done', 'dropped'].includes(l.state);
-
-  const confBar = (c, n) => n ? html`<span class="rs-conf" title="${t('{confirmed} confirmed, {probable} probable, {possible} possible', c)}">${['confirmed', 'probable', 'possible'].map((k) => c[k] ? html`<span class="b-${k}" style="flex:${c[k]}"></span>` : '')}</span>` : '';
-
-  const groupCard = (g) => html`<details class="rs-group" id="g-${g.group}">
-    <summary>
-      <span class="rs-date">${day(g.researchedAt)}</span>
-      <span class="rs-gname">${g.group}</span>
-      <span class="rs-counts">${plural(g.findings, 'finding')}${g.images ? html` · ${plural(g.images, 'image')}` : ''}${g.conflicts ? html` · <span class="rs-warn">${plural(g.conflicts, 'conflict')}</span>` : ''}</span>
-      ${confBar(g.confidence, g.findings)}
-    </summary>
-    ${g.error ? html`<p class="rs-warn">${t('Could not read this file: {error}', { error: g.error })}</p>` : ''}
-    <p>${g.summary}</p>
-    ${g.people.length ? html`<p class="rs-people">${g.people.filter((p) => p.findings).map((p) => html`<a href="#/person/${p.id}">${p.name}</a><span class="muted small"> ${p.findings}</span>`)}</p>` : ''}
-    ${g.openQuestions.length ? html`<details open><summary>${t('Open questions ({n})', { n: g.openQuestions.length })}</summary><ol>${g.openQuestions.map((q) => html`<li>${q}</li>`)}</ol></details>` : ''}
-    ${g.searchedWithoutResult.length ? html`<details><summary>${t('Searched without result ({n})', { n: g.searchedWithoutResult.length })}</summary><ul>${g.searchedWithoutResult.map((q) => html`<li>${q}</li>`)}</ul></details>` : ''}
-    ${g.pagesRead?.length ? html`<details><summary>${t('Pages read ({n})', { n: g.pagesRead.length })}</summary><ul>${g.pagesRead.map((p) => { const what = [p.source, p.book, p.pages && t('pages {pages}', { pages: p.pages }), p.years].filter(Boolean).join(', '); return html`<li>${p.url ? html`<a href="${p.url}" target="_blank" rel="noopener noreferrer">${what}</a>` : what}${p.complete ? '' : ` (${t('read in part')})`}${p.names.length ? html`. ${t('Names seen:')} ${p.names.join('; ')}` : ''}${p.note ? html`. ${p.note}` : ''}</li>`; })}</ul></details>` : ''}
-    ${g.report ? html`<p><button type="button" class="btn btn-quiet" data-report="${g.group}">${t('Read the full report')}</button></p><div class="rs-report" hidden></div>` : ''}
-  </details>`;
 
   // ---------- research plan ----------
   const areas = plan?.areas || [];
@@ -121,7 +83,7 @@ export async function renderAdminResearch(app, tab) {
   const groupLink = (ref) => {
     // a lead's "from" may name a round ("dk-dfs-1") or a finding in it ("dk-dfs-1-12")
     const g = groups.find((x) => x.group === ref) || [...groups].sort((a, b) => b.group.length - a.group.length).find((x) => ref.startsWith(`${x.group}-`));
-    return g ? html`<a href="#g-${g.group}" data-goto="${g.group}">${ref}</a>` : ref;
+    return g ? html`<a href="#/research/lines?open=${encodeURIComponent(g.group)}">${ref}</a>` : ref;
   };
   const areaLink = (a) => html`<a href="#area-${a.id}" data-area="${a.id}">${a.title}</a>`;
   // a lead is one line until opened: its state, title and priority (and its area, in lists across areas)
@@ -228,13 +190,8 @@ export async function renderAdminResearch(app, tab) {
   ` : html`<p class="muted">${t('No ready leads.')}</p>`;
 
   const fixes = log.treeFixes || [];
-  const findingsPanel = html`
-    <p class="muted">${t('{rounds} · {findings} · {images} · {conflicts} with the tree', { rounds: plural(groups.length, 'research round'), findings: plural(total.f, 'sourced finding'), images: plural(total.i, 'image'), conflicts: plural(total.c, 'conflict') })}</p>
-    ${lines.map((l) => { const gs = groups.filter((g) => g.line === l.id); return gs.length ? html`<section class="rs-line">
-      <h2>${l.title} <span class="muted small">${plural(gs.length, 'research round')}</span></h2>
-      ${l.people?.length ? html`<p class="rs-people">${l.people.map(person)}</p>` : ''}
-      ${gs.map(groupCard)}
-    </section>` : ''; })}
+  // what the research led to, below the log: the corrections, and the reports of the latest rounds
+  const historyPanel = html`
     ${fixes.length ? html`<h2>${t('Corrections for the tree')} <span class="muted small">${fixes.length}</span></h2>
       <p class="muted small">${th('Found in the records. Applied ones live in {file} in the data folder and are re-applied every time the tree is built; the person pages show what the tree said before.', { file: html`<code>corrections.json</code>` })}</p>
       <details><summary>${t('Show them')}</summary><ul class="rs-plain">${fixes.map((fix) => html`<li>${fix.state === 'applied' ? html`<span class="rs-tag ok">${t('applied {date}', { date: fix.applied || '' })}</span> ` : fix.state === 'rejected' ? html`<span class="rs-tag">${t('kept the tree')}</span> ` : fix.state === 'withdrawn' ? html`<span class="rs-tag ok">${t('in the tree already')}</span> ` : html`<span class="rs-tag">${t('to decide')}</span> `}${fix.title}${fix.people?.length ? html` — ${fix.people.map(person)}` : fix.person ? html` — ${person(fix.person)}` : ''} <span class="muted small">(${fix.from || fix.group || ''})</span></li>`)}</ul></details>` : ''}
@@ -270,10 +227,10 @@ export async function renderAdminResearch(app, tab) {
   const logPanel = html`<div class="rs-cols">
     ${log.decisions?.length ? html`<section><h2>${t('Decisions')}</h2><ul class="rs-log">${log.decisions.map((d) => html`<li><span class="rs-date">${day(d.date)}</span> ${d.text}</li>`)}</ul></section>` : ''}
     ${events.length ? html`<section><h2>${t('Log')}</h2><ul class="rs-log">${events.map((d) => html`<li><span class="rs-date">${day(d.date)}</span> ${d.text}</li>`)}</ul></section>` : ''}
-  </div>`;
+  </div>${historyPanel}`;
 
-  const tabCount = { queue: queueCount, plan: allLeads.filter(isOpen).length, findings: total.f, sources: o.sources.length };
-  const panels = { overview: overviewPanel, queue: queuePanel, plan: planPanel, findings: findingsPanel, sources: sourcesPanel, log: logPanel };
+  const tabCount = { queue: queueCount, plan: allLeads.filter(isOpen).length, sources: o.sources.length };
+  const panels = { overview: overviewPanel, queue: queuePanel, plan: planPanel, sources: sourcesPanel, log: logPanel };
 
   app.innerHTML = String(html`<section class="adm rs" aria-labelledby="rs-h">
     <header class="adm-head">
@@ -314,7 +271,6 @@ export async function renderAdminResearch(app, tab) {
   // ---------- switching tabs (in place; the address keeps the tab for a reload) ----------
   const { show, reveal, toTop } = bindTabs(app, { ids: TABS.map(([id]) => id), base: '#/admin/research', onShow: (id) => { currentTab = id; } });
   app.querySelectorAll('[data-to]:not([data-tab])').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); reveal(document.getElementById(a.dataset.to)); }));
-  app.querySelectorAll('[data-goto]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); reveal(document.getElementById(`g-${a.dataset.goto}`)); }));
   app.querySelectorAll('[data-area]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); reveal(document.getElementById(`area-${a.dataset.area}`)); }));
   app.querySelectorAll('a[data-src]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); reveal(document.getElementById(`src-${a.dataset.src}`)); }));
 
@@ -343,19 +299,6 @@ export async function renderAdminResearch(app, tab) {
     const box = app.querySelector('.rs-prompt');
     try { await navigator.clipboard.writeText(box.value); e.target.textContent = t('Copied'); } catch { box.select(); e.target.textContent = t('Select and copy it'); }
   });
-  app.querySelectorAll('[data-report]').forEach((b) => b.addEventListener('click', async () => {
-    const box = b.parentElement.nextElementSibling;
-    if (!box.hidden) { box.hidden = true; b.textContent = t('Read the full report'); return; }
-    if (!box.dataset.loaded) {
-      b.disabled = true;
-      try {
-        const r = await fetch(`api/admin/research/report/${encodeURIComponent(b.dataset.report)}`, { credentials: 'same-origin' });
-        box.innerHTML = r.ok ? String(markdown(await r.text())) : String(html`<p>${t('Could not load the report.')}</p>`);
-        box.dataset.loaded = '1';
-      } finally { b.disabled = false; }
-    }
-    box.hidden = false; b.textContent = t('Hide the report');
-  }));
   const act = answering(app, () => renderAdminResearch(app, currentTab));
   bindQueue(app.querySelector('.rs'), act);
   // the limits, the mode and the sources are the admins' to change

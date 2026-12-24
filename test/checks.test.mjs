@@ -29,7 +29,7 @@ test('checks find dates that cannot be right', () => {
   };
   const got = treeChecks(tree, { now: new Date(2026, 0, 1) });
   const has = (kind, id, re) => assert.ok(got.some((x) => x.kind === kind && x.person === id && re.test(x.text)), `${kind} ${id} ${re}`);
-  has('after-death', 'C1', /5 years after their mother M died \(1880\)/);
+  has('after-death', 'C1', /after their mother M died in 1880/);
   has('parent-age', 'C2', /mother M was 10/);
   has('dates', 'M', /married in 1858, aged 8/);
   has('dates', 'X', /died in 1890, before being born in 1900/);

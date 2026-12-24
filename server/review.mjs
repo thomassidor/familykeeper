@@ -1,5 +1,6 @@
 // /api/review: what the research found that somebody in the family can answer (the Review page, #/review):
-// corrections to the tree, questions about what the family knows or has, and records to look at. How the
+// corrections to the tree, two people who may be one, questions about what the family knows or has, and records to
+// look at; for who runs the research also the leads that wait for the owner. How the
 // research runs, its plan, and what takes money or is the owner's to decide stay on Admin → Research runs.
 //
 //   GET    [?line=<person id>]                 the list, for one family line (site/js/family-line.js)
@@ -15,10 +16,11 @@
 import * as S from '../core/research/store.mjs';
 import { refreshOpinions } from '../core/research/opinion.mjs';
 import { queueViews } from '../core/research/queue.mjs';
+import { unasked } from '../core/research/review.mjs';
 import { familyLine } from '../site/js/family-line.js';
 import { may } from './auth.mjs';
 
-export const REVIEWED = ['tree-fix', 'question', 'check-finding'];
+export const REVIEWED = ['tree-fix', 'same-person', 'question', 'check-finding'];
 /** Questions anybody in the family may be able to answer; the others take the owner's money or decision. */
 const FAMILY = ['knows', 'has'];
 
@@ -35,7 +37,7 @@ export function photosFor(photos, { people = {}, families = {}, merged = {} }, w
   return photos.filter((ph) => ph.people.some((p) => inLine.has(alias(p.id))));
 }
 
-/** The open items `who` may review: { proposals, line (a Set, or null for everyone), about(p): its people }. */
+/** The open items `who` may review: { proposals, help (leads that wait for the owner, for who runs the research), line (a Set, or null for everyone), about(p): its people }. */
 export function reviewable(db, { people = {}, families = {}, merged = {} }, who, { line = null } = {}) {
   const alias = (id) => { for (let i = 0; i < 50 && !people[id] && merged[id]; i++) id = merged[id]; return id; };
   const kept = keptTo(who), start = kept || line;
@@ -48,7 +50,8 @@ export function reviewable(db, { people = {}, families = {}, merged = {} }, who,
   const proposals = S.listProposals(db, 'open').filter((p) => REVIEWED.includes(p.kind)
     && (p.kind !== 'question' || all || FAMILY.includes(p.payload?.only))
     && (!inLine || about(p).some((id) => inLine.has(id))));
-  return { proposals, line: inLine, start: start ? alias(start) : null, kept: Boolean(kept), about };
+  const help = all ? unasked(db).filter((l) => !inLine || (l.people || []).some((id) => inLine.has(alias(id)))) : [];
+  return { proposals, help, line: inLine, start: start ? alias(start) : null, kept: Boolean(kept), about };
 }
 
 export function createReviewApi({ svc, json, readJson, researchApi }) {
@@ -61,11 +64,11 @@ export function createReviewApi({ svc, json, readJson, researchApi }) {
       refreshOpinions(db);   // the tree may have been edited by hand since
       const r = reviewable(db, tr, who, { line: query.get('line') });
       const { views, cards, card } = queueViews(db, { vfs: svc.vfs, ...tr, proposals: r.proposals });
-      const leads = [...new Set(r.proposals.map((p) => p.payload?.lead).filter(Boolean))].map((id) => S.getLead(db, id)).filter(Boolean);
+      const leads = [...new Set([...r.proposals.map((p) => p.payload?.lead).filter(Boolean), ...r.help.map((l) => l.id)])].map((id) => S.getLead(db, id)).filter(Boolean);
       leads.forEach((l) => (l.people || []).forEach(card));
       return json(res, 200, {
         proposals: r.proposals, queue: { views, cards },
-        leads: leads.map(({ id, title, people }) => ({ id, title, people: people || [] })),
+        leads: leads.map(({ id, title, people }) => ({ id, title, people: people || [] })), help: r.help.map((l) => ({ ...l, people: l.people || [] })),
         line: r.start ? { id: r.start, name: svc.catalog.life(r.start)?.name || null, people: r.line.size, kept: r.kept } : null,
       });
     }

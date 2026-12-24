@@ -421,7 +421,8 @@ async function inboxFor(who, { quick = false } = {}) {
   if (research || may(who, 'review')) {
     const { reviewable } = await import('./review.mjs');
     have.reviews = true;
-    have.review = reviewable(svc.db, { people: svc.catalog.people(), families: svc.catalog.families(), merged: svc.catalog.merged() }, who).proposals.length;
+    const r = reviewable(svc.db, { people: svc.catalog.people(), families: svc.catalog.families(), merged: svc.catalog.merged() }, who);
+    have.review = r.proposals.length + r.help.length;
   }
   if (research) {
     const [{ listProposals }, { unconfirmed }] = await Promise.all([import('../core/research/store.mjs'), import('../core/research/orchestrator.mjs')]);
@@ -547,6 +548,12 @@ async function api(req, res, rawPath, who) {
     const news = (await newsSince(30, 60)).filter((x) => x.kind !== 'tidied' && x.actor !== who.actor);
     const newest = news.reduce((a, x) => (x.at > a ? x.at : a), '') || null;
     return json(res, 200, { waiting: atLeast(role, 'contributor') ? (await inboxFor({ ...who, role }, { quick: true })).waiting : 0, newest, forYou: who.userId && !who.guest ? (await import('../core/notices.mjs')).unseen(svc.db, who.userId) : 0 });
+  }
+
+  // the family lines the research is divided by (site/js/views/research.js, Research lines)
+  if (urlPath === '/api/research/lines' && m === 'GET') {
+    const { listLines } = await import('../core/research/store.mjs');
+    return json(res, 200, listLines(svc.db).map(({ id, title, people, groups }) => ({ id, title, people: people || [], groups: groups || [] })));
   }
 
   // the to-do page: checks on the tree and what waits elsewhere (contributors and admins)
