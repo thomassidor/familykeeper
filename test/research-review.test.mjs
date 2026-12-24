@@ -207,6 +207,16 @@ test('without the Claude API, Claude Code plans: plan_round gives it the materia
   const out = (await callTool(db, 'propose_plan', answer)).text;
   assert.match(out, /2 proposal\(s\)/);
   assert.match(out, /"Who were the godparents\?": exists or is proposed/);
+  // a title much like another's is set aside with that lead's name; the planner may say it asks something else
+  const wife = { area: 'example-branch', title: 'Baptism of Anna Demo, born about 1850, who married Bo Example in Hillside in 1874', why: 'x' };
+  const husband = { ...wife, title: 'Baptism of Bo Example, born about 1850, who married Anna Demo in Hillside in 1874' };
+  const plan = async (...newLeads) => (await callTool(db, 'propose_plan', { round_id: r.round, newLeads })).text;
+  assert.match(await plan(wife), /^1 proposal/);
+  const aside = await plan(husband), told = /much like "Baptism of Anna Demo[^"]*" \((#\d+), proposed\)[\s\S]*differsFrom: \["(#\d+)"\]/.exec(aside);
+  assert.ok(told && told[1] === told[2], aside);
+  assert.match(await plan({ ...husband, differsFrom: ['another'] }), /^0 proposal/);
+  assert.match(await plan({ ...husband, differsFrom: [told[2]] }), /^1 proposal/);
+  assert.match(await plan({ ...husband, differsFrom: [told[2]] }), /exists or is proposed as/, 'never the same title twice');
   // the same answer again proposes nothing new
   assert.match((await callTool(db, 'propose_plan', answer)).text, /0 proposal\(s\)/);
   assert.equal((await callTool(db, 'propose_plan', { round_id: 999 })).isError, true);

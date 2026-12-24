@@ -119,8 +119,11 @@ function answers(db) {
   const about = (p) => ({ title: p.payload?.title || p.title, people: p.payload?.people });
   for (const p of of('new-lead')) {
     const me = about(p);
-    const lead = leads.find((l) => sameLead(l, me));
-    const other = !lead && waiting.find((q) => q.id < p.id && !gone.has(q.id) && sameLead(about(q), me));
+    // what the planner says it differs from: leads by id, and proposed ones (#12), also once they are leads
+    const differs = new Set(arr(p.payload.differsFrom).flatMap((x) => { const q = /^#\d+$/.test(x) && S.getProposal(db, Number(x.slice(1))); return q ? [x, O.leadIdOf(q)] : [x]; }));
+    const same = (id, l) => (differs.has(id) ? norm(l.title) === norm(me.title) : sameLead(l, me));
+    const lead = leads.find((l) => same(l.id, l));
+    const other = !lead && waiting.find((q) => q.id < p.id && !gone.has(q.id) && same(`#${q.id}`, about(q)));
     if (lead) answer(p, 'like-lead', { like: { id: lead.id, title: lead.title } });
     else if (other) answer(p, 'like-item', { like: { id: other.id, title: about(other).title } });
     else if (auto && p.payload.title && p.payload.area && S.getArea(db, p.payload.area) && !dropped.some((d) => norm(me.title).includes(d))) { answer(p, 'applied', { lead: O.leadIdOf(p) }, 'approved'); continue; }
