@@ -13,6 +13,12 @@
    "match": [
     "metryki"
    ],
+   "scanPages": [
+    {
+     "match": "^https?://metryki\\.genealodzy\\.pl/(index\\.php)?\\?op=pg&.*\\bplik=",
+     "link": "https?://metbox\\d+\\.genealodzy\\.pl/\\d+/metryka_get\\.php\\?op=download&[^\\s\"'<>)]+"
+    }
+   ],
    "policy": {
     "minIntervalSec": 10,
     "maxPerTask": 120,

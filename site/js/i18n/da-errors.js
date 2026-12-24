@@ -147,4 +147,10 @@ export default {
   'That setting cannot be changed here.': 'Den indstilling kan ikke ændres her.',
   "Only the site's owner can download a backup with the sign-in secrets.": 'Kun sidens ejer kan hente en sikkerhedskopi med loginoplysninger.',
   'Places are being looked up already.': 'Stederne er allerede ved at blive slået op.',
+  // findings and their pictures
+  'This finding is not on the site any more.': 'Fundet er ikke på siden længere.',
+  'This finding waits for an answer already: give that one.': 'Fundet venter allerede på et svar. Svar på det i stedet.',
+  'Whether a finding is right is for a person to say.': 'Om et fund er rigtigt, skal et menneske sige.',
+  'A round is running. Fetch the pictures when it is done.': 'Der er en runde i gang. Hent billederne, når den er færdig.',
+  'Research is paused. Turn it on again first.': 'Forskningen er sat på pause. Slå den til igen først.',
 };

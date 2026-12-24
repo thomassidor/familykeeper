@@ -2,6 +2,7 @@
 // core/research/store.mjs), the orchestrator's state, and a summary of every research group file.
 
 import { planShape, logShape } from '../core/research/store.mjs';
+import { focusList } from '../core/research/focus.mjs';
 import { overview } from '../core/research/orchestrator.mjs';
 import { queueViews } from '../core/research/queue.mjs';
 
@@ -49,7 +50,7 @@ export function researchOverview({ db, vfs, people = {}, families = {}, merged =
     });
   }
   groups.sort((a, b) => String(a.researchedAt).localeCompare(String(b.researchedAt)) || a.group.localeCompare(b.group, undefined, { numeric: true }));
-  const plan = planShape(db);
+  const plan = { ...planShape(db), focus: focusList(db) };
   const orchestrator = overview(db);
   // tree gaps for the people of each area
   const tree = { people };

@@ -29,13 +29,15 @@ import { treeJson } from '../materialize.mjs';
 import { policy } from './policy.mjs';
 import { applyChanges } from '../imports.mjs';
 import { ONLY_SCHEMA, STEPS_SCHEMA, NOTE_KINDS, CHANGE_FORMS, checkQuestion } from './questions.mjs';
-import { fetchForTask, htmlToText, scriptDataText, imageAddress, cropImage, ToolError } from './fetcher.mjs';
+import { fetchForTask, htmlToText, scriptDataText, imageAddress, scanPage, cropImage, ToolError } from './fetcher.mjs';
+import { fetchPictures, excerptOf } from './source-images.mjs';
 import * as S from './store.mjs';
 import * as O from './orchestrator.mjs';
 import { isAgentActor } from './agents.mjs';
 import { recordPlannerUsage } from './usage.mjs';
 import { afterRound, sameQuestions } from './crosscheck.mjs';
 import { refreshOpinions } from './opinion.mjs';
+import { focusList } from './focus.mjs';
 import { treeNotes, sortNotes } from './tree-notes.mjs';
 import { personFacts } from '../merge-people.mjs';
 import { DEFAULT_MODEL, createLlm } from 'keeperkit/llm';
@@ -201,13 +203,16 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
     out.earlierWaiting = earlier.waiting.length - out.givenUp.length;
   }
 
+  // a finding that cites a scan the task did not keep gets it now
+  if (round != null) out.scansSaved += (await fetchPictures(db, { groups: own, round, pages: false, fetchImpl, by })).scans;
+
   const ownersOnly = (url) => { try { return ['owner', 'login'].includes(S.sourceForHost(db, new URL(url).hostname)?.access); } catch { return false; } };
   async function page(url) {
     if (pages.has(url)) return pages.get(url);
     let r;
     try {
       const host = new URL(url).hostname;
-      if (imageAddress(url) !== url) r = { scan: true };   // a viewer's address: its page only shows the scan
+      if (imageAddress(url) !== url || scanPage(url)) r = { scan: true };   // a viewer's address: its page only shows the scan
       else if (ownersOnly(url)) r = { error: "needs the owner's sign-in", signIn: true };
       else if (refused.has(host)) r = { error: 'the archive refused an earlier request' };
       else {
@@ -249,6 +254,7 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
     onProgress({ done: out.checked, total: todo.length, secondsLeft: seconds(left) });
   };
 
+  const copies = new Map();   // finding -> { url, excerpt }: the lines of a page of text that a finding without an image rests on
   for (const [g, doc] of docs) {
     for (const [pid, { findings = [] }] of Object.entries(doc.people || {})) {
       for (const f of findings) {
@@ -266,7 +272,11 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
           if (p.scan) { scan = true; continue; }
           const m = missingIn(p.text, f, tree.people[pid], tree);
           if (!best || m.length < best.length) best = m;
-          if (!m.length) break;
+          if (!m.length) {
+            const excerpt = !(f.images || []).length && !(f.sources || []).some((s) => s.excerpt || s.text) && excerptOf(p.text, f, tree.people[pid], tree);
+            if (excerpt) copies.set(f.id, { group: g, url: u, excerpt });
+            break;
+          }
         }
         const backed = best?.length === 0;
         const shown = !backed && !scan && (f.sources || []).some((s) => s.shown);
@@ -295,6 +305,16 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
       }
     }
   }
+  const kept = [];
+  for (const g of new Set([...copies.values()].map((c) => c.group))) {
+    const fresh = vfs.json(`research/${g}.json`);   // read again: opening the pages took a while
+    for (const f of Object.values(fresh.people || {}).flatMap((p) => p.findings || [])) {
+      const c = copies.get(f.id), s = c && (f.sources || []).find((x) => x.url === c.url);
+      if (s) s.excerpt = c.excerpt;
+    }
+    kept.push({ path: `research/${g}.json`, bytes: JSON.stringify(fresh, null, 2) });
+  }
+  if (kept.length) applyChanges(db, kept, { actor: by, action: 'research.pictures' });
   S.logEvent(db, 'verify', `Verified ${out.checked} finding(s)${round != null ? ` of round ${round}` : ` in ${group}`}: ${out.ok} backed up by their pages, ${out.scans.length} on scans, ${out.flagged.length} to check, ${out.unreachable.length} not reachable, ${out.signIn.length} behind the owner's sign-in${out.shown.length ? `, ${out.shown.length} backed up when recorded` : ''}${out.browser.length ? `, ${out.browser.length} read only in a browser` : ''}${out.scansSaved ? `; ${out.scansSaved} noted scan(s) fetched` : ''}${out.scansWaiting.length ? `; ${out.scansWaiting.length} scan(s) still to fetch` : ''}${out.withdrawn ? `; ${out.withdrawn} earlier check(s) withdrawn` : ''}.`, { roundId: round });
   db.audit(by, 'research.verify', 'research', round != null ? `round-${round}` : group, { checked: out.checked, ok: out.ok, scans: out.scans.length, flagged: out.flagged.length, unreachable: out.unreachable.length, signIn: out.signIn.length, shown: out.shown.length, browser: out.browser.length, scansSaved: out.scansSaved, scansWaiting: out.scansWaiting.length, withdrawn: out.withdrawn });
   refreshOpinions(db);
@@ -646,6 +666,13 @@ function roundMaterial(db, round, vfs, pol) {
 /** The questions that wait for the owner, newest first, as a planner reads them. */
 const waitingFor = (db) => S.listProposals(db, 'open').filter((p) => p.kind === 'question').slice(0, 80);
 
+/** The part of a planner's brief about the directions the owner put first (none: no lines). */
+function putFirst(db) {
+  const list = focusList(db);
+  return list.length ? ['### The directions the owner put first, the first of them on top. A round takes their leads before all others, whatever the priorities, so priorities only order the leads within one. Propose new leads there when the material gives any that can be read',
+    ...list.map((f) => JSON.stringify({ [f.ref.startsWith('line:') ? 'line' : 'area']: f.ref.slice(5), title: f.title })), ''] : [];
+}
+
 const UNNAMED = 40;   // leads without an archive in one brief: the next one has the rest
 /** The part of a planner's brief about the leads that name no archive (none: no lines). A round can only guess whether it can take them. */
 function unnamedLeads(db) {
@@ -693,6 +720,7 @@ export function planBrief(db, round, { tool = 'propose' } = {}) {
     ...m.plan.flatMap(({ leads, ...area }) => [J(area), ...leads.map((l) => `  ${J(l)}`)]), '',
     '### Leads already proposed to the owner (proposedLeads)', ...(m.proposedLeads.length ? m.proposedLeads.map(J) : ['(none)']), '',
     ...(m.waitingQuestions.length ? ['### Questions that wait for the owner already (ask none of these again, nor one that the answer to one of them would settle; when two of them ask the same, say so in sameQuestions)', ...m.waitingQuestions.map(J), ''] : []),
+    ...putFirst(db),
     ...unnamedLeads(db),
     ...deadEnds(db),
     ...(m.answers.length ? ['### What the owner answered to earlier questions (family knowledge, to check in the records)', ...m.answers.map(J), ''] : []),
@@ -714,6 +742,7 @@ export function tidyBrief(db, { tool = 'propose_plan' } = {}) {
     '### The plan (each area on a line, then its leads one per line)',
     ...S.listAreas(db).flatMap((a) => [J({ area: a.id, title: a.title, question: a.question || null }), ...S.listLeads(db, a.id).map((l) => `  ${J(lead(l))}`)]), '',
     ...(waiting.length > 1 ? ['### Questions that wait for the owner (sameQuestions: those that ask the same as another of them)', ...waiting.map((p) => J({ id: p.id, question: p.payload?.question || p.title, ...(p.payload?.why ? { why: short(p.payload.why) } : {}) })), ''] : []),
+    ...putFirst(db),
     ...unnamedLeads(db),
     ...deadEnds(db),
     `### Dropped topics: ${pol.droppedTopics.length ? pol.droppedTopics.join(', ') : '(none)'}`].join('\n');

@@ -818,6 +818,7 @@ async function api(req, res, rawPath, who) {
   if (seg[0] === 'research' && m === 'GET') {
     const R = await import('./research.mjs');
     if (seg.length === 1) return json(res, 200, R.researchOverview({ db: svc.db, vfs: svc.vfs, people: svc.catalog.people(), families: svc.catalog.families(), merged: svc.catalog.merged(), nameOf: (id) => svc.catalog.life(id)?.name }));
+    if (seg[1] === 'pictures' && !seg[2]) { const P = await import('../core/research/source-images.mjs'); return json(res, 200, { ...P.countPictures(svc.db), job: P.pictureJob(svc.db) }); }
     if (seg[1] === 'transcript' && seg[2]) {
       const t = svc.db.raw.prepare('SELECT transcript_sha FROM research_tasks WHERE id = ?').get(Number(seg[2]));
       const b = t?.transcript_sha && svc.vfs.store.get(t.transcript_sha);

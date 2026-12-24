@@ -15,6 +15,8 @@
 //   POST   certain         {ids}          approve the tree fixes the plain rules are certain of (those the page showed)
 //   POST   confirm         {ids}          confirm several decisions of an agent
 //   POST   crosscheck      {dryRun?}      take off the queue what is answered already (crosscheck.mjs)
+//   PUT    focus           {focus: ['area:<id>' | 'line:<id>']}  the directions of the plan that go first, in this order
+//   POST   pictures | pictures/stop       fetch the pictures of sources that older findings lack, in the background
 //   PUT    sources/:id     {state, access, policy, canary, notes}
 //   PUT    leads/:id       {state, note?, answer? (what the owner tells the research about it)}
 
@@ -24,6 +26,8 @@ import { addAnswerPhoto, questionToLead } from '../core/research/questions.mjs';
 import { ToolError } from '../core/research/fetcher.mjs';
 import { uploadKind } from '../core/media-edit.mjs';
 import { crossCheck, undoCrossCheck, isCrossChecked } from '../core/research/crosscheck.mjs';
+import { startPictures, stopPictures, pictureJob } from '../core/research/source-images.mjs';
+import { setFocus } from '../core/research/focus.mjs';
 import { policy, MODES } from '../core/research/policy.mjs';
 
 const BUDGET_KEYS = ['tasksPerRound', 'requestsPerRound', 'requestsPerDay', 'usdPerTask', 'usdPerRound', 'usdPerDay'];
@@ -107,6 +111,15 @@ export function createResearchApi({ svc, json, readJson }) {
       O.stopTask(db, Number(b), 'stopped on the admin page');
       db.audit(actor, 'research.task.stop', 'research_task', b);
       return json(res, 200, { ok: true });
+    }
+    if (a === 'focus' && m === 'PUT') {
+      try { return json(res, 200, { focus: setFocus(db, body.focus, { by: actor }) }); }
+      catch (e) { return json(res, 400, { error: e.message }); }
+    }
+    if (a === 'pictures' && m === 'POST') {
+      if (b === 'stop') stopPictures(db);
+      else { try { startPictures(db, { by: actor }); } catch (e) { return json(res, 409, { error: e.message }); } }
+      return json(res, 200, { job: pictureJob(db) });
     }
     if (a === 'crosscheck' && m === 'POST') return json(res, 200, crossCheck(db, { by: actor, dryRun: body.dryRun === true }));
     if (a === 'together' && !b && m === 'POST') {

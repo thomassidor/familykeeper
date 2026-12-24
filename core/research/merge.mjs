@@ -115,7 +115,9 @@ export function attachResearch(tree, { vfs, livingCutoff = 1926, aliases = null,
           images.push({ ...im, local, ...(page?.startsWith(`${DIR}/`) && vfs.exists(page) ? { pageLocal: page } : {}) });
           imageCount++;
         }
-        res.findings.push({ ...f, images, group, ...(resolved.has(f.id) ? { conflictResolved: resolved.get(f.id) } : {}) });
+        // what a page of text showed is long, and only wanted when the finding is opened (GET /api/review/finding/:id)
+        const { noPicture: _, ...shown } = f;
+        res.findings.push({ ...shown, sources: f.sources.map((s) => { if (!s?.excerpt) return s; const { excerpt: __, ...rest } = s; return rest; }), images, group, ...(resolved.has(f.id) ? { conflictResolved: resolved.get(f.id) } : {}) });
         findings++;
       }
     }

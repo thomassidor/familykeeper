@@ -10,6 +10,8 @@ import { N_, tn, dateLocale } from '../i18n.js';
 import { api, isAdmin } from '../api.js';
 import { tabBar, tabPanel, bindTabs } from '../tabs.js';
 import { researchTop } from './admin-research-overview.js';
+import { focusPanel, bindFocus, focusPlace } from './admin-research-focus.js';
+import { picturesPanel, bindPictures } from './admin-research-pictures.js';
 import { queueParts, bindQueue, keepTyped, answering } from './admin-research-queue.js';
 
 const STATE = {
@@ -97,6 +99,7 @@ export async function renderAdminResearch(app, tab) {
     ${l.people?.length ? html`<p class="rs-people">${l.people.map(person)}</p>` : ''}
     ${l.from ? html`<p class="rs-meta">${th('From {groups}', { groups: String(l.from).split(/[\s,;]+/).filter(Boolean).map((g, i) => html`${i ? ', ' : ''}${groupLink(g)}`) })}</p>` : ''}
   </details></li>`;
+  const focus = plan?.focus || [], placeOf = focusPlace(focus);
   const areaCard = (a) => {
     const ls = a.leads || [];
     const c = count(ls, 'state');
@@ -104,7 +107,7 @@ export async function renderAdminResearch(app, tab) {
     const doneN = c.done || 0;
     return html`<details class="rs-area k-${a.kind || 'branch'} a-${a.status}" id="area-${a.id}" data-kind="${a.kind || 'branch'}" data-status="${a.status}" data-line="${a.line || ''}">
       <summary>
-        <span class="rs-area-top">${badge(AREA, a.status)} <span class="rs-kind">${KIND[a.kind] ? t(KIND[a.kind]) : a.kind || ''}</span> <span class="muted small">${lineName(a.line)}</span></span>
+        <span class="rs-area-top">${badge(AREA, a.status)} ${placeOf(a) < focus.length ? html`<span class="rs-first">${t('On top: no. {n}', { n: placeOf(a) + 1 })}</span> ` : ''}<span class="rs-kind">${KIND[a.kind] ? t(KIND[a.kind]) : a.kind || ''}</span> <span class="muted small">${lineName(a.line)}</span></span>
         <span class="rs-area-title">${a.title}</span>
         <span class="rs-area-counts">${open ? plural(open, 'open lead') : t('No open leads')}${c.ready ? html` · <span class="c-ready">${t('{n} ready', { n: c.ready })}</span>` : ''}${c['needs-human'] ? html` · <span class="c-human">${t('{n} need you', { n: c['needs-human'] })}</span>` : ''}${c.blocked ? html` · <span class="c-blocked">${t('{n} blocked', { n: c.blocked })}</span>` : ''}</span>
         ${ls.length ? html`<span class="rs-progress" title="${t('{done} of {total} leads done', { done: doneN, total: ls.length })}"><span style="width:${Math.round((doneN / ls.length) * 100)}%"></span></span>` : ''}
@@ -120,7 +123,7 @@ export async function renderAdminResearch(app, tab) {
     </details>`;
   };
   const kinds = Object.keys(KIND).filter((k) => areas.some((a) => (a.kind || 'branch') === k));
-  const nextUp = allLeads.filter((l) => l.state === 'ready' || (l.state === 'waiting' && l.waitUntil && l.waitUntil <= today)).sort((a, b) => (a.priority || 3) - (b.priority || 3));
+  const nextUp = allLeads.filter((l) => l.state === 'ready' || (l.state === 'waiting' && l.waitUntil && l.waitUntil <= today)).sort((a, b) => (a.priority || 3) - (b.priority || 3) || placeOf(a.area) - placeOf(b.area));
 
   // ---------- the family lines: every line the plan or the rounds name ----------
   const lineIds = [...new Set([...(plan?.lines || []).map((l) => l.id), ...lines.map((l) => l.id), ...areas.map((a) => a.line).filter(Boolean), ...groups.map((g) => g.line)])];
@@ -177,13 +180,15 @@ export async function renderAdminResearch(app, tab) {
       <div>${th(allLeads.length === 1 ? N_('{n} lead: {list}') : N_('{n} leads: {list}'), { n: html`<strong>${allLeads.length}</strong>`, list: LEAD_ORDER.filter((s) => leadCount[s]).map((s, i) => html`${i ? ' · ' : ''}${leadCount[s]} ${t(LEAD[s][0]).toLowerCase()}`) })}</div>
       ${plan.updated ? html`<div class="muted small">${t('Plan updated {date}', { date: day(plan.updated) })}</div>` : ''}
     </div>
+    ${focusPanel({ focus, areas, lineName })}
+    <h2>${t('All areas')}</h2>
     <div class="rs-filters" role="group" aria-label="${t('Show areas')}">
       <button type="button" class="chip" data-kind="" aria-pressed="true">${t('All')}</button>
       ${kinds.map((k) => html`<button type="button" class="chip" data-kind="${k}" aria-pressed="false">${t(KIND_PLURAL[k])} <span class="muted">${areas.filter((a) => (a.kind || 'branch') === k).length}</span></button>`)}
       <label class="rs-hide-done">${t('Family line')} <select data-line-filter><option value="">${t('All lines')}</option>${lineRows.filter((r) => r.areas).map((r) => html`<option value="${r.id}">${r.title}</option>`)}</select></label>
       <label class="rs-hide-done"><input type="checkbox" data-hide-done> ${t('Hide done')}</label>
     </div>
-    <div class="rs-areas">${[...areas].sort((a, b) => AREA_ORDER.indexOf(a.status) - AREA_ORDER.indexOf(b.status)).map(areaCard)}</div>
+    <div class="rs-areas">${[...areas].sort((a, b) => placeOf(a) - placeOf(b) || AREA_ORDER.indexOf(a.status) - AREA_ORDER.indexOf(b.status)).map(areaCard)}</div>
 
     <h2>${t('Next steps')} <span class="muted small">${nextUp.length}</span></h2>
     ${nextUp.length ? [1, 2, 3].map((p) => { const ls = nextUp.filter((l) => (l.priority || 3) === p); return ls.length ? html`<h3 class="rs-prio">${t(PRIORITY[p])} <span class="muted">${ls.length}</span></h3><ol class="rs-leads">${ls.map((l) => leadItem(l, true))}</ol>` : ''; }) : html`<p class="muted">${t('No ready leads.')}</p>`}
@@ -260,6 +265,7 @@ export async function renderAdminResearch(app, tab) {
 
       <div class="rs-run">${roundBox(o)}</div>
       ${researchTop(o, groups)}
+      ${picturesPanel()}
 
       ${tabBar(TABS.map(([id, label]) => [id, t(label), tabCount[id]]), currentTab, t('Research'))}
       ${TABS.map(([id]) => tabPanel(id, currentTab, panels[id]))}
@@ -301,6 +307,8 @@ export async function renderAdminResearch(app, tab) {
   });
   const act = answering(app, () => renderAdminResearch(app, currentTab));
   bindQueue(app.querySelector('.rs'), act);
+  bindFocus(app, focus, act);
+  bindPictures(app.querySelector('.rs-pictures'), { round: Boolean(o.round), paused: o.paused });
   // the limits, the mode and the sources are the admins' to change
   if (!isAdmin()) {
     app.querySelectorAll('select[data-act="mode"]').forEach((x) => { x.disabled = true; });

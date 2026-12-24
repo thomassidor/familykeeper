@@ -30,6 +30,7 @@ import { mergePeople, dismissPair } from '../merge-people.mjs';
 import { applyChange, checkChange, describeChange } from '../tree-edit.mjs';
 import { runCanary, requestUse, requestsBack, requestHistory, utc } from './fetcher.mjs';
 import * as S from './store.mjs';
+import { focusRank } from './focus.mjs';
 import { daySpend } from './usage.mjs';
 import { isAgentActor } from './agents.mjs';
 import { afterRound, answerRepeats, crossChecked } from './crosscheck.mjs';
@@ -122,7 +123,8 @@ const GIVES_WAY = 1.5;   // so that it comes after the next priority, and before
 const UNKNOWN = 0.5;     // a lead that names no archive may need one that is short: after the others of its priority
 
 /**
- * The leads a round would take, in order, and why the others wait. Deterministic: priority, then leads
+ * The leads a round would take, in order, and why the others wait. Deterministic: the directions the owner put first
+ * (focus.mjs; a lead they set to priority 1 themselves comes before those), then priority, then leads
  * about the root person's direct line before side lines, then plan order; and the archives are spread, so that
  * research does not stand still when one is used up:
  * - a lead waits while none of its archives can be used, or has fewer requests left than a task usually needs
@@ -151,8 +153,9 @@ export function selectLeads(db, { max = null, runner = 'claude-code' } = {}) {
   const busy = new Map();   // source -> tasks taken in this selection
   const tasksOn = (s) => busy.get(s.id) || 0;
 
+  const place = focusRank(db);
   const candidates = S.listLeads(db).filter((l) => l.state === 'ready' || (l.state === 'waiting' && l.waitUntil && l.waitUntil <= t)).map((lead, pos) => ({
-    lead, pos, side: (lead.people || []).some((id) => line.has(id)) ? 0 : 1,
+    lead, pos, place: place(lead), side: (lead.people || []).some((id) => line.has(id)) ? 0 : 1,
     sources: S.leadSources(db, lead.id).map((id) => registry.get(id)).filter(Boolean),
     never: (inRound.has(lead.id) ? 'a task is working on it' : null)
       || (pending.has(lead.id) ? 'its last task waits for your decision (Needs you)' : null)
@@ -190,14 +193,14 @@ export function selectLeads(db, { max = null, runner = 'claude-code' } = {}) {
     for (const c of left) {
       const x = standing(c);
       if (x.why) continue;
-      if (!best || (x.rank - best.rank || c.side - best.c.side || c.pos - best.c.pos) < 0) best = { c, ...x };
+      if (!best || (c.place - best.c.place || x.rank - best.rank || c.side - best.c.side || c.pos - best.c.pos) < 0) best = { c, ...x };
     }
     if (!best) break;
     take.push({ lead: best.c.lead, sources: best.usable });
     for (const s of best.usable) busy.set(s.id, tasksOn(s) + 1);
     left = left.filter((c) => c !== best.c);
   }
-  const skipped = left.map((c) => ({ c, x: standing(c) })).sort((a, b) => a.c.lead.priority - b.c.lead.priority || a.c.side - b.c.side || a.c.pos - b.c.pos)
+  const skipped = left.map((c) => ({ c, x: standing(c) })).sort((a, b) => a.c.place - b.c.place || a.c.lead.priority - b.c.lead.priority || a.c.side - b.c.side || a.c.pos - b.c.pos)
     .map(({ c, x }) => (x.why ? { lead: c.lead, reason: x.why, until: x.until || null } : { lead: c.lead, reason: 'round is full', until: null }));
   const moreAt = take.length < limit ? skipped.map((x) => x.until).filter(Boolean).sort()[0] || null : null;
   // with too little of the daily request budget left, its tasks would stop at their first request
@@ -356,9 +359,10 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
    When a correction or a relative waits for the owner already, record what you found all the same, with everything
    you know now: the site keeps the fuller one. Do not write in a note which of them to approve.
    One relative in each finding. For a child, give \`family: "new"\` when the other parent is not in the tree.
-5. Save every image that belongs to a finding (record page, gravestone, newspaper, photo, map) with
+5. Every finding shows its source. Save every image that belongs to it (record page, gravestone, newspaper, photo, map) with
    fetch_image, and crop the relevant entry of a large page (\`crop\`): the whole page is kept beside it, so the
    year, month and parish written elsewhere on it are not lost. Only images the public may view.
+   Of a page with only text that you opened with fetch_page, the site keeps the lines around your \`quote\`: copy the quote from the page as it stands.
    A page with only text, opened in a browser, cannot be opened again by the check after the round: put the
    entry in the source's \`text\`, word for word.
 6. Never sign in yourself, solve a CAPTCHA, accept terms, or work around a block or a refusal. If something
@@ -841,6 +845,32 @@ export function proposeChange(db, { person, change, why = null, finding = null, 
   db.audit(by, 'research.proposal.add', 'proposal', id, { kind: 'tree-fix', person, change });
   refreshOpinions(db, { id });
   return { id, updated: Boolean(waits) };
+}
+
+/**
+ * Somebody looked at a finding that nothing waits for, on the person's page, and says whether it is right. It is kept as
+ * an answered check-finding, so a no does what a no under To review does (the mark on the finding), and a later yes takes
+ * the mark off again. The tree does not change. A finding with an open item is answered there instead.
+ */
+export function judgeFinding(db, { group, finding, person }, right, { by, note = null }) {
+  if (isAgentActor(by)) throw new OrchestratorError('Whether a finding is right is for a person to say.');
+  const file = `research/${group}.json`, vfs = dbVfs(db);
+  const doc = /^[a-z0-9-]+$/i.test(group || '') && vfs.exists(file) ? vfs.json(file) : null;
+  const f = Object.values(doc?.people || {}).flatMap((p) => p.findings || []).find((y) => y.id === finding);
+  if (!f) throw new OrchestratorError(`There is no finding ${finding}.`);
+  if (S.listProposals(db, 'open').some((p) => p.payload?.finding === finding && ['tree-fix', 'check-finding'].includes(p.kind))) throw new OrchestratorError('This finding waits for an answer already: give that one.');
+  if (right && f.rejected) {
+    delete f.rejected;
+    applyChanges(db, [{ path: file, bytes: JSON.stringify(doc, null, 2) }], { actor: by, action: 'research.finding.accept' });
+  }
+  const id = S.addProposal(db, { kind: 'check-finding', title: f.title || finding, payload: { person, finding, group, looked: true } });
+  return decide(db, id, right, { by, note });
+}
+
+/** What a person last said about a finding, as { right, at }, or null. Approving what it corrects in the tree says it is right. */
+export function lastSaid(db, finding) {
+  const p = db.raw.prepare("SELECT state, decided_at, decided_by FROM proposals WHERE ((kind = 'check-finding' AND state IN ('approved', 'rejected')) OR (kind = 'tree-fix' AND state = 'approved')) AND json_extract(payload, '$.finding') = ? ORDER BY decided_at DESC, id DESC").all(finding).find((x) => !isAgentActor(x.decided_by));
+  return p ? { right: p.state === 'approved', at: p.decided_at } : null;
 }
 
 /** Mark a finding as wrong in its research group: it stays on the person's page, with the mark. */

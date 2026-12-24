@@ -85,6 +85,8 @@
 //                                                for fixes decided before there were opinions, worked out now
 //   familykeeper research readings <round> [--compare]   a round's second readings; --compare: compare them
 //                                                with their findings again and put the results on their checks
+//   familykeeper research pictures [--fetch] [--group <g>]   how many findings show their source, and why the others
+//                                                do not; --fetch: get what is missing, within the archives' limits
 //   familykeeper research confirm [<id> | --all] decisions an agent made on tree fixes and findings: list them,
 //                                                or confirm one, or all, as the owner (not from Claude Code)
 //   familykeeper research agents                 install the Claude Code sub-agents research runs with
@@ -856,6 +858,20 @@ async function researchCommand(d, [sub, a, b, ...more]) {
       const { items } = crossCheck(d, { by: actor, dryRun });
       for (const x of items) console.log(`#${x.id}  ${x.kind.padEnd(13)} ${(x.state === 'approved' ? 'applied' : 'answered').padEnd(8)} ${x.title}\n    ${x.reason}`);
       console.log(items.length ? `${items.length} item(s) ${dryRun ? 'would be taken' : 'taken'} off the queue; ${S.listProposals(d, 'open').length - (dryRun ? items.length : 0)} left.${dryRun ? ' Dry run: nothing stored.' : ' Put one back with: familykeeper research crosscheck --undo <id>'}` : 'Nothing in the queue is answered already.');
+      return;
+    }
+    case 'pictures': {
+      // research pictures [--fetch] [--group <g>]: which findings show their source; --fetch gets what is missing
+      const P = await import('../core/research/source-images.mjs');
+      if (flags.has('--fetch')) {
+        const r = await P.fetchPictures(d, { by: actor, groups: opt('group') ? [opt('group')] : null, onProgress: (p) => process.stdout.write(`\r${p.done} of ${p.total} addresses`) });
+        console.log(`\n${r.linked} finding(s) got a scan that was kept already, ${r.scans} a scan fetched now, ${r.copies} a copy of the lines that were read; ${r.failed} not found, ${r.left} left.`);
+        for (const [name, why] of Object.entries(r.held)) console.log(`  ${name}: ${{ day: 'half of what it has left today is used', rests: 'rests after a round', changed: 'its pages show something else now', refused: 'refused or used up', paused: 'research is paused' }[why]}`);
+        return;
+      }
+      const c = P.countPictures(d);
+      console.log(`${c.total} finding(s): ${c.image} with a picture, ${c.copy} with a copy of the lines that were read, ${c.missing} that could get one (${c.link} from a scan kept already, ${c.addresses} address(es) to open), ${c.waiting} with a scan noted for later.`);
+      console.log(`Without: ${c.signin} behind a sign-in, ${c.offlimits} from a site that is off limits, ${c.lost} not found any more, ${c.closed} without an address.`);
       return;
     }
     case 'opinions': {
