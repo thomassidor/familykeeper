@@ -318,6 +318,7 @@ export function renderTimeline(app, params) {
     fillChunks(left - w / 2, left + 1.5 * w, top, h);
     yearEl.textContent = String(y);
     eraEl.textContent = Hs.worldHistory().filter((h) => h.to && h.from <= y && y <= h.to).map((h) => h.title).join(' · ');
+    eraEl.title = eraEl.textContent;
     range.value = String(y);
   }
   let raf = 0;

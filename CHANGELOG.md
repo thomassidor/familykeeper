@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.1 (2026-12-24)
+
+- The timeline's heading keeps its shape while you move through the years. What happened in a year stands on one line and is cut off when it's too long (point at it for all of it); before, a long one pushed the filters down to a row of their own.
+
 ## 0.25.0 (2026-12-24)
 
 - **Divide the timeline yourself**: drag the line between the photos and the events (or move it with the arrow keys). The browser remembers it; a double click puts it back.
