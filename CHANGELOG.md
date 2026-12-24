@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28.4 (2026-12-25)
+
+- **When two questions to the family ask the same, the easy one stays.** What somebody can answer from memory, or with what is at home, is no longer taken off the list for a question that asks them to write to an archive or to pay. The planner is shown which kind each question is.
+
 ## 0.28.3 (2026-12-24)
 
 - **Jobs and homes that were lost are on their people's pages.** Researchers often wrote a name, or "father", where the id of somebody in the tree belongs, and those jobs and homes were shown nowhere. They now go to that person when only one in the closest family fits; when it is not certain who is meant, they are still left out. A researcher is told at once when a job or a home is nobody's.

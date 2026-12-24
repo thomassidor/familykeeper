@@ -259,6 +259,14 @@ test('two questions that ask the owner the same become one, whose answer counts 
   assert.match(sameQuestions(db2, [{ question: b, as: a }]).rejected[0], /put it back/);
 });
 
+test('what the family can answer from memory is not left out for a question that sends them to an archive', () => {
+  const db = stored('cc-questions-easy');
+  const [knows, pays] = [['Did Ada ever talk about the shop?', 'knows'], ['Can you write to the Example Archive about the shop?', 'pays']].map(([question, only]) => add(db, 'question', { question, only, lead: 'will' }, question));
+  assert.match(tidyBrief(db).text, /"question":"Did Ada ever talk about the shop\?","only":"knows"/);
+  assert.match(sameQuestions(db, [{ question: knows, as: pays }]).rejected[0], /keep this one/);
+  assert.deepEqual(sameQuestions(db, [{ question: pays, as: knows }]).done, [pays]);
+});
+
 test('a session that read the tools before an update gives the same questions as leads to merge', async () => {
   const db = stored('cc-questions-old');
   const [a, b] = ['Do you have an account there?', 'Would you pay there?'].map((q) => add(db, 'question', { question: q, lead: 'will' }, q));
