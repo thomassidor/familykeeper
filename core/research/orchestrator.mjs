@@ -396,7 +396,7 @@ other), date {raw, iso}, place, description, quote, relative {name, relation, bi
 entry (whose entry the first image shows, or the page when there is no image, as the record writes the name, when it is not the person's or that
 relative's own: the child whose baptism names a grandfather, say; a second reader is asked for that entry),
 confidence, conflictsWith, change (the correction, see rule 4), privateDetails (true if it mentions details of a possibly living relative),
-facts [{type: occupation|residence, person, name, title, original, place, date}], images [names from
+facts [{type: occupation|residence, person (their id in the tree), name (as written), title, original, place, date}], images [names from
 fetch_image], sources [{title, url, repository, citation, accessed}].
 ${x.familyNotes ? `\n## Notes on sources from this family's earlier research\n\n${x.familyNotes}\n` : ''}`;
 

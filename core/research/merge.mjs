@@ -34,7 +34,7 @@ export function mergeResearch(tree, { vfs, livingCutoff = 1926 } = {}) {
   // corrections to the imported data first, so research attaches to the corrected people (data/corrections.json)
   const { aliases, warnings: corrWarnings, resolved, noteRules } = applyCorrections(tree, loadCorrections(vfs.json('corrections.json')));
 
-  const r = attachResearch(tree, { vfs, livingCutoff, aliases, resolved, noteRules, cleared: true });
+  const r = attachResearch(tree, { vfs, aliases, resolved, noteRules, cleared: true });
   r.warnings.unshift(...added.warnings, ...corrWarnings);
   const summary = [
     r.summary[0],
@@ -60,7 +60,7 @@ export function clearResearch(tree) {
  * are not changed. aliases, resolved and noteRules come from the corrections (correctionRules for a
  * tree whose corrections are already applied). Returns { summary: [research line, life facts line], warnings }.
  */
-export function attachResearch(tree, { vfs, livingCutoff = 1926, aliases = null, resolved = null, noteRules = null, cleared = false } = {}) {
+export function attachResearch(tree, { vfs, aliases = null, resolved = null, noteRules = null, cleared = false } = {}) {
   // people merged on the site (core/merge-people.mjs) are found under the id they kept, as are the
   // duplicates merged by corrections.json
   const merged = tree.merged && typeof tree.merged === 'object' ? tree.merged : {};
@@ -94,7 +94,6 @@ export function attachResearch(tree, { vfs, livingCutoff = 1926, aliases = null,
       const pid = alias(pid0);
       const p = tree.people[pid];
       if (!p) { warnings.push(`${group}: unknown person id ${pid}`); continue; }
-      if (p.probablyLiving && !p.isDeceased && !(p.birth?.date?.year < livingCutoff)) warnings.push(`${group}: ${pid} (${p.name.full}) may be living — check`);
       const res = (p.research ||= { narrative: null, findings: [], groups: [] });
       if (pr.narrative) res.narrative = res.narrative ? `${res.narrative}\n\n${pr.narrative}` : pr.narrative;
       res.groups.push(group);
@@ -127,7 +126,7 @@ export function attachResearch(tree, { vfs, livingCutoff = 1926, aliases = null,
     for (const d of r.duplicatesInTree || r.dataNotes || []) {
       const wasMerged = (d.ids || []).some((id) => alias(id) !== id);
       const ids = [...new Set((d.ids || []).map(alias))].filter((id) => tree.people[id]);
-      if (!ids.length || !d.note) { warnings.push(`${group}: data note without known ids or text — skipped`); continue; }
+      if (!ids.length || !d.note) { continue; }   // about people who are not in the tree
       const rule = noteRules.find((r) => ids.includes(r.person) && r.test.test(d.note));
       const entry = { ids, note: d.note, group, ...(d.resolved || wasMerged || rule ? { resolved: d.resolved || rule?.title || 'The duplicate records have been merged.' } : {}) };
       tree.research.dataNotes.push(entry);
@@ -153,7 +152,7 @@ export function attachResearch(tree, { vfs, livingCutoff = 1926, aliases = null,
   }
 
   // structured occupations and residences (the import's events + findings' "facts"), see life-facts.mjs
-  const life = buildLifeFacts(tree, { alias, warnings });
+  const life = buildLifeFacts(tree, { alias });
 
   // de-duplicate places by name
   const byName = new Map();
@@ -189,7 +188,7 @@ export function attachResearch(tree, { vfs, livingCutoff = 1926, aliases = null,
 
   const summary = [
     `Merged ${files.length} research files, ${dated} photo dates, ${findings} findings, ${imageCount} images, ${tree.research.context.length} context entries, ${tree.research.places.length} places, ${tree.research.dataNotes.length} data notes.`,
-    `Occupations and residences: ${life.facts} facts from findings, on ${life.people} people${life.unlinked ? ` (${life.unlinked} about people not in the tree)` : ''}.`,
+    `Occupations and residences: ${life.facts} facts from findings, on ${life.people} people${life.unlinked ? ` (${life.unlinked} about people who are not in the tree, or could be several)` : ''}.`,
   ];
   return { summary, warnings };
 }

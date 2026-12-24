@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.28.3 (2026-12-24)
+
+- **Jobs and homes that were lost are on their people's pages.** Researchers often wrote a name, or "father", where the id of somebody in the tree belongs, and those jobs and homes were shown nowhere. They now go to that person when only one in the closest family fits; when it is not certain who is meant, they are still left out. A researcher is told at once when a job or a home is nobody's.
+- *Warnings from the last build* no longer lists what nobody can do anything about: jobs and homes of people who are not in the tree, and research on people who may be living, which is decided when a finding is recorded.
+
 ## 0.28.2 (2026-12-24)
 
 - Findings that show the same entry share a second reading: a birth that names the parents is read once, not once for each finding from it. One that the reading does not back up still gets a reader of its own.

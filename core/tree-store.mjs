@@ -24,7 +24,6 @@ import { pipelineOptions } from './materialize.mjs';
 import { attachResearch, clearResearch } from './research/merge.mjs';
 import { finishTree } from './tree-shape.mjs';
 import { expandAlbums } from './albums.mjs';
-import { cutoffFor } from './research/policy.mjs';
 
 const OWN_TABLES = ['id', 'events', 'media', 'childOf', 'spouseIn', 'birth', 'death', 'edited', 'addedBy'];
 const FAMILY_TABLES = ['id', 'husband', 'wife', 'children', 'events', 'media', 'addedBy'];
@@ -132,9 +131,9 @@ function loadStoredTree(db) {
  * database's folder, or an overlay of it for a preview), and the source-neutral fields.
  * Same return shape as buildTree.
  */
-export function buildFromStore(db, vfs, { now = new Date(), settings = {} } = {}) {
+export function buildFromStore(db, vfs, { settings = {} } = {}) {
   const tree = loadStoredTree(db);
-  const r = attachResearch(tree, { vfs, livingCutoff: cutoffFor(settings['privacy.assumeDeceasedAfterYears'], now) });
+  const r = attachResearch(tree, { vfs });
   finishTree(tree, { root: settings['tree.rootPerson'] || null });
   const log = [`stored tree (revision ${treeRevision(db)}): ${Object.keys(tree.people).length} people, ${Object.keys(tree.families).length} families`, ...r.summary];
   return { tree: roundTrip(tree), log, warnings: r.warnings, generated: new Map() };
@@ -254,7 +253,7 @@ export function storeTree(db, { actor = 'cli', now = new Date(), check = false }
     st.setMeta.run('stored', JSON.stringify(info));
     st.setMeta.run('revision', '1');
     // the rows must give back the tree the files built
-    const again = buildFromStore(db, dbVfs(db), { ...opts, now });
+    const again = buildFromStore(db, dbVfs(db), opts);
     const diff = firstDiff(JSON.parse(canonical(built.tree)), JSON.parse(canonical(again.tree)));
     if (diff) throw new StoreMismatch(`The stored tree differs from the built one at ${diff}; nothing was kept.`);
     if (check) { db.raw.exec('ROLLBACK'); return { ...counts, generated, checked: true, kept: false }; }
