@@ -368,7 +368,7 @@ out('research/images/baptism-1872.jpg', await paper({ rows: [
   ...[['Aug. 25th', 'Rose', 'Thomas & Mary Ellen', 'Redcliffe', 'Carpenter'], ['', '', 'Hartwell', '', ''], ['Sept. 1st', 'Albert', 'John & Sarah Webb', 'Hotwells', 'Mariner']].flatMap((r, k) => r.map((s, i) => ({ text: s, x: [50, 220, 370, 600, 740][i], y: [204, 240, 322][k], size: 26, hand: 1 }))),
   { text: 'No. 112', x: 50, y: 244, size: 20 }, { text: 'No. 113', x: 50, y: 362, size: 20 }, { text: 'Drawn for the familykeeper demo. Not a real record.', x: 450, y: 612, size: 17, anchor: 'middle' }], rules: col([40, 210, 360, 590, 730, 860], 112, 400) + rows([112, 158, 270, 400], 40, 860) }));
 out('research/images/sigrid-letter-1921.jpg', await paper({ width: 640, height: 860, rows: [
-  { text: 'On board, 24 May 1921', x: 580, y: 84, size: 25, hand: 1, anchor: 'end' }, { text: 'Dear Gustav,', x: 70, y: 150, size: 31, hand: 1 },
+  { text: 'On board, 26 May 1921', x: 580, y: 84, size: 25, hand: 1, anchor: 'end' }, { text: 'Dear Gustav,', x: 70, y: 150, size: 31, hand: 1 },
   ...['We are four days out and I have been ill', 'for three of them. Today there is sun, and', 'a man from Örebro plays the accordion on', 'the third-class deck, always the same tune.', '', 'I have the shawl Grandmother wove around', 'me. She said it would hold as far as', 'America and then I must learn to weave', 'my own.', '', 'I do not think I shall come back. Do not', 'tell Father yet. Tell him about the sun.'].map((s, i) => ({ text: s, x: 70, y: 208 + i * 41, size: 29, hand: 1 })),
   { text: 'Your Siri', x: 560, y: 746, size: 34, hand: 1, anchor: 'end' }, { text: 'Drawn for the familykeeper demo. Not a real letter.', x: 320, y: 826, size: 15, anchor: 'middle' }] }));
 
@@ -411,8 +411,8 @@ json('research/crossings.json', {
       { id: 'demo-crossings-4', title: 'Citizen on the same day as Anna', kind: 'event', eventType: 'naturalization', confidence: 'confirmed', date: { raw: '6 October 1902', iso: '1902-10-06' }, place: at('cleveland'), sources: [{ title: 'Naturalization records, Cuyahoga County (demo)', citation: 'vol. 22, p. 118' }] },
     ] },
     I23: { narrative: 'The letter Sigrid wrote on her fourth day at sea came back to her from her brother Gustav in 1960. The family still has it.', findings: [
-      { id: 'demo-crossings-5', title: 'A letter from the boat', kind: 'fact', confidence: 'confirmed', date: { raw: '24 May 1921', iso: '1921-05-24' }, quote: 'She said it would hold as far as America and then I must learn to weave my own.', images: [{ file: 'images/sigrid-letter-1921.jpg', caption: 'Sigrid\'s letter to Gustav', date: '1921', showsLivingPeople: false, kind: 'letter', rights: 'Drawn for the demo' }],
-        sources: [{ title: 'Letter in the family\'s keeping (demo)', citation: 'Sigrid Lindqvist to Gustav Lindqvist, 24 May 1921' }] },
+      { id: 'demo-crossings-5', title: 'A letter from the boat', kind: 'fact', confidence: 'confirmed', date: { raw: '26 May 1921', iso: '1921-05-26' }, quote: 'She said it would hold as far as America and then I must learn to weave my own.', images: [{ file: 'images/sigrid-letter-1921.jpg', caption: 'Sigrid\'s letter to Gustav', date: '1921', showsLivingPeople: false, kind: 'letter', rights: 'Drawn for the demo' }],
+        sources: [{ title: 'Letter in the family\'s keeping (demo)', citation: 'Sigrid Lindqvist to Gustav Lindqvist, 26 May 1921' }] },
       { id: 'demo-crossings-6', title: 'The hospital says she was born in 1895', kind: 'fact', confidence: 'possible', date: { raw: '1922', iso: '1922' }, conflictsWith: 'born 13 March 1894 in the tree. The hospital\'s staff list gives 1895. The church book has 1894, so the tree is left as it is.', sources: [{ title: 'Staff register, Akron City Hospital (demo)', citation: '1922, no. 61' }] },
     ] },
     I18: { narrative: null, findings: [
