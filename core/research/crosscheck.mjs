@@ -275,7 +275,8 @@ export function afterRound(db, roundId = null) {
 
 /**
  * Questions that wait for the owner and ask the same as another that waits: pairs of { question, as } (ids).
- * The one that stays keeps the other's lead (payload.also), so its answer reaches the research of both.
+ * The one that stays keeps the other's lead (payload.also), so its answer reaches the research of both. What somebody can
+ * answer from memory, or with what is at home, is never left out for one that costs money or a letter to an archive.
  * Returns { done: [id], rejected: [why] }.
  */
 export function sameQuestions(db, pairs, { roundId = null } = {}) {
@@ -285,7 +286,8 @@ export function sameQuestions(db, pairs, { roundId = null } = {}) {
     for (const x of arr(pairs)) {
       const p = S.getProposal(db, Number(x?.question)), into = S.getProposal(db, Number(x?.as));
       const why = p?.kind !== 'question' || into?.kind !== 'question' ? 'no such question' : p.id === into.id ? 'it is the same one' : p.state !== 'open' || into.state !== 'open' ? 'one of them does not wait any more'
-        : stays.has(p.id) ? 'another question was taken into it' : p.payload?.crosscheck?.undone ? 'the owner put it back on the list' : arr(p.payload?.files).length ? 'the owner has begun to answer it' : null;
+        : stays.has(p.id) ? 'another question was taken into it' : p.payload?.crosscheck?.undone ? 'the owner put it back on the list' : arr(p.payload?.files).length ? 'the owner has begun to answer it'
+        : into.payload?.only === 'pays' && ['knows', 'has'].includes(p.payload?.only) ? 'the family can answer it from what it knows or has, and the other takes money or a letter to an archive: keep this one' : null;
       if (why) { rejected.push(`question ${x?.question} as ${x?.as}: ${why}`); continue; }
       const like = { id: into.id, title: textOf(into) }, reason = REASON['same-question']({ like });
       const { also, crosscheck, ...rest } = p.payload || {};

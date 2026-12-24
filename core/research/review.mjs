@@ -620,7 +620,7 @@ const PLAN_TOOL = {
     archives: { type: 'array', description: 'For the leads listed as naming no archive: where the record is that answers them.', items: { type: 'object', properties: {
       lead: { type: 'string' }, where: { type: 'string', description: 'The archive or site by its name from the list of archives, or the address (example.org) of a site that is not on it, and the record series, parish or page when the lead gives them.' } }, required: ['lead', 'where'] } },
     sameQuestions: { type: 'array', description: 'Questions that wait for the owner and ask the same as another that waits, or that its answer would settle: each leaves their list, and the answer to the other counts for both.', items: { type: 'object', properties: {
-      question: { type: 'integer', description: 'The id of the question to take off the list.' }, as: { type: 'integer', description: 'The id of the one that stays: the one whose answer settles both, else the clearer one.' } }, required: ['question', 'as'] } },
+      question: { type: 'integer', description: 'The id of the question to take off the list.' }, as: { type: 'integer', description: 'The id of the one that stays: the easier one to answer (only: knows before has, has before pays), never one that sends them to an archive or asks for money instead of one about what they know or have; else the one whose answer settles both.' } }, required: ['question', 'as'] } },
     treeNotes: { type: 'array', description: 'What each of the notes about the tree listed as not sorted yet is, so that somebody can answer it.', items: { type: 'object', properties: {
       note: { type: 'string', description: 'The id of the note.' }, is: { type: 'string', enum: NOTE_KINDS },
       people: { type: 'array', items: { type: 'string' }, description: 'With same-person: the two tree ids.' },
@@ -683,7 +683,7 @@ function roundMaterial(db, round, vfs, pol) {
   });
   const proposedLeads = S.listProposals(db, 'open').filter((p) => p.kind === 'new-lead').map((p) => ({ area: p.payload?.area || null, title: p.payload?.title || p.title }));
   // newest first; a researcher may have asked in this very round what the planner would ask too
-  const waitingQuestions = waitingFor(db).map((p) => ({ id: p.id, question: p.payload?.question || p.title, ...(tasks.some((t) => t.task === p.from_task) || p.payload?.round === round ? { thisRound: true } : {}) }));
+  const waitingQuestions = waitingFor(db).map((p) => ({ id: p.id, question: p.payload?.question || p.title, ...(tasks.some((t) => t.task === p.from_task) || p.payload?.round === round ? { thisRound: true } : {}), ...(p.payload?.only ? { only: p.payload.only } : {}) }));
   const answers = S.answeredQuestions(db).filter((a) => !isAgentActor(a.by)).slice(0, 20).map(({ question, answer, files, lead, date }) => ({ question, answer: answer || 'photos, for the researchers to read', ...(files.length ? { photos: files.length } : {}), lead, date }));
   return { report: r.report_md, tasks, plan, proposedLeads, waitingQuestions, answers, droppedTopics: pol.droppedTopics, language: pol.language };
 }
@@ -766,7 +766,7 @@ export function tidyBrief(db, { tool = 'propose_plan' } = {}) {
   const text = [`Write reasons in ${pol.language}. Answer with the ${tool} tool, with tidy: true.`, '',
     '### The plan (each area on a line, then its leads one per line)',
     ...S.listAreas(db).flatMap((a) => [J({ area: a.id, title: a.title, question: a.question || null }), ...S.listLeads(db, a.id).map((l) => `  ${J(lead(l))}`)]), '',
-    ...(waiting.length > 1 ? ['### Questions that wait for the owner (sameQuestions: those that ask the same as another of them)', ...waiting.map((p) => J({ id: p.id, question: p.payload?.question || p.title, ...(p.payload?.why ? { why: short(p.payload.why) } : {}) })), ''] : []),
+    ...(waiting.length > 1 ? ['### Questions that wait for the owner (sameQuestions: those that ask the same as another of them)', ...waiting.map((p) => J({ id: p.id, question: p.payload?.question || p.title, ...(p.payload?.only ? { only: p.payload.only } : {}), ...(p.payload?.why ? { why: short(p.payload.why) } : {}) })), ''] : []),
     ...putFirst(db),
     ...unnamedLeads(db),
     ...deadEnds(db),
