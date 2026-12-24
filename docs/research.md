@@ -93,6 +93,8 @@ and what each answer does.
 - **A life story**: ask Claude *write the life story of Thomas Hartwell*, or *who has the most to tell and no life story yet?* Claude
   writes from what the site knows alone, and puts a small number after what rests on a finding. Read it, change the words if you like,
   and put it on the page. Claude writes none about people who may be living.
+- **Another language**: set `research.language`, and everything new is written in it. For what waits already, ask Claude: *translate what waits
+  for review*. The page then shows the translation; what was written is kept, and the research goes on with that.
 - **A finding to check**: when you call it wrong, it is marked as wrong on the person's page, and later rounds are told.
 - **A new website**: one you say no to is not opened again.
 - **Changes to the plan**, and **questions only you can answer**: what the family knows, has at home or must decide, or something to pay for.
@@ -260,7 +262,7 @@ may use, can also be changed on **Admin → Research runs**, under **Change the 
 
 | setting | default | what it does |
 |---|---|---|
-| `research.language` | `English` | the language findings are written in |
+| `research.language` | `English` | the language findings, questions and life stories are written in |
 | `research.budget.tasksPerRound` | 3 | leads in one round |
 | `research.budget.requestsPerRound`, `….requestsPerDay` | 300, 800 | requests to all archives together |
 | `research.budget.usdPerTask`, `….usdPerRound`, `….usdPerDay` | 3, 10, 25 | the most a round with the Claude API may cost, in dollars |
