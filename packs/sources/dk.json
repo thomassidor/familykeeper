@@ -42,6 +42,7 @@
   {
    "id": "ddd",
    "name": "Dansk Demografisk Database",
+   "transcription": true,
    "domains": [
     "ddd.dda.dk"
    ],
@@ -60,6 +61,7 @@
   {
    "id": "danishfamilysearch",
    "name": "Danish Family Search",
+   "transcription": ["/(cid|kbid)\\d"],
    "domains": [
     "danishfamilysearch.com",
     "danishfamilysearch.dk"
@@ -86,6 +88,7 @@
    "id": "kbharkiv",
    "name": "Københavns Stadsarkiv",
    "url": "https://kbharkiv.dk/",
+   "transcription": ["indtastede-kilder"],
    "domains": [
     "kbharkiv.dk"
    ],

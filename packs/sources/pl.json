@@ -24,6 +24,7 @@
   {
    "id": "geneteka",
    "name": "Geneteka (Polish parish index)",
+   "transcription": true,
    "domains": [
     "geneteka.genealodzy.pl"
    ],

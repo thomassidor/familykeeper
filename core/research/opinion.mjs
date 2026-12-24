@@ -73,10 +73,16 @@ const same = (field, to, v) => (DATES.has(field) ? sameDate(to, v) : PLACES.has(
 const other = (field, to, v) => (DATES.has(field) ? otherDate(to, v) : PLACES.has(field) ? !names(to, v) && !names(v, to) : fold(to) !== fold(v));
 
 /** Is `to` the date `from` made more precise? */
-function finer(from, to) {
+export function finer(from, to) {
   const a = read(from), b = read(to);
   if (!a || !b || b.qualifier || ['before', 'after'].includes(a.qualifier)) return false;
   return b.iso.length > a.iso.length && b.iso.startsWith(a.iso);
+}
+
+/** Can two dates not both be right? (1866 and 3 May 1866 can, and so can "about 1866" and December 1865.) */
+export function datesApart(a, b) {
+  const x = dateValue(a), y = dateValue(b);
+  return Boolean(x && y) && otherDate(x, y);
 }
 
 // ---------- what a finding says ----------

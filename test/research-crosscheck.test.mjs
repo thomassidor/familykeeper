@@ -9,9 +9,11 @@ import { loadDemo } from '../core/demo.mjs';
 import { treeJson } from '../core/materialize.mjs';
 import { storeTree } from '../core/tree-store.mjs';
 import { applyChanges } from '../core/imports.mjs';
-import { covers, crossCheck, sameQuestions, undoCrossCheck, crossChecked, sameLead } from '../core/research/crosscheck.mjs';
+import { covers, repeats, crossCheck, sameQuestions, undoCrossCheck, crossChecked, sameLead } from '../core/research/crosscheck.mjs';
 import { applyPlan, tidyBrief } from '../core/research/review.mjs';
 import { callTool } from '../core/research/tools.mjs';
+import { queueViews } from '../core/research/queue.mjs';
+import { dbVfs } from '../core/vfs.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import * as S from '../core/research/store.mjs';
 import { tmpdir, startServer, signIn } from './helpers.mjs';
@@ -84,6 +86,19 @@ test('a relative proposed again with more about them takes the place of the olde
   assert.ok(!covers(fields(2, { birthDate: '1900-01-03' }), fields(1, { birthDate: '1900-01-02' })));
 
   assert.ok(!covers(fields(2, { birthDate: '1900-01-03' }), fields(1, {})), 'an empty one stays');
+
+  // the same date made more exact says as much and more; the other way round, or another year, does not
+  for (const rough of ['1850', 'about 1850', '1850-05']) {
+    assert.ok(covers(tf(2, 'I1', full), tf(1, 'I1', { ...carl, birthDate: rough })), rough);
+    assert.ok(!covers(tf(2, 'I1', { ...carl, birthDate: rough }), tf(1, 'I1', full)), `${rough}, newer`);
+    assert.ok(covers(fields(2, { birthDate: '1850-05-05' }), fields(1, { birthDate: rough })));
+  }
+  assert.ok(!covers(tf(2, 'I1', full), tf(1, 'I1', { ...carl, birthDate: 'about 1849' })), 'an estimate a year off is for the owner');
+  assert.ok(!covers(tf(2, 'I1', full), tf(1, 'I1', { ...carl, birthDate: 'before 1850' })));
+  const wed = (id, marriage, spouse = { given: 'Ada', surname: 'Sample', sex: 'F' }) => ({ id, payload: { person: 'I1', change: { spouse, marriage } } });
+  assert.ok(covers(wed(2, { date: '1870-03-02', place: 'Milton' }), wed(1, { date: '1870' })));
+  assert.ok(!covers(wed(2, { date: '1870-03-02' }), wed(1, { date: '1870', place: 'Milton' })), 'the place is missing');
+  assert.ok(!covers(wed(2, { date: '1870-03-02' }, { given: 'Eva', surname: 'Sample', sex: 'F' }), wed(1, { date: '1870' })));
 
   const db = stored('cc-again');
   const father = (person) => add(db, 'tree-fix', { person: 'I1', change: { relative: { as: 'parent', person } } }, `Father ${person.given}`);
@@ -252,4 +267,25 @@ test('a session that read the tools before an update gives the same questions as
   assert.match(text, /1 question\(s\) taken off the owner's list/);
   assert.match(text, /merge nope into will: no lead nope/);
   assert.deepEqual([state(db, a), state(db, b)], ['open', 'withdrawn']);
+});
+
+test('tree fixes about the same thing are one item, and approving one takes off those with nothing more in them', () => {
+  const child = (id, person, more = {}) => ({ id, payload: { person: 'I1', confidence: 'confirmed', change: { relative: { as: 'child', person: { given: 'Peter', surname: 'Hartwell', sex: 'M', ...person } } }, ...more } });
+  assert.deepEqual(repeats([child(1, { birthDate: 'about 1866' }), child(2, { birthDate: '1865-12-30', birthPlace: 'Hillside' }), child(3, { given: 'Anna', sex: 'F' })]), [[2, 1]], 'the fullest first');
+  assert.deepEqual(repeats([child(1, { birthDate: '1866-02-01' }), child(2, { birthDate: '1869-05-01' })]), [], 'a brother given the name of one who had died');
+  const f = (id, fields) => ({ id, payload: { person: 'I1', confidence: 'probable', change: { fields } } });
+  assert.deepEqual(repeats([f(1, { deathDate: 'about 1915' }), f(2, { deathDate: '1914-07-27' }), f(3, { occupation: 'Smith' }), f(4, { occupation: 'Baker' })]), [[2, 1]], 'two occupations are two claims');
+
+  const db = stored('cc-repeats');
+  const fix = (person, confidence) => add(db, 'tree-fix', { person: 'I9', confidence, change: { relative: { as: 'child', person }, family: 'new' } }, `Child ${person.birthDate}`);
+  const peter = { given: 'Osbert', surname: 'Hartwell', sex: 'M' };
+  const rough = fix({ ...peter, birthDate: 'about 1906' }, 'confirmed'), exact = fix({ ...peter, birthDate: '1905-12-30' }, 'probable'), more = fix({ ...peter, birthDate: 'about 1906', deathDate: '1950' }, 'possible');
+  assert.deepEqual(crossCheck(db).items, [], 'the rules leave all three: which is right is for the owner');
+  const t = JSON.parse(treeJson(db).json), { views } = queueViews(db, { vfs: dbVfs(db), people: t.people, families: t.families, proposals: S.listProposals(db, 'open') });
+  assert.deepEqual([views[more].repeats.sort(), views[rough].repeatOf, views[exact].repeatOf], [[rough, exact].sort(), more, more]);
+  const done = O.decide(db, exact, true, { by: 'admin', family: 'new' });
+  assert.ok(done.applied);
+  assert.deepEqual([rough, more].map((id) => state(db, id)), ['withdrawn', 'open'], 'the one that knows a death date stays');
+  undoCrossCheck(db, rough, { by: 'admin' });
+  assert.equal(state(db, rough), 'open');
 });
