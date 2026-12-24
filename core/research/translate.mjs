@@ -4,7 +4,7 @@
 // written. It belongs to the exact text it is of, so when that changes, the new text is shown, until it is
 // translated too. Texts about people who may be living are left out where the research may not read about them.
 //
-//   untranslated(db, { kind, language, max })   what still has none: { items: [{ kind, language, about, texts: { "da-<id>": text } }], left }
+//   untranslated(db, { kind, language, max })   what still has none: { items: [{ kind, language, about, texts: { "da-<id>": text } }], left (texts) }
 //   countUntranslated(db)     how many texts have none
 //   saveTranslations(db, list, { by })   [{ id, text }] -> { saved, refused: [{ id, why }] }
 //   translator(db, language)  (text) => its translation, or the text itself
@@ -107,10 +107,15 @@ export function untranslated(db, { kind = null, language = null, max = 12000 } =
   const items = [];
   let chars = 0, left = 0;
   for (const w of missing(db, { kind, language })) {
-    const size = w.texts.reduce((n, [, s]) => n + s.length, 0);
-    if (items.length && (left || chars + size > max)) { left++; continue; }
-    chars += size;
-    items.push({ kind: w.kind, language: w.language, about: w.about, texts: Object.fromEntries(w.texts.map(([id, s]) => [`${w.language}-${id}`, s])) });
+    // someone with many findings gets them in several portions: an answer has room for so much only
+    const now = [];
+    if (!left) for (const [id, s] of w.texts) {
+      if ((items.length || now.length) && chars + s.length > max) break;
+      chars += s.length;
+      now.push([`${w.language}-${id}`, s]);
+    }
+    if (now.length) items.push({ kind: w.kind, language: w.language, about: w.about, texts: Object.fromEntries(now) });
+    left += w.texts.length - now.length;
   }
   return { items, left };
 }
