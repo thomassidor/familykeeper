@@ -81,6 +81,34 @@
     "A church book page has an address like /churchbook/sogn<id>/churchlisting<id>/opslag<id>. Cite that address; the scan it shows is a Rigsarkivet image, so note the parish, volume and page too.",
     "The page's \"Save Image\" link is the scan's own address at Rigsarkivet (https://api.rigsarkivet.dk/ao/v1/images/<imageid>). Give it to fetch_image and name the image in the finding, so a second reader can check it: what you see in the browser is not kept."
    ]
+  },
+  {
+   "id": "kbharkiv",
+   "name": "Københavns Stadsarkiv",
+   "url": "https://kbharkiv.dk/",
+   "domains": [
+    "kbharkiv.dk"
+   ],
+   "match": [
+    "kbharkiv",
+    "københavns stadsarkiv",
+   
+    "politiets mandtaller",
+    "politiets registerblade"
+   ],
+   "policy": {
+    "minIntervalSec": 10,
+    "maxPerTask": 40,
+    "maxParallelTasks": 1,
+    "cooldownSec": 0,
+    "dailyCap": 300
+   },
+   "howto": [
+    "The police census lists (Politiets mandtaller, 1866-1923, every May and November) are by street and house number, and give the name, birth date, birthplace and work of each adult. https://api.kbharkiv.dk/data/2?name=<street>&year=<year>&month=<maj or november> lists the item numbers of a street's scans, as JSON: read it with fetch_page (offset costs no new request).",
+    "Images: fetch_image https://api.kbharkiv.dk/file/legacy/<item number> gives a scan in full size, without the browser. Name it in the finding, so a second reader can check it: what you see in the browser's viewer is not kept.",
+    "The house number is on the cover of each sheet, the residents on the page after it. The house numbers are not always in order: open a few covers far apart first, and close in from there. Some scans answer without an image: go on with the next, and say which failed.",
+    "The burial registers and the police register sheets (Politiets registerblade, 1890-1923) are indexed by name; a child is on a parent's sheet, under the name the family used then."
+   ]
   }
  ]
 }
