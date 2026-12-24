@@ -44,7 +44,7 @@
     "unless": "\"recordsTotal\"\\s*:\\s*\"?0\\b|\"data\"\\s*:\\s*\\[\\s*\\]|brak (wynik|rekord|danych)|no (matching )?records"
    },
    "howto": [
-    "After many fast searches it answers with made-up results (records from other parishes and surnames) for hours; the tools block it when a result does not show the searched surname. Keep to a few slow searches and check that each result matches the parish and surname searched."
+    "After many fast searches it answers with made-up results (records from other parishes and surnames) for hours; the tools block it when a result does not show the searched surname. Its results come by JavaScript: fetch the search page with render: true, or open it in the browser; without that the page has no rows, which says nothing. Keep to a few slow searches and check that each result matches the parish and surname searched."
    ]
   }
  ]
