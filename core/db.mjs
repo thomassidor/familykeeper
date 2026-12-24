@@ -378,6 +378,10 @@ const MIGRATIONS = [
   { version: 19, name: 'a family line for reviewers', sql: [], js(db) {
     if (!db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'review_line'").get()) db.exec('ALTER TABLE users ADD COLUMN review_line TEXT');
   } },
+  // what waits for review in the language the research is written in now; id: of the exact text (core/research/translate.mjs)
+  { version: 20, name: 'translations', sql: [
+    'CREATE TABLE IF NOT EXISTS translations (id TEXT NOT NULL, language TEXT NOT NULL, text TEXT NOT NULL, by TEXT, at TEXT NOT NULL, PRIMARY KEY (id, language))',
+  ] },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
 

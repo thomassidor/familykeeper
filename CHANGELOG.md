@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.0 (2026-12-24)
+
+- **What waits under *To review* can be translated** after the research's language is changed: ask Claude for it (`texts_to_translate`, `save_translations`). The page then shows the translation. What was written is kept beside it, so the rules that judge a finding and the next researcher still read the original.
+
 ## 0.25.1 (2026-12-24)
 
 - The timeline's heading keeps its shape while you move through the years. What happened in a year stands on one line and is cut off when it's too long (point at it for all of it); before, a long one pushed the filters down to a row of their own.

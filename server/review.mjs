@@ -17,6 +17,7 @@ import * as S from '../core/research/store.mjs';
 import { refreshOpinions } from '../core/research/opinion.mjs';
 import { queueViews } from '../core/research/queue.mjs';
 import { unasked } from '../core/research/review.mjs';
+import { translator, mapProposal, mapFinding, mapLead } from '../core/research/translate.mjs';
 import { familyLine } from '../site/js/family-line.js';
 import { may } from './auth.mjs';
 
@@ -66,9 +67,12 @@ export function createReviewApi({ svc, json, readJson, researchApi }) {
       const { views, cards, card } = queueViews(db, { vfs: svc.vfs, ...tr, proposals: r.proposals });
       const leads = [...new Set([...r.proposals.map((p) => p.payload?.lead).filter(Boolean), ...r.help.map((l) => l.id)])].map((id) => S.getLead(db, id)).filter(Boolean);
       leads.forEach((l) => (l.people || []).forEach(card));
+      // in the research's language, where it was written in another one before
+      const say = translator(db);
+      for (const v of Object.values(views)) v.finding = mapFinding(v.finding, say);
       return json(res, 200, {
-        proposals: r.proposals, queue: { views, cards },
-        leads: leads.map(({ id, title, people }) => ({ id, title, people: people || [] })), help: r.help.map((l) => ({ ...l, people: l.people || [] })),
+        proposals: r.proposals.map((p) => mapProposal(p, say)), queue: { views, cards },
+        leads: leads.map(({ id, title, people }) => ({ id, title: say(title), people: people || [] })), help: r.help.map((l) => ({ ...mapLead(l, say), people: l.people || [] })),
         line: r.start ? { id: r.start, name: svc.catalog.life(r.start)?.name || null, people: r.line.size, kept: r.kept } : null,
       });
     }
