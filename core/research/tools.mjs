@@ -12,7 +12,7 @@ import * as O from './orchestrator.mjs';
 import * as S from './store.mjs';
 import { memoriesFor } from '../memories.mjs';
 import { checkChange, relativeLike } from '../tree-edit.mjs';
-import { PLAN_INPUT, PLAN_FIELDS, relativeName, missingIn } from './review.mjs';
+import { PLAN_INPUT, PLAN_FIELDS, relativeName, missingIn, subjectOf } from './review.mjs';
 import { agentProblems } from './agents.mjs';
 import { findPages, pageLine } from './pages.mjs';
 import { ONLY_SCHEMA, STEPS_SCHEMA, checkQuestion, answerFor } from './questions.mjs';
@@ -322,7 +322,7 @@ export const researcherTools = [
       eventType: { type: 'string' }, date: { type: 'object', properties: { raw: { type: 'string' }, iso: { type: 'string' } } }, place: { type: 'string' },
       description: { type: 'string' }, quote: { type: 'string' },
       relative: { type: 'object', description: 'For kind relative: { name, relation, birth, death, inTreeId }; inTreeId when they are in the tree. relation is what they are to the person, in one English word: father, mother, son, daughter, husband, wife, brother, sister, …' },
-      entry: { type: 'string', description: 'Whose entry the first image shows, as the record writes the name, when it is not the entry of the person (or, for kind relative, of the relative): the child whose baptism names a grandfather, the bride whose marriage names a sponsor. A second reader is asked for this entry.' }, confidence: { type: 'string', enum: CONF }, conflictsWith: { type: 'string', description: 'How the record differs from the tree, for the owner: two or three plain sentences with what the tree says, what the record says and why you trust it. People by name, no ids or field names.' },
+      entry: { type: 'string', description: 'Whose entry the first image shows (without an image: the page you cite), as the record writes the name, when it is not the entry of the person (or, for kind relative, of the relative): the child whose baptism names a grandfather, the bride whose marriage names a sponsor, an ancestor who is not in the tree yet. A second reader is asked for this entry, and the check of the page looks for this name.' }, confidence: { type: 'string', enum: CONF }, conflictsWith: { type: 'string', description: 'How the record differs from the tree, for the owner: two or three plain sentences with what the tree says, what the record says and why you trust it. People by name, no ids or field names.' },
       change: { type: 'object', description: 'The change to the tree this record supports, for the owner to approve in one step. With conflictsWith: { fields: { birthDate, birthPlace, deathDate, deathPlace, given, surname, marriedSurname, sex, occupation, … }, spouse: "<id in the tree>" or { given, surname, sex, birthDate }, marriage: { date, place }, family: "new" when the spouse is not the parent of the person\'s children already in the tree (a later marriage) }. Without conflictsWith: a parent or child the tree does not have, { relative: { as: "parent" or "child", person: { given, surname, sex, birthDate, birthPlace, deathDate, deathPlace } or "<id in the tree>" }, family: "new" for a child whose other parent is not in the tree }, one in each finding, never with spouse or marriage. Dates as 1871-03-02, 1871 or "about 1870". Only what the record shows.' },
       privateDetails: { type: 'boolean' },
       facts: { type: 'array', items: { type: 'object' } }, images: { type: 'array', items: { type: 'string' } },
@@ -370,12 +370,20 @@ export const researcherTools = [
         finding.relative = { name: [given, surname].filter(Boolean).join(' '), relation: { parent: { M: 'father', F: 'mother' }, child: { M: 'son', F: 'daughter' } }[adds.as][sex] || adds.as, ...(birthDate ? { birth: birthDate } : {}), ...(deathDate ? { death: deathDate } : {}) };
       }
       // compared now, while the text that was read is at hand: later the page may be gone, or show something else
+      const lacks = [];
       for (const s of finding.sources) {
         const read = s.url && [normUrl(s.url), `render ${normUrl(s.url)}`].map((k) => pageCache.get(`${t.id} ${k}`)).find((x) => x?.raw != null && x.status < 400);
-        if (read && !missingIn(read.text, finding, person).length) s.shown = now().slice(0, 10);
+        if (!read) continue;
+        const m = missingIn(read.text, finding, person, tr);
+        if (!m.length) s.shown = now().slice(0, 10); else lacks.push(m.join());
       }
       if (unfetched.length) finding.unverifiedSources = unfetched;
       const notes = [];
+      // the rest of it is on a page, but not the name: told now, as only the researcher knows whose entry it is
+      if (lacks.includes('name') && !a.entry && !finding.sources.some((s) => s.shown)) {
+        const who = [...new Set([person.name?.full || person_id, subjectOf(finding, person, tr)?.name?.full].filter(Boolean))].join(' or ');
+        notes.push(`no page you cite names ${who}: if the entry is somebody else's (an ancestor who is not in the tree yet, a child, a spouse), record it again with replaces and entry, their name as the page writes it; if it is theirs with the name written otherwise, leave it`);
+      }
       // other people's trees are secondary: a finding resting only on them is at most possible, and proposes no correction
       const secondary = a.sources.every((x) => x.url && S.isSecondary(sourceOf(db, x.url), x.url));
       if (secondary) {

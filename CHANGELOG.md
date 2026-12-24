@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.11 (2026-12-24)
+
+- **A record of an ancestor who isn't in the tree yet no longer puts a doubt on your list.** Such a finding is kept on somebody who is in the tree, and the check looked
+  for that person's name on the page. Now it also looks for the person whose record it is, and a researcher who forgets to say whose it is hears it at once.
+
 ## 0.20.10 (2026-12-24)
 
 - **You aren't asked the same thing twice in other words.** The planner now sees the questions that already wait for you, also those a researcher asked in the same round.
