@@ -44,9 +44,10 @@ async function inWords(fn) {
 
 /**
  * What an admin can let a contributor do besides, per person: `tree` looks after the tree (duplicates, places on the
- * map, photo dates), `research` runs the research (its queue, plan and rounds; not its limits, sources and mode).
+ * map, photo dates), `research` runs the research (its plan and rounds, and all that waits; not its limits, sources and
+ * mode), `review` answers what the research found (server/review.mjs), for one family line when reviewLine is set.
  */
-export const RIGHTS = ['tree', 'research'];
+export const RIGHTS = ['tree', 'research', 'review'];
 const rightsOf = (r) => { if (r.role !== 'contributor' || !r.rights) return []; try { return JSON.parse(r.rights).filter((x) => RIGHTS.includes(x)); } catch { return []; } };
 /** Whether `who` ({ role, rights }) may do what `right` is for. An admin may do everything. */
 export const may = (who, right) => who?.role === 'admin' || Boolean(who?.role === 'contributor' && who.rights?.includes(right));
@@ -100,7 +101,7 @@ export function createAuth(db, { cookiePath = '/' } = {}) {
   // new site's owner-to-be (owner: true) chooses their name and user name with it.
   const principalOf = (u) => ({ role: u.mustSetPassword ? null : u.role, setup: Boolean(u.mustSetPassword), ...(u.mustSetPassword && waiting() === u.id ? { owner: true } : {}), userId: u.id, name: u.name, actor: `user:${u.id}`,
     login: u.login ?? null, hasPassword: Boolean(u.hasPassword), hasCode: Boolean(u.hasCode),
-    person: (u.row ?? u).person_id || null, claim: (u.row ?? u).person_claim || null, rights: rightsOf({ role: u.role, rights: (u.row ?? u).rights }) });
+    person: (u.row ?? u).person_id || null, claim: (u.row ?? u).person_claim || null, reviewLine: (u.row ?? u).review_line || null, rights: rightsOf({ role: u.role, rights: (u.row ?? u).rights }) });
   /** What an admin may see of a user (keeperkit's user, or a row of the table as it was): never the code columns. */
   const publicUser = (u) => {
     if (!u) return null;
@@ -109,7 +110,7 @@ export function createAuth(db, { cookiePath = '/' } = {}) {
       disabledAt: r.disabled_at ?? null, lastSeenAt: r.last_seen_at ?? null, hasCode: u.row ? u.hasCode : Boolean(u.code_hash),
       login: u.login ?? null, hasPassword: u.row ? u.hasPassword : Boolean(u.password_hash),
       setupUntil: u.row ? u.setupExpiresAt : (u.setup_expires_at && Date.parse(u.setup_expires_at) > Date.now() ? u.setup_expires_at : null),
-      person: r.person_id || null, claim: r.person_claim || null, rights: rightsOf({ role: u.role, rights: r.rights }) };
+      person: r.person_id || null, claim: r.person_claim || null, reviewLine: r.review_line || null, rights: rightsOf({ role: u.role, rights: r.rights }) };
   };
 
   /**
@@ -219,6 +220,12 @@ export function createAuth(db, { cookiePath = '/' } = {}) {
     db.raw.prepare('UPDATE users SET rights = ? WHERE id = ?').run(list.length ? JSON.stringify(list) : null, u.id);
     return { before: publicUser(u), after: publicUser(st.byId.get(u.id)) };
   }
+  /** Keep a reviewer to one person's family line (null: everything). */
+  function setReviewLine(id, person) {
+    const u = must(id);
+    db.raw.prepare('UPDATE users SET review_line = ? WHERE id = ?').run(person || null, u.id);
+    return { before: publicUser(u), after: publicUser(st.byId.get(u.id)) };
+  }
   /** Link a user to their person in the tree (null: no one), and drop a claim waiting. */
   function setPerson(id, person) {
     const u = must(id);
@@ -312,7 +319,7 @@ export function createAuth(db, { cookiePath = '/' } = {}) {
 
   return {
     hasAdmin, isUnclaimed, ownerSetup, signIn, limitSignIns, cookieFor, clearCookie, principalFromRequest, roleFromRequest,
-    addUser, resetCode, resetSignIn, setOwnSignIn, updateUser, setDisabled, setRights, isOwner, setOwner, signOutEveryone, setPerson, setClaim, mailOf, setMail, digestUsers, calendarPath, userForCalendar, listUsers, getUser, actorName,
+    addUser, resetCode, resetSignIn, setOwnSignIn, updateUser, setDisabled, setRights, setReviewLine, isOwner, setOwner, signOutEveryone, setPerson, setClaim, mailOf, setMail, digestUsers, calendarPath, userForCalendar, listUsers, getUser, actorName,
   };
 }
 

@@ -8,7 +8,7 @@ import { N_, tn, dateLocale } from '../i18n.js';
 import { api, isAdmin } from '../api.js';
 import { tabBar, tabPanel, bindTabs } from '../tabs.js';
 import { researchTop } from './admin-research-overview.js';
-import { queueParts, bindQueue, keepTyped } from './admin-research-queue.js';
+import { queueParts, bindQueue, keepTyped, answering } from './admin-research-queue.js';
 
 const STATE = {
   ok: [N_('Working'), 's-ok'], blocked: [N_('Blocked'), 's-bad'], login: [N_('Needs a login'), 's-off'], 'off-limits': [N_('Off limits'), 's-off'],
@@ -356,34 +356,7 @@ export async function renderAdminResearch(app, tab) {
     }
     box.hidden = false; b.textContent = t('Hide the report');
   }));
-  // the outcome is shown after the page is drawn again, at the same place, so a long queue can be worked
-  // through; an answer in the queue says it above the list, a refused one in its card
-  const say = (msg, bad = false) => { const out = app.querySelector('.rs-out'); if (out) { out.textContent = msg; out.classList.toggle('rs-warn', bad); } };
-  const act = async (fn, okMsg, card = null) => {
-    let r;
-    try { r = await fn(); } catch (e) {
-      app.querySelectorAll('button[data-act]').forEach((x) => { x.disabled = false; });
-      if (!card) return say(e.message, true);
-      card.querySelector('.q-refused')?.remove();
-      (card.querySelector('.q-answers') || card.firstElementChild).insertAdjacentHTML('beforebegin', String(html`<p class="q-refused rs-warn" role="alert">${e.message}</p>`));
-      return;
-    }
-    // the next item comes where the answered one was, not one a screen further down
-    const y = window.scrollY, top = card?.getBoundingClientRect().top;
-    const li = card?.closest('li');
-    const near = li?.nextElementSibling || li?.closest('.rs-qgroup')?.nextElementSibling || li?.closest('.rs-qgroup');
-    const id = near?.id || near?.querySelector('.q-card')?.id;
-    await renderAdminResearch(app, currentTab);
-    window.scrollTo(0, y);
-    const next = id && app.querySelector(`#${CSS.escape(id)}`);
-    if (next) window.scrollBy(0, next.getBoundingClientRect().top - Math.max(top, 120));
-    const msg = typeof okMsg === 'function' ? okMsg(r) : okMsg;
-    if (!msg) return;
-    if (!card) return say(msg);
-    const out = app.querySelector('.q-said');
-    out.textContent = msg; out.hidden = false;
-    setTimeout(() => { out.hidden = true; }, 6000);
-  };
+  const act = answering(app, () => renderAdminResearch(app, currentTab));
   bindQueue(app.querySelector('.rs'), act);
   // the limits, the mode and the sources are the admins' to change
   if (!isAdmin()) {

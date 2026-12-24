@@ -32,6 +32,7 @@ const VIEWS = {
   book: { load: () => import('./views/book.js') },
   poster: { load: () => import('./views/poster.js') },
   todo: { load: () => import('./views/todo.js') },
+  review: { load: () => import('./views/review.js'), admin: true },
   whatsNew: { load: () => import('./views/whats-new.js') },
   account: { load: () => import('./views/account.js') },
   myChanges: { load: () => import('./views/my-changes.js'), admin: true },
@@ -83,7 +84,7 @@ function page({ parts, params }) {
     case 'place': return { view: 'search', draw: (v) => v.renderPlace(app, arg) };
     case 'book': return { view: 'book', draw: (v) => v.renderBook(app, arg, params) };
     case 'poster': return { view: 'poster', draw: (v) => v.renderPoster(app, arg, params) };
-    case 'research': return { view: 'research', draw: (v) => v.renderResearch(app, arg) };
+    case 'research': return { view: 'research', draw: (v) => v.renderResearch(app, arg, params) };
     case 'full-tree': return { view: 'fulltree', draw: (v) => v.renderFullTree(app), title: t('Full tree') };
     case 'timeline': return { view: 'timeline', draw: (v) => v.renderTimeline(app, params), title: t('Timeline') };
     case 'cloud': return { view: 'cloud', draw: (v) => v.renderCloud(app), title: t('Image cloud') };
@@ -91,6 +92,8 @@ function page({ parts, params }) {
     case 'photos': return { view: 'photos', draw: (v) => v.renderPhotos(app, params) };
     case 'todo': return API.helps() ? { view: 'todo', draw: (v) => v.renderTodo(app), title: t('To do') }
       : { draw: notice(t('Contributors only'), t('The to-do list is for contributors and admins.')) };
+    case 'review': return ['review', 'research', 'tree'].some(API.may) ? { view: 'review', draw: (v) => v.renderReview(app, params, arg), title: t('To review') }
+      : { draw: notice(t('To review'), t('An admin can let you review what the research found.')) };
     case 'whats-new': return { view: 'whatsNew', draw: (v) => v.renderWhatsNew(app, params), title: t("What's new") };
     case 'my-changes': return { view: 'myChanges', draw: (v) => v.renderMyChanges(app), title: t('Your changes') };
     case 'account': return { view: 'account', draw: (v) => v.renderAccount(app), title: t('Your account') };
@@ -117,10 +120,10 @@ function route() {
   let where = parseHash();
   if (where.parts[0] === 'albums') { history.replaceState(null, '', photosAddress(where)); where = parseHash(); }
   const [view, arg] = where.parts;
-  const full = ['tree', 'full-tree', 'timeline', 'cloud', 'map'].includes(view) || (view === 'admin' && arg !== 'photo' && arg !== 'connect');
+  const full = ['tree', 'full-tree', 'timeline', 'cloud', 'map'].includes(view) || (view === 'review' && arg === 'photos') || (view === 'admin' && arg !== 'photo' && arg !== 'connect' && arg !== 'dating');
   app.classList.toggle('wide', full);
   // a fixed, non-scrolling page only where the view scrolls inside itself (trees, the dating timeline)
-  document.body.classList.toggle('tree-mode', full && !(view === 'admin' && arg !== 'dating'));
+  document.body.classList.toggle('tree-mode', full && view !== 'admin');
   Header.markCurrent(view, arg);
   countPage(view, { on: API.whoAmI().countPages });
   const seq = ++shown;
@@ -162,7 +165,7 @@ function draw(pg, v, full) {
 // ---------- admin pages (loaded only for who may see them) ----------
 async function renderAdmin(rest, params) {
   // a contributor may have been given some of these pages
-  const right = !rest[0] ? null : ['photo', 'duplicates', 'places', 'dating'].includes(rest[0]) ? 'tree' : rest[0] === 'research' ? 'research' : 'admin';
+  const right = !rest[0] ? null : rest[0] === 'photo' && API.may('review') ? 'review' : ['photo', 'duplicates', 'places', 'dating'].includes(rest[0]) ? 'tree' : rest[0] === 'research' ? 'research' : 'admin';
   if (!(API.isAdmin() || (right ? API.may(right) : API.may('tree') || API.may('research')))) {
     app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${t('Admins only')}</h1><p>${t('Sign in with an admin code to use this page.')}</p></section>`);
     return;
@@ -206,8 +209,8 @@ async function renderAdmin(rest, params) {
     renderAdminHome(app);
     titled(t('Admin'));
   } else {
-    const { renderAdminDating } = await import('./views/admin-dating.js');
-    await renderAdminDating(app, params);
+    const { renderAdminDating } = await import('./views/admin-dating-ai.js');
+    await renderAdminDating(app);
     titled(`${t('Photo dating')} · ${t('Admin')}`);
   }
 }
@@ -378,7 +381,7 @@ function languageSwitch() {
   } else Header.hideBuildBadge();
   footerMeta();
   document.getElementById('footer-source').textContent = ` · ${t('Built with familykeeper')}`;
-  if (withServer) { Header.initAccount(); Header.showLivePages({ canEdit: API.helps(), isAdmin: API.isAdmin(), tree: API.may('tree'), research: API.may('research') }); D.setMe(API.whoAmI().person); }
+  if (withServer) { Header.initAccount(); Header.showLivePages({ canEdit: API.helps(), isAdmin: API.isAdmin(), tree: API.may('tree'), research: API.may('research'), review: ['review', 'research', 'tree'].some(API.may) }); D.setMe(API.whoAmI().person); }
   addEventListener('hashchange', route);
   route();
   // pictures in research findings open in the lightbox, on any page that shows them

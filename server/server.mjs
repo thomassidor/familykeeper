@@ -113,7 +113,7 @@ const BASE_HEADERS = {
   // under Map reads its data and lettering from OpenFreeMap (site/js/map/vector.js)
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https://tiles.openfreemap.org; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
 };
-let researchApi = null;
+let researchApi = null, reviewApi = null;
 let dataApi = null;   // made on first use (needs json/send, defined below)
 let setupApi = null, usersApi = null, peopleApi = null, placesApi = null, duplicatesApi = null, mediaApi = null, memoriesApi = null, talkApi = null;
 
@@ -418,11 +418,18 @@ async function inboxFor(who, { quick = false } = {}) {
   const { openCount } = await import('../core/suggestions.mjs');
   const have = { admin, looksAfter: tree, runsResearch: research, suggestions: openCount(svc.db), offers: offerCount(svc.db), faces: { toCheck: f.toCheck.length, unnamed: f.unnamed.length } };
   if (admin) have.claims = auth.listUsers().filter((u) => u.claim && !u.disabledAt).length;
+  if (research || may(who, 'review')) {
+    const { reviewable } = await import('./review.mjs');
+    have.reviews = true;
+    have.review = reviewable(svc.db, { people: svc.catalog.people(), families: svc.catalog.families(), merged: svc.catalog.merged() }, who).proposals.length;
+  }
   if (research) {
     const [{ listProposals }, { unconfirmed }] = await Promise.all([import('../core/research/store.mjs'), import('../core/research/orchestrator.mjs')]);
-    have.research = listProposals(svc.db, 'open').length;
+    have.research = listProposals(svc.db, 'open').length - have.review;
     have.decided = unconfirmed(svc.db).length;
   }
+  have.dates = tree || may(who, 'review');
+  if (have.dates && !quick) have.photos = photosToReview(await photosOf(who));
   if (tree) {
     if (!quick) {
       const { findDuplicates, dismissedPairs } = await import('../core/merge-people.mjs');
@@ -430,10 +437,17 @@ async function inboxFor(who, { quick = false } = {}) {
       const tree = svc.treeObject();
       have.duplicates = findDuplicates(tree, { dismissed: dismissedPairs(svc.db) }).length;
       have.places = placeSummary(listPlaces(svc.db, tree));
-      have.photos = photosToReview(svc.photoList());
     }
   }
   return inbox(have);
+}
+
+/** Whether somebody looks at the dates of one family's photos only (a reviewer kept to a line). */
+const keptPhotos = (who) => !may(who, 'tree') && Boolean(who.reviewLine);
+/** The photos whose dates somebody may look at (server/review.mjs); line: only that person's family. */
+async function photosOf(who, line = null) {
+  const { photosFor } = await import('./review.mjs');
+  return photosFor(svc.photoList(), { people: svc.catalog.people(), families: svc.catalog.families(), merged: svc.catalog.merged() }, who, { line });
 }
 
 function livePerson(id) {
@@ -489,6 +503,7 @@ async function api(req, res, rawPath, who) {
     // them, waiting for an admin
     return json(res, 200, { role, name: who.name, userId: who.userId, ...(who.guest ? { guest: true } : {}), canEdit: atLeast(role, 'contributor') && isStored(svc.db), live: LIVE,
       ...(who.rights?.length ? { rights: who.rights } : {}),
+      ...(who.rights?.includes('review') && who.reviewLine ? { reviewLine: livePerson(who.reviewLine) } : {}),
       ...(role === 'viewer' && !who.guest && isStored(svc.db) ? { canSend: true } : {}),   // photos that wait for a contributor (core/offers.mjs)
       ...(!who.guest && svc.db.setting('site.countPages') === '1' ? { countPages: true } : {}),   // site/js/pagecount.js
       ...(role === 'admin' && setupOpen(svc.db) ? { setupOpen: true } : {}),   // the start page's list of what is left to set up
@@ -714,11 +729,20 @@ async function api(req, res, rawPath, who) {
     return json(res, 404, { error: 'Not found' });
   }
 
+  // answering what the research found: those who may review, some of them for one family line
+  if (parts[0] === 'review') {
+    researchApi ||= (await import('./admin-research.mjs')).createResearchApi({ svc, json, readJson });
+    reviewApi ||= (await import('./review.mjs')).createReviewApi({ svc, json, readJson, researchApi });
+    return reviewApi(req, res, parts, new URL(req.url, 'http://x').searchParams, { ...who, role });
+  }
+
   if (parts[0] !== 'admin' || parts.length < 2) return json(res, 404, { error: 'Not found' });
   const seg = parts.slice(1);
   // one gate for everything under /api/admin: admins, and a contributor for the part they were given (server/auth.mjs RIGHTS)
   const right = { duplicates: 'tree', places: 'tree', photos: 'tree', 'photo-dates': 'tree', tags: 'tree', research: 'research' }[seg[0]];
-  const helper = seg[0] === 'status' ? may(who, 'tree') || may(who, 'research') : Boolean(right) && may(who, right);
+  // photo dates are also a reviewer's, for the photos of their family line; the AI is not theirs to start
+  const reviews = ['photos', 'photo-dates', 'tags'].includes(seg[0]) && seg[2] !== 'analyze' && may(who, 'review');
+  const helper = reviews || (seg[0] === 'status' ? may(who, 'tree') || may(who, 'research') : Boolean(right) && may(who, right));
   if (role !== 'admin' && !helper) return json(res, 403, { error: 'Only for admins.' });
   const query = new URL(req.url, 'http://x').searchParams;
 
@@ -783,11 +807,19 @@ async function api(req, res, rawPath, who) {
     }
     if (seg[1] === 'report' && seg[2]) { const md = R.researchReport(svc.vfs, seg[2]); return md == null ? json(res, 404, { error: 'No report' }) : send(res, 200, md, { 'Content-Type': 'text/markdown; charset=utf-8' }); }
   }
-  if (seg[0] === 'photos' && seg.length === 1 && m === 'GET') { await svc.catalog.readExif(); return json(res, 200, svc.photoList()); }
+  if (seg[0] === 'photos' && seg.length === 1 && m === 'GET') { await svc.catalog.readExif(); return json(res, 200, await photosOf(who, query.get('line'))); }
   // several photos' estimates accepted or rejected in one go
-  if (seg[0] === 'photo-dates' && seg.length === 1 && m === 'POST') return json(res, 200, svc.decideDates(await readJson(req), who.actor));
+  if (seg[0] === 'photo-dates' && seg.length === 1 && m === 'POST') {
+    const body = await readJson(req);
+    if (keptPhotos(who)) {
+      const mine = new Set((await photosOf(who)).map((p) => p.key));
+      if (!Array.isArray(body?.photos) || body.photos.some((p) => !mine.has(p?.key))) return json(res, 404, { error: 'Unknown photo' });
+    }
+    return json(res, 200, svc.decideDates(body, who.actor));
+  }
   if (seg[0] === 'photos' && seg[1]) {
     const key = seg[1];
+    if (keptPhotos(who) && !(await photosOf(who)).some((p) => p.key === key)) return json(res, 404, { error: 'Unknown photo' });
     if (seg.length === 2 && m === 'GET') {
       const d = svc.photoDetail(key);
       return d ? json(res, 200, d) : json(res, 404, { error: 'Unknown photo' });

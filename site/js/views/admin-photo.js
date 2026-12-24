@@ -3,7 +3,7 @@
 import { html, t, th } from '../util.js';
 import { N_, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
-import { api } from '../api.js';
+import { api, may } from '../api.js';
 import { originPanel } from '../photo-origin.js';
 import { aiSetup } from './admin-ai.js';
 
@@ -22,7 +22,8 @@ export async function renderAdminPhoto(app, key, { admin = true } = {}) {
   // contributors get the same page for marking people (/api/photos/…); the dating is for admins
   const base = admin ? '/api/admin' : '/api';
   let detail = await api(`${base}/photos/${encodeURIComponent(key)}`);
-  const status = admin ? await api('/api/admin/status') : {};
+  const starts = admin && may('tree');   // the AI is started by who looks after the tree
+  const status = starts ? await api('/api/admin/status') : {};
   const order = JSON.parse(sessionStorage.getItem('adm.order') || '[]');
   const at = order.indexOf(key);
   const prev = at > 0 ? order[at - 1] : null, next = at >= 0 && at < order.length - 1 ? order[at + 1] : null;
@@ -38,7 +39,7 @@ export async function renderAdminPhoto(app, key, { admin = true } = {}) {
 
   app.innerHTML = String(html`<section class="adm adm-photo" aria-labelledby="ap-h">
     <nav class="ap-nav">
-      ${admin ? html`<a href="#/admin/dating">← ${t('Photo dating')}</a>` : html`<a href="#/faces">${t('Who is this?')}</a> <button type="button" class="btn btn-quiet ap-back">← ${t('Back')}</button>`}
+      ${admin ? html`<a href="#/review/photos">← ${t('Photo dates')}</a>` : html`<a href="#/faces">${t('Who is this?')}</a> <button type="button" class="btn btn-quiet ap-back">← ${t('Back')}</button>`}
       <span class="ap-pn">
         ${admin && prev ? html`<a class="btn" href="#/admin/photo/${encodeURIComponent(prev)}">‹ ${t('Previous')}</a>` : ''}
         ${admin && at >= 0 ? html`<span class="muted">${t('{n} of {total}', { n: at + 1, total: order.length })}</span>` : ''}
@@ -275,14 +276,14 @@ export async function renderAdminPhoto(app, key, { admin = true } = {}) {
         : html`<p class="ap-big">${t('Undated')}</p><p class="muted">${t('Only the limits are known: {years}.', { years: yrs(r.hard?.from, r.hard?.to) })}</p>${r.rejected ? html`<p class="muted">${t('The estimate {years} was rejected. It is not used unless new evidence gives another one.', { years: yrs(r.rejected.from, r.rejected.to) })}</p>` : ''}`}
       ${r.hardConflict ? html`<p class="notice warn">${t('The hard facts contradict each other — usually a wrongly tagged person. Check the people in the photo.')}</p>` : ''}
       <p class="ap-actions">
-        <button type="button" class="btn btn-primary" data-act="ai" ${status.aiCredentials ? '' : 'disabled'} title="${status.aiCredentials ? t('Send the photo to {model}', { model: status.model }) : t('Claude is not set up on the server')}">${busy === 'ai' ? t('Analysing…') : detail.run ? t('Analyse again with AI') : t('Analyse with AI')}</button>
+        ${starts ? html`<button type="button" class="btn btn-primary" data-act="ai" ${status.aiCredentials ? '' : 'disabled'} title="${status.aiCredentials ? t('Send the photo to {model}', { model: status.model }) : t('Claude is not set up on the server')}">${busy === 'ai' ? t('Analysing…') : detail.run ? t('Analyse again with AI') : t('Analyse with AI')}</button>` : ''}
         ${e && !man ? html`<button type="button" class="btn" data-act="accept-date">${t('Accept this estimate')}</button>
         <button type="button" class="btn" data-act="reject-date">${t('Reject this estimate')}</button>` : ''}
         ${r.rejected ? html`<button type="button" class="btn" data-act="clear-date">${t('Use the estimate again')}</button>` : ''}
         <button type="button" class="btn" data-act="set-date">${man ? t('Change the date') : t('Set the date by hand')}</button>
         ${man ? html`<button type="button" class="btn" data-act="clear-date">${t('Clear the date set by hand')}</button>` : ''}
       </p>
-      ${status.aiCredentials ? '' : html`<p class="muted small">${aiSetup(status)}</p>`}
+      ${!starts || status.aiCredentials ? '' : html`<p class="muted small">${aiSetup(status)}</p>`}
       <form class="ap-dateform" hidden>
         <label>${t('Year')} <input name="year" type="number" min="1800" max="${new Date().getFullYear()}" required value="${man?.year ?? e?.year ?? ''}"></label>
         <label>${t('From')} <input name="from" type="number" min="1800" value="${man?.from_year ?? ''}"></label>

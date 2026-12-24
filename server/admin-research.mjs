@@ -36,7 +36,8 @@ const POLICY_KEYS = { minIntervalSec: [1, 3600], maxPerTask: [1, 2000], maxParal
 export function createResearchApi({ svc, json, readJson }) {
   const db = svc.db;
   let running = null;   // the round the built-in runner is working on
-  return async function handle(req, res, seg, who) {
+  // given: the body, when the caller has read it (server/review.mjs)
+  return async function handle(req, res, seg, who, given = null) {
     const actor = who?.actor || 'admin';
     const m = req.method;
     const [, a, b, c] = seg;
@@ -51,7 +52,7 @@ export function createResearchApi({ svc, json, readJson }) {
         return json(res, 200, { files: db.transaction(() => addAnswerPhoto(db, Number(b), { name, sha: up.sha, by: actor })) });
       } catch (e) { svc.vfs.store.dropOrphans(); if (e instanceof ToolError) return json(res, 409, { error: e.message }); throw e; }
     }
-    const body = m === 'POST' || m === 'PUT' ? await readJson(req).catch(() => ({})) : {};
+    const body = given || (m === 'POST' || m === 'PUT' ? await readJson(req).catch(() => ({})) : {});
 
     // how much it may do and where it reads stays with the admins
     if (['mode', 'budget', 'sources'].includes(a) && who.role !== 'admin') return json(res, 403, { error: 'Only admins change the limits, the sources and how much the research decides itself.' });

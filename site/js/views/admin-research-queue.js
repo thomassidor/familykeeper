@@ -3,13 +3,15 @@
 // from the item's data and the tree as it is now (core/research/queue.mjs), so items read the same
 // whatever words an agent stored; the agent's own words are kept behind "The researcher's own notes".
 //
-//   queueParts(data)         { html, todo: [[key, heading, count]], count } from /api/admin/research
-//   bindQueue(root, act)     the answers; act(fn, message) makes the request and draws the page again
+//   queueParts(data, { review })     { html, todo: [[key, heading, count]], count } from /api/admin/research, or what the
+//                                    family can answer, for the Review page (review.js, from /api/review)
+//   bindQueue(root, act, { base })   the answers; act(fn, message) makes the request and draws the page again
+//   answering(app, redraw)           such an act
 //   keepTyped(root)          what is open, ticked and typed, to put back after the page is drawn again: () => {}
 
-import { html, formatDate, tidy, plural, t } from '../util.js';
+import { html, formatDate, tidy, plural, t, th } from '../util.js';
 import { N_, tn, dateLocale, language } from '../i18n.js';
-import { api, at } from '../api.js';
+import { api, at, isAdmin } from '../api.js';
 import * as D from '../data.js';
 import { storyHtml, storyPlain } from '../story.js';
 import { loadTree } from '../data.js';
@@ -24,6 +26,8 @@ const HEADINGS = {
 };
 /** Why a question is for the owner (core/research/questions.mjs). */
 const ONLY = { knows: N_('Someone in the family may know or remember this.'), has: N_('The family may have this at home.'), decides: N_('This is your choice.'), pays: N_('This takes a payment, an order or a sign-in of your own.') };
+/** What anybody who reviews can answer (server/review.mjs); the rest is about running the research. */
+const REVIEWED = new Set(['tree-fix', 'question', 'check-finding']);
 const ORDER = ['tree-fix', 'question', 'human', 'check-finding', 'source-review', 'lead-state', 'new-lead', 'other', 'agent'];
 // the parts of a person a fix can change: [in a question, on its own]
 const FIELD = {
@@ -91,7 +95,7 @@ const button = (act, id, label, does, main = false) => html`<button type="button
 const line = (label, text) => (text ? html`<p class="q-line"><strong>${label}</strong> ${text}</p>` : '');
 const when = (iso) => (iso ? new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '');
 
-export function queueParts({ plan, groups, orchestrator: o, queue }) {
+export function queueParts({ plan, groups, orchestrator: o, queue }, { review = false } = {}) {
   const { views = {}, cards = {} } = queue || {};
   const areas = arr(plan?.areas);
   const areaById = Object.fromEntries(areas.map((a) => [a.id, a]));
@@ -416,7 +420,7 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
   for (const p of arr(o.proposals)) by[p.kind === 'lead-order' ? 'lead-state' : MAKE[p.kind] ? p.kind : 'other'].push(p);
   by.human = leads.filter((l) => l.state === 'needs-human');
   by.agent = arr(o.unconfirmed);
-  const todo = ORDER.filter((k) => by[k].length).map((k) => [k, HEADINGS[k], by[k].length]);
+  const todo = ORDER.filter((k) => by[k].length && REVIEWED.has(k) === review).map((k) => [k, HEADINGS[k], by[k].length]);
   const count = todo.reduce((n, x) => n + x[2], 0);
 
   // suggested research, by the area it would join
@@ -434,9 +438,10 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
     agent: by.agent.length > 1 ? button('confirm-all', ids(by.agent), t('Agree with all {n}', { n: by.agent.length }), t('Everything stays as Claude left it, and leaves this list.')) : '',
   };
   const content = html`<div class="q-said" role="status" hidden></div>
+    ${review ? '' : html`<p>${th('Corrections, questions and records to look at are on {page} ({n}).', { page: html`<a href="#/review">${t('To review')}</a>`, n: ORDER.reduce((n, k) => n + (REVIEWED.has(k) ? by[k].length : 0), 0) })}</p>`}
     ${count ? '' : html`<p class="muted">${t('Nothing waits for you.')}</p>`}
     ${todo.length > 1 ? html`<p class="rs-jump">${todo.map(([k, label, n]) => html`<a class="chip" href="#q-${k}" data-to="q-${k}">${t(label)} <span class="muted">${n}</span></a>`)}</p>` : ''}
-    ${arr(o.proposals).length ? html`<div class="q-tidy"><div class="q-answers">${button('crosscheck', '', t('Take off what is answered already'),
+    ${!review && arr(o.proposals).length ? html`<div class="q-tidy"><div class="q-answers">${button('crosscheck', '', t('Take off what is answered already'),
       html`${t('What the tree, the plan or a second reading has answered. The tree does not change, and you can put each item back.')}${o.mode === 'autonomous' ? html` ${t('Older suggestions and plan changes go into the plan.')}` : ''}`)}</div></div>` : ''}
     ${todo.map(([k, label, n]) => html`<section class="rs-qgroup" id="q-${k}"><h2>${t(label)} <span class="muted small">${n}</span></h2>
       ${together[k] ? html`<div class="q-tidy">${answers(together[k])}</div>` : ''}${k === 'new-lead' ? byArea(by[k]) : k === 'tree-fix' ? treeFixes(by[k]) : html`<ul class="q-list">${by[k].map((x) => (k === 'human' ? row(`q-l-${x.id}`, k, human(x)) : k === 'agent' ? row(`q-p${x.id}`, k, byAgent(x, views[x.id] || none), badge(views[x.id]?.certainty)) : item(x)))}</ul>`}</section>`)}
@@ -471,18 +476,54 @@ export function keepTyped(root) {
 /** What came of several corrections made together. */
 const MADE = (r) => `${r.done.length ? tn(r.done.length, 'One correction is made.', '{n} corrections are made.') : t('Nothing in the tree changed.')}${r.left.length ? ` ${tn(r.left.length, 'One is still on the list: look at it yourself.', '{n} are still on the list: look at them yourself.')}` : ''}${r.stopped ? ` ${t('The rest was not sent: {why}', { why: r.stopped })}` : ''}`;
 
-export function bindQueue(root, act) {
+/**
+ * What makes an answer and draws the page again, at the same place, so a long list can be worked through. The
+ * outcome is said above the list, a refusal in its card (without a card: in the page's .rs-out).
+ */
+export function answering(app, redraw) {
+  const say = (msg, bad = false) => { const out = app.querySelector('.rs-out'); if (out) { out.textContent = msg; out.classList.toggle('rs-warn', bad); } };
+  const act = async (fn, okMsg, card = null) => {
+    let r;
+    try { r = await fn(); } catch (e) {
+      app.querySelectorAll('button[data-act]').forEach((x) => { x.disabled = false; });
+      if (!card) return say(e.message, true);
+      card.querySelector('.q-refused')?.remove();
+      (card.querySelector('.q-answers') || card.firstElementChild).insertAdjacentHTML('beforebegin', String(html`<p class="q-refused rs-warn" role="alert">${e.message}</p>`));
+      return;
+    }
+    // the next item comes where the answered one was, not one a screen further down
+    const y = window.scrollY, top = card?.getBoundingClientRect().top;
+    const li = card?.closest('li');
+    const near = li?.nextElementSibling || li?.closest('.rs-qgroup')?.nextElementSibling || li?.closest('.rs-qgroup');
+    const id = near?.id || near?.querySelector('.q-card')?.id;
+    await redraw();
+    window.scrollTo(0, y);
+    const next = id && app.querySelector(`#${CSS.escape(id)}`);
+    if (next) window.scrollBy(0, next.getBoundingClientRect().top - Math.max(top, 120));
+    const msg = typeof okMsg === 'function' ? okMsg(r) : okMsg;
+    if (!msg) return;
+    if (!card) return say(msg);
+    const out = app.querySelector('.q-said');
+    out.textContent = msg; out.hidden = false;
+    setTimeout(() => { out.hidden = true; }, 6000);
+  };
+  return act;
+}
+
+const UNDO = () => (isAdmin() ? t('You can undo it in the change log.') : t('You can undo it under Your changes.'));
+
+export function bindQueue(root, act, { base = '/api/admin/research' } = {}) {
   bindFindingImages(root);
-  const post = (id, what, body = {}) => api(`/api/admin/research/proposals/${encodeURIComponent(id)}/${what}`, { method: 'POST', body });
+  const post = (id, what, body = {}) => api(`${what === 'research' ? '/api/admin/research' : base}/proposals/${encodeURIComponent(id)}/${what}`, { method: 'POST', body });
   const sendPhoto = async (id, file) => {
     if (file.size > 40 * 1048576) throw new Error(t('The file is larger than 40 MB.'));
-    const res = await fetch(at(`/api/admin/research/proposals/${encodeURIComponent(id)}/photos?name=${encodeURIComponent(file.name)}`), { method: 'PUT', body: file, credentials: 'same-origin' });
+    const res = await fetch(at(`${base}/proposals/${encodeURIComponent(id)}/photos?name=${encodeURIComponent(file.name)}`), { method: 'PUT', body: file, credentials: 'same-origin' });
     if (!res.ok) { const said = (await res.json().catch(() => null))?.error; throw new Error(said ? t(said) : t('The photo could not be sent.')); }
   };
   const lead = (id, body) => api(`/api/admin/research/leads/${encodeURIComponent(id)}`, { method: 'PUT', body });
   // a tree fix that corrected the tree: load the tree again, so the person pages show it
   const decide = async (id, what, body) => { const r = await post(id, what, body); if (r?.applied?.lines?.length || r?.kind === 'check-finding') { await loadTree(); await refreshOverlay(); } return r; };
-  const said = (r) => (r?.applied?.lines?.length ? t('The tree is corrected. You can undo it in the change log.') : t('Saved. The tree is unchanged.'));
+  const said = (r) => (r?.applied?.lines?.length ? `${t('The tree is corrected.')} ${UNDO()}` : t('Saved. The tree is unchanged.'));
   root.addEventListener('change', (e) => { if (e.target.closest('.q-tick')) countTicks(root); });
   /** The ticked corrections, a few at a time so the page can say how far it is. */
   const approveTicked = async (items, button) => {
@@ -491,7 +532,7 @@ export function bindQueue(root, act) {
     for (let i = 0; i < items.length && !stopped; i += 10) {
       button.textContent = t('{done} of {n} …', { done: i, n: items.length });
       try {
-        const r = await api('/api/admin/research/together', { method: 'POST', body: { items: items.slice(i, i + 10) } });
+        const r = await api(`${base}/together`, { method: 'POST', body: { items: items.slice(i, i + 10) } });
         done.push(...r.done); left.push(...r.left);
       } catch (e) { stopped = e; }
     }
@@ -508,7 +549,7 @@ export function bindQueue(root, act) {
     if (all || none) countTicks(root);
     if (!go) return;
     const items = [...root.querySelectorAll('.q-tick input:checked')].map((x) => ({ id: Number(x.dataset.id), stamp: x.dataset.stamp }));
-    if (!items.length || !window.confirm(tn(items.length, 'Make one correction in the tree? You can undo it in the change log.', 'Make {n} corrections in the tree? You can undo each one in the change log.'))) return;
+    if (!items.length || !window.confirm(`${tn(items.length, 'Make one correction in the tree?', 'Make {n} corrections in the tree?')} ${items.length === 1 ? UNDO() : isAdmin() ? t('You can undo each one in the change log.') : t('You can undo each one under Your changes.')}`)) return;
     const bar = go.closest('.q-bar');
     root.querySelectorAll('.q-tick input, .q-bar button').forEach((x) => { x.disabled = true; });
     act(() => approveTicked(items, go), MADE, bar);

@@ -8,6 +8,8 @@ import * as API from '../api.js';
 import { isRelativesEvent } from '../life.js';
 import { openLightbox } from '../lightbox.js';
 import { tabBar, tabPanel, bindTabs } from '../tabs.js';
+import { lineFilter, bindLineFilter } from '../line-filter.js';
+import { familyLine } from '../family-line.js';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
 
@@ -246,18 +248,22 @@ const personCard = (p) => html`<a class="pcard" href="#/person/${encodeURICompon
   <span class="pcard-text"><span class="pcard-name">${D.displayName(p)}</span><span class="pcard-meta">${D.lifeYears(p)} · ${arr(p.research.findings).length ? tn(arr(p.research.findings).length, '{n} finding', '{n} findings') : t('searched, nothing found yet')}</span></span></a>`;
 
 /** #/research: what the research found, in tabs: an overview, the people, the people found in records, the
- *  historical background, the places, the problems found in the tree, and every research line. */
-export function renderResearch(app, tab) {
+ *  historical background, the places, the problems found in the tree, and every research line. With ?line=<person>
+ *  only what is about that person's family (family-line.js). */
+export function renderResearch(app, tab, params = new URLSearchParams()) {
   const R = D.research();
-  const groups = Object.entries(R.groups || {});
-  const people = D.allPeople().filter((p) => p.research);
+  const chosen = D.person(params.get('line'))?.id || null, line = chosen && familyLine(D.treeDoc(), chosen);
+  const about = (ids) => !line || arr(ids).some((id) => line.has(D.person(id)?.id));
+  const query = chosen ? `?line=${encodeURIComponent(chosen)}` : '';
+  const groups = Object.entries(R.groups || {}).filter(([, g]) => about(g.people));
+  const people = D.allPeople().filter((p) => p.research && (!line || line.has(p.id)));
   const findings = people.flatMap((p) => arr(p.research.findings));
   const byConf = (c) => findings.filter((f) => f.confidence === c).length;
   const showQuestions = D.buildMode() !== 'public';
   const newRows = newPeopleRows(people);
-  const notes = arr(R.dataNotes).filter((n) => !n.resolved);
-  const fixed = arr(R.dataNotes).length - notes.length;
-  const context = arr(R.context), places = arr(R.places);
+  const notes = arr(R.dataNotes).filter((n) => !n.resolved && about(n.ids));
+  const fixed = arr(R.dataNotes).filter((n) => n.resolved && about(n.ids)).length;
+  const context = arr(R.context).filter((c) => about(c.appliesTo)), places = arr(R.places).filter((pl) => about(pl.appliesTo));
   // newest research first (same day: the one added last)
   const latest = groups.map(([id, g], i) => ({ id, g, i })).sort((a, b) => String(b.g.researchedAt || '').localeCompare(String(a.g.researchedAt || '')) || b.i - a.i);
   const counts = { people: people.length, new: newRows.length, background: context.length, places: places.length, problems: notes.length, lines: groups.length };
@@ -314,6 +320,7 @@ export function renderResearch(app, tab) {
     <section class="panel">
       <h1 tabindex="-1">${t('Research')}</h1>
       <p>${D.primaryLabel() ? th('Details found in archives and indexes that are not in the {source} data. Every finding links to its sources and is marked {confirmed}, {probable} or {possible}.', { source: D.primaryLabel(), confirmed: confidenceBadge('confirmed'), probable: confidenceBadge('probable'), possible: confidenceBadge('possible') }) : th('Details found in archives and indexes that are not in the imported tree. Every finding links to its sources and is marked {confirmed}, {probable} or {possible}.', { confirmed: confidenceBadge('confirmed'), probable: confidenceBadge('probable'), possible: confidenceBadge('possible') })}</p>
+      ${D.allPeople().some((p) => p.research) ? lineFilter({ chosen, to: (id) => `#/research${id ? `?line=${encodeURIComponent(id)}` : ''}` }) : ''}
       ${findings.length ? html`
         <ul class="rs-todo research-stats">
           ${tile('people', html`${num(people.length)} <span>${tn(people.length, 'person researched', 'people researched')}</span>`)}
@@ -325,13 +332,14 @@ export function renderResearch(app, tab) {
           <span class="rs-conf" aria-hidden="true">${['confirmed', 'probable', 'possible'].map((k) => conf[k] ? html`<span class="b-${k}" style="flex:${conf[k]}"></span>` : '')}</span>
           <span class="muted small">${t('{n} findings about {people} people: {confirmed} confirmed, {probable} probable, {possible} possible leads.', { n: findings.length, people: people.length, ...conf })}</span>
         </div>`
-        : html`<p class="muted">${t('No research has been merged yet.')}</p>`}
+        : html`<p class="muted">${line ? t('Nothing has been found about this family yet.') : t('No research has been merged yet.')}</p>`}
     </section>
     ${findings.length || groups.length ? html`${tabBar(tabs.map(([id, label]) => [id, t(label), id === 'overview' ? 0 : counts[id]]), current, t('Research'))}
     ${tabs.map(([id]) => tabPanel(id, current, panels[id]))}` : ''}
   </article>`);
 
-  if (app.querySelector('.page-tabs')) bindTabs(app, { ids, base: '#/research' });
+  if (app.querySelector('.page-tabs')) bindTabs(app, { ids, base: '#/research', query });
+  bindLineFilter(app, (id) => `#/research?line=${encodeURIComponent(id)}`);
   app.querySelectorAll('[data-add-found]').forEach((b) => b.addEventListener('click', async () => {
     const x = newRows.find(({ f }) => f.id === b.dataset.addFound);
     if (x) (await import('./person-edit.js')).openAddRelative(x.p, b, { finding: x.f.id, rel: relationOf(x.r.relation), fields: formFields(x.r) });

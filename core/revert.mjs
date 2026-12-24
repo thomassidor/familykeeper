@@ -57,7 +57,7 @@ export function revertable(db, row, who, undone = null) {
     return by ? { ok: false, reason: `This change was undone already (change #${by}).`, undoneBy: by } : { ok: true };
   }
   if (!who || !atLeast(who.role, 'contributor')) return { ok: false, reason: 'Only contributors and admins can undo changes.' };
-  const looksAfter = who.rights?.includes('tree');   // photo dates and places too (server/auth.mjs RIGHTS)
+  const looksAfter = who.rights?.includes('tree') || who.rights?.includes('review');   // photo dates and places too (server/auth.mjs RIGHTS)
   if (who.role !== 'admin' && (row.actor !== who.actor || !(TREE.has(row.action) || row.action.startsWith('photo.tag.') || (looksAfter && REVERTABLE.has(row.action))))) return { ok: false, reason: 'You can undo your own changes to the tree and the people you marked in photos; an admin can undo any change.' };
   if (TREE.has(row.action) && !isStored(db)) return { ok: false, reason: 'The tree is not kept in the database.' };
   const by = (undone || undoneBy(db, [row.id])).get(row.id);

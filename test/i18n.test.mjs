@@ -85,6 +85,8 @@ const ADMIN_FILES = /^js\/views\/admin-|^js\/admin-/;
 test('texts shown outside the admin pages are not only in the admin part', async () => {
   const admin = (await import('../site/js/i18n/da-admin.js')).default;
   const rest = { ...(await import('../site/js/i18n/da-site.js')).default, ...(await import('../site/js/i18n/da-pages.js')).default, ...(await import('../site/js/i18n/da-more.js')).default };
+  const all = (await import('../site/js/i18n/da.js')).default;
+  assert.deepEqual(Object.keys(all).filter((k) => !(k in admin) && !(k in rest)), [], 'da.js only puts the parts together: the site does not load it');
   const { places } = usedTexts();
   const wrong = Object.keys(admin).filter((k) => !(k in rest) && [...(places.get(k) || [])].some((f) => !ADMIN_FILES.test(f)))
     .map((k) => `${[...places.get(k)].filter((f) => !ADMIN_FILES.test(f)).join(', ')}  ${JSON.stringify(k)}`);
