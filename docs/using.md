@@ -32,7 +32,7 @@ The search page also finds words in photo captions, stories, memories and commen
 **A finding opens** from somebody's page (*Open the finding*): its source large, as a scan or as the lines that were read, or why there is
 no picture of it. Whoever may review also sees what it would change in the tree, and answers it there.
 
-**Changes to the site**, at the bottom of every page, says in short what each version added.
+**Changes to the site**, in the menu under your initials, on *What's new* and at the bottom of the start page, says in short what each version added.
 
 **In the tree**, ancestors are above, descendants below, brothers and sisters to the left and partners to the right. Drag,
 pinch or scroll to move and zoom; the keyboard works too. In the full tree, point at someone to light up all their ancestors.

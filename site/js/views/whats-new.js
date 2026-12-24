@@ -60,7 +60,7 @@ export async function forYou(box, { onlyNew = false } = {}) {
 export async function renderWhatsNew(app, params) {
   const days = Number(params.get('days')) || 30;
   app.innerHTML = String(html`<section class="panel wn-page" aria-labelledby="wn-h"><h1 id="wn-h" tabindex="-1">${t("What's new")}</h1>
-    <p class="muted">${t('What the family added and changed in the last {n} days.', { n: days })}</p><div class="wn-you" hidden></div><div class="wn-body"><p class="muted">${t('Loading…')}</p></div></section>`);
+    <p class="muted">${t('What the family added and changed in the last {n} days.', { n: days })} <a href="#/changelog">${t('Changes to the site')}</a></p><div class="wn-you" hidden></div><div class="wn-body"><p class="muted">${t('Loading…')}</p></div></section>`);
   forYou(app.querySelector('.wn-you')).then((list) => { if (list.some((x) => !x.seen)) api('/api/notices', { method: 'POST' }).catch(() => {}); });
   const { items } = await api(`/api/whats-new?days=${days}`);
   const seen = localStorage.getItem(SEEN);

@@ -154,6 +154,7 @@ const ICON = {
   me: svg('M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5'),
   undo: svg('M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3'),   // an arrow back
   todo: svg('M4 6l2 2 3-3M12 7h8M4 13l2 2 3-3M12 14h8M12 20h8'),   // a list
+  site: svg('M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z'),   // a star
 };
 function initials(name) {
   const words = String(name || '').trim().split(/\s+/).filter(Boolean);
@@ -178,6 +179,7 @@ export function initAccount() {
       ${me.userId ? html`<a class="acct-admin acct-me" href="#/account">${ICON.me}${t('Your account')}</a>
         <a class="acct-new" href="#/my-changes">${ICON.undo}${t('Your changes')}</a>` : ''}
       ${API.helps() ? html`<a class="acct-new" href="#/todo">${ICON.todo}${t('To do')}<span class="count-dot" hidden></span></a>` : ''}
+      <a class="acct-admin acct-site" href="#/changelog">${ICON.site}${t('Changes to the site')}</a>
       <div class="acct-theme"></div>
       <button class="acct-out" type="button">${ICON.out}${API.isGuest() ? t('Leave the demo') : t('Sign out')}</button>
     </div>`);
