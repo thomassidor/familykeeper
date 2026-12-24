@@ -9,8 +9,8 @@ import { loadDemo } from '../core/demo.mjs';
 import { treeJson } from '../core/materialize.mjs';
 import { storeTree } from '../core/tree-store.mjs';
 import { applyChanges } from '../core/imports.mjs';
-import { covers, crossCheck, undoCrossCheck, crossChecked, sameLead } from '../core/research/crosscheck.mjs';
-import { applyPlan } from '../core/research/review.mjs';
+import { covers, crossCheck, sameQuestions, undoCrossCheck, crossChecked, sameLead } from '../core/research/crosscheck.mjs';
+import { applyPlan, tidyBrief } from '../core/research/review.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import * as S from '../core/research/store.mjs';
 import { tmpdir, startServer, signIn } from './helpers.mjs';
@@ -213,4 +213,32 @@ test('the site and the command line: run it, see what it answered, put one back'
   assert.equal((await call(`/proposals/${b}/reopen`, 'POST', {}))[0], 409);
   assert.match(fk('crosscheck', '--undo', String(a)), /waits in the queue again/);
   assert.match(fk('crosscheck'), /Nothing in the queue is answered already/);
+});
+
+test('two questions that ask the owner the same become one, whose answer counts for both; the other can be put back', () => {
+  const db = stored('cc-questions');
+  S.upsertArea(db, { id: 'b', kind: 'branch', title: 'The Okafors', question: 'Who?', status: 'active' });
+  S.upsertLead(db, 'b', { id: 'ship', title: 'The passenger list of 1890', state: 'ready', priority: 1, people: ['I9'] });
+  const ask = (question, lead, more = {}) => add(db, 'question', { question, lead, only: 'pay', ...more }, question);
+  const general = ask('Do you have a paid account at the Example Archive?', 'will'), one = ask('Would you pay for the entry of 1903 at the Example Archive?', 'ship');
+  const begun = ask('Who is on the picture from Bristol?', 'will', { files: [{ file: 'x.jpg' }] }), other = ask('What was the shop called?', 'will');
+  assert.match(tidyBrief(db).text, new RegExp(`"id":${one},"question":"Would you pay`));
+
+  const r = applyPlan(db, null, { sameQuestions: [{ question: one, as: general }, { question: general, as: other }, { question: begun, as: other }, { question: other, as: other }, { question: 9999, as: other }] }, { tidy: true });
+  assert.deepEqual(r.sameQuestions, [one]);
+  assert.deepEqual(r.rejected.map((x) => x.split(': ')[1]), ['another question was taken into it', 'the owner has begun to answer it', 'it is the same one', 'no such question']);
+  assert.equal(state(db, one), 'withdrawn');
+  assert.deepEqual(crossChecked(db).map((p) => [p.id, p.payload.crosscheck.rule, p.payload.crosscheck.like.id]), [[one, 'same-question', general]]);
+  assert.deepEqual(S.getProposal(db, general).payload.also, [{ id: one, question: 'Would you pay for the entry of 1903 at the Example Archive?', lead: 'ship' }]);
+
+  // the answer reaches the research of both
+  O.decide(db, general, true, { by: 'user:1', note: 'Yes, since May.' });
+  assert.deepEqual(S.answeredQuestions(db)[0].leads, ['will', 'ship']);
+
+  // put back, it is a question of its own again, and is not taken off a second time
+  const db2 = stored('cc-questions-back'), [a, b] = ['Do you have an account there?', 'Would you pay there?'].map((q) => add(db2, 'question', { question: q, lead: 'will' }, q));
+  assert.deepEqual(sameQuestions(db2, [{ question: b, as: a }]).done, [b]);
+  undoCrossCheck(db2, b, { by: 'admin' });
+  assert.deepEqual([state(db2, b), S.getProposal(db2, a).payload.also], ['open', []]);
+  assert.match(sameQuestions(db2, [{ question: b, as: a }]).rejected[0], /put it back/);
 });

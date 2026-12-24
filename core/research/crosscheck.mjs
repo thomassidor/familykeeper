@@ -8,6 +8,7 @@
 //   undoCrossCheck(db, id, { by })            put an item back: it waits for the owner again, and the
 //                                             cross-check leaves it alone from then on
 //   crossChecked(db)                          what it answered lately, for the page
+//   sameQuestions(db, pairs, { roundId })     questions the planner says ask the same: one stays, the other leaves the list
 //
 // The rules, each kept on the item (payload.crosscheck.rule) with what it rests on:
 //   state-already   a lead-state whose lead has that state
@@ -19,6 +20,7 @@
 //   like-lead       a new-lead like a lead in the plan, like-item: like one that waits already
 //   applied         in autonomous mode, a new-lead or lead-state from before it was on: applied, as that
 //                   mode does with new ones
+//   same-question   a question another one that waits asks too (the planner says which); the answer counts for both
 //   overtaken       such a lead-state when the lead's state was decided again after it was proposed
 // An answered item is 'withdrawn' (nobody has to decide it), one that was applied 'approved'.
 
@@ -45,6 +47,7 @@ const REASON = {
   'no-name-needed': () => 'it is about the place or the time, so its page need not name the person',
   'like-lead': (x) => `like the lead "${x.like.title}" (${x.like.id})`,
   'like-item': (x) => `like #${x.like.id}, which waits already: "${x.like.title}"`,
+  'same-question': (x) => `#${x.like.id} asks the same: "${x.like.title}"`,
   applied: () => 'plan changes apply at once in autonomous mode',
   overtaken: () => "the lead's state was decided again later",
 };
@@ -193,6 +196,33 @@ export function afterRound(db, roundId = null) {
   }
 }
 
+/**
+ * Questions that wait for the owner and ask the same as another that waits: pairs of { question, as } (ids).
+ * The one that stays keeps the other's lead (payload.also), so its answer reaches the research of both.
+ * Returns { done: [id], rejected: [why] }.
+ */
+export function sameQuestions(db, pairs, { roundId = null } = {}) {
+  const done = [], rejected = [], stays = new Set();
+  const textOf = (p) => p.payload?.question || p.title;
+  db.transaction(() => {
+    for (const x of arr(pairs)) {
+      const p = S.getProposal(db, Number(x?.question)), into = S.getProposal(db, Number(x?.as));
+      const why = p?.kind !== 'question' || into?.kind !== 'question' ? 'no such question' : p.id === into.id ? 'it is the same one' : p.state !== 'open' || into.state !== 'open' ? 'one of them does not wait any more'
+        : stays.has(p.id) ? 'another question was taken into it' : p.payload?.crosscheck?.undone ? 'the owner put it back on the list' : arr(p.payload?.files).length ? 'the owner has begun to answer it' : null;
+      if (why) { rejected.push(`question ${x?.question} as ${x?.as}: ${why}`); continue; }
+      const like = { id: into.id, title: textOf(into) }, reason = REASON['same-question']({ like });
+      const { also, crosscheck, ...rest } = p.payload || {};
+      S.setProposalPayload(db, into.id, { ...into.payload, also: [...arr(into.payload?.also), { id: p.id, question: textOf(p), ...(rest.lead ? { lead: rest.lead } : {}) }, ...arr(also)] });
+      S.setProposalPayload(db, p.id, { ...p.payload, crosscheck: { rule: 'same-question', at: now(), like } });
+      S.decideProposal(db, p.id, 'withdrawn', ACTOR, `Cross-check: ${reason}.`);
+      db.audit(ACTOR, 'research.crosscheck', 'proposal', p.id, { kind: p.kind, title: p.title, state: 'withdrawn', rule: 'same-question', reason });
+      done.push(p.id); stays.add(into.id);
+    }
+    if (done.length) S.logEvent(db, 'crosscheck', `${done.length} question(s) to the owner ask the same as another that waits: ${done.map((id) => `#${id}`).join(', ')}.`, { roundId });
+  });
+  return { done, rejected };
+}
+
 export const isCrossChecked = (p) => p?.decided_by === ACTOR && ['approved', 'withdrawn'].includes(p.state);
 
 /** What the cross-check answered in the last `days` days, newest first. */
@@ -219,6 +249,10 @@ export function undoCrossCheck(db, proposalId, { by }) {
         S.setLeadState(db, c.lead, c.before.state, { waitUntil: c.before.waitUntil });
         S.setLeadFields(db, c.lead, { stateNote: c.before.stateNote });
       }
+    }
+    if (c.rule === 'same-question') {
+      const into = S.getProposal(db, c.like.id);
+      if (into?.payload?.also) S.setProposalPayload(db, into.id, { ...into.payload, also: into.payload.also.filter((x) => x.id !== p.id) });
     }
     S.reopenProposal(db, p.id, { ...p.payload, crosscheck: { ...c, undone: { at: now(), by } } });
     db.audit(by, 'research.crosscheck.undo', 'proposal', p.id, { kind: p.kind, title: p.title, rule: c.rule, state: p.state });

@@ -119,7 +119,8 @@ right ones and approve them together. Those that ask for a choice, are in doubt 
 made: if the tree has changed so that it would do something else than the page showed, it stays on the list.
 
 **Answered without you.** After each round the same kind of rules take off the list what is answered already, such as a fix the
-tree has, or a suggested lead like one in the plan. Each keeps its reason and can be put back. This never changes the tree.
+tree has, or a suggested lead like one in the plan. The planner also says when two questions to you ask the same: one stays, says which other
+one its answer counts for, and the research behind both gets to read it. Each keeps its reason and can be put back. This never changes the tree.
 
 **Decided by Claude.** If you let Claude approve or reject something for you, it stands, but is listed until you confirm it, undo it, or take the
 decision back. A command that Claude Code runs counts as Claude's. Agents can't confirm their own decisions.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.1 (2026-12-24)
+
+- **The coloured mark for how certain it is is back** on each correction in the list to tick: sure, strong or unsure.
+- **You are not asked the same thing twice.** Researchers who work at the same time can ask you the same in different words. The planner now says which questions ask the same:
+  one stays, shows what else its answer counts for, and the research behind both reads the answer. The other can be put back on the list.
+
 ## 0.21.0 (2026-12-24)
 
 - **Approve many corrections to the tree at once.** Admin → Research runs → Needs you now shows each correction with what changes, what the record says, how certain it is

@@ -227,9 +227,9 @@ export function reopenProposal(db, id, payload) {
 /** An earlier question to the owner that asks the same, whatever became of it (withdrawn ones aside), or null. */
 export const askedBefore = (db, question) => R(db).prepare("SELECT id, title, state, note, json_extract(payload, '$.question') q, json_array_length(payload, '$.files') files FROM proposals WHERE kind = 'question' AND state <> 'withdrawn' ORDER BY id DESC").all()
   .find((p) => similarText(p.q || p.title, question)) || null;
-/** The questions the owner answered in words or with photos, newest first: [{ id, question, answer, files, lead, date }]. */
+/** The questions the owner answered in words or with photos, newest first: [{ id, question, answer, files, lead, leads, date }]; leads: its own and those of the questions that asked the same. */
 export const answeredQuestions = (db, { max = 30 } = {}) => R(db).prepare("SELECT * FROM proposals WHERE kind = 'question' AND state = 'approved' AND (COALESCE(note, '') <> '' OR json_array_length(payload, '$.files') > 0) ORDER BY decided_at DESC LIMIT ?").all(max)
-  .map((p) => ({ ...p, payload: P(p.payload) })).map((p) => ({ id: p.id, question: p.payload?.question || p.title, answer: p.note || '', files: p.payload?.files || [], lead: p.payload?.lead || null, date: String(p.decided_at || '').slice(0, 10), by: p.decided_by }));
+  .map((p) => ({ ...p, payload: P(p.payload) })).map((p) => ({ id: p.id, question: p.payload?.question || p.title, answer: p.note || '', files: p.payload?.files || [], lead: p.payload?.lead || null, leads: [p.payload?.lead, ...(p.payload?.also || []).map((x) => x.lead)].filter(Boolean), date: String(p.decided_at || '').slice(0, 10), by: p.decided_by }));
 
 export function logEvent(db, kind, text, { roundId = null, taskId = null, at = null } = {}) {
   R(db).prepare('INSERT INTO research_events (at, round_id, task_id, kind, text) VALUES (?, ?, ?, ?, ?)').run(at || now(), roundId, taskId, kind, text);
