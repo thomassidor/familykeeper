@@ -1746,9 +1746,11 @@ label.adm-pick { cursor: pointer; }
   .bk-cover > div { min-height: 92vh; }
   .bk-page { padding: 0; margin: 0; break-before: page; break-inside: auto; }
   .bk-contents { break-before: auto; }
-  .poster-view { border: 0; max-height: none; overflow: visible; }
-  .poster-view img { max-width: 100%; }
+  .poster-page { page: poster; }
+  .poster-view { border: 0; max-height: none; overflow: visible; box-shadow: none; background: none; text-align: center; }
+  .poster-view img { max-width: 100%; max-height: 96vh; }
 }
+@page poster { size: landscape; margin: 10mm; }
 /* photos the family sent, on To do */
 .td-offers { list-style: none; margin: 0 0 1.5rem; padding: 0; display: grid; gap: 1.1rem; }
 .td-offers > li { display: grid; grid-template-columns: 9rem 1fr; gap: 1rem; align-items: start; }
