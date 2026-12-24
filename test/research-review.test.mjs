@@ -11,7 +11,7 @@ import * as S from '../core/research/store.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import { fetchForTask } from '../core/research/fetcher.mjs';
 import { callTool } from '../core/research/tools.mjs';
-import { verifyFindings, checkRound, planAfterRound, missingIn, norm, planParts, PLAN_PART_CHARS } from '../core/research/review.mjs';
+import { verifyFindings, checkRound, planBrief, planAfterRound, missingIn, norm, planParts, PLAN_PART_CHARS } from '../core/research/review.mjs';
 import { installAgents } from '../core/research/agents.mjs';
 import { tmpdir, apiClient } from './helpers.mjs';
 
@@ -288,6 +288,23 @@ test('the planner does not ask a question again, answered or not', async () => {
   // set aside with the real reason, so that it can be put right
   const bare = await callTool(db, 'propose_plan', { round_id: r.round, questions: [{ question: 'Does the family have letters from the old country?', only: 'has' }] });
   assert.match(bare.text, /letters from the old country\?": Say in steps what they do/);
+  db.close();
+});
+
+test('the planner sees the questions that wait for the owner, also those a researcher asked in this round', async () => {
+  const db = demo();
+  const r = await O.startRound(db, { max: 1 });
+  const id = r.tasks[0].id;
+  S.addProposal(db, { kind: 'question', title: 'Does anyone have the shop\'s old ledger?', payload: { question: 'Does anyone have the shop\'s old ledger?', only: 'has' } });
+  const gone = S.addProposal(db, { kind: 'question', title: 'Who was Aunt Example?', payload: { question: 'Who was Aunt Example?', only: 'knows' } });
+  S.decideProposal(db, gone, 'rejected', 'admin');
+  await callTool(db, 'ask_owner', { task_id: id, question: 'Would you order a copy of the petition from the archive?', only: 'pays', steps: ['Write to the archive.'] });
+  await callTool(db, 'finish_task', { task_id: id, summary: 'Found a petition.' });
+  const text = planBrief(db, r.round).text;
+  const part = text.split('### Questions that wait for the owner already')[1].split('\n###')[0];
+  assert.match(part, /"question":"Would you order a copy of the petition from the archive\?","thisRound":true/);
+  assert.match(part, /old ledger\?"\}/);
+  assert.doesNotMatch(part, /Aunt Example/);
   db.close();
 });
 
