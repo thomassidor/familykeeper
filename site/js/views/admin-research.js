@@ -365,7 +365,7 @@ export async function renderAdminResearch(app, tab) {
       app.querySelectorAll('button[data-act]').forEach((x) => { x.disabled = false; });
       if (!card) return say(e.message, true);
       card.querySelector('.q-refused')?.remove();
-      card.querySelector('.q-answers').insertAdjacentHTML('beforebegin', String(html`<p class="q-refused rs-warn" role="alert">${e.message}</p>`));
+      (card.querySelector('.q-answers') || card.firstElementChild).insertAdjacentHTML('beforebegin', String(html`<p class="q-refused rs-warn" role="alert">${e.message}</p>`));
       return;
     }
     // the next item comes where the answered one was, not one a screen further down

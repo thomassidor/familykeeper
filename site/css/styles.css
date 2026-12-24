@@ -1281,6 +1281,36 @@ label.adm-pick { cursor: pointer; }
 .q-certain .q-notes { margin: .5rem 0 0; }
 .q-certain .q-notes ul { margin: .3rem 0; padding-left: 1.2rem; }
 .q-sub .conf { margin-right: .35rem; }
+/* tree fixes to tick: the box, what changes, and the picture of the record; the bar with the button stays in sight */
+.q-level { margin: 1.25rem 0 0; max-width: 46rem; }
+.q-level-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .75rem; }
+.q-level-head h3 { margin: 0; font: 600 1.05rem var(--sans); }
+.q-level > p { margin: .15rem 0 .6rem; }
+.q-ticked { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.q-ticked:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+.q-ticked .q-card { border: 0; background: none; min-width: 0; }
+.q-ticked .q-card > summary { padding-left: .25rem; }
+.q-tick { display: grid; place-content: start center; padding: .8rem .5rem 0 .8rem; min-width: 2.75rem; box-sizing: border-box; cursor: pointer; }
+.q-tick input { width: 1.4rem; height: 1.4rem; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.q-glance { grid-column: 1; display: grid; gap: .2rem; color: var(--muted); font-size: .9rem; line-height: 1.4; margin-top: .15rem; }
+.q-change { color: var(--text); font-size: 1rem; }
+.q-change small { color: var(--muted); }
+.q-glance q { font-style: italic; }
+.q-glance .is-for b { color: var(--confirmed); } .q-glance .is-against, .q-glance .is-against b { color: var(--bad); }
+.q-card[open] .q-glance { display: none; }
+.finding-image.q-thumb { width: 5.5rem; margin: .7rem .7rem .7rem 0; padding: .2rem; align-self: start; cursor: zoom-in; }
+.finding-image.q-thumb img { height: 5rem; }
+.q-ticked:has(.q-card[open]) { grid-template-columns: auto minmax(0, 1fr); }
+.q-ticked:has(.q-card[open]) .q-thumb { display: none; }
+.q-bar { position: sticky; bottom: 1rem; z-index: 20; display: flex; flex-wrap: wrap; gap: .5rem; max-width: 46rem; box-sizing: border-box; margin: 1rem 0 0; padding: .6rem; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius-sm); box-shadow: 0 4px 18px rgb(0 0 0 / .18); }
+.q-bar[hidden] { display: none; }
+.q-bar .btn-primary { flex: 1 1 10rem; }
+@media (max-width: 760px) { .q-bar { bottom: calc(4.5rem + env(safe-area-inset-bottom)); } }   /* above the rooms' bar */
+@media (max-width: 480px) {
+  .finding-image.q-thumb { width: 3.75rem; margin: .7rem .6rem .7rem .4rem; } .finding-image.q-thumb img { height: 4rem; }
+  .q-ticked .q-card > summary { grid-template-columns: 1fr; padding-right: .25rem; } .q-ticked .q-card > summary::after { display: none; }
+  .q-tick { padding-left: .6rem; }
+}
 .q-tidy { margin: 1.25rem 0 0; max-width: 46rem; scroll-margin-top: 6rem; }
 .rs-tests ul { padding-left: 1.2rem; }
 .rs-prompt { width: 100%; box-sizing: border-box; font: inherit; font-size: .85rem; }

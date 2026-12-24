@@ -258,3 +258,40 @@ test('one verdict on how certain an item is, and what speaks for and against it'
   assert.equal(look(db).views[fix].certainty.level, 'sure');
   assert.equal(look(db).views[lead].certainty, undefined, 'a question has none');
 });
+
+test('the owner approves the tree fixes they ticked together; what would do something else by then stays', async (t) => {
+  const file = path.join(tmpdir('queue-together'), 'demo.fkdb');
+  const db = stored('queue-together', file);
+  const idle = Object.values(tree(db).people).filter((p) => !fieldsOf(p).occupation), a = idle.find((p) => !p.childOf?.length).id;
+  const [b, c] = idle.map((p) => p.id).filter((id) => id !== a);
+  const fix = (person, change, confidence = 'confirmed') => add(db, 'tree-fix', { person, change, ...(confidence ? { confidence } : {}) });
+  const parent = (given, sex) => ({ relative: { as: 'parent', person: { given, surname: 'Quill', sex } } });
+  const father = fix(a, parent('Aron', 'M')), mother = fix(a, parent('Berta', 'F')), other = fix(a, parent('Caspar', 'M'));
+  const job = fix(b, { fields: { occupation: 'Baker' } }), job2 = fix(b, { fields: { occupation: 'Miller' } }, 'probable');
+  const story = fix(b, { fields: { story: 'A life.' } }), unrated = fix(b, { fields: { nickname: 'Bo' } }, null), later = fix(c, { fields: { occupation: 'Smith' } });
+  const all = [father, mother, other, job, job2, story, unrated, later], { views } = look(db);
+  assert.deepEqual(all.filter((id) => views[id].stamp), [father, mother, other, job, job2, later], 'a text to read, and one without a rating, are answered one at a time');
+
+  const items = [father, mother, other, job, job2, story].map((id) => ({ id, stamp: views[id].stamp || 'x' }));
+  assert.throws(() => O.decideTogether(db, items, { by: 'agent:claude-code' }), /Only the owner/);
+  const r = O.decideTogether(db, [...items, { id: 99999, stamp: 'x' }], { by: 'user:1' });
+  assert.deepEqual(r.done.map((x) => x.id), [father, mother, job], 'both parents, but not a second father, nor another occupation than the page showed');
+  assert.deepEqual(r.left.map((x) => x.id), [other, job2, story, 99999]);
+  const now = tree(db), f = now.families[now.people[a].childOf[0]];
+  assert.deepEqual([now.people[f.husband].name.given, now.people[f.wife].name.given, fieldsOf(now.people[b]).occupation], ['Aron', 'Berta', 'Baker']);
+  assert.deepEqual([S.getProposal(db, father).decided_by, S.getProposal(db, job2).state], ['user:1', 'open']);
+
+  // over the site, with the stamp the page gets
+  const { createAuth } = await import('../server/auth.mjs');
+  const { code } = await createAuth(db).addUser({ name: 'Owner', role: 'admin' });
+  db.close();
+  const srv = await startServer(file);
+  t.after(() => srv.stop());
+  const Cookie = await signIn(srv.base, code);
+  const post = (body, headers = { Cookie }) => fetch(`${srv.base}/api/admin/research/together`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  assert.equal((await post({ items: [{ id: later, stamp: 'x' }] }, {})).status, 401);
+  assert.equal((await post({ items: [{ id: later }] })).status, 400, 'never without what the page showed');
+  const page = await (await fetch(`${srv.base}/api/admin/research`, { headers: { Cookie } })).json();
+  const sent = await (await post({ items: [{ id: later, stamp: page.queue.views[later].stamp }] })).json();
+  assert.deepEqual([sent.done.map((x) => x.id), sent.left], [[later], []]);
+});

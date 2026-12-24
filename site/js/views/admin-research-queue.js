@@ -5,7 +5,7 @@
 //
 //   queueParts(data)         { html, todo: [[key, heading, count]], count } from /api/admin/research
 //   bindQueue(root, act)     the answers; act(fn, message) makes the request and draws the page again
-//   keepTyped(root)          what is open and typed, to put back after the page is drawn again: () => {}
+//   keepTyped(root)          what is open, ticked and typed, to put back after the page is drawn again: () => {}
 
 import { html, formatDate, tidy, plural, t } from '../util.js';
 import { N_, tn, dateLocale, language } from '../i18n.js';
@@ -103,13 +103,17 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
   // ---------- the pieces of a card ----------
   const life = (c) => (c.born || c.died ? `${c.born || '?'}–${c.died || (c.deceased ? '?' : '')}` : '');
   /** Who someone is: years, and the partner and children, or else the parents, that tell them apart. */
-  const who = (ids) => arr(ids).filter((id) => cards[id]).slice(0, 6).map((id, i, all) => {
-    const c = cards[id], kids = c.children;
-    const kin = [
+  /** Someone's years and closest family, in plain words. */
+  const kinOf = (c) => {
+    const kids = c.children;
+    return [
       c.partners.length ? t(c.partners.every((x) => x.married) ? N_('married to {names}') : N_('partner of {names}'), { names: and(c.partners.map((x) => x.name)) }) : '',
       kids.length ? t('parent of {names}', { names: and(kids.length > 5 ? [...kids.slice(0, 4), t('{n} more', { n: kids.length - 4 })] : kids) }) : '',
       c.parents.length && (!c.partners.length || !kids.length) ? t('child of {names}', { names: and(c.parents) }) : '',
     ].filter(Boolean);
+  };
+  const who = (ids) => arr(ids).filter((id) => cards[id]).slice(0, 6).map((id, i, all) => {
+    const c = cards[id], kin = kinOf(c);
     return html`<p class="q-who"><a href="#/person/${encodeURIComponent(c.id)}">${c.name}</a>${life(c) ? `, ${life(c)}` : ''}${all.length < 3 && kin.length ? ` · ${kin.join(', ')}` : ''}</p>`;
   });
   const value = (x, side) => {
@@ -224,7 +228,7 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
         html`<button type="button" class="q-answer" data-act="approve" data-id="${p.id}" data-family="new"><span>${t('Yes, but not the parent of these children')}</span><small>${t('{spouse} is added as a partner, in a family of their own.', { spouse: c.spouse.name })} ${undo}</small></button>`];
     } else yes = [button('approve', p.id, one && value(one, 'to') && !['deceased', 'about'].includes(one.field) ? t(value(one, 'from') ? N_('Yes, change it to {value}') : N_('Yes, add {value}'), { value: value(one, 'to') }) : rel ? t('Yes, add {spouse}', { spouse: rel.name }) : c.spouse && !c.spouse.same ? t('Yes, add {spouse}', { spouse: c.spouse.name }) : t('Yes, correct the tree'), undo, true)];
     const from = one ? value(one, 'from') : '';
-    return { ask, sub: subLine, body: html`${who(about)}${compare(rows, [t('In the tree now'), t('The record says')])}
+    return { ask, rows, sub: subLine, body: html`${who(about)}${compare(rows, [t('In the tree now'), t('The record says')])}
       ${rel?.alike.length ? html`<p class="rs-warn">${t('The tree has someone like this already:')} ${rel.alike.map((a, i) => html`${i ? ', ' : ''}<a href="#/person/${encodeURIComponent(a.id)}">${a.name}${a.born || a.died ? ` (${a.born || '?'}–${a.died || ''})` : ''}</a>`)}. ${t('If it is the same person, choose “Yes, but I’ll correct it myself” and link them on {name}’s page.', { name })}</p>` : ''}
       ${rel && c.families.length ? html`<p>${t('Say who the other parent of {relative} is.', { relative: rel.name })}</p>` : c.families.length ? html`<p>${t('{name} is the only parent of {children} in the tree. Say whether {spouse} is their other parent.', { name, children: and(c.families.flatMap((fam) => fam.children)), spouse: c.spouse.name })}</p>` : ''}
       ${certainty(v.certainty, c.same ? null : x.opinion)}${evidence(f, x)}${notes(conflict, f?.description, x.why)}
@@ -372,6 +376,33 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
   const none = { people: [], finding: null, change: null };
   const item = (p) => row(`q-p${p.id}`, p.kind, (MAKE[p.kind] || other)(p, views[p.id] || none), ['tree-fix', 'check-finding'].includes(p.kind) ? badge(views[p.id]?.certainty) : '');
 
+  /** A tree fix that can be ticked: what changes, what the record says and how certain it is, all without opening it. */
+  const tickItem = (p) => {
+    const v = views[p.id], f = v.finding, made = treeFix(p, v), c = cards[p.payload.person], im = arr(f?.images)[0];
+    const checks = arr(v.certainty?.checks).filter((x) => CHECK[x.code]), against = checks.filter((x) => x.sign === '!');
+    const said = against.length ? against : checks.filter((x) => x.sign === '+');
+    const glance = html`<span class="q-glance">
+      ${made.rows.map(([label, from, to]) => html`<span class="q-change">${label ? html`<small>${label}</small> ` : ''}${from ? html`<s>${from}</s> → ` : ''}<strong>${to || t('nothing')}</strong></span>`)}
+      ${c && (life(c) || kinOf(c).length) ? html`<span>${[c.name, life(c)].filter(Boolean).join(', ')}${kinOf(c).length ? ` · ${kinOf(c).join(', ')}` : ''}</span>` : ''}
+      ${f?.quote ? html`<q lang="und">${brief(f.quote, 170)}</q>` : f?.description ? html`<span>${brief(plainNames(f.description), 170)}</span>` : ''}
+      ${said.map((x) => html`<span class="${x.sign === '!' ? 'is-against' : 'is-for'}"><b aria-hidden="true">${x.sign === '!' ? '!' : '✓'}</b> ${CHECK[x.code](x)}</span>`)}</span>`;
+    return html`<li class="q-ticked"><label class="q-tick"><input type="checkbox" id="q-t${p.id}" data-id="${p.id}" data-stamp="${v.stamp}"${against.length ? '' : ' data-clear'}><span class="sr-only">${made.ask}</span></label>
+      <details class="q-card k-tree-fix" id="q-p${p.id}"><summary><span class="q-ask">${made.ask}</span>${glance}</summary><div class="q-body">${made.body}</div></details>
+      ${im ? html`<button type="button" class="finding-image q-thumb" data-full="${D.mediaUrl(im)}" data-title="${im.caption || f.title || ''}" data-caption="${String(imageCaption(im, f))}"><img src="${D.thumbUrl(im, 'md')}" alt="${t('The picture of the record')}" loading="lazy" decoding="async"></button>` : ''}</li>`;
+  };
+  /** The tree fixes: those to tick, the most certain first, then those that take a choice or a closer look. */
+  const treeFixes = (ps) => {
+    const ready = ps.filter((p) => views[p.id]?.stamp), rest = ps.filter((p) => !views[p.id]?.stamp);
+    if (ready.length < 2) return html`<ul class="q-list">${ps.map(item)}</ul>`;
+    const groups = ['sure', 'strong', 'unsure'].map((level) => [level, ready.filter((p) => views[p.id].certainty.level === level)]).filter(([, list]) => list.length);
+    const clear = (list) => list.filter((p) => !views[p.id].certainty.checks.some((x) => x.sign === '!')).length;
+    return html`<p class="muted">${t('Tick the ones that are right, and approve them together at the bottom. Press one to see all of it, or to say no.')}</p>
+      ${groups.map(([level, list]) => html`<section class="q-level"><div class="q-level-head"><h3>${t(SURE[level][0])} <span class="muted small">${list.length}</span></h3>${level !== 'unsure' && clear(list) > 1 ? html`<button type="button" class="btn btn-quiet" data-tick-all>${clear(list) === list.length ? t('Tick all {n}', { n: list.length }) : t('Tick the {n} with nothing against them', { n: clear(list) })}</button>` : ''}</div>
+        <p class="muted small">${t(SURE[level][2])}</p><ul class="q-list">${list.map(tickItem)}</ul></section>`)}
+      <div class="q-bar" role="group" aria-label="${t('The ticked corrections')}" hidden><button type="button" class="btn btn-primary" data-approve-ticked></button><button type="button" class="btn btn-quiet" data-untick>${t('Untick all')}</button></div>
+      ${rest.length ? html`<section class="q-level"><div class="q-level-head"><h3>${t('One at a time')} <span class="muted small">${rest.length}</span></h3></div><p class="muted small">${t('These need a choice from you, or a closer look.')}</p><ul class="q-list">${rest.map(item)}</ul></section>` : ''}`;
+  };
+
   /** What the cross-check answered: what it was, why it needs no answer, and the way back. */
   const closedItem = (p) => {
     const c = p.payload?.crosscheck || {}, was = (MAKE[p.kind] || other)(p, views[p.id] || none);
@@ -407,21 +438,37 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
     ${arr(o.proposals).length ? html`<div class="q-tidy"><div class="q-answers">${button('crosscheck', '', t('Take off what is answered already'),
       html`${t('What the tree, the plan or a second reading has answered. The tree does not change, and you can put each item back.')}${o.mode === 'autonomous' ? html` ${t('Older suggestions and plan changes go into the plan.')}` : ''}`)}</div></div>` : ''}
     ${todo.map(([k, label, n]) => html`<section class="rs-qgroup" id="q-${k}"><h2>${t(label)} <span class="muted small">${n}</span></h2>
-      ${together[k] ? html`<div class="q-tidy">${answers(together[k])}</div>` : ''}${k === 'new-lead' ? byArea(by[k]) : html`<ul class="q-list">${by[k].map((x) => (k === 'human' ? row(`q-l-${x.id}`, k, human(x)) : k === 'agent' ? row(`q-p${x.id}`, k, byAgent(x, views[x.id] || none), badge(views[x.id]?.certainty)) : item(x)))}</ul>`}</section>`)}
+      ${together[k] ? html`<div class="q-tidy">${answers(together[k])}</div>` : ''}${k === 'new-lead' ? byArea(by[k]) : k === 'tree-fix' ? treeFixes(by[k]) : html`<ul class="q-list">${by[k].map((x) => (k === 'human' ? row(`q-l-${x.id}`, k, human(x)) : k === 'agent' ? row(`q-p${x.id}`, k, byAgent(x, views[x.id] || none), badge(views[x.id]?.certainty)) : item(x)))}</ul>`}</section>`)}
     ${closed.length ? html`<details class="q-closed" id="q-closed"><summary>${t('Answered without you ({n})', { n: closed.length })}</summary>
       <p class="muted small">${t('In the last 30 days. After each round, plain rules take off what is answered already.')}</p><ul class="q-list">${closed.map(closedItem)}</ul></details>` : ''}`;
   return { html: content, todo, count };
 }
 
-/** What is open and typed in the page, by id; call the result once it is drawn again. */
+/** The bar with the button for the ticked corrections: how many there are, or no bar. */
+function countTicks(root) {
+  const bar = root.querySelector('.q-bar');
+  if (!bar) return;
+  const n = root.querySelectorAll('.q-tick input:checked').length;
+  bar.hidden = !n;
+  bar.querySelector('[data-approve-ticked]').textContent = tn(n, 'Approve the one you ticked', 'Approve the {n} you ticked');
+}
+
+/** What is open, ticked and typed in the page, by id; call the result once it is drawn again. */
 export function keepTyped(root) {
   const open = [...root.querySelectorAll('details[open][id]')].map((d) => d.id);
+  // a tick stands for what the page showed: one whose correction reads differently now is not ticked again
+  const ticked = [...root.querySelectorAll('.q-tick input:checked')].map((x) => [x.id, x.dataset.stamp]);
   const typed = [...root.querySelectorAll('textarea.q-ta, textarea.q-story')].filter((x) => x.value !== x.defaultValue).map((x) => [x.id, x.value]);
   return () => {
     root.querySelectorAll('details[id]').forEach((d) => { if (open.includes(d.id)) d.open = true; });
+    for (const [id, stamp] of ticked) { const x = root.querySelector(`#${CSS.escape(id)}`); if (x?.dataset.stamp === stamp) x.checked = true; }
+    countTicks(root);
     for (const [id, v] of typed) { const x = root.querySelector(`#${CSS.escape(id)}`); if (x) x.value = v; }
   };
 }
+
+/** What came of several corrections made together. */
+const MADE = (r) => `${r.done.length ? tn(r.done.length, 'One correction is made.', '{n} corrections are made.') : t('Nothing in the tree changed.')}${r.left.length ? ` ${tn(r.left.length, 'One is still on the list: look at it yourself.', '{n} are still on the list: look at them yourself.')}` : ''}${r.stopped ? ` ${t('The rest was not sent: {why}', { why: r.stopped })}` : ''}`;
 
 export function bindQueue(root, act) {
   bindFindingImages(root);
@@ -435,6 +482,36 @@ export function bindQueue(root, act) {
   // a tree fix that corrected the tree: load the tree again, so the person pages show it
   const decide = async (id, what, body) => { const r = await post(id, what, body); if (r?.applied?.lines?.length || r?.kind === 'check-finding') { await loadTree(); await refreshOverlay(); } return r; };
   const said = (r) => (r?.applied?.lines?.length ? t('The tree is corrected. You can undo it in the change log.') : t('Saved. The tree is unchanged.'));
+  root.addEventListener('change', (e) => { if (e.target.closest('.q-tick')) countTicks(root); });
+  /** The ticked corrections, a few at a time so the page can say how far it is. */
+  const approveTicked = async (items, button) => {
+    const done = [], left = [];
+    let stopped = null;
+    for (let i = 0; i < items.length && !stopped; i += 10) {
+      button.textContent = t('{done} of {n} …', { done: i, n: items.length });
+      try {
+        const r = await api('/api/admin/research/together', { method: 'POST', body: { items: items.slice(i, i + 10) } });
+        done.push(...r.done); left.push(...r.left);
+      } catch (e) { stopped = e; }
+    }
+    // the answered ones lose their tick; those that were not sent keep it
+    for (const { id } of [...done, ...left]) { const x = root.querySelector(`#q-t${id}`); if (x) x.checked = false; }
+    if (stopped && !done.length && !left.length) { root.querySelectorAll('.q-tick input, .q-bar button').forEach((x) => { x.disabled = false; }); countTicks(root); throw stopped; }
+    await loadTree(); await refreshOverlay();
+    return { done, left, stopped: stopped?.message };
+  };
+  root.addEventListener('click', (e) => {
+    const all = e.target.closest('[data-tick-all]'), none = e.target.closest('[data-untick]'), go = e.target.closest('[data-approve-ticked]');
+    if (all) { const xs = [...all.closest('.q-level').querySelectorAll('.q-tick input[data-clear]')], on = !xs.every((x) => x.checked); xs.forEach((x) => { x.checked = on; }); }
+    if (none) root.querySelectorAll('.q-tick input:checked').forEach((x) => { x.checked = false; });
+    if (all || none) countTicks(root);
+    if (!go) return;
+    const items = [...root.querySelectorAll('.q-tick input:checked')].map((x) => ({ id: Number(x.dataset.id), stamp: x.dataset.stamp }));
+    if (!items.length || !window.confirm(tn(items.length, 'Make one correction in the tree? You can undo it in the change log.', 'Make {n} corrections in the tree? You can undo each one in the change log.'))) return;
+    const bar = go.closest('.q-bar');
+    root.querySelectorAll('.q-tick input, .q-bar button').forEach((x) => { x.disabled = true; });
+    act(() => approveTicked(items, go), MADE, bar);
+  });
   root.addEventListener('click', (e) => {
     const b = e.target.closest('.q-answers button[data-act]');
     if (!b) return;
@@ -453,7 +530,7 @@ export function bindQueue(root, act) {
     else if (a === 'answer') go(async () => { for (const f of photos) await sendPhoto(id, f); return decide(id, 'approve', { note: text }); }, t('Thank you. The next research round gets your answer.'));
     else if (a === 'research') go(() => post(id, 'research'), t('It is a lead in the plan now. A later round takes it.'));
     else if (a === 'confirm') go(() => decide(id, 'confirm'), t('Confirmed.'));
-    else if (a === 'certain') go(async () => { const r = await api('/api/admin/research/certain', { method: 'POST', body: { ids: many } }); await loadTree(); await refreshOverlay(); return r; }, (r) => `${tn(r.done.length, 'One correction is made.', '{n} corrections are made.')}${r.left.length ? ` ${tn(r.left.length, 'One is still on the list: look at it yourself.', '{n} are still on the list: look at them yourself.')}` : ''}`);
+    else if (a === 'certain') go(async () => { const r = await api('/api/admin/research/certain', { method: 'POST', body: { ids: many } }); await loadTree(); await refreshOverlay(); return r; }, MADE);
     else if (a === 'confirm-all') go(() => api('/api/admin/research/confirm', { method: 'POST', body: { ids: many } }), (r) => (r.left.length ? tn(r.left.length, 'One is still on the list: look at it yourself.', '{n} are still on the list: look at them yourself.') : t('Confirmed.')));
     else if (a === 'crosscheck') go(() => api('/api/admin/research/crosscheck', { method: 'POST', body: {} }), (r) => (r.items.length ? tn(r.items.length, 'One item is off the list. You find it at the bottom.', '{n} items are off the list. You find them at the bottom.') : t('Nothing on the list is answered already.')));
     else if (a === 'reopen') go(() => post(id, 'reopen'), t('It is back on the list, for you to answer.'));

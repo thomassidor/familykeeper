@@ -11,6 +11,7 @@
 //   POST   proposals/:id/research         a question that is research after all: it becomes a lead
 //   POST   proposals/:id/confirm|reopen   what an agent decided: it stands, or it goes back to the queue
 //                                         (or the cross-check answered: back to the queue)
+//   POST   together        {items: [{id, stamp}]}  approve the tree fixes the owner ticked, as the page showed them
 //   POST   certain         {ids}          approve the tree fixes the plain rules are certain of (those the page showed)
 //   POST   confirm         {ids}          confirm several decisions of an agent
 //   POST   crosscheck      {dryRun?}      take off the queue what is answered already (crosscheck.mjs)
@@ -107,6 +108,12 @@ export function createResearchApi({ svc, json, readJson }) {
       return json(res, 200, { ok: true });
     }
     if (a === 'crosscheck' && m === 'POST') return json(res, 200, crossCheck(db, { by: actor, dryRun: body.dryRun === true }));
+    if (a === 'together' && !b && m === 'POST') {
+      const items = Array.isArray(body.items) ? body.items.filter((x) => Number.isInteger(x?.id) && typeof x.stamp === 'string') : [];
+      if (!items.length || items.length > 100) return json(res, 400, { error: 'items: the corrections to make, at most 100' });
+      try { return json(res, 200, O.decideTogether(db, items, { by: actor })); }
+      catch (e) { return json(res, 409, { error: e.message }); }
+    }
     if ((a === 'certain' || a === 'confirm') && !b && m === 'POST') {
       const ids = Array.isArray(body.ids) ? body.ids.map(Number).filter(Number.isInteger) : [];
       if (!ids.length || ids.length > 500) return json(res, 400, { error: 'ids: the items to answer' });

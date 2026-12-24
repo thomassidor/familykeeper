@@ -8,7 +8,9 @@
 //   fixRows(db, id)          what an approved tree fix wrote in the change log
 //     -> { views: { <proposal id>: { person, finding?, change?, changed?, certainty? } }, cards: { <person id>: {…} } }
 //   certaintyOf(finding, payload, reading)   how sure an item is, and what that rests on
+//   stampOf(change)          what the page showed of a tree fix, as a short code: the same while the tree says the same
 
+import { createHash } from 'node:crypto';
 import { fieldsOf, parseDate, safeDate, dateInput, FIELD_LABEL } from '../person-fields.mjs';
 import { undoneBy } from '../revert.mjs';
 import { relativeLike, sameName } from '../tree-edit.mjs';
@@ -60,6 +62,19 @@ export function certaintyOf(f, x = {}, reading = null) {
   else if (arr(f?.sources).length) add('-', 'sources', { n: new Set(f.sources.map((s) => s.url || s.title)).size });
   const order = '!+-';
   return { level: doubt ? 'doubt' : claimed || 'unsure', claimed, checks: checks.sort((a, b) => order.indexOf(a.sign) - order.indexOf(b.sign)) };
+}
+
+/**
+ * Can a tree fix be approved from the list, with others? Not when it is in doubt, asks for a choice (whose child, whose
+ * parent), may be somebody the tree has already, or is a text to read first.
+ */
+const plainYes = (c, certainty) => Boolean(c) && !c.same && !c.families.length && !c.relative?.alike?.length && ['sure', 'strong', 'unsure'].includes(certainty?.level)
+  && !c.fields.some((x) => ['story', 'about'].includes(x.field)) && Boolean(c.fields.length || c.spouse || c.marriage || c.relative);
+
+/** The change as the page showed it, without who else is a parent or child: that differs once the mother is added after the father. */
+export function stampOf(c) {
+  const { relative, ...rest } = c || {};
+  return createHash('sha256').update(JSON.stringify([rest, relative ? { ...relative, now: undefined } : null])).digest('hex').slice(0, 16);
 }
 
 export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, proposals = [] }) {
@@ -170,7 +185,10 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
     const applied = arr(x.applied?.lines).length > 0;
     const finding = findingOf(x);
     const certainty = ['tree-fix', 'check-finding'].includes(p.kind) ? certaintyOf(finding, x, finding && readingOf(x)) : null;
-    views[p.id] = { people: ids, finding, ...(certainty ? { certainty } : {}), change: x.change && !applied ? changeOf(x.person, x.change) : null, ...(applied ? { changed: changedBy(p) } : {}) };
+    const change = x.change && !applied ? changeOf(x.person, x.change) : null;
+    // stamp: it can be approved with others, and what the page showed then (decideTogether in orchestrator.mjs)
+    const ready = p.kind === 'tree-fix' && plainYes(change, certainty);
+    views[p.id] = { people: ids, finding, ...(certainty ? { certainty } : {}), change, ...(ready ? { stamp: stampOf(change) } : {}), ...(applied ? { changed: changedBy(p) } : {}) };
   }
   return { views, cards, card };
 }

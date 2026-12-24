@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.0 (2026-12-24)
+
+- **Approve many corrections to the tree at once.** Admin → Research runs → Needs you now shows each correction with what changes, what the record says, how certain it is
+  and a small picture, without opening it. Tick the ones that are right and approve them together, with one button that stays in sight. Sure matches come first, and all those
+  with nothing against them can be ticked in one go.
+- **What needs a choice or a closer look stands apart**, to answer one at a time: whose child somebody is, somebody the tree may have already, a doubt, or a life story to read.
+- Each correction is looked at again right before it is made. When it would no longer do what the page showed, it stays on the list. Each one can be undone in the change log.
+
 ## 0.20.16 (2026-12-24)
 
 - **The planner sees which archive each lead needs**, also when only the lead's title or reason names it. Before, it spent time saying it again for up to 40 leads after a round.
