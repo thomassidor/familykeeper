@@ -8,18 +8,18 @@ const finding = (eventType, iso, relative = null) => ({ kind: 'event', eventType
 test("a grandparent's death on a person's page is not the person's own", () => {
   const p = { id: 'P', death: { date: { year: 1970 } }, research: { findings: [finding('baptism', '1905-06-01')] } };
   // the date is the relative's
-  assert.equal(isRelativesEvent(p, finding('death', '1875-01-03', { name: 'Old Tom', death: '1875-01-03' })), true);
+  assert.equal(isRelativesEvent(p, finding('death', '1875-05-05', { name: 'Old Tom', death: '1875-05-05' })), true);
   // the relative named is the dead person's spouse: told by the person's own death, known to be another year
-  assert.equal(isRelativesEvent(p, finding('death', '1902-05-20', { name: 'Old Ann', death: '1918-12-06' })), true);
+  assert.equal(isRelativesEvent(p, finding('death', '1902-02-02', { name: 'Old Ann', death: '1918-08-08' })), true);
   // no death known: before the person was born
   const q = { id: 'Q', research: p.research };
-  assert.equal(isRelativesEvent(q, finding('death', '1902-05-20', { name: 'Old Ann', death: '1918-12-06' })), true);
+  assert.equal(isRelativesEvent(q, finding('death', '1902-02-02', { name: 'Old Ann', death: '1918-08-08' })), true);
 });
 
 test("a person's own events stay, also when the finding names a relative", () => {
   const p = { id: 'P', death: { date: { year: 1970 } } };
   assert.equal(isRelativesEvent(p, finding('death', '1970-02-01', { name: 'Ben', death: null })), false);
-  assert.equal(isRelativesEvent(p, finding('baptism', '1905-06-01', { name: 'Father', birth: '1874-09-09' })), false);
+  assert.equal(isRelativesEvent(p, finding('baptism', '1905-06-01', { name: 'Father', birth: '1874-04-04' })), false);
   assert.equal(isRelativesEvent(p, finding('marriage', '1930-06-01', { name: 'Wife', birth: '1907-01-01' })), false);
   assert.equal(isRelativesEvent(p, finding('census', '1911-02-01', { name: 'Father' })), false);
   // the record disagrees with the tree and names nobody else: still theirs, for the reader to see

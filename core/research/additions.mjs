@@ -5,7 +5,7 @@
 // data/additions.json:
 //   { "people": [ { id, name: {given, surname}, sex, birth?, death?, events?: [...], note?, findings?: [ids] } ],
 //     "families": [ { id, husband?, wife?, children: [ids], events?: [...], findings?: [ids] } ] }
-// Events: { type, date: "1873-06-01" | "1873" | "ABT 1831", place? }. Ids start with "R-".
+// Events: { type, date: "1870-05-05" | "1870" | "ABT 1831", place? }. Ids start with "R-".
 // Families may name people already in the tree (e.g. an imported person as a child). A family whose
 // id is already in the tree gets the listed children added to it (a child the import does not have).
 

@@ -191,7 +191,7 @@ if (MODE === 'public' && out.research && typeof out.research === 'object') {
   }
 }
 
-// Research on a deceased person can still mention a living relative ("daughter Anna born 19 Feb 1937").
+// Research on a deceased person can still mention a living relative ("their daughter Ann, born 5 May 1955").
 // In public builds, drop findings that name a living close relative, and cut such sentences from free text.
 let researchImagesHidden = 0, researchScrubbed = 0;
 if (MODE === 'public') {
