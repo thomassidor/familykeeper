@@ -51,6 +51,18 @@ test('the lists add words, let words through, and take whole texts out', () => {
   assert.deepEqual(check('https://github.com/quarrelson/app by Quarrelson', l), ['Quarrelsøn'], 'only the exact text is let through');
 });
 
+test('a full date of the family is found, however it is written, and other dates are not', () => {
+  const dated = { people: { I1: person('Bo', 'Example', { birth: { date: { year: 1871, month: 5, day: 6 } }, death: { date: { iso: '1940-01-01' } },
+    research: { findings: [{ eventType: 'baptism', date: { iso: '1871-10-07' }, relative: { name: 'Old Bo', death: '1899-08-09' } }, { eventType: 'census', date: { iso: '1880-03-03' } }] } }) },
+  families: { F1: { events: [{ type: 'marriage', date: { iso: '1895-12-11', year: 1895, month: 12, day: 11 } }] } } };
+  const found = (text, l = {}) => { const d = tmpdir('leak'); write(d, 'a.md', text); return leakCheck(d, leakTerms({ tree: dated, lists: lists(l) })).map((h) => h.term); };
+  for (const d of ['1871-05-06', '6 May 1871', '6. maj 1871', '6 MAY 1871', 'May 6, 1871', '6th of May 1871', '06.05.1871', '6/5/1871']) assert.deepEqual(found(`// born ${d}, a weaver`), [d]);
+  assert.equal(found('{ year: 1871, month: 5, day: 6 }').length, 1);
+  assert.deepEqual(found('baptised 7. oktober 1871, married 11 Dec 1895, died 9 Aug 1899'), ['7. oktober 1871', '11 Dec 1895', '9 Aug 1899']);
+  assert.deepEqual(found('1871, May 1871, 1871-05-07, 11871-05-06, 1940-01-01 and the census of 1880-03-03'), []);
+  assert.deepEqual(found('born 6 May 1871', { 'allow.txt': '1871-05-06   # by chance\n' }), []);
+});
+
 test('a file name counts, and what git ignores does not', () => {
   const d = tmpdir('leak');
   run('git', ['init', '-q'], d);
