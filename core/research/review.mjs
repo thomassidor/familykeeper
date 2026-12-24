@@ -359,7 +359,8 @@ const isoOf = (d) => String(d?.iso || d || '').match(/^\d{4}(-\d{2}(-\d{2})?)?/)
  * Queue second readings of record images in a round, at most research.readingsPerRound, each finding once. First the
  * findings behind tree fixes that wait for the owner, of any round (one queued in an earlier round and never read
  * moves to this one), and those whose scan was fetched only now (saved: their ids); then the round's own: those
- * with a proposed correction or a conflict, then the confirmed and probable ones. Returns the open readings of the round: [{ id, finding, earlier (from another round) }].
+ * with a proposed correction or a conflict, then the confirmed and probable ones. Returns the open readings of the round
+ * that need a reader: [{ id, finding, earlier (from another round), with: [other findings it may settle] }].
  */
 export function queueReadings(db, { round, saved = [], max = policy(db).readingsPerRound }) {
   const vfs = dbVfs(db);
@@ -388,9 +389,17 @@ export function queueReadings(db, { round, saved = [], max = policy(db).readings
   const ins = db.raw.prepare('INSERT INTO research_readings (round_id, group_id, finding, person, image, created_at) VALUES (?, ?, ?, ?, ?, ?)');
   const move = db.raw.prepare('UPDATE research_readings SET round_id = ? WHERE id = ?');
   for (const x of queued.slice(0, left)) { if (x.id) move.run(round, x.id); else ins.run(round, x.g, x.f.id, x.pid, x.image, new Date().toISOString()); }
-  return db.raw.prepare("SELECT id, finding, group_id FROM research_readings WHERE round_id = ? AND status = 'open' ORDER BY id").all(round)
-    .map(({ group_id: g, ...r }) => ({ ...r, earlier: !own.includes(g) }));
+  // findings that show the same entry share a reader, who reads it for the one about the event itself: that gives the
+  // relatives and their details too. What this does not settle keeps its reading open (recordReading), and is next
+  const open = db.raw.prepare("SELECT * FROM research_readings WHERE round_id = ? AND status = 'open' ORDER BY id").all(round).map((r) => ({ ...r, f: findingOf(db, r) }));
+  const groups = new Map();
+  for (const r of open) groups.set(sameEntry(r, r.f), [...(groups.get(sameEntry(r, r.f)) || []), r]);
+  return [...groups.values()].map((list) => { const first = list.find((r) => r.f?.kind === 'event') || list[0]; return { id: first.id, finding: first.finding, earlier: !own.includes(first.group_id), with: list.filter((r) => r !== first).map((r) => r.finding) }; })
+    .sort((a, b) => a.id - b.id);
 }
+
+/** Two readings with the same key read the same entry: one image, for one person, and for the same name when the finding gives one. */
+const sameEntry = (r, f) => JSON.stringify([r.image, r.person, fold(String(f?.entry || ''))]);
 
 /** A relative's name as a finding gives it: whole (name), or in parts (given and surname). */
 export const relativeName = (rel) => String(rel?.name || '').trim() || [rel?.given, rel?.surname].map((x) => String(x || '').trim()).filter(Boolean).join(' ');
@@ -534,18 +543,34 @@ function readingToCheck(db, r, f, reading, result) {
 
 const findingOf = (db, r) => dbVfs(db).json(`research/${r.group_id}.json`)?.people?.[r.person]?.findings?.find((x) => x.id === r.finding) || null;
 
-/** Store a reading and compare it; the result goes on the finding's check (see readingToCheck). Returns the comparison. */
+/**
+ * Store a reading and compare it; the result goes on the finding's check (see readingToCheck). It also counts for the round's
+ * other findings that show the same entry, when it backs them up; one it does not back up keeps its own reading open, for
+ * another reader. Returns the comparison.
+ */
 export function recordReading(db, id, reading, { by = 'agent:reader' } = {}) {
   const r = getReading(db, id);
   if (!r) throw new ToolError(`There is no reading ${id}.`);
   if (r.status !== 'open') throw new ToolError(`Reading ${id} is done already.`, { stop: true });
   const f = findingOf(db, r);
   const tree = JSON.parse(treeJson(db).json);
-  const result = f ? compareReading(f, subjectOf(f, tree.people[r.person], tree), reading) : { agree: false, differs: ['the finding is gone'], unreadable: true, compared: [] };
-  db.raw.prepare("UPDATE research_readings SET status = 'done', reading = ?, result = ?, read_at = ? WHERE id = ?").run(JSON.stringify(reading), JSON.stringify(result), new Date().toISOString(), r.id);
-  if (f) readingToCheck(db, r, f, reading, result);
-  S.logEvent(db, 'verify', `Second reading of ${r.finding}: ${result.agree ? 'agrees with the finding' : result.picture ? 'a picture with nothing to read' : result.differs.join(', ')}.`, { roundId: r.round_id });
-  db.audit(by, 'research.reading', 'research', r.finding, { reading: r.id, agree: result.agree, differs: result.differs });
+  const compare = (y) => compareReading(y, subjectOf(y, tree.people[r.person], tree), reading);
+  const store = (x, y, res, shared = null) => {
+    db.raw.prepare("UPDATE research_readings SET status = 'done', reading = ?, result = ?, read_at = ? WHERE id = ?").run(JSON.stringify(reading), JSON.stringify(shared ? { ...res, shared } : res), new Date().toISOString(), x.id);
+    if (y) readingToCheck(db, x, y, reading, res);
+    S.logEvent(db, 'verify', `Second reading of ${x.finding}${shared ? ' (the same entry)' : ''}: ${res.agree ? 'agrees with the finding' : res.picture ? 'a picture with nothing to read' : res.differs.join(', ')}.`, { roundId: r.round_id });
+    db.audit(by, 'research.reading', 'research', x.finding, { reading: x.id, agree: res.agree, differs: res.differs, ...(shared ? { shared } : {}) });
+  };
+  const result = f ? compare(f) : { agree: false, differs: ['the finding is gone'], unreadable: true, compared: [] };
+  store(r, f, result);
+  if (f) {
+    for (const x of readingsOf(db, r.round_id).filter((y) => y.status === 'open')) {
+      const y = findingOf(db, x);
+      if (!y || sameEntry(x, y) !== sameEntry(r, f)) continue;
+      const res = compare(y);
+      if (res.agree || res.picture) store(x, y, res, r.id);
+    }
+  }
   if (!readingsOf(db, r.round_id).some((x) => x.status === 'open')) afterRound(db, r.round_id);
   refreshOpinions(db);
   return result;

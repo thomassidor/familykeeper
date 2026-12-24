@@ -208,3 +208,20 @@ test('the site and the command line show it', async (t) => {
   const out = execFileSync(process.execPath, [path.join(import.meta.dirname, '..', 'bin', 'familykeeper.mjs'), 'research', 'opinions', '--db', file], { encoding: 'utf8' });
   assert.match(out, /1 tree fix\(es\) with an opinion wait for you[\s\S]*birthDate 1875-11-24: certain \(2 records and a second reading\)[\s\S]*0 tree fix\(es\) you decided or confirmed/);
 });
+
+test('findings that show the same entry share a reading; one it does not back up gets a reader of its own', () => {
+  const db = stored('op-shared', []);
+  applyChanges(db, ['a', 'b'].map((n) => ({ path: `research/images/${n}.jpg`, bytes: Buffer.from(n) })), { actor: 'agent:task-1', action: 'research.import' });
+  db.raw.prepare("INSERT INTO research_rounds (id, status, started_at) VALUES (1, 'done', '2026-01-01')").run();
+  db.raw.prepare("INSERT INTO research_tasks (round_id, group_id, status) VALUES (1, 'one', 'done')").run();
+  const images = [{ file: 'images/a.jpg' }], rel = (id, name) => ({ ...CENSUS, id, kind: 'relative', eventType: null, date: null, place: null, title: `His father ${name}`, relative: { name, relation: 'father' }, sources: src(305), images });
+  put(db, 'one', [rel('one-f1', 'Amos Hartwell'), { ...SCAN, id: 'one-f2', images }, rel('one-f3', 'Silas Croft'), { ...SCAN, id: 'one-f4', images: [{ file: 'images/b.jpg' }] }, { ...SCAN, id: 'one-f5', entry: 'Edith Pell', images }]);
+  const open = () => queueReadings(db, { round: 1 }).map((r) => [r.finding, r.with.sort()]).sort();
+  assert.deepEqual(open(), [['one-f2', ['one-f1', 'one-f3']], ['one-f4', []], ['one-f5', []]], 'the event is read, and an entry of somebody else or another image is not shared');
+  recordReading(db, queueReadings(db, { round: 1 }).find((r) => r.finding === 'one-f2').id, { ...ENTRY, relatives: [{ name: 'Amos Hartwell', relation: 'father' }] });
+  assert.deepEqual(open(), [['one-f3', []], ['one-f4', []], ['one-f5', []]], 'the father it names is settled, the other is not');
+  const row = (id) => db.raw.prepare('SELECT id, status, result FROM research_readings WHERE finding = ?').get(id);
+  assert.deepEqual([row('one-f1').status, JSON.parse(row('one-f1').result).agree, JSON.parse(row('one-f1').result).shared], ['done', true, row('one-f2').id]);
+  assert.equal(S.listProposals(db, 'open').filter((p) => p.kind === 'check-finding').length, 0, 'nobody is asked about the one that is still to be read');
+  db.close();
+});

@@ -683,13 +683,14 @@ const driverTools = [
       // without sub-agents, a second reading and the plan each need a conversation that has not seen the round
       if (!subAgents(ctx)) {
         return { text: [...head, '',
-          ...(readings.length ? [`${readings.length} finding(s) keep a record image for a second reading${earlierText(readings)}, which must be done by someone who has not seen the finding: not in this conversation. Give the owner these prompts, one per new conversation:`, '',
+          ...(readings.length ? [`${readings.length + readings.flatMap((x) => x.with).length} finding(s) keep a record image for a second reading${earlierText(readings)}, which must be done by someone who has not seen the finding: not in this conversation. Give the owner these prompts, one per new conversation:`, '',
             ...readings.map((x) => `- reading ${x.id} (${x.finding}): "${READER_PROMPT(x.id)}"`), ''] : []),
           `The plan after the round is also for a new conversation: "${PLANNER_PROMPT(r.id)}". Do not read the images, plan or decide anything yourself.`].join('\n') };
       }
       return { text: [...head,
-        ...(readings.length ? ['', `${readings.length} finding(s) keep a record image for a second reading${earlierText(readings)}. Start one sub-agent per reading, in parallel, as subagent_type "familykeeper-reader" (model: opus, effort: high), with these prompts. Do not read the images yourself, and do not tell the readers what the findings say:${ctx.remote ? ` ${NEEDS_AGENTS}` : ''}`, '',
-          ...readings.map((x) => `- reading ${x.id} (${x.finding}): "${READER_PROMPT(x.id)}"`)] : [])].join('\n') };
+        ...(readings.length ? ['', `${readings.length + readings.flatMap((x) => x.with).length} finding(s) keep a record image for a second reading${earlierText(readings)}. Start one sub-agent per reading, in parallel, as subagent_type "familykeeper-reader" (model: opus, effort: high), with these prompts. Do not read the images yourself, and do not tell the readers what the findings say:${ctx.remote ? ` ${NEEDS_AGENTS}` : ''}`, '',
+          ...readings.map((x) => `- reading ${x.id} (${[x.finding, ...x.with].join(', ')}): "${READER_PROMPT(x.id)}"`),
+          ...(readings.some((x) => x.with.length) ? ['', `Findings that show the same entry share a reader. When the readers have answered, call verify_round with round_id ${r.id} once more: a finding the shared reading does not back up is listed again, for a reader of its own.`] : [])] : [])].join('\n') };
     },
   },
   {
