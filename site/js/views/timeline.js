@@ -24,6 +24,7 @@ const state = {
   direct: localStorage.getItem('tl.direct') === '1',
   undated: localStorage.getItem('tl.undated') !== '0',
   world: localStorage.getItem('tl.world') !== '0',
+  split: Number(localStorage.getItem('tl.split')) || 0,   // how much of the height the photos have, in %; 0 = as it comes
 };
 const save = () => {
   localStorage.setItem('tl.zoom', String(state.zoom));
@@ -31,6 +32,7 @@ const save = () => {
   localStorage.setItem('tl.direct', state.direct ? '1' : '0');
   localStorage.setItem('tl.undated', state.undated ? '1' : '0');
   localStorage.setItem('tl.world', state.world ? '1' : '0');
+  if (state.split) localStorage.setItem('tl.split', String(state.split)); else localStorage.removeItem('tl.split');
 };
 
 const textWidth = (text, px = 6.1) => text.length * px;
@@ -81,7 +83,8 @@ export function renderTimeline(app, params) {
     </div>
     <div class="tl-wrap">
       <div class="tl-photo-wrap"><div class="tl-photos" tabindex="0" aria-label="${t('Photos')}"><div class="tl-photo-stage"></div></div>
-        <span class="tl-more"><button type="button" class="btn btn-small" data-up hidden></button> <button type="button" class="btn btn-small" data-down hidden>${t('Back down')}</button></span></div>
+        <span class="tl-more"><button type="button" class="btn btn-small" data-up hidden></button> <button type="button" class="btn btn-small" data-down hidden>${t('Back down')}</button></span>
+        <div class="tl-split" role="separator" tabindex="0" aria-orientation="horizontal" aria-valuemin="10" aria-valuemax="90" aria-label="${t('The line between photos and events')}" title="${t('Drag to give the photos or the events more room. Double-click puts it back.')}"></div></div>
       <div class="tl-scroll" tabindex="0" aria-label="${t('Timeline of events. Scroll or drag sideways to move through time.')}">
         <div class="tl-stage"></div>
       </div>
@@ -248,7 +251,7 @@ export function renderTimeline(app, params) {
     const marksHtml = (list) => html`${list.map((e) => html`<line class="mark cat-${e.cat}" x1="${X(e.yf)}" x2="${X(e.yf)}" y1="-6" y2="0"/>`)}`;
 
     photoStage.style.width = `${width}px`;
-    photoStage.style.height = `${Math.max(bandH, pile)}px`;
+    photoStage.style.height = `${pile}px`;   // at least as high as the strip (styles.css)
     reach = 0;
     photoStage.innerHTML = '<div class="tl-layer tl-stems"></div><div class="tl-layer tl-phs"></div>';
     stage.style.width = `${width}px`;
@@ -412,14 +415,52 @@ export function renderTimeline(app, params) {
   });
 
   drawLine();
+  app.querySelector('.tl-photo-wrap').style.flexBasis = state.split ? `${state.split}%` : '';
   const y0 = Number(params?.get('y'));
   // without a year asked for: where the family has the most to show, not at the first lone baptism
   draw(y0 >= start && y0 <= end ? y0 : busiestYear(years));
-  // the photo strip's height depends on the window: lay out again when it changes size
+  // the line between photos and events: dragged, moved with the arrow keys, or put back with a double click
+  const split = app.querySelector('.tl-split'), top = split.parentElement, wrap = top.parentElement;
+  let splitting = null;
+  const place = () => {
+    top.style.flexBasis = state.split ? `${state.split}%` : '';
+    split.setAttribute('aria-valuenow', String(Math.round(100 * top.offsetHeight / wrap.offsetHeight)));
+  };
+  const splitTo = (px) => {
+    const all = wrap.offsetHeight;
+    state.split = Math.round(1000 * Math.max(96, Math.min(all - 128, px)) / all) / 10;
+    place(); sync();
+  };
+  split.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault(); split.focus({ preventScroll: true }); split.setPointerCapture(e.pointerId);
+    splitting = { y: e.clientY, h: top.offsetHeight };
+    split.classList.add('dragging');
+  });
+  split.addEventListener('pointermove', (e) => { if (splitting) splitTo(splitting.h + e.clientY - splitting.y); });
+  const letGo = () => { if (!splitting) return; splitting = null; split.classList.remove('dragging'); save(); relay(); };
+  split.addEventListener('pointerup', letGo);
+  split.addEventListener('pointercancel', letGo);
+  split.addEventListener('dblclick', () => { state.split = 0; place(); save(); relay(); });
+  split.addEventListener('keydown', (e) => {
+    const by = { ArrowUp: -40, ArrowDown: 40 }[e.key];
+    if (by) splitTo(top.offsetHeight + by); else if (e.key === 'Home') splitTo(0); else if (e.key === 'End') splitTo(1e6); else return;
+    e.preventDefault(); save();
+  });
+
+  // the photo strip's height depends on the window and on that line: lay out again when it changes size
   let lastH = photoBox.clientHeight;
+  function relay() {
+    if (Math.abs(photoBox.clientHeight - lastH) <= 20) { sync(); return; }
+    lastH = photoBox.clientHeight;
+    const low = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;   // the events stay where they were
+    draw(centerYear());
+    scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight - low;
+  }
   const ro = new ResizeObserver(() => {
     if (!photoBox.isConnected) { ro.disconnect(); return; }
-    if (Math.abs(photoBox.clientHeight - lastH) > 20) { lastH = photoBox.clientHeight; draw(centerYear()); }
+    if (!splitting) relay();   // while it is dragged the strip only opens and closes
   });
   ro.observe(photoBox);
+  place();
 }

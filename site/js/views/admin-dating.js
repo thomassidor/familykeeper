@@ -44,10 +44,10 @@ export function span(rows, now = NOW) {
 }
 const centre = (ph) => ph.estimate?.year ?? (ph.hard ? (ph.hard.from + ph.hard.to) / 2 : 9999);
 
-/** head: what stands above the timeline; line: only the photos of this person's family (server/review.mjs). */
-export async function renderPhotoDates(app, params, { head = '', line = null } = {}) {
+/** head: what stands above the timeline; list: the photos, when they are fetched already; line: only the photos of this person's family (server/review.mjs). */
+export async function renderPhotoDates(app, params, { head = '', line = null, list = null } = {}) {
   const load = () => api(`/api/admin/photos${line ? `?line=${encodeURIComponent(line)}` : ''}`);
-  let photos = await load();
+  let photos = list || await load();
   const media = mediaIndex();
   const state = {
     filter: params.get('f') || sessionStorage.getItem('adm.filter') || 'open',
