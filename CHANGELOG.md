@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.1 (2026-12-24)
+
+- **The dot for news stands beside What's new** in the Research menu, not on a line of its own, and shows on its tab too.
+
 ## 0.22.0 (2026-12-24)
 
 - **Reviewing stands apart from running the research.** The new page **Research → To review** has the corrections to the tree, the questions for the family, the records to

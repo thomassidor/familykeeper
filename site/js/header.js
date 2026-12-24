@@ -114,6 +114,8 @@ export function markCurrent(view, arg) {
       const link = document.createElement('a');
       link.href = a.getAttribute('href');
       link.textContent = a.querySelector('.rl-name').textContent;
+      const dot = a.querySelector('.news-dot');
+      if (dot) link.append(dot.cloneNode());
       mark(link, pageOf(a) === tab);
       return link;
     }));
