@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.1 (2026-12-24)
+
+- The planner is told what form a correction to the tree has, can give several for one note, and may send again what only had the wrong form. Its corrections were set
+  aside before.
+- Claude is told on which page a change waits: corrections, possible doubles, questions and records on *Research → To review*, the rest on *Admin → Research runs*.
+
 ## 0.24.0 (2026-12-24)
 
 - **Choose whose family you see.** The tree, the family book and the pedigree poster open on you, and a button at the top changes the person.
