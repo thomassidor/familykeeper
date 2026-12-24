@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.16 (2026-12-24)
+
+- **The planner sees which archive each lead needs**, also when only the lead's title or reason names it. Before, it spent time saying it again for up to 40 leads after a round.
+
 ## 0.20.15 (2026-12-24)
 
 - **A word in a site's script no longer closes the site.** A settings file that named a CAPTCHA was taken for a refusal, and the whole site was left alone for six hours. When a

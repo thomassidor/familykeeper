@@ -263,6 +263,7 @@ test('a long plan comes to the planner in parts it can read, the areas the round
   // a big plan elsewhere: 400 leads in another area
   S.upsertArea(db, { id: 'other-branch', title: 'Another branch' });
   for (let i = 0; i < 400; i++) S.upsertLead(db, 'other-branch', { id: `other-${i}`, title: `Another person's record number ${i}, a long title to fill the plan`, where: 'Somewhere far away with a long description', people: ['I1'] });
+  S.upsertLead(db, 'example-branch', { id: 'names-it', title: 'When did Anna move?', why: 'The books of the Demo parish archive say who moved.', state: 'waiting', priority: 3, people: ['I1'] });
   const r = await O.startRound(db, { max: 1 });
   for (const x of r.tasks) await callTool(db, 'finish_task', { task_id: x.id, summary: 'Found the baptism.' });
 
@@ -283,6 +284,8 @@ test('a long plan comes to the planner in parts it can read, the areas the round
   for (const id of [worked, 'other-0', 'other-399']) assert.ok(all.includes(`"id":"${id}"`), id);
   assert.match(all, /"area":"example-branch"[^\n]*"workedIn":true/, 'the area worked in is marked');
   assert.match(all, new RegExp(`"id":"${worked}"[^\\n]*"where":"Demo parish archive`), 'and its leads are in full');
+  assert.doesNotMatch(all, /"where":null/);
+  assert.match(all, /"id":"names-it"[^\n]*"archives":\["Demo parish archive"\]/, 'a lead whose reason names its archive says so');
   assert.doesNotMatch(all, /"id":"other-\d+"[^\n]*"where"/, 'other areas give id, title and state');
   db.close();
 });

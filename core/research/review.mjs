@@ -606,11 +606,18 @@ function roundMaterial(db, round, vfs, pol) {
   // the areas the round worked in in full; elsewhere a lead's id, title and state are enough to see
   // what exists (a long plan would not fit what an agent can read)
   const worked = new Set(tasks.map((t) => t.lead).filter(Boolean));
+  // a lead without a where may name its archive in its title or reason: said, so the planner need not look for it
+  const nameOf = new Map(S.listSources(db).map((s) => [s.id, s.name]));
+  const placeOf = (l) => {
+    if (l.where) return { where: l.where };
+    const n = OPEN.has(l.state) ? S.leadNeeds(db, l.id) : { ids: [] };
+    return ['named', 'why'].includes(n.by) ? { archives: n.ids.map((id) => nameOf.get(id) || id) } : {};
+  };
   const plan = S.listAreas(db).map((a) => {
     const leads = S.listLeads(db, a.id);
     const full = leads.some((l) => worked.has(l.id));
     return { area: a.id, title: a.title, question: a.question || null, ...(full ? { workedIn: true } : {}),
-      leads: leads.map((l) => (full ? { id: l.id, title: l.title, state: l.state, priority: l.priority, ...(l.prioritySet ? { prioritySet: true } : {}), where: l.where || null, people: l.people || [] } : { id: l.id, title: l.title, state: l.state, ...(OPEN.has(l.state) ? { priority: l.priority, ...(l.prioritySet ? { prioritySet: true } : {}) } : {}) })) };
+      leads: leads.map((l) => (full ? { id: l.id, title: l.title, state: l.state, priority: l.priority, ...(l.prioritySet ? { prioritySet: true } : {}), ...placeOf(l), people: l.people || [] } : { id: l.id, title: l.title, state: l.state, ...(OPEN.has(l.state) ? { priority: l.priority, ...(l.prioritySet ? { prioritySet: true } : {}) } : {}) })) };
   });
   const proposedLeads = S.listProposals(db, 'open').filter((p) => p.kind === 'new-lead').map((p) => ({ area: p.payload?.area || null, title: p.payload?.title || p.title }));
   // newest first; a researcher may have asked in this very round what the planner would ask too
@@ -644,7 +651,7 @@ export function planBrief(db, round, { tool = 'propose' } = {}) {
   const text = [`Write titles and reasons in ${pol.language}. Answer with the ${tool} tool.`, '',
     '### The round\'s report', m.report || '(none)', '',
     '### Its tasks (one per line: summary, findings, open questions, searches without result)', ...m.tasks.map(J), '',
-    '### The plan (each area on a line, then its leads one per line; in the areas the round worked in, marked workedIn, the leads in full)',
+    '### The plan (each area on a line, then its leads one per line; in the areas the round worked in, marked workedIn, the leads in full: where they look, or the archives their words name; only those listed further down as naming no archive need one from you)',
     ...m.plan.flatMap(({ leads, ...area }) => [J(area), ...leads.map((l) => `  ${J(l)}`)]), '',
     '### Leads already proposed to the owner (proposedLeads)', ...(m.proposedLeads.length ? m.proposedLeads.map(J) : ['(none)']), '',
     ...(m.waitingQuestions.length ? ['### Questions that wait for the owner already (ask none of these again, nor one that the answer to one of them would settle)', ...m.waitingQuestions.map(J), ''] : []),
