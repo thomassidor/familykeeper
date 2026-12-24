@@ -715,7 +715,7 @@ details.context[id] { scroll-margin-top: 7rem; }
 .tl-page { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .tree-toolbar.tl-toolbar { position: relative; padding-bottom: 1.75rem; }
 .tl-now { font-size: .95rem; }
-.tl-year { font-family: var(--serif); font-size: 1.5rem; font-weight: 500; color: var(--accent); font-variant-numeric: oldstyle-nums; }
+.tl-year { font-family: var(--serif); font-size: 1.5rem; font-weight: 500; color: var(--accent); font-variant-numeric: oldstyle-nums tabular-nums; }
 .tl-filters { display: inline-flex; flex-wrap: wrap; gap: .35rem; }
 .tl-filters .chip { font: inherit; font-size: .82rem; cursor: pointer; border: 1px solid var(--border); background: transparent; color: var(--muted); padding: .2rem .6rem; }
 .tl-filters .chip[aria-pressed="true"] { background: var(--bg-2); color: var(--text); border-color: color-mix(in srgb, var(--border) 50%, var(--accent-2)); }
@@ -836,8 +836,16 @@ details.context[id] { scroll-margin-top: 7rem; }
 /* pointing at a person fades the generation labels, so they never hide whom you point at */
 .fulltree.hovering .ft-gens .ft-label { opacity: .25; }
 .ft-gens .ft-label { transition: opacity .15s; }
-.tl-toolbar .tree-title { flex: 1 1 auto; }
-.tl-toolbar .zoom-btns { margin-left: auto; }
+.tl-toolbar .zoom-btns { margin-left: auto; flex: none; }
+/* what happened that year is short for one year and long for the next: it is cut off on its one
+   line, and the title's width is fixed, so the filters never jump to another row meanwhile */
+.tl-toolbar .tree-title { flex: 1 1 26rem; min-width: 0; flex-wrap: nowrap; }
+.tl-now { display: flex; align-items: baseline; gap: .4rem; flex: 1 1 0; min-width: 0; }
+.tl-era { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) {
+  .tl-toolbar .tree-title { flex-basis: 100%; flex-wrap: wrap; align-items: center; }
+  .tl-now { order: 1; flex-basis: 100%; }
+}
 
 /* ---------- research images ---------- */
 .finding-images { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
