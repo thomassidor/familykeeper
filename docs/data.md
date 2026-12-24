@@ -142,8 +142,9 @@ them. The ones you are most likely to want:
 | `site.title` | the site's name (default: the surname of the person the tree starts from, and "family tree") |
 | `site.url` | the address the family opens, for links in invitations, e-mails and calendars |
 | `site.locale` | the language: `da` is Danish, anything else English. It also sets how names sort, such as `en`, `da` or `de` |
+| `site.languages` | the languages everything on the site should be in: `da, en`. Not set: the site's own and the one the research is written in |
 | `site.historyPacks` | the world's history on the timeline, from `packs/history/`: `["world","dk"]` (there are `world`, `dk` and `pl`) |
-| `site.historyExtra` | your own events there: `[{"from":1893,"to":1914,"title":"…","text":"…"}]` |
+| `site.historyExtra` | your own events there: `[{"from":1893,"to":1914,"title":"…","text":"…","da":{"title":"…","text":"…"}}]`, `da` for readers in Danish |
 | `site.hideSystems` | sources the site never names, by their id in the tree: `["geni"]` |
 | `site.hideLinksTo` | web sites the site never links to: `["example.com"]`. The data keeps the links |
 | `tree.rootPerson` | who the tree starts from, for people the site does not know (a person id) |

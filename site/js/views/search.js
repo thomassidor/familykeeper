@@ -100,7 +100,7 @@ export function renderPlace(app, key) {
   app.innerHTML = String(html`<section class="panel">
     <p><a href="#/places">← ${t('Places')}</a></p>
     <h1 tabindex="-1">${pl.name}</h1>
-    <p class="muted">${plural(pl.people.length, 'person', 'people')} · <a href="#/map?place=${encodeURIComponent(pl.name)}">${t('Show on the map')}</a> · <a href="#/search?q=${encodeURIComponent(t('in {place}', { place: pl.name.split(',')[0] }))}">${t('Search for it')}</a></p>
+    <p class="muted">${plural(pl.people.length, 'person', 'people')} · <a href="#/map?place=${encodeURIComponent(pl.raw)}">${t('Show on the map')}</a> · <a href="#/search?q=${encodeURIComponent(t('in {place}', { place: pl.name.split(',')[0] }))}">${t('Search for it')}</a></p>
     ${groups.map(([k, list]) => html`<h2>${t(KIND_HEAD[k])}</h2><div class="cards cards-grid">${D.sortByBirth(list).map((p) => personCard(p))}</div>`)}
     ${other.length ? html`<h2>${t('Other events here')}</h2><div class="cards cards-grid">${other.map((p) => personCard(p))}</div>` : ''}
   </section>`);

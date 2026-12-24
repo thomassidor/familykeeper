@@ -74,9 +74,9 @@ export function ask(db, who, { to, kind, subject, text, label = null }) {
 /** Send one notice by e-mail when mail is set up and its user wants that. Returns whether it was sent. */
 export async function mailNotice(db, id, send = sendMail) {
   const mail = mailSettings(db);
-  const n = mail && db.raw.prepare('SELECT n.*, u.name to_name, u.email FROM notices n JOIN users u ON u.id = n.user_id WHERE n.id = ? AND u.notify = 1 AND u.email IS NOT NULL AND u.disabled_at IS NULL').get(Number(id));
+  const n = mail && db.raw.prepare('SELECT n.*, u.name to_name, u.email, u.language FROM notices n JOIN users u ON u.id = n.user_id WHERE n.id = ? AND u.notify = 1 AND u.email IS NOT NULL AND u.disabled_at IS NULL').get(Number(id));
   if (!n) return false;
-  const W = mailWords(db.setting('site.locale'));
+  const W = mailWords(n.language || db.setting('site.locale'));
   const url = (db.setting('site.url') || '').replace(/\/$/, '');
   const from = n.from_name || W.someone, title = db.setting('site.title') || W.familyTree;
   const lines = [W.hello(n.to_name), '', `${W.notice[n.kind](from, n.label)}:`, '', ...String(n.text || '').split('\n').map((l) => `  ${l}`)];

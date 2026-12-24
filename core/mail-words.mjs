@@ -1,5 +1,5 @@
 // The words of what the server writes for people to read outside the site: the weekly e-mail
-// (core/digest.mjs) and the calendar feed (core/ics.mjs), in the site's language (site.locale:
+// (core/digest.mjs) and the calendar feed (core/ics.mjs), in the reader's language, else the site's (site.locale:
 // "da…" is Danish, anything else English). The site itself is translated in site/js/i18n.
 
 const and = (list, word) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} ${word} ${list.at(-1)}`);

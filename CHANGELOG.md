@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.27.0 (2026-12-24)
+
+- **The whole site in each of its languages**, not only the menus. Findings, life stories, notes, captions, albums and occupations are shown in the reader's language when there is a translation, and as they were written when there is none. A translated finding or story says so, and shows what was written. Search finds both.
+- **A sub-agent translates after each round** (`familykeeper-translator`, on a smaller model): what is new, and what is there already a portion at a time. Nothing about people who may be living is sent. Run `familykeeper research agents` once after updating.
+- **`site.languages`** says which languages those are. Not set: the site's own and the one the research is written in.
+- **Your language is kept on your account**, so it follows you to another device. The weekly e-mail, the other e-mails and the calendar are in it too.
+- In Danish now too: the world's history on the timeline, countries in place names, and what the server says when something cannot be done.
+
 ## 0.26.0 (2026-12-24)
 
 - **What waits under *To review* can be translated** after the research's language is changed: ask Claude for it (`texts_to_translate`, `save_translations`). The page then shows the translation. What was written is kept beside it, so the rules that judge a finding and the next researcher still read the original.

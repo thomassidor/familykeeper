@@ -1,7 +1,7 @@
 // Research findings (data/research/*.json merged by scripts/merge-research.mjs).
 // Findings are shown apart from the GEDCOM facts, always with confidence and sources.
 
-import { html, raw, tidy, formatDate, cap, humanize, t, th, tn, plural } from '../util.js';
+import { html, raw, tidy, placeName, asWritten, formatDate, cap, humanize, t, th, tn, plural } from '../util.js';
 import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 import * as API from '../api.js';
@@ -107,7 +107,7 @@ function findingItem(f) {
       <strong>${f.title || (f.eventType || f.kind ? t(humanize(f.eventType || f.kind)) : t('Finding'))}</strong>
       ${d ? html`<span class="muted finding-date">${formatDate(d)}</span>` : ''}</div>
     ${f.rejected ? html`<p class="finding-rejected rs-warn">${t('Marked as wrong: the record does not show this.')}</p>` : ''}
-    ${f.place ? html`<div class="finding-place">${tidy(f.place)}</div>` : ''}
+    ${f.place ? html`<div class="finding-place">${placeName(f.place)}</div>` : ''}
     ${f.description ? html`<p>${linkIds(f.description)}</p>` : ''}
     ${f.quote ? html`<blockquote class="finding-quote" lang="und">${f.quote}</blockquote>` : ''}
     ${f.relative ? relativeLine(f.relative) : ''}
@@ -116,6 +116,7 @@ function findingItem(f) {
       ? html`<p class="finding-conflict resolved"><strong>${t('Corrected in the tree:')}</strong> ${f.conflictResolved}. <span class="muted">${th('Before: {text}', { text: linkIds(f.conflictsWith) })}</span></p>`
       : html`<p class="finding-conflict"><strong>${t('Differs from the tree:')}</strong> ${linkIds(f.conflictsWith)}</p>`) : ''}
     <details class="finding-src"><summary>${tn(arr(f.sources).length, 'Source', '{n} sources')}</summary>${sourcesList(f.sources)}</details>
+    ${asWritten([f.written?.title, f.written?.description, f.written?.conflictsWith])}
   </li>`;
 }
 

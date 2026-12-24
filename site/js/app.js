@@ -218,7 +218,7 @@ export async function refreshOverlay() {
 
 /** Load the tree again after a person was added or changed, then show `hash` (or the current page). */
 export async function reloadTree(hash = null) {
-  const [, overlay] = await Promise.all([D.loadTree(), API.hasServer() ? API.api('/api/overlay') : null]);
+  const [, overlay] = await Promise.all([D.loadTree().then(() => D.loadTexts()), API.hasServer() ? API.api('/api/overlay') : null]);
   if (overlay) D.applyOverlay(overlay);
   footerMeta();
   if (hash && location.hash !== hash) location.hash = hash; else route();
@@ -333,7 +333,11 @@ function languageSwitch() {
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'linkish lang-switch'; b.lang = other;
   b.textContent = LANGUAGES[other];
-  b.addEventListener('click', () => { chooseLanguage(other); location.reload(); });
+  b.addEventListener('click', async () => {
+    chooseLanguage(other);
+    if (API.hasServer() && !API.isGuest()) await API.api('/api/me/account', { method: 'PUT', body: { language: other } }).catch(() => {});
+    location.reload();
+  });
   document.querySelector('.site-footer p')?.append(' · ', b);
 }
 
@@ -347,14 +351,29 @@ function languageSwitch() {
   const overlay = API.early('/api/overlay');   // only read when there is a server (a built site has none)
   const languageSet = (LANGUAGES[chosenLanguage()] ? Promise.resolve() : siteLoaded).then(() => setLanguage(startLanguage(D.site().locale)));
   languageSet.catch(() => {});
+  let textsLoaded = languageSet.then(() => D.loadTexts());
+  textsLoaded.catch(() => {});
   const first = page(parseHash());
   if (first.view) VIEWS[first.view].load().catch(() => {});   // its errors show when the page is drawn
   const withServer = await connected;
   if (withServer && !API.currentRole()) { location.href = API.at('/login.html'); return; }
+  // the account's language comes before this browser's; one chosen here before accounts had any goes onto it
+  if (withServer && !API.isGuest()) {
+    const own = API.whoAmI().language, here = chosenLanguage();
+    if (own && own !== here) {
+      chooseLanguage(own);
+      await languageSet;
+      if (own !== language()) {
+        if (chosenLanguage() === own) { location.reload(); return; }
+        await textsLoaded; await setLanguage(own); textsLoaded = D.loadTexts();   // a browser that keeps nothing
+      }
+    }
+    else if (!own && LANGUAGES[here]) API.api('/api/me/account', { method: 'PUT', body: { language: here } }).catch(() => {});
+  }
   D.setLiveThumbs(withServer && API.isLive());
   D.setLive(withServer && API.isLive());
   try {
-    const [, , ov] = await Promise.all([treeLoaded, languageSet, withServer ? overlay() : null]);
+    const [, , ov] = await Promise.all([treeLoaded, languageSet, withServer ? overlay() : null, textsLoaded]);
     translatePage();
     languageSwitch();
     if (withServer) D.applyOverlay(ov);

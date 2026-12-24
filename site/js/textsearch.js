@@ -20,16 +20,16 @@ function build() {
   for (const ph of D.allPhotos()) {
     const { m } = ph;
     // the names of who is in it are found through the people
-    const text = [m.caption, m.title, m.location, m.event, ...ph.albums.map((a) => a.title)].filter(Boolean).join(' · ');
+    const text = [m.caption, m.title, m.written?.caption, m.written?.title, m.location, m.event, ...ph.albums.map((a) => a.title)].filter(Boolean).join(' · ');
     if (text) index.photos.push({ hay: plain(text), ph });
   }
   for (const p of D.allPeople()) {
     if (D.isPrivate(p)) continue;
-    const story = [].concat(storyPlain(p.story) || [], p.about || [], arr(p.notes)).filter((x) => typeof x === 'string').join('\n');
+    const story = [].concat(storyPlain(p.story) || [], p.about || [], arr(p.notes), storyPlain(p.written?.story) || [], p.written?.about || [], arr(p.written?.notes)).filter((x) => typeof x === 'string').join('\n');
     if (story.trim()) index.stories.push({ hay: plain(story), p, text: story });
     for (const f of arr(p.research?.findings)) {
       if (f.rejected) continue;
-      const text = [f.title, f.description, f.relative?.name].filter(Boolean).join(' · ');
+      const text = [f.title, f.description, f.relative?.name, f.written?.title, f.written?.description].filter(Boolean).join(' · ');
       index.findings.push({ hay: plain(text), p, f, text: f.description || f.title || '' });
     }
   }

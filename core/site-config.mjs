@@ -4,6 +4,7 @@
 //   site.title          default: "<root person's surname> family tree", worked out by the site
 //   site.locale         BCP 47 language for sorting and capitals (default "en"); "da…" also puts the
 //                       interface in Danish (site/js/i18n.js)
+//   site.languages      the languages everything is translated into: "da, en" (core/languages.mjs)
 //   site.historyPacks   JSON list of packs/history/<name>.json (default ["world"])
 //   site.historyExtra   JSON list of more events: [{ from, to?, title, text? }]
 //   site.hideLinksTo    JSON list of web sites (host names, e.g. ["example.com"]) the site never links
@@ -18,6 +19,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { resolveConfig, APP_ROOT } from './config.mjs';
+import { siteLanguages } from './languages.mjs';
 
 const json = (s, fallback) => { try { return s ? JSON.parse(s) : fallback; } catch { return fallback; } };
 
@@ -42,7 +44,7 @@ function historyPacks() {
   return [...seen.values()];
 }
 
-/** Events of the chosen packs plus the extra ones; the same event from two packs becomes one. */
+/** Events of the chosen packs plus the extra ones; the same event from two packs becomes one. da: the event in Danish. */
 function historyEvents(names = ['world'], extra = []) {
   const packs = new Map(historyPacks().map((p) => [p.pack, p]));
   const out = new Map();
@@ -50,8 +52,9 @@ function historyEvents(names = ['world'], extra = []) {
     if (!e || !Number.isInteger(e.from) || !e.title) continue;
     const k = `${e.from}|${e.to ?? ''}|${e.title.toLowerCase()}`;
     const had = out.get(k);
-    if (had) { if (e.text && !(had.text || '').includes(e.text)) had.text = [had.text, e.text].filter(Boolean).join(' '); }
-    else out.set(k, { from: e.from, ...(e.to ? { to: e.to } : {}), title: e.title, ...(e.text ? { text: e.text } : {}) });
+    const add = (a, b) => { if (b && !(a.text || '').includes(b)) a.text = [a.text, b].filter(Boolean).join(' '); };
+    if (had) { add(had, e.text); if (had.da) add(had.da, e.da?.text); }
+    else out.set(k, { from: e.from, ...(e.to ? { to: e.to } : {}), title: e.title, ...(e.text ? { text: e.text } : {}), ...(e.da?.title ? { da: { ...e.da } } : {}) });
   }
   return [...out.values()].sort((a, b) => a.from - b.from || (a.to ?? a.from) - (b.to ?? b.from));
 }
@@ -61,6 +64,7 @@ export function siteConfig(db) {
   return {
     title: s['site.title'] || null,
     locale: s['site.locale'] || 'en',
+    languages: siteLanguages(db),
     history: historyEvents(json(s['site.historyPacks'], ['world']), json(s['site.historyExtra'], [])),
     hideSystems: [].concat(json(s['site.hideSystems'], [])).map((x) => String(x).trim()).filter(Boolean),
     hideLinksTo: [].concat(json(s['site.hideLinksTo'], [])).map((h) => String(h).trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '')).filter(Boolean),

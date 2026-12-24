@@ -1,5 +1,6 @@
 // Danish for pages: see da.js.
 export default {
+  'Translated. Show what was written': 'Oversat. Vis originalteksten',
   // views/person-edit.js
   'For example 1901-03-02, 2 March 1901, 1901 or about 1900': 'For eksempel 1901-03-02, 2. marts 1901, 1901 eller ca. 1900',
   'By birth': 'Biologisk',

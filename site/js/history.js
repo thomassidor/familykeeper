@@ -2,7 +2,7 @@
 // in the tree, how significant each one is, and a time scale that squeezes years
 // with nothing in them so the busy decades get the room.
 
-import { html, tidy, formatDate, humanize, t } from './util.js';
+import { html, tidy, placeName, formatDate, humanize, t } from './util.js';
 import { N_ } from './i18n.js';
 import * as D from './data.js';
 import { EVENT_LABEL, EVENT_ICON, photoDate, isEstimate, photoCaption } from './views/person.js';
@@ -178,7 +178,7 @@ export function collectEvents() {
 /** One-line description of an event, for tooltips and screen readers (worked out once per event). */
 export function eventText(e) {
   if (e.textCache != null) return e.textCache;
-  e.textCache = [`${e.label}${e.value ? `: ${e.value}` : ''} – ${e.who}`, e.dateText, e.place, e.title,
+  e.textCache = [`${e.label}${e.value ? `: ${e.value}` : ''} – ${e.who}`, e.dateText, placeName(e.place), e.title,
     e.research ? t('Checked in records ({confidence})', { confidence: CONFIDENCE[e.research.confidence] ? t(CONFIDENCE[e.research.confidence].label).toLowerCase() : e.research.confidence }) : ''].filter(Boolean).join(' · ');
   return e.textCache;
 }

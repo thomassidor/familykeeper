@@ -631,7 +631,7 @@ export function openManageMedia(p, opener, { m: one = null } = {}) {
       ${items.length ? html`<ol class="pm-list">${items.map((m, i) => html`<li class="pm-item" data-i="${i}">
         <div class="pm-thumb">${m.kind === 'photo' || !m.kind ? html`<img src="${D.thumbUrl(m, 'sm')}" alt="" loading="lazy">` : html`<span aria-hidden="true">${icon[m.kind] || '📄'}</span>`}</div>
         <form class="pe-form pm-edit" novalidate>
-          <label class="pe-field"><span>${t('What it shows')}</span><textarea name="caption" rows="2" maxlength="2000">${m.caption || m.title || ''}</textarea></label>
+          <label class="pe-field"><span>${t('What it shows')}</span><textarea name="caption" rows="2" maxlength="2000">${m.written?.caption || m.caption || m.written?.title || m.title || ''}</textarea></label>
           <label class="pe-field"><span>${t('When')}</span><input name="date" value="${m.taken?.raw || ''}" title="${t(DATE_HINT)}"></label>
           <div class="pm-people"></div>
           <p class="pm-actions"><button class="btn btn-small btn-primary">${t('Save')}</button>${mayRemoveFile(m) ? html` <button type="button" class="btn btn-small btn-quiet pm-remove">${t('Remove')}</button>` : ''}
@@ -670,8 +670,8 @@ export function openManageMedia(p, opener, { m: one = null } = {}) {
 /** Make an album, or change the name and text of `album` (or remove it). `add`: ids of photos to put in a new one. */
 export function openAlbum(album, opener, { add = [] } = {}) {
   modal(album ? t('Change the album') : t('New album'), html`<form class="pe-form" novalidate>
-      <label class="pe-field"><span>${t('Name')}</span><input name="title" maxlength="120" value="${album?.title || ''}" placeholder="${t('e.g. A week at the lake, 1958')}" required></label>
-      <label class="pe-field"><span>${t('About it (optional)')}</span><textarea name="about" rows="3" maxlength="2000">${album?.about || ''}</textarea></label>
+      <label class="pe-field"><span>${t('Name')}</span><input name="title" maxlength="120" value="${album?.written?.title || album?.title || ''}" placeholder="${t('e.g. A week at the lake, 1958')}" required></label>
+      <label class="pe-field"><span>${t('About it (optional)')}</span><textarea name="about" rows="3" maxlength="2000">${album?.written?.about || album?.about || ''}</textarea></label>
       <div class="pe-out" aria-live="polite"></div>
       <div class="pe-actions"><button type="submit" class="btn btn-primary">${album ? t('Save') : t('Make the album')}</button><button type="button" class="btn pe-cancel">${t('Cancel')}</button>
         ${album ? html`<button type="button" class="btn btn-quiet pe-remove">${t('Remove the album')}</button>` : ''}</div></form>`, opener, (dlg, close) => {

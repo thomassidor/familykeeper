@@ -241,6 +241,8 @@ export function createAuth(db, { cookiePath = '/' } = {}) {
   // ---------- e-mail digest and calendar link ----------
   /** { email, digest } for the user's own settings page. */
   function mailOf(id) { const u = st.byId.get(Number(id)); return u ? { email: u.email || null, digest: Boolean(u.digest), notify: Boolean(u.notify) } : null; }
+  const languageOf = (id) => st.byId.get(Number(id))?.language || null;
+  function setLanguageOf(id, code) { const u = must(id); db.raw.prepare('UPDATE users SET language = ? WHERE id = ?').run(code, u.id); u.language = code; }
   function setMail(id, { email, digest, notify }) {
     const u = must(id);
     const e = email == null ? u.email : String(email).trim().slice(0, 200) || null;
@@ -253,7 +255,7 @@ export function createAuth(db, { cookiePath = '/' } = {}) {
     return mailOf(u.id);
   }
   /** Who gets the weekly e-mail: active users who asked for it. */
-  const digestUsers = () => db.raw.prepare('SELECT id, name, email, person_id FROM users WHERE digest = 1 AND email IS NOT NULL AND disabled_at IS NULL').all();
+  const digestUsers = () => db.raw.prepare('SELECT id, name, email, person_id, language FROM users WHERE digest = 1 AND email IS NOT NULL AND disabled_at IS NULL').all();
   /** The user's private calendar link (/calendar/<id>-<key>.ics); a new key when asked, or when there is none. */
   function calendarPath(id, { renew = false } = {}) {
     const u = st.byId.get(Number(id));
@@ -319,7 +321,7 @@ export function createAuth(db, { cookiePath = '/' } = {}) {
 
   return {
     hasAdmin, isUnclaimed, ownerSetup, signIn, limitSignIns, cookieFor, clearCookie, principalFromRequest, roleFromRequest,
-    addUser, resetCode, resetSignIn, setOwnSignIn, updateUser, setDisabled, setRights, setReviewLine, isOwner, setOwner, signOutEveryone, setPerson, setClaim, mailOf, setMail, digestUsers, calendarPath, userForCalendar, listUsers, getUser, actorName,
+    addUser, resetCode, resetSignIn, setOwnSignIn, updateUser, setDisabled, setRights, setReviewLine, isOwner, setOwner, signOutEveryone, setPerson, setClaim, mailOf, setMail, languageOf, setLanguageOf, digestUsers, calendarPath, userForCalendar, listUsers, getUser, actorName,
   };
 }
 

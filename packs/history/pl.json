@@ -2,13 +2,13 @@
   "pack": "pl",
   "title": "Poland",
   "events": [
-    { "from": 1772, "to": 1795, "title": "Partitions of Poland", "text": "Poland is divided between Russia, Prussia and Austria; the south becomes Austrian Galicia in 1772." },
-    { "from": 1846, "title": "Galician peasant uprising", "text": "Peasants in western Galicia turn on the nobility." },
-    { "from": 1848, "title": "Serfdom ends in Galicia", "text": "Labour dues owed by peasants to their lords are abolished in Austrian Galicia." },
-    { "from": 1914, "to": 1918, "title": "First World War", "text": "Galicia is a battlefield between Austria-Hungary and Russia." },
-    { "from": 1918, "title": "Poland regains independence", "text": "11 November 1918." },
-    { "from": 1939, "to": 1945, "title": "Second World War", "text": "Germany invades Poland on 1 September 1939." },
-    { "from": 1945, "to": 1989, "title": "Communist rule in Poland" },
-    { "from": 2004, "title": "Poland joins the EU" }
+    { "from": 1772, "to": 1795, "title": "Partitions of Poland", "text": "Poland is divided between Russia, Prussia and Austria; the south becomes Austrian Galicia in 1772.", "da": { "title": "Polens delinger", "text": "Polen deles mellem Rusland, Preussen og Østrig; den sydlige del bliver til det østrigske Galicien i 1772." } },
+    { "from": 1846, "title": "Galician peasant uprising", "text": "Peasants in western Galicia turn on the nobility.", "da": { "title": "Bondeoprøret i Galicien", "text": "Bønder i det vestlige Galicien vender sig mod adelen." } },
+    { "from": 1848, "title": "Serfdom ends in Galicia", "text": "Labour dues owed by peasants to their lords are abolished in Austrian Galicia.", "da": { "title": "Livegenskabet ophører i Galicien", "text": "Bøndernes hoveri for godsejerne afskaffes i det østrigske Galicien." } },
+    { "from": 1914, "to": 1918, "title": "First World War", "text": "Galicia is a battlefield between Austria-Hungary and Russia.", "da": { "title": "1. verdenskrig", "text": "Galicien er slagmark mellem Østrig-Ungarn og Rusland." } },
+    { "from": 1918, "title": "Poland regains independence", "text": "11 November 1918.", "da": { "title": "Polen bliver igen selvstændigt", "text": "11. november 1918." } },
+    { "from": 1939, "to": 1945, "title": "Second World War", "text": "Germany invades Poland on 1 September 1939.", "da": { "title": "2. verdenskrig", "text": "Tyskland invaderer Polen den 1. september 1939." } },
+    { "from": 1945, "to": 1989, "title": "Communist rule in Poland", "da": { "title": "Kommunistisk styre i Polen" } },
+    { "from": 2004, "title": "Poland joins the EU", "da": { "title": "Polen bliver medlem af EU" } }
   ]
 }

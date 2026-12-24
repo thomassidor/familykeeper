@@ -34,6 +34,8 @@ import { resolveConfig, buildOutRefusal } from '../core/config.mjs';
 import { pipeline } from 'node:stream/promises';
 import { openDb } from '../core/db.mjs';
 import { siteConfig } from '../core/site-config.mjs';
+import { siteLanguages } from '../core/languages.mjs';
+import { treeTranslations } from '../core/research/translate.mjs';
 import { placesJson } from '../core/places.mjs';
 import { livingCutoff } from '../core/research/policy.mjs';
 import { dbVfs } from '../core/vfs.mjs';
@@ -360,6 +362,7 @@ if (MODE === 'public') { delete out.meta.problems; }
 fs.mkdirSync(path.join(OUT, 'data'), { recursive: true });
 fs.writeFileSync(path.join(OUT, 'data', 'tree.json'), JSON.stringify(out));
 fs.writeFileSync(path.join(OUT, 'data', 'site.json'), JSON.stringify(siteConfig(DB)));
+for (const l of siteLanguages(DB)) fs.writeFileSync(path.join(OUT, 'data', `texts-${l}.json`), JSON.stringify(treeTranslations(DB, out, l)));
 // only the places still named in the filtered tree: a public build shows none of the living's places
 fs.writeFileSync(path.join(OUT, 'data', 'places.json'), JSON.stringify(placesJson(DB, out)));
 // what the next build may keep; a photo no longer in the tree is left out and so removed next time

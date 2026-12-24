@@ -1,6 +1,6 @@
 // Person profile page.
 
-import { html, raw, th, t, tn, tidy, formatDate, dateKey, ageBetween, shortDay, humanize, cap } from '../util.js';
+import { html, raw, th, t, tn, tidy, placeName, asWritten, formatDate, dateKey, ageBetween, shortDay, humanize, cap } from '../util.js';
 import { N_, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
 import { openLightbox } from '../lightbox.js';
@@ -89,7 +89,7 @@ function eventRow(ev, birth, { who = null, family = false, label: forced = null 
     <span class="ev-icon" aria-hidden="true">${EVENT_ICON[type] || '•'}</span>
     <div class="ev-date">${ev.date ? formatDate(ev.date) : html`<span class="muted">${t('Undated')}</span>`}${age != null ? html`<span class="ev-age">${t('age {age}', { age })}</span>` : ''}</div>
     <div class="ev-body"><strong>${label}</strong>${what.length ? html` ${what}` : ''}
-      ${place ? html`<div class="ev-place">${tidy(place)}</div>` : ''}
+      ${place ? html`<div class="ev-place">${placeName(place)}</div>` : ''}
       ${ev.researchPlace && ev.researchPlace !== place ? html`<div class="ev-place">${tidy(ev.researchPlace)}</div>` : ''}
       ${ev.note ? html`<div class="ev-note muted">${ev.note}</div>` : ''}
       ${arr(ev.sources).length ? html`<div class="ev-src muted small">${tn(ev.sources.length, 'Source', 'Sources')}: ${ev.sources.map((s, i) => html`${i ? '; ' : ''}${s.url ? html`<a href="${s.url}" target="_blank" rel="noopener noreferrer">${s.title || s.url}</a>` : s.title || ''}${s.page ? `, ${s.page}` : ''}`)}</div>` : ''}
@@ -183,7 +183,7 @@ function familySection(p) {
     if (div) bits.push(div.date ? t('divorced {date}', { date: formatDate(div.date) }) : t('divorced'));
     groups.push(html`<div class="fam-group">
       <h3>${sp ? relWord(sp, t('Husband'), t('Wife'), t('Spouse')) : t('Family')}${bits.length ? html` <span class="muted">· ${bits.join(', ')}</span>` : ''}</h3>
-      <div class="cards">${sp ? personCard(sp, marr?.placeLabel ? tidy(marr.placeLabel) : '') : ''}</div>
+      <div class="cards">${sp ? personCard(sp, marr?.placeLabel ? placeName(marr.placeLabel) : '') : ''}</div>
       ${kids.length ? html`<h4>${sp ? t('Children with {name}', { name: D.givenName(sp).split(' ')[0] }) : t('Children')}</h4>
         <div class="cards">${kids.map((x) => personCard(x, relWord(x, t('Son'), t('Daughter'), t('Child'))))}</div>` : ''}
     </div>`);
@@ -279,7 +279,7 @@ function gallery(p) {
 
 function storySection(p) {
   if (!p.story) return '';
-  return html`<section class="panel prose life-story" aria-labelledby="h-story"><h2 id="h-story">${t('Life story')}</h2>${storyHtml(p, p.story)}</section>`;
+  return html`<section class="panel prose life-story" aria-labelledby="h-story"><h2 id="h-story">${t('Life story')}</h2>${storyHtml(p, p.story)}${asWritten(p.written?.story)}</section>`;
 }
 
 function aboutSection(p) {
@@ -288,8 +288,8 @@ function aboutSection(p) {
   if (!about && !notes.length) return '';
   const paras = (t) => t.split(/\n{2,}/).map((para) => html`<p>${raw(String(html`${para}`).replace(/\n/g, '<br>'))}</p>`);
   return html`<section class="panel prose" aria-labelledby="h-about"><h2 id="h-about">${t('About')}</h2>
-    ${about ? paras(about) : ''}
-    ${notes.length ? html`<h3>${t('Notes')}</h3>${notes.map(paras)}` : ''}</section>`;
+    ${about ? paras(about) : ''}${asWritten(p.written?.about)}
+    ${notes.length ? html`<h3>${t('Notes')}</h3>${notes.map(paras)}${asWritten(p.written?.notes)}` : ''}</section>`;
 }
 
 function attributesSection(p) {
@@ -337,9 +337,9 @@ function workAndHomesSection(p) {
   return html`<section class="panel" aria-labelledby="h-work"><h2 id="h-work">${t('Work and homes')}</h2>
     ${occ.length ? html`<h3>${t('Occupations')}</h3><ol class="lifefacts">${occ.map((x) => item(yearsLabel(x),
       html`<strong>${x.former ? t('Former {title}', { title: x.title }) : cap(x.title)}</strong>${arr(x.originals).length ? html` <span class="muted">(${x.originals.join(', ')})</span>` : ''}`,
-      arr(x.places).map(tidy).join('; '), x))}</ol>` : ''}
+      arr(x.places).map(placeName).join('; '), x))}</ol>` : ''}
     ${res.length ? html`<h3>${t('Residences')}</h3><ol class="lifefacts">${res.map((x) => item(yearsLabel(x),
-      html`<strong>${tidy(x.place)}</strong>`, arr(x.addresses).join('; '), x))}</ol>` : ''}
+      html`<strong>${placeName(x.place)}</strong>`, arr(x.addresses).join('; '), x))}</ol>` : ''}
   </section>`;
 }
 
@@ -460,7 +460,7 @@ export function renderPerson(app, id) {
         <h1 tabindex="-1">${D.displayName(p)}</h1>
         ${nameLine.length ? html`<p class="name-line">${nameLine.map((x, i) => html`${i ? ' · ' : ''}${x}`)}</p>` : ''}
         <p class="life">${D.lifeYears(p)}${age != null ? html` <span class="muted">${t('(aged {age})', { age })}</span>` : ''}</p>
-        ${!priv && birth?.placeLabel ? html`<p class="muted">${t('Born in {place}', { place: tidy(birth.placeLabel) })}</p>` : ''}
+        ${!priv && birth?.placeLabel ? html`<p class="muted">${t('Born in {place}', { place: placeName(birth.placeLabel) })}</p>` : ''}
         ${!priv && occupation ? html`<p class="muted">${tidy(occupation)}</p>` : ''}
         ${editedLine(p)}
         ${youLine(p)}
