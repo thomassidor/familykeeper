@@ -46,12 +46,17 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
+      # The limits are on the steps: a test that hangs then counts as failed. On the job, it would be cancelled,
+      # which the nightly run takes for a machine that was never found.
       - run: npm test
         if: ${{ !matrix.shard }}
+        timeout-minutes: 15
       - run: node --test --test-shard=${{ matrix.shard }} "test/*.test.mjs"
         if: matrix.shard
+        timeout-minutes: 15
       - name: A new database with the demo family builds a site
         if: matrix.demo
+        timeout-minutes: 10
         shell: bash
         run: |
           node bin/familykeeper.mjs init --demo --db "$RUNNER_TEMP/demo.fkdb" > /dev/null
@@ -64,6 +69,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker build -t familykeeper .
       - name: The image creates the demo and serves the sign-in page
+        timeout-minutes: 10
         run: |
           docker volume create fk-data
           docker run --rm -v fk-data:/data familykeeper node bin/familykeeper.mjs init --demo > /dev/null
@@ -72,6 +78,7 @@ jobs:
           curl -fs http://127.0.0.1:5175/login.html | grep -q "Sign in"
           docker logs fk
       - name: The image runs read-only as a user of its own, and /healthz answers
+        timeout-minutes: 10
         # how a locked-down host runs it: no writable file but /data and /tmp, an uid the image does not
         # know, no capabilities
         run: |
@@ -88,10 +95,12 @@ jobs:
           test "$(docker inspect -f '{{.State.Health.Status}}' fk-ro)" = healthy
           docker logs fk-ro
       - name: The setup guide (docs/setup.md), followed with Docker Compose from an empty folder
+        timeout-minutes: 10
         run: |
           docker rm -f fk
           node scripts/check-setup.mjs familykeeper
       - name: The image runs the public demo under a path, read-only and with no data folder
+        timeout-minutes: 10
         run: |
           docker run -d --name fk-demo --user 10375:10375 --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
             -p 5177:5175 familykeeper node bin/familykeeper.mjs demo --host 0.0.0.0 --base /demo
