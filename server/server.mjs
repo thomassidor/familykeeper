@@ -42,6 +42,7 @@ import { offerCount, offeredBy } from '../core/offers.mjs';
 import { createDataApi } from './admin-data.mjs';
 import { cleanRel } from '../core/vfs.mjs';
 import { siteConfig } from '../core/site-config.mjs';
+import { languageCode } from '../core/languages.mjs';
 import { createThumbs, THUMBABLE } from './thumbs.mjs';
 import { backupState } from '../core/backup-schedule.mjs';
 import { createConnect } from './connect.mjs';
@@ -141,6 +142,11 @@ async function sendData(req, res, urlPath, thumb, face = null, { role = null, ac
   if (rel === 'site.json') {
     const body = Buffer.from(JSON.stringify(siteConfig(svc.db)), 'utf8');
     return sendBytes(req, res, { etag: hashOf(body), type, size: body.length, body: () => body, key: 'site.json' });
+  }
+  const words = /^texts-([a-z]{2,3})\.json$/.exec(rel);   // what is written in the tree, in this language
+  if (words) {
+    const t = svc.texts(words[1]);
+    return sendBytes(req, res, { etag: t.etag, type, size: t.body.length, body: () => t.body, key: rel });
   }
   if (rel === 'places.json') {
     const p = svc.placesJson();
@@ -502,7 +508,7 @@ async function api(req, res, rawPath, who) {
     // tree from the database, so a change shows at once (not in a built dist/)
     // person: the user's own person in the tree (followed through merges); claim: the one they said is
     // them, waiting for an admin
-    return json(res, 200, { role, name: who.name, userId: who.userId, ...(who.guest ? { guest: true } : {}), canEdit: atLeast(role, 'contributor') && isStored(svc.db), live: LIVE,
+    return json(res, 200, { role, name: who.name, userId: who.userId, ...(who.guest ? { guest: true } : { language: auth.languageOf(who.userId) }), canEdit: atLeast(role, 'contributor') && isStored(svc.db), live: LIVE,
       ...(who.rights?.length ? { rights: who.rights } : {}),
       ...(who.rights?.includes('review') && who.reviewLine ? { reviewLine: livePerson(who.reviewLine) } : {}),
       ...(role === 'viewer' && !who.guest && isStored(svc.db) ? { canSend: true } : {}),   // photos that wait for a contributor (core/offers.mjs)
@@ -595,6 +601,11 @@ async function api(req, res, rawPath, who) {
     if (m === 'GET') return json(res, 200, view());
     if (m === 'PUT') {
       const b = (await readJson(req)) || {};
+      if (b.language !== undefined) {
+        const code = languageCode(b.language);
+        if (!code) return json(res, 400, { error: 'The site is not in that language.' });
+        auth.setLanguageOf(who.userId, code);
+      }
       const before = auth.mailOf(who.userId);
       const after = auth.setMail(who.userId, { email: b.email, digest: b.digest, notify: b.notify });
       if (JSON.stringify(before) !== JSON.stringify(after)) svc.db.audit(who.actor, 'user.mail', 'user', String(who.userId), { name: who.name, digest: after.digest, notify: after.notify, email: Boolean(after.email) });
@@ -882,7 +893,7 @@ const server = http.createServer(async (req, res) => {
       const u = auth.userForCalendar(cal[1], cal[2]);
       if (!u) return send(res, 404, 'Not found');
       const { familyCalendar } = await import('../core/ics.mjs');
-      const ics = familyCalendar(svc.treeObject(), { name: (id) => svc.catalog.life(id)?.name || id, title: svc.db.setting('site.title') || null, url: svc.db.setting('site.url') || null, locale: svc.db.setting('site.locale') });
+      const ics = familyCalendar(svc.treeObject(), { name: (id) => svc.catalog.life(id)?.name || id, title: svc.db.setting('site.title') || null, url: svc.db.setting('site.url') || null, locale: auth.languageOf(u.id || cal[1]) || svc.db.setting('site.locale') });
       return send(res, 200, ics, { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'private, max-age=3600' });
     }
     if (PUBLIC.has(urlPath) || PUBLIC_FONT.test(urlPath)) return sendFile(req, res, urlPath);

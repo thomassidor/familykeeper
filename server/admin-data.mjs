@@ -27,6 +27,7 @@ const SETTING_KEY = /^[a-z][a-z0-9_.-]{1,80}$/i;
 // settings the page explains; any other key can be set too
 const KNOWN_SETTINGS = {
   'site.title': 'The name of the site, in the header and the browser tab (default "Family tree").',
+  'site.languages': 'The languages everything on the site should be in, e.g. "da, en": what is written in one of them is translated into the others by a Claude sub-agent after each round. Empty: the site\'s own language and the one the research is written in.',
   'site.historyPacks': 'History shown beside the timeline: a JSON list of packs from packs/history (default ["world"]).',
   'tree.rootPerson': 'The id of the person the tree starts from (the home page and the "direct line" views).',
   'privacy.assumeDeceasedAfterYears': 'Someone born more than this many years ago, with no death recorded, is taken to have died (default 100).',

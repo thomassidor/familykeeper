@@ -3,7 +3,8 @@
 // and may gain or lose fields over time.
 
 import { tidy, fold, yearOf, formatDate, fixMojibake, setTextFixes, once, t } from './util.js';
-import { N_ } from './i18n.js';
+import { N_, language, placeWords } from './i18n.js';
+import { mapTreeTexts } from './tree-texts.js';
 
 export const DATA_BASE = 'data/';
 
@@ -25,6 +26,17 @@ export async function loadSite() {
   return S;
 }
 
+let X = null;   // data/texts-<language>.json: { text: translation } for what is written in the tree
+const putTexts = () => { if (X && T) { mapTreeTexts(T, (s) => X[s] ?? s); searchIndex = null; placeIdx = null; dataVersion++; } };
+/** Fetch the translations of what is written in the tree and put them in; what was written stays in `written`. */
+export async function loadTexts() {
+  try {
+    const r = await fetch(`${DATA_BASE}texts-${language()}.json`, { cache: 'no-cache' });
+    X = r.ok ? obj(await r.json()) : null;
+  } catch { X = null; }   // an older build has none: the texts as they were written
+  putTexts();
+}
+
 /** Load tree.json, and site.json beside it. `site`: a loadSite() already started (the page start). */
 export async function loadTree({ site = loadSite() } = {}) {
   // The photo downloader rewrites tree.json while running; retry a parse failure.
@@ -39,6 +51,7 @@ export async function loadTree({ site = loadSite() } = {}) {
       setTextFixes(T.meta.textFixes);
       await site;
       hideLinks(T, S.hideLinksTo);
+      putTexts();
       return T;
     } catch (e) {
       lastErr = e;
@@ -87,7 +100,8 @@ export function compareText(a, b) {
   if (coll?.loc !== locale()) coll = { loc: locale(), cmp: new Intl.Collator(locale()).compare };
   return coll.cmp(a, b);
 }
-export const history = () => arr(S.history);
+/** The world's events, in the reader's language where the event has it (packs/history: da). */
+export const history = () => arr(S.history).map((e) => (e[language()] ? { ...e, ...e[language()] } : e));
 /** The name of a system the data came from: a GEDCOM dialect ("Geni"), an adapter's or an enrichment file's label. */
 export const systemLabel = (s) => T.meta?.systems?.[s]?.label || (s ? s : t('the source'));
 /** A system the site does not name (site.hideSystems): a source the family no longer uses. */
@@ -370,9 +384,10 @@ const wordsOf = once((s) => fold(s).split(' ').filter(Boolean));
 /** A person's places and occupations: [{ kind, text, tokens }]. */
 function factsOf(p) {
   const out = [];
-  const add = (kind, text) => { if (text) out.push({ kind, text, tokens: wordsOf(text) }); };
+  // text: as shown; key: the place as written (its page's address is the same in every language); found by both
+  const add = (kind, text, was = text) => { if (text) out.push({ kind, text: kind === 'occupation' ? text : placeWords(text), key: text, tokens: [...new Set([...wordsOf(text), ...wordsOf(placeWords(text)), ...wordsOf(was)])] }); };
   for (const e of arr(p.events)) {
-    if (e?.type === 'occupation') add('occupation', tidy(e.value || ''));
+    if (e?.type === 'occupation') add('occupation', tidy(e.value || ''), tidy(e.written?.value || e.value || ''));
     else add(e?.type || 'event', placeOf(e));
   }
   if (p.birth && !arr(p.events).includes(p.birth)) add('birth', placeOf(p.birth));
@@ -441,9 +456,9 @@ export function places() {
     if (isPrivate(p)) continue;
     for (const f of factsOf(p)) {
       if (f.kind === 'occupation') continue;
-      const key = fold(f.text).replace(/\s+/g, ' ');
+      const key = fold(f.key).replace(/\s+/g, ' ');
       if (!key) continue;
-      if (!map.has(key)) map.set(key, { key, name: f.text, country: f.text.includes(',') ? f.text.split(',').at(-1).trim() : '', people: new Map() });
+      if (!map.has(key)) map.set(key, { key, name: f.text, raw: f.key, country: f.text.includes(',') ? f.text.split(',').at(-1).trim() : '', people: new Map() });
       const pl = map.get(key);
       if (!pl.people.has(p.id)) pl.people.set(p.id, { p, kinds: new Set() });
       pl.people.get(p.id).kinds.add(f.kind);

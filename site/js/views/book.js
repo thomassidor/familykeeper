@@ -2,7 +2,7 @@
 // then a page for each person: their dates and places, photo, life events, family and story.
 // Ancestors are numbered the usual way (you 1, your father 2, mother 3, his father 4 …); descendants
 // in the order of the generations. Every name in the book that has its own page shows its number.
-import { html, tidy, formatDate, humanize, t, tn, plural } from '../util.js';
+import { html, tidy, placeName, formatDate, humanize, t, tn, plural } from '../util.js';
 import { N_, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
 import { EVENT_LABEL } from './person.js';
@@ -64,14 +64,14 @@ export function renderBook(app, id, params) {
           const sp = D.spouseIn(f, p);
           const m = (f.events || []).find((e) => e?.type === 'marriage');
           const kids = D.childrenOf(f);
-          const where = m?.placeLabel || m?.place ? tidy(m.placeLabel || m.place) : '';
+          const where = m?.placeLabel || m?.place ? placeName(m.placeLabel || m.place) : '';
           const married = !m?.date ? t('married in {place}', { place: where }) : where ? t('married {date} in {place}', { date: formatDate(m.date), place: where }) : t('married {date}', { date: formatDate(m.date) });
           return html`<dt>${sp ? (sp.sex === 'F' ? t('Wife') : sp.sex === 'M' ? t('Husband') : t('Partner')) : t('Children')}</dt><dd>${sp ? ref(sp) : ''}${m?.date || m?.place ? html`<br><span class="muted">${married}</span>` : ''}
             ${kids.length ? html`<ol class="bk-kids">${kids.map((c) => html`<li>${ref(c)}</li>`)}</ol>` : ''}</dd>`;
         })}
       </dl>
       ${events.length ? html`<table class="bk-events"><tbody>${events.map((e) => html`<tr><th>${EVENT_LABEL[e.type] ? t(EVENT_LABEL[e.type]) : e.type ? humanize(e.type) : t('Event')}</th>
-        <td>${e.date ? formatDate(e.date) : ''}</td><td>${[e.value && !['birth', 'death'].includes(e.type) ? tidy(String(e.value)) : '', tidy(e.placeLabel || e.place || '')].filter(Boolean).join(' · ')}</td></tr>`)}</tbody></table>` : ''}
+        <td>${e.date ? formatDate(e.date) : ''}</td><td>${[e.value && !['birth', 'death'].includes(e.type) ? tidy(String(e.value)) : '', placeName(e.placeLabel || e.place || '')].filter(Boolean).join(' · ')}</td></tr>`)}</tbody></table>` : ''}
       ${about ? html`<div class="bk-about">${about.split(/\n{2,}/).map((para) => html`<p>${para}</p>`)}</div>` : ''}
     </article>`;
   };

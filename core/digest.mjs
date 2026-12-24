@@ -38,7 +38,7 @@ export function digestDue(db, now = new Date()) {
 
 /** The e-mail for one user: { subject, text, empty }. */
 export function digestFor(db, { tree, user, now = new Date(), actorName = (a) => a, days = 7 }) {
-  const W = mailWords(db.setting('site.locale'));
+  const W = mailWords(user.language || db.setting('site.locale'));
   const title = db.setting('site.title') || W.familyTree;
   const url = (db.setting('site.url') || '').replace(/\/$/, '');
   const name = (id) => nameOf(tree.people?.[tree.merged?.[id] || id]) || null;

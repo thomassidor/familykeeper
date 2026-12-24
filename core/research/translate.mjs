@@ -1,23 +1,28 @@
-// What waits under Research → To review, in another language than it was written in: after research.language is
-// changed, the findings, questions and leads that wait already are still in the old one. A translation is kept
-// beside the text and never in its place: the rules that judge a finding read its words (opinion.mjs), and the
-// next researcher reads what was written. It belongs to the exact text it is of, so when that changes, the
-// new text is shown, until it is translated too.
+// What is written on the site, in its other languages (core/languages.mjs): what waits under Research → To review,
+// the findings, life stories, captions, albums and occupations. A translation is kept beside the text and never in
+// its place: the rules that judge a finding read its words (opinion.mjs), and the next researcher reads what was
+// written. It belongs to the exact text it is of, so when that changes, the new text is shown, until it is
+// translated too. Texts about people who may be living are left out where the research may not read about them.
 //
-//   untranslated(db, { kind, max })   what still has none: { language, items: [{ kind, about, texts: { <id>: text } }], left }
+//   untranslated(db, { kind, language, max })   what still has none: { items: [{ kind, language, about, texts: { "da-<id>": text } }], left }
+//   countUntranslated(db)     how many texts have none
 //   saveTranslations(db, list, { by })   [{ id, text }] -> { saved, refused: [{ id, why }] }
-//   translator(db)            (text) => its translation, or the text itself
+//   translator(db, language)  (text) => its translation, or the text itself
+//   treeTranslations(db, tree, language)   { text: translation } for the texts in this tree (data/texts-<language>.json)
 //   mapProposal, mapFinding, mapLead (x, f)   a copy with f used on each text the page shows
 
 import { createHash } from 'node:crypto';
 import { dbVfs } from '../vfs.mjs';
 import { treeJson } from '../materialize.mjs';
-import { policy } from './policy.mjs';
+import { fold } from '../text.mjs';
+import { siteLanguages, guessLanguage } from '../languages.mjs';
+import { mapTreeTexts } from '../../site/js/tree-texts.js';
+import { policy, personBlocked } from './policy.mjs';
 import { unasked } from './review.mjs';
 import * as S from './store.mjs';
 
 const FIELDS = { 'tree-fix': ['conflict', 'why', 'note', 'reason'], 'same-person': ['why'], question: ['question', 'why', 'where', 'steps'], 'check-finding': ['title'] };
-export const KINDS = [...Object.keys(FIELDS), 'help'];
+export const KINDS = [...Object.keys(FIELDS), 'help', 'finding', 'story', 'photo', 'word', 'open'];
 
 const idOf = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16);
 const each = (v, f) => (typeof v === 'string' ? (v.trim() ? f(v) : v) : Array.isArray(v) ? v.map((x) => each(x, f)) : v);
@@ -30,15 +35,21 @@ export function mapProposal(p, f) {
   return { ...p, payload: { ...pick(x, FIELDS[p.kind], f), ...(Array.isArray(x.also) ? { also: x.also.map((y) => pick(y, ['question'], f)) } : {}), ...(x.reading ? { reading: pick(x.reading, ['notes'], f) } : {}) } };
 }
 
-const saved = (db) => new Map(db.raw.prepare('SELECT id, text FROM translations WHERE language = ?').all(policy(db).language).map((r) => [r.id, r.text]));
-export function translator(db) {
-  const have = saved(db);
+const saved = (db, language) => new Map(db.raw.prepare('SELECT id, text FROM translations WHERE language = ?').all(language).map((r) => [r.id, r.text]));
+export function translator(db, language) {
+  const have = saved(db, language);
   return have.size ? (s) => have.get(idOf(s)) ?? s : (s) => s;
 }
 
+export function treeTranslations(db, tree, language) {
+  const say = translator(db, language), out = {};
+  mapTreeTexts(tree, (s) => { const to = say(s); if (to !== s) out[s] = to; return s; });
+  return out;
+}
+
 /** Everything the review page shows in the researchers' words: [{ kind, about, texts: Map(id -> text) }]. */
-function waiting(db) {
-  const vfs = dbVfs(db), people = JSON.parse(treeJson(db).json).people, docs = new Map();
+function waiting(db, people) {
+  const vfs = dbVfs(db), docs = new Map();
   const doc = (g) => { if (!docs.has(g)) { let j = null; try { j = /^[a-z0-9-]+$/i.test(g || '') ? vfs.json(`research/${g}.json`) : null; } catch { /* gone */ } docs.set(g, j); } return docs.get(g); };
   const names = (ids) => [...new Set(ids)].map((id) => people[id]?.name?.full).filter(Boolean).slice(0, 4).join(', ');
   const out = [];
@@ -52,38 +63,75 @@ function waiting(db) {
   return out;
 }
 
-export function untranslated(db, { kind = null, max = 12000 } = {}) {
-  const have = saved(db), seen = new Set(), items = [];
+/** The same for the tree, in the order of KINDS; not what is about someone the research may not read about. */
+function inTree(db, tree) {
+  const pol = policy(db), blocked = new Map(), living = new Set(), items = new Map(), lot = {}, people = tree.people || {};
+  const may = (id) => { if (!blocked.has(id)) blocked.set(id, Boolean(people[id] && personBlocked(pol, people[id], tree))); return !blocked.get(id); };
+  mapTreeTexts(tree, (s, { kind, people: who, near }) => {
+    const id = idOf(s);
+    if (!who.every(may)) living.add(id);
+    // what belongs together, so that one agent sees it as a whole: a person's findings; captions and words in lots
+    const own = kind === 'finding' || kind === 'story' || kind === 'open', key = own ? `${kind} ${who[0] || ''}` : `${kind} ${Math.floor((lot[kind] = (lot[kind] || 0) + 1) / 40)}`;
+    if (!items.has(key)) items.set(key, { kind, about: own ? people[who[0]]?.name?.full || '' : '', texts: new Map() });
+    items.get(key).texts.set(id, s);
+    // a short title is in the language of the text it stands with
+    if (!items.get(key).language) items.get(key).language = new Map();
+    items.get(key).language.set(id, guessLanguage(s) || guessLanguage(near));
+    return s;
+  });
+  for (const x of items.values()) for (const id of living) x.texts.delete(id);
+  return [...items.values()].filter((x) => x.texts.size).sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind));
+}
+
+const everything = (db) => { const tree = JSON.parse(treeJson(db).json); return [...waiting(db, tree.people), ...inTree(db, tree)]; };
+
+/** What has no translation into each language, a text once: [{ kind, language, about, texts: [[id, text]] }]. */
+function missing(db, { kind = null, language = null } = {}) {
+  const all = everything(db).filter((w) => !kind || w.kind === kind), out = [];
+  const names = new Set(Object.values(JSON.parse(treeJson(db).json).people).flatMap((p) => fold([p.name?.full, p.name?.married, p.name?.nickname].filter(Boolean).join(' ')).split(/[^\p{L}]+/u)));
+  // nothing in it to translate: names of people in the tree, numbers
+  const words = (s) => fold(s).split(/[^\p{L}]+/u).some((w) => w.length > 1 && !names.has(w));
+  for (const to of siteLanguages(db).filter((l) => !language || l === language)) {
+    const have = saved(db, to), seen = new Set();
+    for (const w of all) {
+      const texts = [...w.texts].filter(([id, s]) => !have.has(id) && !seen.has(id) && (w.language?.get(id) || guessLanguage(s)) !== to && words(s));
+      texts.forEach(([id]) => seen.add(id));
+      if (texts.length) out.push({ kind: w.kind, language: to, about: w.about, texts });
+    }
+  }
+  return out;
+}
+export const countUntranslated = (db) => missing(db).reduce((n, x) => n + x.texts.length, 0);
+
+export function untranslated(db, { kind = null, language = null, max = 12000 } = {}) {
+  const items = [];
   let chars = 0, left = 0;
-  for (const w of waiting(db).filter((y) => !kind || y.kind === kind)) {
-    // the same words can stand in two items: they are translated once
-    const texts = [...w.texts].filter(([id]) => !have.has(id) && !seen.has(id));
-    if (!texts.length) continue;
-    texts.forEach(([id]) => seen.add(id));
-    const size = texts.reduce((n, [, s]) => n + s.length, 0);
+  for (const w of missing(db, { kind, language })) {
+    const size = w.texts.reduce((n, [, s]) => n + s.length, 0);
     if (items.length && (left || chars + size > max)) { left++; continue; }
     chars += size;
-    items.push({ kind: w.kind, about: w.about, texts: Object.fromEntries(texts) });
+    items.push({ kind: w.kind, language: w.language, about: w.about, texts: Object.fromEntries(w.texts.map(([id, s]) => [`${w.language}-${id}`, s])) });
   }
-  return { language: policy(db).language, items, left };
+  return { items, left };
 }
 
 // what a translation must have too: years, the ids of findings in square brackets, and addresses
 const KEPT = /(?<!\d)(?:1[4-9]|20)\d\d(?!\d)|\[[^\]\s]+-f\d+\]|https?:\/\/[^\s)<>"]+/g;
 export function saveTranslations(db, list, { by = 'agent' } = {}) {
-  const texts = new Map(waiting(db).flatMap((w) => [...w.texts])), language = policy(db).language, refused = [];
+  const texts = new Map(everything(db).flatMap((w) => [...w.texts])), languages = siteLanguages(db), refused = [];
   const put = db.raw.prepare('INSERT INTO translations (id, language, text, by, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id, language) DO UPDATE SET text = excluded.text, by = excluded.by, at = excluded.at');
   let n = 0;
   db.transaction(() => {
     for (const { id, text } of list) {
-      const from = texts.get(id), to = String(text ?? '').trim();
+      const [, language, hash] = /^([a-z]+)-([0-9a-f]+)$/.exec(id) || [];
+      const from = languages.includes(language) ? texts.get(hash) : null, to = String(text ?? '').trim();
       const lost = from ? [...new Set(from.match(KEPT) || [])].filter((k) => !to.includes(k)) : [];
-      const why = !from ? 'no text with this id waits (any more)' : !to ? 'it is empty' : lost.length ? `it leaves out ${lost.join(', ')}` : to.length > from.length * 2 + 200 ? 'it is much longer than the text: only translate' : null;
+      const why = !from ? 'there is no text with this id (any more)' : !to ? 'it is empty' : lost.length ? `it leaves out ${lost.join(', ')}` : to.length > from.length * 2 + 200 ? 'it is much longer than the text: only translate' : null;
       if (why) { refused.push({ id, why }); continue; }
-      put.run(id, language, to, by, new Date().toISOString());
+      put.run(hash, language, to, by, new Date().toISOString());
       n++;
     }
-    if (n) db.audit(by, 'research.translate', 'research', language, { texts: n });
+    if (n) db.audit(by, 'research.translate', 'research', null, { texts: n });
   });
   return { saved: n, refused };
 }

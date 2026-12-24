@@ -17,7 +17,7 @@ test('what waits is translated beside what was written, and the review page show
   const file = path.join(tmpdir('translate'), 'demo.fkdb'), db = openDb(file);
   loadDemo(db);
   db.raw.exec('DELETE FROM proposals');
-  db.setSetting('research.language', 'Danish');
+  db.setSetting('site.languages', 'Danish, en');
   const person = Object.keys(JSON.parse(treeJson(db).json).people)[0];
   const finding = { id: 'made-up-f1', title: 'A census of 1901: born 6 February 1861', description: 'He was a baker [made-up-f1].', kind: 'fact', confidence: 'probable', quote: 'Baker, own account', sources: [] };
   const doc = JSON.stringify({ people: { [person]: { findings: [finding] } } });
@@ -29,21 +29,22 @@ test('what waits is translated beside what was written, and the review page show
   const ask = S.addProposal(db, { kind: 'question', title: 'What was the shop called?', payload: { question: 'What was the shop called?', lead: 'shop', only: 'has', steps: ['Look in the album.', 'Write the name.'] } });
   S.addProposal(db, { kind: 'new-lead', title: 'New lead: not on that page', payload: { title: 'Not on that page' } });
 
-  const first = await callTool(db, 'texts_to_translate', {});
-  assert.match(first.text, /into Danish/);
+  const waiting = async () => (await Promise.all(['tree-fix', 'question', 'check-finding', 'help'].map((kind) => callTool(db, 'texts_to_translate', { kind, language: 'da' })))).map((x) => x.text).join('\n');
+  const first = { text: await waiting() };
+  assert.match(first.text, /da: Danish/);
   const texts = Object.assign({}, ...read(first.text).map((x) => x.texts)), id = (s) => Object.keys(texts).find((k) => texts[k] === s);
   assert.deepEqual(Object.values(texts).sort(), ['A census of 1901: born 6 February 1861', 'He was a baker [made-up-f1].', 'It names his parents.', 'Look in the album.', 'Order a copy', 'The name of the shop', 'The tree says 1862.', 'What was the shop called?', 'Write the name.'],
     'every text once; not the quote, and not what waits on another page');
-  assert.equal(read((await callTool(db, 'texts_to_translate', { kind: 'help' })).text).length, 1);
+  assert.equal(read((await callTool(db, 'texts_to_translate', { kind: 'help', language: 'da' })).text).length, 1);
 
   const save = async (list) => (await callTool(db, 'save_translations', { translations: list.map(([s, text]) => ({ id: id(s) || s, text })) })).text;
-  const refused = await save([['The tree says 1862.', 'Træet siger noget andet.'], ['He was a baker [made-up-f1].', 'Han var bager.'], ['Order a copy', ' '], ['0000', 'Hej']]);
+  const refused = await save([['The tree says 1862.', 'Træet siger noget andet.'], ['He was a baker [made-up-f1].', 'Han var bager.'], ['Order a copy', ' '], ['da-0000', 'Hej'], ['de-0000', 'Hallo']]);
   assert.match(refused, /^0 saved/);
   for (const why of [/leaves out 1862/, /leaves out \[made-up-f1\]/, /it is empty/, /no text with this id/]) assert.match(refused, why);
   const danish = { 'A census of 1901: born 6 February 1861': 'En folketælling fra 1901: født 6. februar 1861', 'He was a baker [made-up-f1].': 'Han var bager [made-up-f1].', 'It names his parents.': 'Den nævner hans forældre.', 'Look in the album.': 'Se i albummet.', 'Order a copy': 'Bestil en kopi',
     'The name of the shop': 'Butikkens navn', 'The tree says 1862.': 'Træet siger 1862.', 'What was the shop called?': 'Hvad hed butikken?', 'Write the name.': 'Skriv navnet.' };
   assert.equal(await save(Object.entries(danish)), '9 saved.');
-  assert.match((await callTool(db, 'texts_to_translate', {})).text, /Nothing is left/);
+  assert.equal(read(await waiting()).length, 0);
   assert.equal(dbVfs(db).json('research/made-up.json').people[person].findings[0].title, finding.title, 'the finding itself is as it was');
   assert.equal(S.getProposal(db, ask).payload.question, 'What was the shop called?');
 
@@ -51,7 +52,7 @@ test('what waits is translated beside what was written, and the review page show
   const srv = await startServer(file);
   t.after(() => { srv.stop(); db.close(); });
   const cookie = await signIn(srv.base, admin.code);
-  const page = async () => (await fetch(`${srv.base}/api/review`, { headers: { Cookie: cookie } })).json();
+  const page = async (lang = 'da') => (await fetch(`${srv.base}/api/review?lang=${lang}`, { headers: { Cookie: cookie } })).json();
   let r = await page();
   const f = r.queue.views[fix].finding, q = r.proposals.find((p) => p.id === ask).payload;
   assert.deepEqual([f.title, f.description, f.quote], ['En folketælling fra 1901: født 6. februar 1861', 'Han var bager [made-up-f1].', finding.quote]);
@@ -64,8 +65,7 @@ test('what waits is translated beside what was written, and the review page show
   S.setProposalPayload(db, ask, { ...S.getProposal(db, ask).payload, question: 'What was the bakery called?' });
   r = await page();
   assert.equal(r.proposals.find((p) => p.id === ask).payload.question, 'What was the bakery called?');
-  assert.deepEqual(read((await callTool(db, 'texts_to_translate', {})).text).flatMap((x) => Object.values(x.texts)), ['What was the bakery called?']);
+  assert.deepEqual(read(await waiting()).flatMap((x) => Object.values(x.texts)), ['What was the bakery called?']);
   // and in another language there is none yet
-  db.setSetting('research.language', 'English');
-  assert.equal((await page()).help[0].title, 'Order a copy');
+  assert.equal((await page('en')).help[0].title, 'Order a copy');
 });

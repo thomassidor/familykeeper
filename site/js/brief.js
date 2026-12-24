@@ -2,7 +2,7 @@
 // … . Married … . Worked as … . Died … ." Shown on the person page when nobody has written about them.
 // Every sentence is a whole text with {placeholders}, so it reads right in each language.
 
-import { formatDate, tidy, ageBetween, t, tn } from './util.js';
+import { formatDate, tidy, placeName, ageBetween, t, tn } from './util.js';
 import { dateLocale } from './i18n.js';
 import * as D from './data.js';
 import { isRelativesEvent } from './life.js';
@@ -10,7 +10,7 @@ import { isRelativesEvent } from './life.js';
 const arr = (x) => (Array.isArray(x) ? x : []);
 const and = (xs) => { try { return new Intl.ListFormat(dateLocale()).format(xs); } catch { return xs.join(', '); } };
 /** The first two parts of a place: "Clifton, Bristol, England" reads as "Clifton, Bristol". */
-export const shortPlace = (e) => tidy(e?.placeLabel || e?.place || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 2).join(', ');
+export const shortPlace = (e) => placeName(e?.placeLabel || e?.place || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 2).join(', ');
 const lower = (s) => (/^\p{Lu}\p{Ll}/u.test(s) ? s[0].toLocaleLowerCase() + s.slice(1) : s);
 
 /** "Born 3 May 1870 in Bristol", with whichever of the date and the place is known. */

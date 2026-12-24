@@ -93,8 +93,11 @@ and what each answer does.
 - **A life story**: ask Claude *write the life story of Thomas Hartwell*, or *who has the most to tell and no life story yet?* Claude
   writes from what the site knows alone, and puts a small number after what rests on a finding. Read it, change the words if you like,
   and put it on the page. Claude writes none about people who may be living.
-- **Another language**: set `research.language`, and everything new is written in it. For what waits already, ask Claude: *translate what waits
-  for review*. The page then shows the translation; what was written is kept, and the research goes on with that.
+- **Several languages**: what is written on the site can be read in all of its languages (`site.languages`, see
+  [data.md](data.md)). At the end of a round the `familykeeper-translator` sub-agent, on a smaller model, translates
+  what has no translation yet: findings, what waits for review, life stories, captions and occupations. What was
+  written is kept, and is what the research goes on with. Texts about people who may be living are not sent.
+  To have it done between rounds, ask Claude: *translate what is missing on the site*.
 - **A finding to check**: when you call it wrong, it is marked as wrong on the person's page, and later rounds are told.
 - **A new website**: one you say no to is not opened again.
 - **Changes to the plan**, and **questions only you can answer**: what the family knows, has at home or must decide, or something to pay for.

@@ -5,6 +5,7 @@ import { createCatalog } from './catalog.mjs';
 import { openDb } from '../core/db.mjs';
 import { dbVfs } from '../core/vfs.mjs';
 import { treeJson } from '../core/materialize.mjs';
+import { treeTranslations } from '../core/research/translate.mjs';
 import { datePhoto } from './dating/rules.mjs';
 import { revert, tagView } from '../core/revert.mjs';
 import { placesJson as buildPlacesJson } from '../core/places.mjs';
@@ -416,5 +417,17 @@ export function createService(dbFile) {
     return places;
   }
 
-  return { catalog, db, vfs, tree: () => treeJson(db), treeObject, placesJson, dating, overlay, faceBox, confirmedFaces, photoList, photoDetail, addTag, updateTag, answerFace, takeBackAnswer, measureNames, likelyNames, deleteTag, setDate, clearDate, decideDates, storeRun, analyze, ctxFor, invalidate, faces };
+  // data/texts-<language>.json: the translations of what is written in the tree, kept until one is added or the tree changes
+  const texts = new Map();
+  function textsJson(language) {
+    const n = db.raw.prepare('SELECT COUNT(*) n, MAX(at) at FROM translations WHERE language = ?').get(language), stamp = `${treeJson(db).etag}:${n.n}:${n.at}`;
+    if (texts.get(language)?.stamp !== stamp) {
+      const body = Buffer.from(JSON.stringify(n.n ? treeTranslations(db, treeObject(), language) : {}), 'utf8');
+      if (!n.n) return { body, etag: 'none' };
+      texts.set(language, { stamp, body, etag: crypto.createHash('sha256').update(body).digest('hex').slice(0, 32) });
+    }
+    return texts.get(language);
+  }
+
+  return { catalog, db, vfs, tree: () => treeJson(db), treeObject, placesJson, texts: textsJson, dating, overlay, faceBox, confirmedFaces, photoList, photoDetail, addTag, updateTag, answerFace, takeBackAnswer, measureNames, likelyNames, deleteTag, setDate, clearDate, decideDates, storeRun, analyze, ctxFor, invalidate, faces };
 }

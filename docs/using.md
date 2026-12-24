@@ -36,7 +36,7 @@ pinch or scroll to move and zoom; the keyboard works too. In the full tree, poin
 Then photos, family, life events and memories. What the research found is folded at the end, with its sources. Printing, the family book, the
 poster and adding a relative are under **More**.
 
-**English or Danish**: `site.locale` sets the site's language (`da` for Danish). Anyone can switch for themselves at the foot of
+**English or Danish**: `site.locale` sets the site's language (`da` for Danish). Anyone can switch for themselves (it is kept on their account, and their e-mails follow it) at the foot of
 any page. The sign-in page, the weekly e-mail and the calendar come in Danish too.
 
 **Light or dark**: in the menu under your initials.

@@ -18,6 +18,7 @@ import { refreshOpinions } from '../core/research/opinion.mjs';
 import { queueViews } from '../core/research/queue.mjs';
 import { unasked } from '../core/research/review.mjs';
 import { translator, mapProposal, mapFinding, mapLead } from '../core/research/translate.mjs';
+import { languageCode } from '../core/languages.mjs';
 import { familyLine } from '../site/js/family-line.js';
 import { may } from './auth.mjs';
 
@@ -67,8 +68,8 @@ export function createReviewApi({ svc, json, readJson, researchApi }) {
       const { views, cards, card } = queueViews(db, { vfs: svc.vfs, ...tr, proposals: r.proposals });
       const leads = [...new Set([...r.proposals.map((p) => p.payload?.lead).filter(Boolean), ...r.help.map((l) => l.id)])].map((id) => S.getLead(db, id)).filter(Boolean);
       leads.forEach((l) => (l.people || []).forEach(card));
-      // in the research's language, where it was written in another one before
-      const say = translator(db);
+      // in the reader's language, where there is a translation
+      const say = translator(db, languageCode(query.get('lang')) || 'en');
       for (const v of Object.values(views)) v.finding = mapFinding(v.finding, say);
       return json(res, 200, {
         proposals: r.proposals.map((p) => mapProposal(p, say)), queue: { views, cards },

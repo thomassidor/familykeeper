@@ -5,7 +5,7 @@
 // who is kept to one family line gets only that. The items and their answers are the needs-you queue's
 // (admin-research-queue.js); how the research runs, and starting the AI on photos, are Admin's.
 import { html, t, th } from '../util.js';
-import { N_, tn } from '../i18n.js';
+import { N_, tn, language } from '../i18n.js';
 import { api, may, helps, whoAmI, isAdmin } from '../api.js';
 import * as D from '../data.js';
 import { queueParts, bindQueue, keepTyped, answering } from './admin-research-queue.js';
@@ -77,7 +77,7 @@ export async function renderReview(app, params, arg) {
   const dates = wants && photos() ? Promise.all([import('./admin-dating.js'), api(`/api/admin/photos${line ? `?line=${encodeURIComponent(line)}` : ''}`)]) : null;
   dates?.catch(() => {});   // told below, where it is waited for
   let data, all;
-  try { [data, all] = await Promise.all([findings() ? api(`/api/review${line ? `?line=${encodeURIComponent(line)}` : ''}`) : null, helps() ? api('/api/checks') : null]); } finally { clearTimeout(slow); }
+  try { [data, all] = await Promise.all([findings() ? api(`/api/review?lang=${language()}${line ? `&line=${encodeURIComponent(line)}` : ''}`) : null, helps() ? api('/api/checks') : null]); } finally { clearTimeout(slow); }
   if (location.hash !== here) return;   // another page was opened meanwhile
   const inLine = keptTo('tree') || line, family = inLine ? familyLine(D.treeDoc(), inLine) : null;
   const checks = (all?.items || []).filter((x) => !family || family.has(x.person));

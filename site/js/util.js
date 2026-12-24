@@ -1,5 +1,5 @@
 // Small shared helpers: escaping, text normalisation, dates.
-import { t, N_, language, dateLocale } from './i18n.js';
+import { t, N_, language, dateLocale, placeWords } from './i18n.js';
 
 export { t, tn } from './i18n.js';
 
@@ -47,6 +47,15 @@ export function once(fn) {
 export function fixMojibake(s) {
   if (!s || !dosNordic) return s;
   return String(s).replace(/¥/g, 'Ø').replace(/¢/g, 'ø');
+}
+
+/** A place as it is shown: tidied, its country in the reader's language. */
+export const placeName = (s) => (s ? placeWords(tidy(s)) : s);
+/** Under a text shown translated: what was written, folded away. Nothing when it is not translated. */
+export function asWritten(text) {
+  const list = [].concat(text ?? []).filter((x) => typeof x === 'string' && x.trim());
+  if (!list.length) return '';
+  return html`<details class="as-written"><summary>${t('Translated. Show what was written')}</summary>${list.flatMap((x) => x.split(/\n{2,}/)).map((x) => html`<p lang="und">${x}</p>`)}</details>`;
 }
 
 /** Title-case words that are written in ALL CAPS (GEDCOM convention for surnames/places). */

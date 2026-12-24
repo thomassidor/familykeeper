@@ -2,18 +2,18 @@
   "pack": "world",
   "title": "World history",
   "events": [
-    { "from": 1789, "to": 1799, "title": "French Revolution" },
-    { "from": 1803, "to": 1815, "title": "Napoleonic Wars" },
-    { "from": 1848, "title": "Revolutions of 1848", "text": "Uprisings across Europe; serfdom ends in much of central Europe." },
-    { "from": 1861, "to": 1865, "title": "American Civil War" },
-    { "from": 1880, "to": 1914, "title": "Mass emigration to the Americas", "text": "Tens of millions leave Europe, most of them for the United States." },
-    { "from": 1914, "to": 1918, "title": "First World War" },
-    { "from": 1918, "to": 1920, "title": "Influenza pandemic" },
-    { "from": 1929, "to": 1939, "title": "The Great Depression" },
-    { "from": 1939, "to": 1945, "title": "Second World War" },
-    { "from": 1947, "to": 1991, "title": "The Cold War" },
-    { "from": 1969, "title": "First people on the Moon" },
-    { "from": 1989, "title": "Fall of the Berlin Wall" },
-    { "from": 2020, "to": 2022, "title": "COVID-19 pandemic" }
+    { "from": 1789, "to": 1799, "title": "French Revolution", "da": { "title": "Den Franske Revolution" } },
+    { "from": 1803, "to": 1815, "title": "Napoleonic Wars", "da": { "title": "Napoleonskrigene" } },
+    { "from": 1848, "title": "Revolutions of 1848", "text": "Uprisings across Europe; serfdom ends in much of central Europe.", "da": { "title": "Revolutionerne i 1848", "text": "Oprør i hele Europa; livegenskabet ophører i store dele af Centraleuropa." } },
+    { "from": 1861, "to": 1865, "title": "American Civil War", "da": { "title": "Den amerikanske borgerkrig" } },
+    { "from": 1880, "to": 1914, "title": "Mass emigration to the Americas", "text": "Tens of millions leave Europe, most of them for the United States.", "da": { "title": "Masseudvandring til Amerika", "text": "Millioner forlader Europa, de fleste for at rejse til USA." } },
+    { "from": 1914, "to": 1918, "title": "First World War", "da": { "title": "1. verdenskrig" } },
+    { "from": 1918, "to": 1920, "title": "Influenza pandemic", "da": { "title": "Den spanske syge" } },
+    { "from": 1929, "to": 1939, "title": "The Great Depression", "da": { "title": "Den store depression" } },
+    { "from": 1939, "to": 1945, "title": "Second World War", "da": { "title": "2. verdenskrig" } },
+    { "from": 1947, "to": 1991, "title": "The Cold War", "da": { "title": "Den kolde krig" } },
+    { "from": 1969, "title": "First people on the Moon", "da": { "title": "De første mennesker på Månen" } },
+    { "from": 1989, "title": "Fall of the Berlin Wall", "da": { "title": "Berlinmurens fald" } },
+    { "from": 2020, "to": 2022, "title": "COVID-19 pandemic", "da": { "title": "Coronapandemien" } }
   ]
 }
