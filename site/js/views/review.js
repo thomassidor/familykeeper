@@ -42,17 +42,53 @@ function head(page, line, about, counts = []) {
 }
 const LABEL = { '': N_('Correct the tree'), people: N_('The same person?'), tree: N_('Mistakes in the tree?'), questions: N_('Questions for you'), help: N_('Can you help?'), records: N_('Look at a record') };
 
+/** On a phone the tabs scroll sideways: the open one in sight. */
+function showTab(app) {
+  const now = app.querySelector('.rv-tabs [aria-current]'), bar = now?.parentElement;
+  if (bar && now.offsetLeft + now.offsetWidth > bar.clientWidth) bar.scrollLeft = now.offsetLeft - bar.offsetLeft - 24;
+}
+
+/**
+ * What stands on the page while a tab loads: the heading and the tabs, with the one that was chosen marked. The photo
+ * dates fill the window and the lists do not, so between those the list that was there goes at once.
+ */
+function waiting(app, page, line) {
+  const nav = app.querySelector('.rv-tabs'), was = nav?.querySelector('[aria-current]')?.getAttribute('href');
+  if (was === address(page, line)) return null;   // the same list again, after an answer
+  const load = html`<div class="loading" role="status"><span class="spinner" aria-hidden="true"></span> ${t('Loading…')}</div>`;
+  if (!nav) { app.innerHTML = String(load); return null; }
+  for (const a of nav.children) { if (a.getAttribute('href').split('?')[0] === address(page)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+  const top = app.querySelector('.rv-top'), wide = page === 'photos';
+  const clear = () => {
+    const box = document.createElement('section');
+    box.className = wide ? 'adm adm-dating' : 'adm rs rv';
+    box.innerHTML = String(html`<header class="adm-head"></header>${load}`);
+    box.firstElementChild.append(top, nav);
+    app.replaceChildren(box);
+    showTab(app);
+  };
+  if (wide || app.querySelector('.adm-dating')) { clear(); return null; }
+  return setTimeout(clear, 150);   // no flash for a quick load
+}
+
 export async function renderReview(app, params, arg) {
-  const line = params.get('line') || '', wants = arg === 'photos' || !(findings() || helps());
-  const [data, all] = await Promise.all([findings() ? api(`/api/review${line ? `?line=${encodeURIComponent(line)}` : ''}`) : null, helps() ? api('/api/checks') : null]);
+  const line = params.get('line') || '', wants = arg === 'photos' || !(findings() || helps()), here = location.hash;
+  const slow = waiting(app, wants && photos() ? 'photos' : PAGES.some(([, id]) => id === arg) ? arg : '', line);
+  const dates = wants && photos() ? Promise.all([import('./admin-dating.js'), api(`/api/admin/photos${line ? `?line=${encodeURIComponent(line)}` : ''}`)]) : null;
+  dates?.catch(() => {});   // told below, where it is waited for
+  let data, all;
+  try { [data, all] = await Promise.all([findings() ? api(`/api/review${line ? `?line=${encodeURIComponent(line)}` : ''}`) : null, helps() ? api('/api/checks') : null]); } finally { clearTimeout(slow); }
+  if (location.hash !== here) return;   // another page was opened meanwhile
   const inLine = keptTo('tree') || line, family = inLine ? familyLine(D.treeDoc(), inLine) : null;
   const checks = (all?.items || []).filter((x) => !family || family.has(x.person));
   const parts = (only) => queueParts({ plan: { areas: [{ id: '', title: '', leads: data.leads }] }, groups: [], orchestrator: { proposals: data.proposals }, queue: data.queue, help: data.help }, { review: true, only });
   const counts = [...(data ? parts(null).todo : []), ...(checks.length ? [['checks', LABEL.tree, checks.length]] : [])];
   if (wants && photos()) {
-    const { renderPhotoDates } = await import('./admin-dating.js');
-    await renderPhotoDates(app, params, { line, head: head('photos', line, t('When a photo was probably taken. Approve a date that looks right, or open the photo to see why and set another.'), counts) });
+    const [{ renderPhotoDates }, list] = await dates;
+    if (location.hash !== here) return;
+    await renderPhotoDates(app, params, { line, list, head: head('photos', line, t('When a photo was probably taken. Approve a date that looks right, or open the photo to see why and set another.'), counts) });
     bindLineFilter(app, (id) => address('photos', id));
+    showTab(app);
     return;
   }
   // the plain address opens the first tab with something in it
@@ -66,9 +102,7 @@ export async function renderReview(app, params, arg) {
     ${may('research') && kind !== 'checks' ? html`<p class="muted small rv-more"><a href="#/admin/research/queue">${t('Changes to the plan are on Research runs')}</a></p>` : ''}
   </section>`);
   restore();
-  // on a phone the tabs scroll sideways: the open one in sight
-  const now = app.querySelector('.rv-tabs [aria-current]'), bar = now?.parentElement;
-  if (bar && now.offsetLeft + now.offsetWidth > bar.clientWidth) bar.scrollLeft = now.offsetLeft - bar.offsetLeft - 24;
+  showTab(app);
   if (kind === 'checks') {
     bindTreeChecks(app.querySelector('.rv-checks'), checks, (n) => { const el = app.querySelector('.rv-tabs [aria-current] .pt-n'); if (el) el.textContent = n || ''; refreshInbox(true); });
     bindLineFilter(app, (id) => address(page, id));

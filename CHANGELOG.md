@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.25.0 (2026-12-24)
+
+- **Divide the timeline yourself**: drag the line between the photos and the events (or move it with the arrow keys). The browser remembers it; a double click puts it back.
+- The slider for the year on the timeline is there again.
+- *To review* answers at once when another tab is chosen. Before, the old list stood there, out of place, until the photo dates had been fetched.
+- Lists and cards are as wide as the heading above them.
+
 ## 0.24.1 (2026-12-24)
 
 - The planner is told what form a correction to the tree has, can give several for one note, and may send again what only had the wrong form. Its corrections were set

@@ -680,4 +680,6 @@ export default {
   'The file (SVG) is sharp at any size, so a print shop can print it as large as you like.': 'Filen (SVG) er skarp i enhver størrelse, så et trykkeri kan trykke den så stor, du vil.',
   'you': 'dig',
   'Change person': 'Skift person',
+  'The line between photos and events': 'Linjen mellem billeder og begivenheder',
+  'Drag to give the photos or the events more room. Double-click puts it back.': 'Træk for at give billederne eller begivenhederne mere plads. Dobbeltklik sætter den tilbage.',
 };

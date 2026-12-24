@@ -202,7 +202,8 @@ The e-mail needs a mail account, which an admin sets once: [deploying.md](deploy
 
 The tree, the book and the poster open on you; the button with a name, or **Change person**, changes who they are about.
 **Direct line only**, on the timeline, the map and the image cloud, shows you with your ancestors and descendants, or anybody else you choose
-beside it. On the timeline, crowded years have more photos than there is room for: the button at the top of them moves up to the rest.
+beside it. On the timeline, crowded years have more photos than there is room for: the button at the top of them moves up to the rest. Drag the line between the photos and
+the events to give either more room.
 
 ## Keeping the tree right
 
