@@ -14,7 +14,7 @@
 //   family           never: a partner, a marriage, a parent or a child (merges are not tree-fix changes at all)
 //   living           never: the person is not recorded as dead
 //   replaces         never: the tree has another value. Only an empty field, or the same date made more
-//                    precise (1861 or about 1861 -> 1861-07-13), can be certain
+//                    precise (1861 or about 1861 -> 1861-02-06), can be certain
 //   no-record, one-record   two independent records must say it. Findings about the same event (a scan and an
 //                    index of one baptism, a census year) are one record, and so are two of which one cites the
 //                    page the other rests on (the first source a finding names is its record). Other people's
@@ -90,7 +90,7 @@ const inWords = (s, re) => { const m = re.exec(String(s || '')); return m && !KI
 
 /**
  * What finding `f` says about a field of person `id`: its proposed value, its event, and what its title or date
- * says in words ("1901 census: …, born 13 July 1861"). One about a relative speaks of that relative.
+ * says in words ("1901 census: …, born 6 February 1861"). One about a relative speaks of that relative.
  */
 function says(f, field, id) {
   const out = [], add = (x) => { const v = DATES.has(field) ? dateValue(x) : String(x ?? '').trim(); if (v) out.push(v); };
