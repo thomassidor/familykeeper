@@ -78,7 +78,7 @@ says about them. You write one research group: `<group>.json`, which the site re
 - `eventType`: `birth`, `baptism`, `confirmation`, `marriage`, `death`, `burial`, `census`, `residence`, `occupation`, `emigration`, `immigration`,
   `naturalization`, `military`, `religion` or `other`.
 - `facts`: every occupation and home a record gives, for everyone in it who is in the tree. The *Work and homes* lists are made from them.
-  `person` is whom the fact is about. A former occupation has `"former": true`; a span of time has `from` and `to` instead of `date`.
+  `person` is the id of whom the fact is about, not their name. A former occupation has `"former": true`; a span of time has `from` and `to` instead of `date`.
   A place of birth or burial is not a home.
 - Finding ids stay the same when you extend a group's earlier results.
 - Two more lists are optional: `context` (`title`, `text`, `appliesTo`: person ids, `sources`), background such as why people left a region; and `places`

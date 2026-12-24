@@ -8,6 +8,7 @@ import { dbVfs } from '../vfs.mjs';
 import { mediaStore } from '../media-store.mjs';
 import { fetchForTask, renderForTask, claimForBrowser, reportRefusal, imageAddress, htmlToText, scriptDataText, titleOf, storeImage, storeWholePage, ToolError, utc, AFTER_BLOCK } from './fetcher.mjs';
 import { policy, personBlocked, agentModel } from './policy.mjs';
+import { factPeople } from './fact-person.mjs';
 import * as O from './orchestrator.mjs';
 import * as S from './store.mjs';
 import { memoriesFor } from '../memories.mjs';
@@ -402,6 +403,14 @@ export const researcherTools = [
       }
       if (unfetched.length) finding.unverifiedSources = unfetched;
       const notes = [];
+      // a job or a home belongs to somebody by their id; a name that can only be one person's is turned into it
+      const nobody = [];
+      for (const x of Array.isArray(finding.facts) ? finding.facts : []) {
+        if (!x?.person || tr.people[x.person]) continue;
+        const ids = factPeople(tr, person, finding, x);
+        if (ids.length === 1) { x.name ||= String(x.person); x.person = ids[0]; } else if (!ids.length) nobody.push(String(x.person));
+      }
+      if (nobody.length) notes.push(`the jobs and homes of ${[...new Set(nobody)].join(', ')} go on nobody's page: if they are in the tree, record it again with replaces and their id as the fact's "person"; if they are not, leave it`);
       // the rest of it is on a page, but not the name: told now, as only the researcher knows whose entry it is
       if (lacks.includes('name') && !a.entry && !finding.sources.some((s) => s.shown)) {
         const who = [...new Set([person.name?.full || person_id, subjectOf(finding, person, tr)?.name?.full].filter(Boolean))].join(' or ');

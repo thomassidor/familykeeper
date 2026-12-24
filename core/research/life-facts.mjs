@@ -7,7 +7,7 @@
 //       { type: 'occupation', person, name, title, original?, former?, place?, date | from/to }
 //       { type: 'residence',  person, name, place, address?, date | from/to }
 //     `person` may be someone other than the person the finding is filed under (a parent named
-//     in a child's baptism), so facts are collected across all findings.
+//     in a child's baptism), so facts are collected across all findings. A name instead of an id: fact-person.mjs.
 //
 // Output, on every person who has any (sorted by first year, undated last):
 //   p.occupations = [{ title, originals[], places[], former, from, to, years[], confidence, sources[], privateDetails? }]
@@ -17,6 +17,7 @@
 
 import { primarySystemOf } from '../tree-shape.mjs';
 import { fold, PARISH_RE, PLACE_WORDS_RE } from '../text.mjs';
+import { factPeople } from './fact-person.mjs';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
 const yearOf = (d) => {
@@ -42,7 +43,7 @@ const tidyPlace = (s) => {
     ? t.toLowerCase().replace(/(^|[\s,(/-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()) : t;
 };
 
-export function buildLifeFacts(tree, { alias = (id) => id, warnings = [] } = {}) {
+export function buildLifeFacts(tree, { alias = (id) => id } = {}) {
   const obs = new Map();   // person id -> [{kind, ...}]
   const add = (id, o) => { if (!tree.people[id]) return false; (obs.get(id) || obs.set(id, []).get(id)).push(o); return true; };
   for (const p of Object.values(tree.people)) { delete p.occupations; delete p.residences; }
@@ -73,8 +74,8 @@ export function buildLifeFacts(tree, { alias = (id) => id, warnings = [] } = {})
     for (const f of arr(p.research?.findings)) {
       for (const x of arr(f.facts)) {
         if (!x || !['occupation', 'residence'].includes(x.type)) continue;
-        const id = x.person ? alias(x.person) : null;
-        if (!id) { unlinked++; continue; }
+        const ids = factPeople(tree, p, f, x, { alias });
+        if (!ids.length) { unlinked++; continue; }   // somebody who is not in the tree, or no telling who
         const d = x.date || (x.from || x.to ? null : f.date);
         const from = yearOf(x.from) ?? yearOf(d), to = yearOf(x.to) ?? (x.from ? null : yearOf(d));
         const src = {
@@ -83,11 +84,12 @@ export function buildLifeFacts(tree, { alias = (id) => id, warnings = [] } = {})
         };
         const years = [...new Set([from, to].filter(Number.isInteger))];
         const base = { from, to, years, src, privateDetails: !!(x.privateDetails || f.privateDetails) };
-        const ok = x.type === 'occupation'
-          ? x.title && add(id, { ...base, kind: 'occupation', title: x.title, original: x.original, former: !!x.former, places: x.place ? [x.place] : [] })
-          : x.place && add(id, { ...base, kind: 'residence', place: x.place, addresses: x.address ? [x.address] : [] });
-        if (ok) facts++;
-        else if (!tree.people[id]) warnings.push(`facts in ${f.id}: unknown person ${x.person}`);
+        for (const id of ids) {
+          const ok = x.type === 'occupation'
+            ? x.title && add(id, { ...base, kind: 'occupation', title: x.title, original: x.original, former: !!x.former, places: x.place ? [x.place] : [] })
+            : x.place && add(id, { ...base, kind: 'residence', place: x.place, addresses: x.address ? [x.address] : [] });
+          if (ok) facts++;
+        }
       }
     }
   }
