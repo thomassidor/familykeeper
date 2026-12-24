@@ -76,7 +76,7 @@ function eventRow(ev, birth, { who = null, family = false, label: forced = null 
   if (forced) label = forced;
   const what = [];
   if (ev.value && !['birth', 'death'].includes(type)) {
-    // a value that starts with the label ("Baptised 29 March 1937 in …") does not repeat it
+    // a value that starts with the label ("Baptised 5 May 1905 in …") does not repeat it
     let v = tidy(String(ev.value));
     const lead = v.slice(0, label.length);
     if (lead.toLowerCase() === label.toLowerCase() && /^[\s,:.–-]/.test(v.slice(label.length) || ' ')) v = v.slice(label.length).replace(/^[\s,:.–-]+/, '');

@@ -55,7 +55,7 @@ tie-breaker.
    square prints; colour with a faded or orange cast; modern digital) with the period it suggests.
 7. **The setting**: clothes, hairstyles, uniforms, glasses, furniture, cars, buildings, the season,
    and anything datable in the background, with the period it suggests. Name the specific clue
-   ("a Fiat Stilo, made from 2001", "1950s cat-eye glasses") rather than a general impression.
+   ("a Ford Model T, made from 1908", "a 1920s cloche hat") rather than a general impression.
 8. **The kind of photo and the occasion**: portrait, couple, family group (parents with their
    children), other group, or no people; and a wedding, christening, confirmation, school, military
    service, funeral or holiday when that is visible.

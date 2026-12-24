@@ -31,7 +31,7 @@ test('a life in a few sentences', async () => {
     // a birth only a record shows, and a grandparent's death that is not theirs
     const p = { id: 'X', sex: 'F', name: { full: 'Test' }, events: [{ type: 'occupation', value: 'Weaver' }], research: { findings: [
       { kind: 'event', eventType: 'baptism', confidence: 'confirmed', date: { iso: '1905-06-01' }, place: 'Hill, Westshire' },
-      { kind: 'event', eventType: 'death', confidence: 'confirmed', date: { iso: '1875-01-03' }, relative: { name: 'Old Tom', death: '1875-01-03' } }] } };
+      { kind: 'event', eventType: 'death', confidence: 'confirmed', date: { iso: '1875-05-05' }, relative: { name: 'Old Tom', death: '1875-05-05' } }] } };
     assert.deepEqual(lifeBrief(p), ['Baptised 1 June 1905 in Hill, Westshire.', 'Worked as weaver.']);
     assert.deepEqual(lifeBrief({ id: 'Y', events: [] }), []);
     assert.deepEqual(lifeBrief({ id: 'Z', redacted: true }), []);
