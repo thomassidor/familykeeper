@@ -103,6 +103,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
   const areaById = Object.fromEntries(areas.map((a) => [a.id, a]));
   const leads = areas.flatMap((a) => arr(a.leads).map((l) => ({ ...l, area: a })));
   const leadById = Object.fromEntries(leads.map((l) => [l.id, l]));
+  const byId = new Map(arr(o.proposals).map((p) => [p.id, p]));
   const groupById = Object.fromEntries(arr(groups).map((g) => [g.group, g]));
   const sourceById = Object.fromEntries(arr(o.sources).map((s) => [s.id, s]));
   const nameOf = (id) => cards[id]?.name || id || '';
@@ -173,6 +174,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
     'no-reading': () => t('No second reader has read the picture.'),
     'no-image': () => t('No picture of the record is kept, so no second reader can check it.'),
     'page-lacks': (c) => { const what = c.what.filter((k) => MISSING[k]).map((k) => t(MISSING[k])); return what.length ? t('The web page does not show {what}.', { what: and(what) }) : t('The web page does not show what the finding says.'); },
+    'copy-only': (c) => (c.planned ? t('It rests on a typed copy of the record. Nobody has seen the original yet; the research has it in its plan.') : t('It rests on a typed copy of the record. Nobody has seen the original.')),
     'not-opened': () => t('The research did not open every page it names here, so check the link.'),
     'trees-only': () => t('It rests only on other people’s family trees, not on a record.'),
     conflict: () => t('Another finding about the same person says something else.'),
@@ -398,14 +400,22 @@ export function queueParts(data, { review = false, only = null } = {}) {
       ${answers(button('lead-done', l.id, t('Done, carry on'), t('A later round looks into it again and reads what you wrote.'), true), button('lead-drop', l.id, t('Drop it'), t('No later round looks into it. The tree does not change.')))}` });
 
   // ---------- the list ----------
+  /** The other proposals about the same thing, inside the fullest one: each with its own answers, for when it is the right one after all. */
+  const alsoProposed = (p) => {
+    const others = arr(views[p.id]?.repeats).map((id) => byId.get(id)).filter(Boolean);
+    return others.length ? html`<details class="q-notes q-repeats"><summary>${tn(others.length, 'Proposed once more, with something else in it', 'Proposed {n} times more, with something else in it')}</summary>
+      <p class="muted small">${t('This one says the most. If you approve it, the others leave the list, unless they say something it does not.')}</p>
+      ${others.map((q) => { const made = treeFix(q, views[q.id]); return html`<section><h4>${made.ask} ${badge(views[q.id].certainty)}</h4>${made.body}</section>`; })}</details>` : '';
+  };
   const MAKE = { 'tree-fix': treeFix, 'same-person': samePerson, 'check-finding': checkFinding, question, 'lead-state': leadState, 'lead-order': leadOrder, 'new-lead': newLead, 'source-review': sourceReview };
   const row = (id, kind, { ask, opened = null, sub, body }, sure = '') => html`<li><details class="q-card k-${kind}" id="${id}"><summary><span class="q-ask${opened ? ' q-short' : ''}">${ask}</span>${opened ? html`<span class="q-ask q-opened">${opened}</span>` : ''}${sure || sub ? html`<span class="q-sub">${sure}${sure && sub ? ' ' : ''}${sub}</span>` : ''}</summary><div class="q-body">${body}</div></details></li>`;
   const none = { people: [], finding: null, change: null };
-  const item = (p) => row(`q-p${p.id}`, p.kind, (MAKE[p.kind] || other)(p, views[p.id] || none), ['tree-fix', 'check-finding'].includes(p.kind) ? badge(views[p.id]?.certainty) : '');
+  const withRepeats = (p, made) => (arr(views[p.id]?.repeats).length ? { ...made, body: html`${made.body}${alsoProposed(p)}` } : made);
+  const item = (p) => row(`q-p${p.id}`, p.kind, withRepeats(p, (MAKE[p.kind] || other)(p, views[p.id] || none)), ['tree-fix', 'check-finding'].includes(p.kind) ? badge(views[p.id]?.certainty) : '');
 
   /** A tree fix that can be ticked: what changes, what the record says and how certain it is, all without opening it. */
   const tickItem = (p) => {
-    const v = views[p.id], f = v.finding, made = treeFix(p, v), c = cards[p.payload.person], im = arr(f?.images)[0];
+    const v = views[p.id], f = v.finding, made = withRepeats(p, treeFix(p, v)), c = cards[p.payload.person], im = arr(f?.images)[0];
     const checks = arr(v.certainty?.checks).filter((x) => CHECK[x.code]), against = checks.filter((x) => x.sign === '!');
     const said = against.length ? against : checks.filter((x) => x.sign === '+');
     const glance = html`<span class="q-glance">
@@ -439,7 +449,8 @@ export function queueParts(data, { review = false, only = null } = {}) {
   };
 
   const by = Object.fromEntries(ORDER.map((k) => [k, []]));
-  for (const p of arr(o.proposals)) by[p.kind === 'lead-order' ? 'lead-state' : MAKE[p.kind] ? p.kind : 'other'].push(p);
+  // one about the same thing as another stands inside that one
+  for (const p of arr(o.proposals)) if (!byId.has(views[p.id]?.repeatOf)) by[p.kind === 'lead-order' ? 'lead-state' : MAKE[p.kind] ? p.kind : 'other'].push(p);
   // a lead somebody is asked a question about is that question, not a second item
   const asked = new Set(by.question.map((p) => p.payload?.lead).filter(Boolean));
   by.human = data.help ? data.help.map((l) => ({ ...l, area: null })) : leads.filter((l) => l.state === 'needs-human' && !asked.has(l.id));

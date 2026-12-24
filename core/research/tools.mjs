@@ -410,6 +410,12 @@ export const researcherTools = [
         if (finding.confidence !== 'possible') { notes.push(`its sources are other people's trees, so its confidence is "possible", not "${finding.confidence}"`); finding.confidence = 'possible'; }
         if (finding.change) { notes.push('a correction needs a record, not a tree, so its change was left out (the conflict is kept)'); finding.proposedChange = finding.change; delete finding.change; }
       }
+      // a typed copy is not the record: at most probable, until the original was seen
+      const copy = !secondary && S.restsOnCopy(db, finding);
+      if (copy) {
+        if (finding.confidence === 'confirmed') finding.confidence = 'probable';
+        notes.push(`it rests on a typed copy, not on the record itself, so it is at most "probable". If an archive you may use shows the original, open it now, keep it with fetch_image and record the finding again with replaces and id ${id}, citing both; if not, go on: the site plans that look itself`);
+      }
       // a relative who may be living: the finding is marked as having private details
       const pol = policy(db);
       const rel = finding.relative || {};
@@ -420,7 +426,7 @@ export const researcherTools = [
       const relLiving = (relPerson && personBlocked(pol, relPerson, tr)) || (!rel.death && relBorn && relBorn >= pol.livingCutoffYear && !(relPerson && pol.exceptions.some((e) => e.person === relPerson.id)));
       if (relLiving && !finding.privateDetails) { finding.privateDetails = true; notes.push('it names a relative who may be living, so it is marked privateDetails; write nothing about their present-day life'); }
       // nothing can read a record a second time when no image of it is kept
-      if (!images.length && !secondary && ['event', 'fact', 'relative'].includes(a.kind) && a.confidence !== 'possible') notes.push('it keeps no image, so nobody can read the record a second time. If the page shows a scan, keep it with fetch_image (view "none" when you have read it already) and record the finding again with replaces and images; if there is only text, leave it');
+      if (!images.length && !secondary && !copy && ['event', 'fact', 'relative'].includes(a.kind) && a.confidence !== 'possible') notes.push('it keeps no image, so nobody can read the record a second time. If the page shows a scan, keep it with fetch_image (view "none" when you have read it already) and record the finding again with replaces and images; if there is only text, leave it');
       if (old) restage(db, old.id, { person: person_id, finding });
       else stage(db, t.id, 'finding', { person: person_id, finding });
       return { text: `${old ? 'Corrected' : 'Recorded'} ${id}.${notes.length ? ` Note: ${notes.join('; ')}.` : ''}${unfetched.length ? ` WARNING: not fetched in this task, so flagged for the owner: ${unfetched.join(', ')}. Cite pages you opened with fetch_page or fetch_image.` : ''}` };

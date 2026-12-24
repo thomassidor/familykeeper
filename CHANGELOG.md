@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.28.0 (2026-12-24)
+
+- **A person proposed twice is one item on *To review***. An exact date now takes the place of "about 1868" or just 1868. What still differs is shown together: the proposal that says the most, with the others inside it. Approving it takes the others off the list, unless they say something it does not. Two different claims (another occupation, dates that cannot both be right) stay two items.
+- **A finding that rests only on a typed copy says so.** A transcribed census or an index can be misread, so such a finding is a strong match at most, also when it was recorded as certain.
+- **The look at the original is planned by itself**, ahead of side searches, for corrections that wait on a typed copy. A lead that asks for it already is moved up instead. It leaves the plan when the corrections are turned down.
+- Researchers no longer write which of two proposals to approve. Source packs can say which pages are typed copies (`transcription`).
+
 ## 0.27.2 (2026-12-24)
 
 - What is to be translated about someone with many findings is given out in several portions. Before, it came as one, too big for the sub-agent to receive.

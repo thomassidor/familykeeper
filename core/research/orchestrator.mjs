@@ -32,7 +32,7 @@ import { runCanary, requestUse, requestsBack, requestHistory, utc } from './fetc
 import * as S from './store.mjs';
 import { daySpend } from './usage.mjs';
 import { isAgentActor } from './agents.mjs';
-import { afterRound, crossChecked } from './crosscheck.mjs';
+import { afterRound, answerRepeats, crossChecked } from './crosscheck.mjs';
 import { refreshOpinions } from './opinion.mjs';
 import { queueViews } from './queue.mjs';
 import { pagesFor, pageLine, surnamesFor } from './pages.mjs';
@@ -338,6 +338,9 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
    (one identifying detail missing), \`possible\` (a lead worth following). Other people's trees and
    compilations (member trees, aggregated profiles) are leads, not records: a finding resting only on them
    is at most \`possible\` and proposes no correction; find the record they rest on.
+   A typed copy or an index (a transcribed census, a search result) is not the record either: whoever typed it can
+   have misread it. Open the scan it was made from when an archive you may use shows it, keep it with fetch_image,
+   and cite both. A finding resting only on a copy is at most \`probable\`; the site plans a look at the original.
 4. Same-name traps: say which details tie a record to our person. Report conflicts with the tree in
    \`conflictsWith\`; never "correct" by preference. Corrections are decided by the owner. With a conflict,
    put the correction the record supports in \`change\`, so the owner can approve it in one step:
@@ -350,6 +353,8 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
    least \`probable\` that they belong there, offer them in its \`change\` (no conflict is needed):
    \`{ relative: { as: "parent", person: {given, surname, sex, birthDate, birthPlace, deathDate, deathPlace} } }\`,
    where \`as\` is what they are to the person (parent or child) and \`person\` may be an id in the tree instead.
+   When a correction or a relative waits for the owner already, record what you found all the same, with everything
+   you know now: the site keeps the fuller one. Do not write in a note which of them to approve.
    One relative in each finding. For a child, give \`family: "new"\` when the other parent is not in the tree.
 5. Save every image that belongs to a finding (record page, gravestone, newspaper, photo, map) with
    fetch_image, and crop the relevant entry of a large page (\`crop\`): the whole page is kept beside it, so the
@@ -746,6 +751,7 @@ export function decide(db, proposalId, approve, { by = 'admin', note = null, cha
       throw e;
     }
     settleNotes(db, { by });
+    answerRepeats(db, proposalId);
     if (applied.relative && p.payload.finding) relativeInTree(db, p.payload.finding, applied.relative, by);
     return { ...S.getProposal(db, proposalId), applied };
   }

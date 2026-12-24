@@ -13,7 +13,8 @@
 // The rules, each kept on the item (payload.crosscheck.rule) with what it rests on:
 //   state-already   a lead-state whose lead has that state
 //   tree-has-it     a tree-fix whose whole change the tree has
-//   like-item       a tree-fix that a newer one for the same person says too, with as much or more about them
+//   like-item       a tree-fix that a newer one for the same person says too, with as much or more about them (a
+//                   date made more exact counts: "about 1868", then 1868-08-28); or one like the one just approved
 //   (and a same-person whose two are one person by now, or were said to be two on Admin → Duplicates)
 //   finding-gone    a check-finding whose finding is no longer stored
 //   reading-agrees  a check-finding whose finding a second reading of its image backs up
@@ -36,6 +37,8 @@ import * as O from './orchestrator.mjs';
 import { dismissedPairs, pairKey } from '../merge-people.mjs';
 import { settleNotes } from './tree-notes.mjs';
 import { compareReading, subjectOf, norm } from './review.mjs';
+import { finer, datesApart } from './opinion.mjs';
+import { planOriginals } from './originals.mjs';
 
 const ACTOR = 'crosscheck';
 const now = () => new Date().toISOString();
@@ -74,20 +77,82 @@ const comparable = (change, view) => {
 };
 
 const SURE = ['possible', 'probable', 'confirmed'];
+const DATE = new Set(['birthDate', 'deathDate', 'date']);
+/** Has `all` every value of `part`, or the same date made more exact? */
+const has = (all, part) => Object.entries(part || {}).every(([k, v]) => String(all?.[k] ?? '') === String(v ?? '') || (DATE.has(k) && Boolean(v) && finer(v, all?.[k])));
+/** Is b the person a is, with as much about them? The names may be spelt a little differently; everything else has to be there. */
+function samePersonIn(a, b) {
+  if (typeof a === 'string' || typeof b === 'string' || !a || !b) return a === b;
+  const { given, surname, about, ...facts } = a;
+  return sameName(a, b) && has(b, facts);
+}
 /** Does tree fix q say all that p does, about the same person, and no less surely? (The same parent, now with a birth date.) */
 export function covers(q, p) {
   const a = p.payload, b = q.payload;
   if (a.person !== b.person || SURE.indexOf(b.confidence) < SURE.indexOf(a.confidence)) return false;
-  const has = (all, part) => Object.entries(part || {}).every(([k, v]) => String(all?.[k] ?? '') === String(v ?? ''));
-  const { fields, relative, family, ...rest } = a.change;
+  const { fields, relative, family, spouse, marriage, ...rest } = a.change;
   if (JSON.stringify(rest) !== JSON.stringify(Object.fromEntries(Object.keys(rest).map((k) => [k, b.change[k]]))) || !has(b.change.fields, fields)) return false;
-  if (!relative) return Object.keys({ ...fields, ...rest }).length > 0;   // an empty one is for the owner
+  if ((spouse && !samePersonIn(spouse, b.change.spouse)) || (marriage && !(b.change.marriage && has(b.change.marriage, marriage)))) return false;
+  if (!relative) return Object.keys({ ...fields, ...rest }).length > 0 || Boolean(spouse || marriage);   // an empty one is for the owner
   const r = b.change.relative;
   if (r?.as !== relative.as || (family && family !== b.change.family)) return false;
-  if (typeof relative.person === 'string' || typeof r.person === 'string') return relative.person === r.person;
-  // the names may be spelt a little differently; everything else has to be there and the same
-  const { given, surname, about, ...facts } = relative.person;
-  return sameName(relative.person, r.person) && has(r.person, facts);
+  return samePersonIn(relative.person, r.person);
+}
+
+/** What a change says, as names: birthDate, marriage.date, relative.birthDate … */
+const partsOf = (c) => {
+  const out = Object.keys(c?.fields || {});
+  for (const [k, x] of [['marriage', c?.marriage], ['spouse', c?.spouse], ['relative', c?.relative?.person]]) if (x) out.push(k, ...(typeof x === 'object' ? Object.keys(x).filter((y) => x[y]).map((y) => `${k}.${y}`) : []));
+  return out;
+};
+
+/**
+ * Do two tree fixes say the same thing, one with more or other details than the other: the same relative, or the same
+ * detail of the same person? Not when they contradict each other: another occupation is another claim, and with two
+ * dates they may be two people (a child was often given the name of a brother or sister who had died).
+ */
+export function sameMatter(p, q) {
+  const a = p.payload, b = q.payload;
+  if (!a?.change || !b?.change || a.person !== b.person) return false;
+  const one = (x, y) => (typeof x === 'string' || typeof y === 'string' ? x === y
+    : sameName(x, y) && !['birthDate', 'deathDate'].some((k) => datesApart(x[k], y[k])));
+  const r = a.change.relative, s = b.change.relative;
+  if (r || s) return Boolean(r && s) && r.as === s.as && one(r.person, s.person);
+  if (a.change.spouse && b.change.spouse) return one(a.change.spouse, b.change.spouse);
+  if (a.change.spouse || b.change.spouse || a.change.marriage || b.change.marriage) return false;
+  const f = a.change.fields || {}, g = b.change.fields || {}, both = Object.keys(f).filter((k) => k in g);
+  return both.length > 0 && both.every((k) => String(f[k] ?? '') === String(g[k] ?? '') || (DATE.has(k) && f[k] && g[k] && !datesApart(f[k], g[k])));
+}
+
+/**
+ * The tree fixes that ask about the same thing, each set with the one that says most first (then the surest, then the
+ * newest): [[id, id, …]]. The page shows a set as one item.
+ */
+export function repeats(fixes) {
+  const rank = (p) => [partsOf(p.payload.change).length, SURE.indexOf(p.payload.confidence), p.id];
+  const best = [...fixes].filter((p) => p.payload?.change && !p.payload.applied).sort((p, q) => { const a = rank(p), b = rank(q); return b[0] - a[0] || b[1] - a[1] || b[2] - a[2]; });
+  const out = [], taken = new Set();
+  for (const p of best) {
+    if (taken.has(p.id)) continue;
+    const like = best.filter((q) => q.id !== p.id && !taken.has(q.id) && sameMatter(p, q));
+    if (!like.length) continue;
+    out.push([p, ...like].map((q) => { taken.add(q.id); return q.id; }));
+  }
+  return out;
+}
+
+/** Tree fix `id` was approved: the ones about the same thing, with nothing in them that it lacks, need no answer any more. */
+export function answerRepeats(db, id) {
+  const p = S.getProposal(db, id), mine = new Set(partsOf(p.payload.change)), done = [];
+  for (const q of S.listProposals(db, 'open').filter((x) => x.kind === 'tree-fix' && x.id !== p.id && !x.payload?.reopened && !x.payload?.crosscheck?.undone && sameMatter(p, x))) {
+    if (!partsOf(q.payload.change).every((k) => mine.has(k))) continue;
+    const like = { id: p.id, title: p.title }, reason = `#${p.id} was approved, which is about the same`;
+    S.setProposalPayload(db, q.id, { ...q.payload, crosscheck: { rule: 'like-item', at: now(), like } });
+    S.decideProposal(db, q.id, 'withdrawn', ACTOR, `Cross-check: ${reason}.`);
+    db.audit(ACTOR, 'research.crosscheck', 'proposal', q.id, { kind: q.kind, title: q.title, state: 'withdrawn', rule: 'like-item', reason });
+    done.push(q.id);
+  }
+  return done;
 }
 
 /** The leads whose state somebody decided after proposal `p` was made: by hand, or by a later proposal. */
@@ -202,7 +267,7 @@ export function crossCheck(db, { by = null, dryRun = false, roundId = null } = {
 
 /** After a round, or a step of its review: a cross-check that fails is logged and never loses the round. */
 export function afterRound(db, roundId = null) {
-  try { const r = crossCheck(db, { roundId }); settleNotes(db); return r; } catch (e) {
+  try { const r = crossCheck(db, { roundId }); settleNotes(db); planOriginals(db, { roundId }); return r; } catch (e) {
     S.logEvent(db, 'crosscheck', `The cross-check failed: ${e.message}`, { roundId });
     return { items: [] };
   }

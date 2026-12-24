@@ -16,6 +16,8 @@ import { undoneBy } from '../revert.mjs';
 import { relativeLike, sameName } from '../tree-edit.mjs';
 import { personFacts, comparePeople } from '../merge-people.mjs';
 import { isStored, readTree } from '../tree-store.mjs';
+import { getLead, restsOnCopy } from './store.mjs';
+import { repeats } from './crosscheck.mjs';
 
 const DATES = new Set(['birthDate', 'deathDate']);
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -42,7 +44,9 @@ const LEVEL = { confirmed: 'sure', probable: 'strong', possible: 'unsure' };
  * the worst first; null when no finding and no rating say anything. -: neither for nor against.
  */
 export function certaintyOf(f, x = {}, reading = null) {
-  const claimed = LEVEL[x.confidence || f?.confidence] || null;
+  // a typed copy can be misread: until somebody has seen the original it is never sure
+  const copy = Boolean(f?.copyOnly) && !reading?.agree, says0 = LEVEL[x.confidence || f?.confidence] || null;
+  const claimed = copy && says0 === 'sure' ? 'strong' : says0;
   if (!f && !claimed) return null;
   const checks = [];
   const add = (sign, code, more = {}) => checks.push({ code, sign, ...more });
@@ -58,8 +62,9 @@ export function certaintyOf(f, x = {}, reading = null) {
   const doubt = checks.length > 0;
   if (f?.secondaryOnly) add('!', 'trees-only');
   if (f?.notOpened) add('!', 'not-opened');
+  if (copy) add('!', 'copy-only', { planned: Boolean(f.originalPlanned) });
   if (partly) { if (partly === 'reading-partly') add('-', partly); } else if (agrees) add(arr(reading.compared).length ? '+' : '-', arr(reading.compared).length ? 'reading-agrees' : 'reading-silent', { what: arr(reading.compared) });
-  else if (f && !reading) add('-', arr(f.images).length ? 'no-reading' : 'no-image');
+  else if (f && !reading && !copy) add('-', arr(f.images).length ? 'no-reading' : 'no-image');
   if (fields.length) { const n = Math.min(...fields.map((o) => o.records || 0)); add(n > 1 ? '+' : n ? '-' : '!', 'records', { n }); }
   else if (arr(f?.sources).length) add('-', 'sources', { n: new Set(f.sources.map((s) => s.url || s.title)).size });
   const order = '!+-';
@@ -110,7 +115,7 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
     if (!f) return null;
     const images = arr(f.images).map((im) => ({ ...im, local: `research/${String(im?.file || '').replace(/^\.?\/?(data\/)?(research\/)?/, '')}` })).filter((im) => im.file && vfs.exists(im.local));
     return { id: f.id, title: f.title, kind: f.kind || null, eventType: f.eventType || null, date: f.date || null, place: f.place || null, description: f.description || null, quote: f.quote || null,
-      confidence: f.confidence || null, secondaryOnly: Boolean(f.secondaryOnly), notOpened: arr(f.unverifiedSources).length > 0, conflictsWith: f.conflictsWith || null,
+      confidence: f.confidence || null, secondaryOnly: Boolean(f.secondaryOnly), copyOnly: restsOnCopy(db, f), originalPlanned: ['ready', 'waiting', 'needs-human'].includes(x.original?.lead && getLead(db, x.original.lead)?.state), notOpened: arr(f.unverifiedSources).length > 0, conflictsWith: f.conflictsWith || null,
       sources: arr(f.sources).map(({ title, url, citation, repository }) => ({ title, url, citation, repository })),
       images: images.map(({ local, page, caption, kind, sourceUrl, rights }) => ({ local, ...(page && vfs.exists(`research/${page}`) ? { pageLocal: `research/${page}` } : {}), caption, kind, sourceUrl, rights })) };
   };
@@ -202,6 +207,11 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
     // stamp: it can be approved with others, and what the page showed then (decideTogether in orchestrator.mjs)
     const ready = p.kind === 'tree-fix' && plainYes(change, certainty);
     views[p.id] = { people: ids, finding, ...(certainty ? { certainty } : {}), change, ...(ready ? { stamp: stampOf(change) } : {}), ...(p.kind === 'same-person' && !applied ? { pair: pairOf(x) } : {}), ...(applied ? { changed: changedBy(p) } : {}) };
+  }
+  // several tree fixes about the same thing are one item on the page: the fullest, with the others in it
+  for (const [first, ...others] of repeats(proposals.filter((p) => p.kind === 'tree-fix' && p.state === 'open'))) {
+    views[first].repeats = others;
+    for (const id of others) { views[id].repeatOf = first; delete views[id].stamp; }
   }
   return { views, cards, card };
 }

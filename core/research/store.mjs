@@ -385,9 +385,24 @@ export function packDrift(db) {
  * "secondary": true (the whole site), or a list of patterns for its pages that are (a site with both
  * records and members' trees).
  */
-export function isSecondary(s, url = '') {
-  const v = s && KNOWN_SOURCES.find((k) => k.id === s.id)?.secondary;
+export const isSecondary = (s, url = '') => inPack(s, 'secondary', url);
+
+/** Is this page a typed copy or an index of a record, not the record itself ("transcription" in the source's pack, as "secondary")? */
+export const isTranscription = (s, url = '') => inPack(s, 'transcription', url);
+
+function inPack(s, key, url) {
+  const v = s && KNOWN_SOURCES.find((k) => k.id === s.id)?.[key];
   if (v === true) return true;
   if (!Array.isArray(v)) return false;
   return v.some((re) => { try { return new RegExp(re, 'i').test(String(url)); } catch { return false; } });
+}
+
+/** Does finding `f` rest only on typed copies: no picture of the record, and no page among its sources that is anything else? (Other people's trees do not count.) */
+export function restsOnCopy(db, f) {
+  const list = (x) => (Array.isArray(x) ? x : []);
+  if (list(f?.images).length || list(f?.pendingImages).length || !list(f?.sources).length) return false;
+  const kinds = f.sources.map((s) => {
+    try { const src = sourceForHost(db, new URL(s.url).hostname); return isSecondary(src, s.url) ? 'tree' : isTranscription(src, s.url) ? 'copy' : 'other'; } catch { return 'other'; }
+  });
+  return kinds.includes('copy') && !kinds.includes('other');
 }

@@ -244,7 +244,8 @@ Research results go in the database. These files are how they are written and re
   `familykeeper research pack <name>`. Optional per source: `howto` (notes on using the site, a
   string or a list of lines, shown in every brief that uses it) and `images` (rules
   `{"match": regex, "url": "…$1…"}` that turn a viewer address into the address of its image, for
-  `fetch_image`). Both are read from the pack each time, so a newer pack takes effect without
+  `fetch_image`), `secondary` (other people's trees) and `transcription` (typed copies and indexes of
+  records): `true` for the whole site, or a list of patterns for the addresses that are. All are read from the pack each time, so a newer pack takes effect without
   turning it on again.
 
 ## Adapters
