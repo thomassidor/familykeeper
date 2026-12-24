@@ -916,6 +916,8 @@ export default {
   'It is about the place or the time, so the page need not name anybody.': 'Det handler om stedet eller tiden, så siden behøver ikke nævne nogen.',
   'A second reading of the picture says the same.': 'En anden læsning af billedet siger det samme.',
   'The plan has one like it: “{title}”.': 'Planen har et, der ligner: “{title}”.',
+  'Another question asks the same, and its answer counts for both: “{title}”.': 'Et andet spørgsmål spørger om det samme, og svaret gælder for begge: “{title}”.',
+  'Your answer also counts for:': 'Dit svar gælder også for:',
   'One like it waits already: “{title}”.': 'Et, der ligner, venter allerede: “{title}”.',
   'It is in the plan now. It waited from before plan changes applied at once.': 'Det er med i planen nu. Det ventede, fra før ændringer af planen gjaldt med det samme.',
   'The plan was changed again later.': 'Planen er ændret igen senere.',

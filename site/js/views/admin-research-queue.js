@@ -69,6 +69,7 @@ const CLOSED = {
   'state-already': N_('The plan says this already.'), 'tree-has-it': N_('The tree says this already.'), 'finding-gone': N_('What it was about is no longer stored.'),
   'no-name-needed': N_('It is about the place or the time, so the page need not name anybody.'),
   'reading-agrees': N_('A second reading of the picture says the same.'), 'like-lead': N_('The plan has one like it: “{title}”.'), 'like-item': N_('One like it waits already: “{title}”.'),
+  'same-question': N_('Another question asks the same, and its answer counts for both: “{title}”.'),
   applied: N_('It is in the plan now. It waited from before plan changes applied at once.'), overtaken: N_('The plan was changed again later.'),
 };
 
@@ -272,7 +273,7 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
     const send = button('answer', p.id, t('Send my answer'), t('The next research round gets to read it. The tree does not change.'), !web);
     const give = theirs ? button('research', p.id, t('Let a researcher do it'), t('It becomes a lead in the plan, and a later round takes it.'), web) : '';
     const cannot = button('reject', p.id, t('I can’t help with this'), t('It leaves this list and is not asked again.'));
-    const about = html`${ONLY[x.only] ? html`<p class="muted">${t(ONLY[x.only])}</p>` : ''}${x.why ? line(t('Why it matters:'), rich(x.why)) : ''}${x.where ? line(t('Where:'), rich(x.where)) : ''}
+    const about = html`${ONLY[x.only] ? html`<p class="muted">${t(ONLY[x.only])}</p>` : ''}${x.why ? line(t('Why it matters:'), rich(x.why)) : ''}${x.where ? line(t('Where:'), rich(x.where)) : ''}${arr(x.also).map((y) => line(t('Your answer also counts for:'), plainNames(y.question)))}
         ${arr(x.steps).length ? html`<p class="q-line"><strong>${t('What to do:')}</strong></p><ol class="q-steps">${x.steps.map((s) => html`<li>${rich(s)}</li>`)}</ol>` : ''}${l ? who(l.people) : ''}`;
     const reply = html`${textBox(p.id, t('Your answer'))}
         <label class="q-text">${t('Photos, if you have any')}<input type="file" class="q-files" accept=".jpg,.jpeg,.png,.gif,.webp" multiple><small class="muted">${t('A letter, a certificate, the back of a picture: photograph it with your phone. It is used for the research, and not put on the tree.')}</small></label>`;
@@ -387,7 +388,7 @@ export function queueParts({ plan, groups, orchestrator: o, queue }) {
       ${f?.quote ? html`<q lang="und">${brief(f.quote, 170)}</q>` : f?.description ? html`<span>${brief(plainNames(f.description), 170)}</span>` : ''}
       ${said.map((x) => html`<span class="${x.sign === '!' ? 'is-against' : 'is-for'}"><b aria-hidden="true">${x.sign === '!' ? '!' : '✓'}</b> ${CHECK[x.code](x)}</span>`)}</span>`;
     return html`<li class="q-ticked"><label class="q-tick"><input type="checkbox" id="q-t${p.id}" data-id="${p.id}" data-stamp="${v.stamp}"${against.length ? '' : ' data-clear'}><span class="sr-only">${made.ask}</span></label>
-      <details class="q-card k-tree-fix" id="q-p${p.id}"><summary><span class="q-ask">${made.ask}</span>${glance}</summary><div class="q-body">${made.body}</div></details>
+      <details class="q-card k-tree-fix" id="q-p${p.id}"><summary><span class="q-ask">${made.ask}</span><span class="q-sub">${badge(v.certainty)}</span>${glance}</summary><div class="q-body">${made.body}</div></details>
       ${im ? html`<button type="button" class="finding-image q-thumb" data-full="${D.mediaUrl(im)}" data-title="${im.caption || f.title || ''}" data-caption="${String(imageCaption(im, f))}"><img src="${D.thumbUrl(im, 'md')}" alt="${t('The picture of the record')}" loading="lazy" decoding="async"></button>` : ''}</li>`;
   };
   /** The tree fixes: those to tick, the most certain first, then those that take a choice or a closer look. */

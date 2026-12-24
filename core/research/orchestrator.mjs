@@ -939,7 +939,7 @@ function ownerWords(db, lead) {
   const line = (s) => String(s).replace(/\s+/g, ' ').trim().slice(0, 1500);
   return [
     ...(lead.ownerNote ? [`- About this lead${lead.ownerNoteAt ? ` (${lead.ownerNoteAt})` : ''}: ${line(lead.ownerNote)}`] : []),
-    ...S.answeredQuestions(db).filter((a) => !isAgentActor(a.by) && inArea(a.lead)).slice(0, 12).map((a) => `- Asked: "${line(a.question)}" Answer (${a.date}): ${line(a.answer) || 'photos'}${a.files.length ? ` (${a.files.length} photo(s): see them with get_answer, question_id ${a.id})` : ''}`),
+    ...S.answeredQuestions(db).filter((a) => !isAgentActor(a.by) && (a.leads.length ? a.leads.some(inArea) : inArea(null))).slice(0, 12).map((a) => `- Asked: "${line(a.question)}" Answer (${a.date}): ${line(a.answer) || 'photos'}${a.files.length ? ` (${a.files.length} photo(s): see them with get_answer, question_id ${a.id})` : ''}`),
   ];
 }
 
