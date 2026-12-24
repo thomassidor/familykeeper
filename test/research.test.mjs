@@ -345,6 +345,7 @@ test('with the browser on, researchers claim each page: limits hold, sign-in sou
   const brief = (await callTool(db, 'get_task', { task_id: id })).text;
   assert.match(brief, /## The browser/);
   assert.match(brief, /browser_visit/);
+  assert.match(brief, /Wait for its answer before you open the page/);
   assert.match(brief, /Owner-only site.*Needs the owner's sign-in: read it only in the browser/);
 
   // the fetch tools still cannot read a sign-in site; the browser can, page by page, paced

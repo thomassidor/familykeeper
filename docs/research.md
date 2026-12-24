@@ -184,7 +184,7 @@ applies at once and is in the change log. What researchers and the planner come 
 requests per task and a day, how many tasks at once, and the pause after a round. The top of **Research runs** says when a round can start:
 how many requests are free, when the used ones come back (24 hours after each), and which archives rest until when.
 
-- **An archive that refuses is left alone.** One refusal (403) is about that page. A second within an hour blocks the archive, and its tasks stop.
+- **An archive that refuses is left alone.** One refusal (403) is about that page. A second within an hour blocks the archive for six hours. When it refuses again within a day of that, the break is twice as long, up to three days.
 - **Some archives serve made-up data** after too many searches. A pack can say how to tell, and such an answer blocks the archive too, when a researcher gets it. An empty page does not, and neither does the check after a round. It is
   used again only after a *test query*, a search with a known answer, shows what it should. Its entry under Sources suggests searches that gave a sure
   finding there before; choose one, or write your own under **Change**. When the test fails, the archive rests another day.
