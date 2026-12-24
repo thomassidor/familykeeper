@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.2 (2026-12-24)
+
+- **A planner in a session from before an update can say which questions ask the same too.** Its tools do not show the new list, so it gives them as leads to merge.
+
 ## 0.21.1 (2026-12-24)
 
 - **The coloured mark for how certain it is is back** on each correction in the list to tick: sure, strong or unsure.

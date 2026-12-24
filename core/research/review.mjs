@@ -587,11 +587,13 @@ const tidyInstructions = (tool) => `You keep the plan of a family's genealogy re
 const PLAN_SYSTEM = planInstructions(null);
 export const PLAN_INPUT = PLAN_TOOL.input_schema;
 /** The fields of the answer in a line: a client that read the tool before an update still shows the old ones. */
-export const PLAN_FIELDS = `Its lists, each of objects: ${Object.entries(PLAN_INPUT.properties).map(([k, v]) => `${k} (${Object.entries(v.items.properties).map(([f, d]) => `${f}${v.items.required.includes(f) ? '' : '?'}${d.enum ? `: ${d.enum.join('|')}` : ''}`).join(', ')})`).join('; ')}. Every question needs only, also when the tool shows you no such field: knows, has, decides or pays; with has or pays it needs steps too. If the tool shows you no archives, this session read it before an update and would leave them out: give each as an item of leadStates instead, with the lead's state as it is and a why of only "Archive: " and the where.`;
-/** Archives given that way: { archives, leadStates } with each where it belongs. */
+export const PLAN_FIELDS = `Its lists, each of objects: ${Object.entries(PLAN_INPUT.properties).map(([k, v]) => `${k} (${Object.entries(v.items.properties).map(([f, d]) => `${f}${v.items.required.includes(f) ? '' : '?'}${d.enum ? `: ${d.enum.join('|')}` : ''}`).join(', ')})`).join('; ')}. Every question needs only, also when the tool shows you no such field: knows, has, decides or pays; with has or pays it needs steps too. If the tool shows you no archives, this session read it before an update and would leave them out: give each as an item of leadStates instead, with the lead's state as it is and a why of only "Archive: " and the where. If it shows you no sameQuestions, give each as an item of merges instead: lead is the id of the question to take off the list, into the id of the one that stays.`;
+/** Archives and questions given that way: { archives, leadStates, merges, sameQuestions } with each where it belongs. */
 function archivesGiven(input) {
   const list = (x) => (Array.isArray(x) ? x : []), whereOf = (x) => String(x?.why || '').match(/^\s*Archive:\s*(\S[\s\S]*)/i)?.[1];
-  return { archives: [...list(input.archives), ...list(input.leadStates).filter(whereOf).map((x) => ({ lead: x.lead, where: whereOf(x) }))], leadStates: list(input.leadStates).filter((x) => !whereOf(x)) };
+  const asked = (x) => /^#?\d+$/.test(String(x?.lead ?? '').trim()) && /^#?\d+$/.test(String(x?.into ?? '').trim()), num = (s) => Number(String(s).trim().replace('#', ''));
+  return { merges: list(input.merges).filter((x) => !asked(x)), sameQuestions: [...list(input.sameQuestions), ...list(input.merges).filter(asked).map((x) => ({ question: num(x.lead), as: num(x.into) }))],
+    archives: [...list(input.archives), ...list(input.leadStates).filter(whereOf).map((x) => ({ lead: x.lead, where: whereOf(x) }))], leadStates: list(input.leadStates).filter((x) => !whereOf(x)) };
 }
 
 const OPEN = new Set(['ready', 'waiting', 'blocked', 'needs-human']);

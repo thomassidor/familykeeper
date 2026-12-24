@@ -11,6 +11,7 @@ import { storeTree } from '../core/tree-store.mjs';
 import { applyChanges } from '../core/imports.mjs';
 import { covers, crossCheck, sameQuestions, undoCrossCheck, crossChecked, sameLead } from '../core/research/crosscheck.mjs';
 import { applyPlan, tidyBrief } from '../core/research/review.mjs';
+import { callTool } from '../core/research/tools.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import * as S from '../core/research/store.mjs';
 import { tmpdir, startServer, signIn } from './helpers.mjs';
@@ -241,4 +242,14 @@ test('two questions that ask the owner the same become one, whose answer counts 
   undoCrossCheck(db2, b, { by: 'admin' });
   assert.deepEqual([state(db2, b), S.getProposal(db2, a).payload.also], ['open', []]);
   assert.match(sameQuestions(db2, [{ question: b, as: a }]).rejected[0], /put it back/);
+});
+
+test('a session that read the tools before an update gives the same questions as leads to merge', async () => {
+  const db = stored('cc-questions-old');
+  const [a, b] = ['Do you have an account there?', 'Would you pay there?'].map((q) => add(db, 'question', { question: q, lead: 'will' }, q));
+  assert.match((await callTool(db, 'plan_round', { tidy: true })).text, /no sameQuestions[^\n]*merges/);
+  const { text } = await callTool(db, 'propose_plan', { tidy: true, merges: [{ lead: String(b), into: `#${a}` }, { lead: 'nope', into: 'will' }] });
+  assert.match(text, /1 question\(s\) taken off the owner's list/);
+  assert.match(text, /merge nope into will: no lead nope/);
+  assert.deepEqual([state(db, a), state(db, b)], ['open', 'withdrawn']);
 });
