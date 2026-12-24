@@ -77,6 +77,7 @@ export function createUsersApi({ svc, auth, json, readJson, connect = null }) {
       if (m === 'PATCH') {
         if (self(a) && 'role' in body && body.role !== user.role) return json(res, 400, { error: 'You cannot change your own role. Ask another admin.' });
         if ('person' in body && body.person && !svc.catalog.life(String(body.person))) return json(res, 404, { error: 'There is no such person in the tree.' });
+        if ('reviewLine' in body && body.reviewLine && !svc.catalog.life(String(body.reviewLine))) return json(res, 404, { error: 'There is no such person in the tree.' });
         const { before, after: updated } = auth.updateUser(a, body);
         const changes = {};
         for (const k of ['name', 'login', 'role', 'note']) if (before[k] !== updated[k]) changes[k] = { from: before[k], to: updated[k] };
@@ -87,6 +88,11 @@ export function createUsersApi({ svc, auth, json, readJson, connect = null }) {
           const r = auth.setRights(a, body.rights);
           after = r.after;
           if (r.before.rights.join() !== after.rights.join()) db.audit(who.actor, 'user.rights', 'user', a, { name: after.name, from: r.before.rights, to: after.rights });
+        }
+        if ('reviewLine' in body) {
+          const r = auth.setReviewLine(a, body.reviewLine ? String(body.reviewLine) : null), named = (id) => (id ? svc.catalog.life(id)?.name || id : null);
+          after = r.after;
+          if (r.before.reviewLine !== after.reviewLine) db.audit(who.actor, 'user.review-line', 'user', a, { name: after.name, from: named(r.before.reviewLine), to: named(after.reviewLine) });
         }
         if ('person' in body && ((body.person || null) !== before.person || before.claim)) {
           after = auth.setPerson(a, body.person ? String(body.person) : null).after;

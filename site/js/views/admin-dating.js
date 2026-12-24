@@ -1,12 +1,12 @@
-// Admin: every photo on one timeline, with a bar for the span of years it was probably taken in.
+// To review → Photo dates (review.js): every photo on one timeline, with a bar for the span of years it was probably taken in.
 // Faint band = years that are possible at all (people alive, before upload); bar = the estimate,
-// coloured by confidence; dot = best year; ◆ = the source's date; │ = uploaded.
+// coloured by confidence; dot = best year; ◆ = the source's date; │ = uploaded. The AI is started on
+// Admin → Photo dating (admin-dating-ai.js).
 import { photoNeedsReview } from '../life.js';
-import { html, t, tn, th, plural, cap } from '../util.js';
+import { html, t, tn, cap } from '../util.js';
 import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 import { api } from '../api.js';
-import { aiSetup } from './admin-ai.js';
 
 const NOW = new Date().getFullYear();
 // "confirmed" and not "Confirmed" (that is the church confirmation, on the person page)
@@ -44,9 +44,10 @@ export function span(rows, now = NOW) {
 }
 const centre = (ph) => ph.estimate?.year ?? (ph.hard ? (ph.hard.from + ph.hard.to) / 2 : 9999);
 
-export async function renderAdminDating(app, params) {
-  const [list, status] = await Promise.all([api('/api/admin/photos'), api('/api/admin/status')]);
-  let photos = list;
+/** head: what stands above the timeline; line: only the photos of this person's family (server/review.mjs). */
+export async function renderPhotoDates(app, params, { head = '', line = null } = {}) {
+  const load = () => api(`/api/admin/photos${line ? `?line=${encodeURIComponent(line)}` : ''}`);
+  let photos = await load();
   const media = mediaIndex();
   const state = {
     filter: params.get('f') || sessionStorage.getItem('adm.filter') || 'open',
@@ -56,34 +57,26 @@ export async function renderAdminDating(app, params) {
   // a zoom is kept for the list it was made on (back from a photo), not for another one
   const zoom = (() => { try { return JSON.parse(sessionStorage.getItem('adm.zoom')); } catch { return null; } })();
   if (zoom?.f === state.filter) state.px = Number(zoom.px) || 0;
-  let stop = false, busy = false;
+  let busy = false;
   const picked = new Set();              // keys of the photos ticked
   let lastPick = null, last = null;      // the row ticked last (shift-click ticks up to here); the last decision, to undo
 
-  app.innerHTML = String(html`<section class="adm adm-dating" aria-labelledby="adm-h">
+  app.innerHTML = String(html`<section class="adm adm-dating" aria-labelledby="rv-h">
     <header class="adm-head">
-      <div>
-        <h1 id="adm-h" tabindex="-1">${t('Photo dating')}</h1>
-        <p class="muted adm-summary"></p>
-      </div>
+      ${head}
       <div class="adm-controls">
         <div class="chips" role="group" aria-label="${t('Show')}">${FILTERS.map(([k, l]) => html`<button type="button" class="chip" data-f="${k}" aria-pressed="false">${filterLabel(k, l)} <span class="chip-n"></span></button>`)}</div>
         <label class="adm-sort">${t('Sort')} <select>
           <option value="year">${t('by year')}</option><option value="width">${t('most uncertain first')}</option><option value="name">${t('by name')}</option>
         </select></label>
         <span class="adm-zoom"><button type="button" class="btn btn-icon" data-z="-1" aria-label="${t('Zoom out')}">−</button><button type="button" class="btn btn-icon" data-z="1" aria-label="${t('Zoom in')}">+</button></span>
-        <button type="button" class="btn btn-primary adm-ai" hidden></button>
-        <span class="adm-progress" role="status"></span>
       </div>
-      ${status.aiCredentials ? '' : html`<details class="notice adm-note"><summary>${t('AI dating is off on this server')}</summary>
-        <p>${aiSetup(status)} ${th('Without it, Claude Code agents can do the same job: {makeTasks}, then {importAnswers}.', {
-          makeTasks: html`<code>familykeeper make-tasks</code>`, importAnswers: html`<code>familykeeper import-answers</code>`,
-        })}</p></details>`}
+      <details class="adm-key"><summary>${t('What the colours and marks mean')}</summary>
       <ul class="adm-legend" aria-label="${t('Legend')}">
         <li><span class="lg lg-hard"></span> ${t('possible years (alive, before upload)')}</li>
         <li><span class="lg lg-confirmed"></span> ${t('confirmed')}</li><li><span class="lg lg-probable"></span> ${t('probable')}</li><li><span class="lg lg-possible"></span> ${t('possible')}</li>
         <li><span class="lg-dot"></span> ${t('best year')}</li><li><span class="lg-src">◆</span> ${t("the source's date (hollow: a scan date)")}</li><li><span class="lg-up">│</span> ${t('uploaded')}</li>
-      </ul>
+      </ul></details>
     </header>
     <div class="adm-bulk" role="group" aria-label="${t('Several photos at once')}">
       <label class="check"><input type="checkbox" class="adm-all"> ${t('Select all')}</label>
@@ -140,16 +133,10 @@ export async function renderAdminDating(app, params) {
       if (photoNeedsReview(ph)) counts.review++;
       if (counts[c] != null) counts[c]++;
     }
-    app.querySelectorAll('.chip').forEach((b) => {
+    app.querySelectorAll('.adm-controls .chip').forEach((b) => {
       b.setAttribute('aria-pressed', String(b.dataset.f === state.filter));
       b.querySelector('.chip-n').textContent = counts[b.dataset.f] ?? '';
     });
-    const ai = photos.filter((p) => p.ai).length;
-    $('.adm-summary').textContent = t('{photos} · {confirmed} confirmed, {probable} probable, {possible} possible, {undated} undated · {ai} analysed by the AI · {placed} people placed in photos', {
-      photos: plural(photos.length, 'photo'), confirmed: counts.confirmed, probable: counts.probable, possible: counts.possible, undated: counts.undated,
-      ai, placed: photos.reduce((a, p) => a + p.tags.placed, 0),
-    });
-
     const rows = visible();
     const can = new Set(rows.filter(decidable).map((r) => r.key));
     for (const k of picked) if (!can.has(k)) picked.delete(k);   // only what is on the list can be decided
@@ -202,11 +189,6 @@ export async function renderAdminDating(app, params) {
     $('.adm-tl').style.setProperty('--px', `${px}px`);
     $('.adm-tl').style.setProperty('--w', `${W}px`);
     $('.adm-tl').style.setProperty('--grid-start', `${-((start % 10) * px)}px`);
-
-    const todo = photos.filter((p) => !p.ai && p.status !== 'manual' && p.status !== 'not-a-photo');
-    const btn = $('.adm-ai');
-    btn.hidden = !status.aiCredentials || (!todo.length && !busy);
-    btn.textContent = busy ? t('Stop') : tn(todo.length, 'Analyse {n} photo with AI', 'Analyse {n} photos with AI');
     renderBulk();
   }
 
@@ -238,7 +220,7 @@ export async function renderAdminDating(app, params) {
     busy = false;
     last = action === 'undo' || !out.done.length ? null : out.done.map((key) => ({ key }));
     picked.clear();
-    try { photos = await api('/api/admin/photos'); D.applyOverlay(await api('/api/overlay')); } catch (e) { error ||= e.message; }
+    try { photos = await load(); D.applyOverlay(await api('/api/overlay')); } catch (e) { error ||= e.message; }
     render();
     const n = out.done.length;
     $('.adm-bulk-out').textContent = [
@@ -253,7 +235,7 @@ export async function renderAdminDating(app, params) {
     decide(action, photos.filter((ph) => picked.has(ph.key) && decidable(ph)).map((ph) => ({ key: ph.key, year: ph.estimate.year, from: ph.estimate.from, to: ph.estimate.to })));
   });
 
-  app.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => {
+  app.querySelectorAll('.adm-controls .chip').forEach((b) => b.addEventListener('click', () => {
     state.filter = b.dataset.f; sessionStorage.setItem('adm.filter', state.filter);
     // another list, other years: fit the timeline to them again
     state.px = 0; sessionStorage.removeItem('adm.zoom');
@@ -267,34 +249,5 @@ export async function renderAdminDating(app, params) {
     sessionStorage.setItem('adm.zoom', JSON.stringify({ f: state.filter, px: state.px })); render();
     tl.scrollLeft = mid * state.px - tl.clientWidth / 2;
   }));
-  $('.adm-ai').addEventListener('click', async () => {
-    if (busy) { stop = true; return; }
-    const todo = photos.filter((p) => !p.ai && p.status !== 'manual' && p.status !== 'not-a-photo');
-    if (!todo.length) return;
-    if (status.ai?.backend === 'claude-code' ? !confirm(tn(todo.length, 'Send {n} photo to Claude ({model}) for analysis?\nThis counts towards the limits of the Claude plan the server is signed in to.', 'Send {n} photos to Claude ({model}) for analysis?\nThis counts towards the limits of the Claude plan the server is signed in to.', { model: status.model }))
-      : !confirm(tn(todo.length, 'Send {n} photo to the Claude API ({model}) for analysis?\nThis costs roughly $0.05–0.20 per photo.', 'Send {n} photos to the Claude API ({model}) for analysis?\nThis costs roughly $0.05–0.20 per photo.', { model: status.model }))) return;
-    busy = true; stop = false; render();
-    let n = 0, failed = 0, why = '';
-    // an error with data is the server's own answer; one without means that it did not answer (it is down or restarting)
-    const said = (e) => (e.data ? e.message : t('The server did not answer. Wait a minute, then start again.'));
-    try {
-      for (const ph of todo) {
-        if (stop) break;
-        $('.adm-progress').textContent = t('Analysing {n} of {total}…', { n: ++n, total: todo.length });
-        try { await api(`/api/admin/photos/${encodeURIComponent(ph.key)}/analyze`, { method: 'POST' }); }
-        catch (e) {
-          failed++;
-          $('.adm-progress').textContent = said(e);
-          if (e.data?.setup || !e.data) { why = said(e); break; }
-        }
-        photos = await api('/api/admin/photos');
-        render();
-      }
-      D.applyOverlay(await api('/api/overlay'));
-    } catch (e) { why ||= said(e); }
-    busy = false;
-    render();
-    $('.adm-progress').textContent = `${[t('{n} analysed', { n: n - failed }), failed ? t('{n} failed', { n: failed }) : ''].filter(Boolean).join(', ')}${stop ? ` ${t('(stopped)')}` : ''}.${why ? ` ${why}` : ''}`;
-  });
   render();
 }

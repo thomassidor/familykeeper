@@ -25,7 +25,7 @@ const ACTIONS = {
   'media.add': N_('added a file'), 'media.update': N_('changed a file'), 'media.delete': N_('removed a file'),
   'album.add': N_('made an album'), 'album.update': N_('changed an album'), 'album.delete': N_('removed an album'),
   'user.add': N_('added a user'), 'user.update': N_('changed a user'), 'user.disable': N_('turned off a user'), 'user.enable': N_('turned on a user'), 'user.code.reset': N_('made a new code for a user'), 'user.sign-in': N_('chose a user name and password'), 'user.sign-in.reset': N_('started the sign-in of a user over'), 'auth.setup': N_('signed in with a setup code'),
-  'user.mail': N_('changed their weekly e-mail'), 'user.calendar.renew': N_('made a new calendar link'), 'user.rights': N_('changed what a user looks after'), 'user.owner': N_('made someone the owner of the site'), 'user.sign-out-all': N_('signed everyone out'),
+  'user.mail': N_('changed their weekly e-mail'), 'user.calendar.renew': N_('made a new calendar link'), 'user.rights': N_('changed what a user looks after'), 'user.review-line': N_('changed whose family a reviewer sees'), 'user.owner': N_('made someone the owner of the site'), 'user.sign-out-all': N_('signed everyone out'),
   'digest.sent': N_('sent the weekly e-mail'), 'digest.failed': N_('could not send the weekly e-mail'),
   'user.person': N_('linked a user to their person'), 'user.claim': N_('said who they are in the tree'), 'user.claim.reject': N_('turned down who a user said they are'),
   'connect.allow': N_('connected an app to run research'), 'connect.decline': N_('declined an app'), 'connect.end': N_('disconnected an app'), 'connect.end-all': N_('disconnected the apps of a user'),

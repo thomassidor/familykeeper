@@ -15,7 +15,11 @@ const ROLE_HELP = {
 };
 
 // what a contributor can be given besides (server/auth.mjs RIGHTS)
-const RIGHTS = [['tree', N_('looks after the tree: duplicates, places on the map and photo dates')], ['research', N_('runs the research: its plan, its rounds and what it asks')]];
+const RIGHTS = [['tree', N_('looks after the tree: duplicates, places on the map and photo dates')], ['research', N_('runs the research: its plan, its rounds and what it asks')],
+  ['review', N_('reviews corrections to the tree, questions from the research and photo dates')]];
+
+/** Whose family a reviewer sees: everyone, or one person's line (site/js/family-line.js). */
+const lineCell = (u) => { const p = u.reviewLine && D.person(u.reviewLine); return html`${u.reviewLine ? th('Only the family of {name}', { name: html`<strong>${p ? D.displayName(p) : u.reviewLine}</strong>` }) : t('For the whole tree')} · <button type="button" class="linkish" data-choose>${u.reviewLine ? t('Change') : t('Only one family')}</button>`; };
 
 export async function renderAdminUsers(app) {
   let state = await api('/api/admin/users');
@@ -132,7 +136,7 @@ export async function renderAdminUsers(app) {
           <td class="us-sign"><input class="us-login" value="${u.login || ''}" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="${t('User name of {name}', { name: u.name })}" ${u.disabledAt || shut ? 'disabled' : ''}>
             <div class="muted small">${u.hasPassword ? t('with a password') : u.setupUntil ? t('invited: the link works until {until}', { until: until(u.setupUntil) }) : u.hasCode ? t('with a personal code') : t('cannot sign in yet')}</div></td>
           <td><select class="us-role" aria-label="${t('Role of {name}', { name: u.name })}" ${self || shut || u.disabledAt ? 'disabled' : ''}>${state.roles.map((r) => html`<option value="${r}" ${r === u.role ? 'selected' : ''}>${roleName(r)}</option>`)}</select>
-            ${u.role === 'contributor' && !u.disabledAt ? html`<span class="us-rights small">${RIGHTS.map(([k, l]) => html`<label><input type="checkbox" value="${k}" ${u.rights.includes(k) ? 'checked' : ''}> ${t(l)}</label>`)}</span>` : ''}</td>
+            ${u.role === 'contributor' && !u.disabledAt ? html`<span class="us-rights small">${RIGHTS.map(([k, l]) => html`<label><input type="checkbox" value="${k}" ${u.rights.includes(k) ? 'checked' : ''}> ${t(l)}</label>`)}</span>${u.rights.includes('review') && !u.rights.includes('research') ? html`<span class="us-line small">${lineCell(u)}</span>` : ''}` : ''}</td>
           <td class="us-person">${personCell(u)}</td>
           <td>${u.lastSeenAt ? shortDay(u.lastSeenAt) : html`<span class="muted">${t('never')}</span>`}</td>
           <td class="small">${shortDay(u.createdAt)}</td>
@@ -160,9 +164,32 @@ export async function renderAdminUsers(app) {
       });
       tr.querySelector('.us-rights')?.addEventListener('change', async (e) => {
         const rights = [...e.currentTarget.querySelectorAll('input:checked')].map((x) => x.value);
-        try { await api(`/api/admin/users/${id}`, { method: 'PATCH', body: { rights } }); u.rights = rights; }
+        try { await api(`/api/admin/users/${id}`, { method: 'PATCH', body: { rights } }); await refresh(); }
         catch (err) { alert(err.message); await refresh(); }
       });
+      // the family line a reviewer is kept to
+      const lineBox = tr.querySelector('.us-line');
+      const setLine = async (reviewLine) => {
+        try { await api(`/api/admin/users/${id}`, { method: 'PATCH', body: { reviewLine } }); await refresh(); }
+        catch (err) { alert(err.message); }
+      };
+      lineBox?.addEventListener('click', (e) => {
+        const li = e.target.closest('.pe-found li');
+        if (li) return setLine(li.dataset.id);
+        if (e.target.closest('[data-all]')) return setLine(null);
+        if (e.target.closest('[data-cancel]')) return renderList();
+        if (!e.target.closest('[data-choose]')) return;
+        lineBox.innerHTML = String(html`<label for="us-l-${id}">${t('Only the family of')}</label>
+          <input id="us-l-${id}" type="search" autocomplete="off" placeholder="${t('Type a name')}"><ul class="pe-found" role="listbox" aria-label="${t('Matching people')}"></ul>
+          ${u.reviewLine ? html`<button type="button" class="linkish" data-all>${t('Everyone')}</button> · ` : ''}<button type="button" class="linkish" data-cancel>${t('Cancel')}</button>`);
+        const input = lineBox.querySelector('input');
+        input.focus();
+        input.addEventListener('input', debounce(() => {
+          const q = input.value.trim();
+          lineBox.querySelector('.pe-found').innerHTML = String(html`${(q ? D.search(q, 8) : []).map((x) => html`<li role="option" tabindex="0" data-id="${x.id}">${D.displayName(x)} <span class="muted">${D.lifeYears(x)}</span></li>`)}`);
+        }, 80));
+      });
+      lineBox?.addEventListener('keydown', (k) => { if (k.key === 'Enter' && k.target.matches('.pe-found li')) { k.preventDefault(); setLine(k.target.dataset.id); } });
       const setPerson = async (person) => {
         try { await api(`/api/admin/users/${id}`, { method: 'PATCH', body: { person } }); await refresh(); }
         catch (err) { alert(err.message); }

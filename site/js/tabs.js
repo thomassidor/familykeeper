@@ -13,16 +13,16 @@ export const tabPanel = (id, current, content) => html`<div class="tab-panel" ro
 /**
  * Make the bar in root work: clicks, arrow keys, and links with data-tab="<id>" (optionally
  * data-to="<element id>" to show that element). Returns { show(id), reveal(element), toTop() }.
- * opts: { ids (in order), base ('#/research'), onShow(id) }.
+ * opts: { ids (in order), base ('#/research'), query ('?…', kept behind the tab), onShow(id) }.
  */
-export function bindTabs(root, { ids, base, onShow = () => {} }) {
+export function bindTabs(root, { ids, base, query = '', onShow = () => {} }) {
   const bar = root.querySelector('.page-tabs');
   const current = () => bar.querySelector('[aria-selected="true"]')?.dataset.show || ids[0];
   const show = (id, focus = false) => {
     if (!ids.includes(id)) return;
     bar.querySelectorAll('[role="tab"]').forEach((b) => { const on = b.dataset.show === id; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
     root.querySelectorAll('.tab-panel').forEach((p) => { p.hidden = p.id !== `panel-${id}`; });
-    history.replaceState(null, '', `${base}${id === ids[0] ? '' : `/${id}`}`);
+    history.replaceState(null, '', `${base}${id === ids[0] ? '' : `/${id}`}${query}`);
     onShow(id);
   };
   /** Scrolled past the bar: go back to the top of the panel, just under the bar. */

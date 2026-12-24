@@ -22,7 +22,7 @@ The menu has four rooms, and a fifth for admins. On a phone they are the bar at 
 | **Family** | the tree around one person, the full tree, surnames, *How are they related?*, the family book and the pedigree poster, and for contributors and admins **To do** |
 | **Places & time** | the map, the timeline, and every place with who was born, married, lived and died there |
 | **Photos** | all photos (by person, decade or source), the image cloud, and *Who is this?* |
-| **Research** | the findings from the archives, with their sources |
+| **Research** | the findings from the archives, with their sources, *What's new*, and for those who review, **To review** |
 | **Admin** | overview, photo dating, research runs, places on the map, duplicates, data and settings, users, change log |
 
 **Search** (press `/`) forgives spelling and accents: `Muller` finds `Müller`. It also finds people by place and
@@ -51,7 +51,13 @@ any page. The sign-in page, the weekly e-mail and the calendar come in Danish to
 | **Owner** | the admin the other admins cannot shut out: see below |
 
 On **Admin → Users** a contributor can be given more: **looks after the tree** (duplicates, places on the map and photo dates, which can ask the
-AI) or **runs the research** (its plan, its rounds and what it asks; not its limits and sources). They then have those pages under Admin.
+AI), **runs the research** (its plan, its rounds and what it asks; not its limits and sources) or **reviews** (below).
+
+**Reviewing** is for somebody who knows the family and has no use for the rest. They get **Research → To review**: corrections to the tree,
+questions the family may be able to answer, and photo dates to approve. They cannot run the research, start the AI, or see what costs money or
+is yours to decide. Press **Only one family** next to it to keep them to one person's family: that person's ancestors, everyone who descends
+from those, and their partners. They are then sent nothing else, and can answer nothing else. Choose, for example, your partner's mother to let
+her look after her own side. Anybody who sees everything can use the same choice as a filter, there and on the findings.
 
 Everyone has an account of their own, so every change in the log has a name.
 

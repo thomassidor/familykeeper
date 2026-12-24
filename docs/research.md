@@ -76,7 +76,8 @@ This is for Claude Code on the computer that has the database. Is the site onlin
 
 ## What waits for you
 
-**Needs you**, on **Admin → Research runs**, lists questions for you. Each opens to who it is about, the record, the tree's value next to
+**Research → To review** lists corrections to the tree, questions for the family and records to look at, and **Needs you**, on **Admin →
+Research runs**, what is about the research itself or only yours to do. Each opens to who it is about, the record, the tree's value next to
 the record's, and what each answer does.
 
 - **A tree fix** changes the tree when you approve it, with the same checks and change log as an edit on the site. You can correct it

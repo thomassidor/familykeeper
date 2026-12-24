@@ -1,7 +1,9 @@
 # Dating photos
 
-When was this taken? **Admin → Photo dating** puts every photo on one timeline, with the years it can be from and the
+When was this taken? **Research → To review → Photo dates** puts every photo on one timeline, with the years it can be from and the
 evidence for them. It works without an AI, from what the tree and the photo files say, and better with one.
+
+The AI is started on **Admin → Photo dating**, or on one photo's page.
 
 ## The timeline
 

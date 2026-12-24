@@ -24,7 +24,7 @@ const pageOf = (a) => pageKey(...a.getAttribute('href').replace(/^#\/?/, '').spl
 /** Pages that belong to a room without being one of its tabs (one person, one photo). */
 const ALSO = { person: 'family', photo: 'photos' };
 /** Pages shown under another page's tab. */
-const TAB_OF = { surname: 'surnames', place: 'places', 'admin/photo': 'admin/dating' };
+const TAB_OF = { surname: 'surnames', place: 'places', 'admin/photo': 'review' };
 
 // ---------- theme ----------
 function applyTheme(t) {
@@ -68,8 +68,8 @@ header.addEventListener('focusout', (e) => {
 // ---------- pages only the live site has ----------
 /** Show the pages that need the server ("Who is this?", What's new), To do for editors and the Admin
  *  room for admins. */
-export function showLivePages({ canEdit, isAdmin, tree, research }) {
-  const may = { server: true, edit: canEdit, admin: isAdmin, tree, research, 'admin-room': tree || research };
+export function showLivePages({ canEdit, isAdmin, tree, research, review }) {
+  const may = { server: true, edit: canEdit, admin: isAdmin, tree, research, review, 'admin-room': tree || research };
   for (const el of document.querySelectorAll('[data-needs]')) if (may[el.dataset.needs]) el.hidden = false;
 }
 /** Every page in the rooms that is shown, for search: { href, label, room }. */
@@ -104,7 +104,6 @@ export function markCurrent(view, arg) {
     for (const a of r.links) mark(a, pageOf(a) === tab);
   }
   for (const a of bar.querySelectorAll('a')) mark(a, a.dataset.room === room?.id);
-  for (const a of document.querySelectorAll('a[href="#/whats-new"]')) mark(a, view === 'whats-new');
   for (const a of document.querySelectorAll('.inbox-link, .acct-new[href="#/todo"]')) mark(a, view === 'todo');
   refreshInbox();
   const shown = inTabs ? inTabs.links.filter((a) => !a.hidden) : [];
@@ -151,7 +150,6 @@ const svg = (d) => raw(`<svg viewBox="0 0 24 24" width="20" height="20" aria-hid
 const ICON = {
   out: svg('M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10'),
   me: svg('M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5'),
-  news: svg('M6 4h12v16H6zM9 8h6M9 12h6M9 16h3'),   // a page
   undo: svg('M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3'),   // an arrow back
   todo: svg('M4 6l2 2 3-3M12 7h8M4 13l2 2 3-3M12 14h8M12 20h8'),   // a list
 };
@@ -178,7 +176,6 @@ export function initAccount() {
       ${me.userId ? html`<a class="acct-admin acct-me" href="#/account">${ICON.me}${t('Your account')}</a>
         <a class="acct-new" href="#/my-changes">${ICON.undo}${t('Your changes')}</a>` : ''}
       ${API.helps() ? html`<a class="acct-new" href="#/todo">${ICON.todo}${t('To do')}<span class="count-dot" hidden></span></a>` : ''}
-      <a class="acct-new" href="#/whats-new">${ICON.news}${t("What's new")}<span class="news-dot" hidden><span class="sr-only">${t('something new')}</span></span></a>
       <div class="acct-theme"></div>
       <button class="acct-out" type="button">${ICON.out}${API.isGuest() ? t('Leave the demo') : t('Sign out')}</button>
     </div>`);
@@ -200,12 +197,12 @@ export function refreshInbox(now = false) {
     let seen = null;
     try { seen = localStorage.getItem('fk.whatsNewSeen'); if (!seen && newest) localStorage.setItem('fk.whatsNewSeen', newest); } catch { seen = '9999'; }
     const news = Boolean(forYou || (seen && newest && newest > seen));
-    for (const el of header.querySelectorAll('.news-dot')) el.hidden = !news;
+    for (const el of document.querySelectorAll('.news-dot')) el.hidden = !news;
     for (const el of header.querySelectorAll('.count-dot')) {
       el.hidden = !waiting;
       el.textContent = waiting > 99 ? '99+' : String(waiting);
       el.setAttribute('aria-label', tn(waiting, '{n} waiting', '{n} waiting'));
     }
-    account.querySelector('.acct-dot').hidden = !waiting && !news;
+    account.querySelector('.acct-dot').hidden = !waiting;
   }).catch(() => {});
 }

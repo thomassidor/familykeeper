@@ -11,7 +11,7 @@ const PAGES = [
   ['#/admin/duplicates', N_('Duplicates'), N_('People who may be in the tree twice. Make them one, or say they are two.')],
   ['#/admin/data', N_('Data'), N_('The database at a glance: backups, GEDCOM import, the data folder and settings.')],
   ['#/admin/research', N_('Research runs'), N_('The research runs: pause it, its plan, the questions waiting for you, and its sources.')],
-  ['#/admin/dating', N_('Photo dating'), N_('Every photo on one timeline, with the years it was probably taken in.')],
+  ['#/admin/dating', N_('Photo dating'), N_('Let the AI look at photos to find out when they were taken.')],
 ];
 
 // what a page needs, when a contributor can be given it (api.js may)

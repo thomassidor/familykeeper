@@ -29,8 +29,6 @@ export default {
   'Findings from the archives, with their sources': 'Fund fra arkiverne, med deres kilder',
   'Overview': 'Overblik',
   'What needs an admin, and every admin page': 'Hvad der venter på en administrator, og alle administrationssider',
-  'Every photo on one timeline, with its likely years': 'Alle billeder på én tidslinje, med de sandsynlige år',
-  'The research runs: their plan, questions for you, sources': 'Forskningen: plan, spørgsmål til dig, kilder',
   'Put the places on the map right': 'Ret stedernes placering på kortet',
   'People who may be in the tree twice': 'Personer, der måske står to gange i træet',
   'Backups, imports, the data folder and settings': 'Sikkerhedskopier, import, datamappen og indstillinger',

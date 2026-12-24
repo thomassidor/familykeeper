@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.22.0 (2026-12-24)
+
+- **Reviewing stands apart from running the research.** The new page **Research → To review** has the corrections to the tree, the questions for the family, the records to
+  look at, and the photo dates. Admin keeps what runs things: the research, its plan, limits and sources, and starting the AI on photos.
+- **Let a contributor review.** Admin → Users has a third thing to give one: they get To review and nothing under Admin. What costs money or is the owner's to decide is not
+  shown to them.
+- **Only one family.** A reviewer can be kept to one person's family: their ancestors, everyone who descends from those, and their partners. The server sends them nothing
+  else and takes no answer to anything else. Everybody else can use the same choice as a filter, on To review and on the findings.
+- **What's new is in the Research menu**, with its dot.
+- On a small screen the photo dates scroll with the page, and the timeline fills it.
+- `familykeeper leak-check` also looks for the full dates of your family's events, however they are written. A date that is in a public text by chance goes in `allow.txt`.
+- The photo-dating prompt has other examples of a specific clue; examples in comments and tests are made up.
+
 ## 0.21.3 (2026-12-24)
 
 - **Researchers know their way around one more Danish archive**, Københavns Stadsarkiv: how to find a street's police census lists, and how to get the scans themselves,

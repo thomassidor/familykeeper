@@ -374,6 +374,10 @@ const MIGRATIONS = [
        at TEXT NOT NULL)`,
     'CREATE INDEX IF NOT EXISTS face_answers_media ON face_answers (media_key)',
   ] },
+  // the family line a reviewer is kept to: a person's id (server/review.mjs)
+  { version: 19, name: 'a family line for reviewers', sql: [], js(db) {
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'review_line'").get()) db.exec('ALTER TABLE users ADD COLUMN review_line TEXT');
+  } },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
 
