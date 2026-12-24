@@ -643,9 +643,10 @@ details.context:first-of-type { border-top: 0; }
 .new-people { list-style: none; padding: 0; margin: .4rem 0 0; display: grid; gap: .3rem; }
 /* #/research: a summary on top, then tabs */
 .research-page > .page-tabs { margin: 0 0 1.25rem; }
-.research-stats { margin-top: 1rem; }
-.research-conf { display: flex; flex-wrap: wrap; gap: .4rem .9rem; align-items: center; margin-top: .9rem; }
-.research-conf .rs-conf { width: 9rem; flex: none; }
+.research-top { margin-bottom: 1.25rem; }
+.research-top > p { margin: .4rem 0 0; }
+.research-conf { margin-top: 1rem; }
+.research-conf p { display: flex; flex-wrap: wrap; gap: .4rem 1.5rem; margin: .6rem 0 0; }
 .research-latest { list-style: none; margin: 0; padding: 0; }
 .research-latest li { padding: .75rem 0; border-top: 1px solid var(--border); }
 .research-latest li:first-child { border-top: 0; padding-top: 0; }
@@ -1061,7 +1062,7 @@ label.adm-pick { cursor: pointer; }
 .rs-log { list-style: none; padding: 0; }
 .rs-log li { margin: .45rem 0; display: grid; grid-template-columns: 7rem 1fr; gap: .75rem; font-size: .93rem; }
 @media (max-width: 40rem) {
-  .rs-group > summary { grid-template-columns: 1fr auto; }
+  .rs-group > summary { grid-template-columns: 1fr; gap: .1rem; }
   .rs-conf { grid-column: 1 / -1; }
   .rs-log li { grid-template-columns: 1fr; gap: 0; }
 }
@@ -1289,15 +1290,21 @@ label.adm-pick { cursor: pointer; }
 .q-sub .conf { margin-right: .35rem; }
 /* tree fixes to tick: the box, what changes, and the picture of the record; the bar with the button stays in sight */
 .rv .adm-head { padding-left: 0; padding-right: 0; }
-.rv-tabs { display: flex; gap: 1.25rem; margin: .5rem 0 .75rem; border-bottom: 1px solid var(--border); }
-.rv-tabs a { padding: .4rem 0; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.rv-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1.5rem; }
+.rv-top h1 { margin: 0; }
+.rv-tabs { display: flex; gap: 1.5rem; margin: 1rem 0 .9rem; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.rv-tabs a { flex: none; white-space: nowrap; padding: .5rem 0; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; }
+.rv-tabs .pt-n { font-size: .85em; color: var(--muted); margin-left: .15rem; }
 .rv-tabs a:hover { color: var(--text); }
 .rv-tabs a[aria-current] { color: var(--text); font-weight: 600; border-bottom-color: var(--gold); }
-.rv-about { margin: .25rem 0; }
-.rv-line { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .75rem 0; }
-.rv-line .chip[aria-current] { border-color: var(--accent); color: var(--text); font-weight: 600; }
+.rv-about { margin: .25rem 0; max-width: 50rem; }
+.lf { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.lf-pick { display: flex; align-items: center; gap: .5rem; color: var(--muted); font-size: .92rem; }
+.lf-pick select { max-width: min(18rem, 70vw); }
+.q-differ .pe-mode { margin: .5rem 0; }
+.q-body .dup-two { margin: 0 0 .9rem; }
 .rv-find { position: relative; }
-.rv-find input { min-width: 15rem; }
+.rv-find input { width: min(15rem, 80vw); }
 .rv-find .pe-found { position: absolute; z-index: 25; left: 0; right: 0; background: var(--surface); }
 .rv-find .pe-found:empty { display: none; }
 .rv-kept { max-width: 46rem; padding: .6rem .9rem; border-left: 4px solid var(--accent); background: var(--bg-2); border-radius: var(--radius-sm); }
@@ -1656,12 +1663,15 @@ label.adm-pick { cursor: pointer; }
 .td-group { border-top: 1px solid var(--border); padding: .6rem 0; }
 .td-group summary { cursor: pointer; }
 .td-group .count, .todo-page .count { color: var(--muted); font-size: .9rem; margin-left: .3rem; }
-.td-list { margin: .3rem 0 .5rem; padding-left: 1.2rem; display: grid; gap: .3rem; }
-.td-list .linkish { margin-left: .4rem; color: var(--muted); }
+.td-list { margin: .3rem 0 .5rem; padding: 0; list-style: none; display: grid; gap: .3rem; }
+.td-list li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .2rem 1rem; }
+.rv-checks { max-width: 60rem; }
 .td-else ul { margin: .3rem 0 1rem; }
 .td-rows { list-style: none; padding: 0; }
 .td-rows a { display: block; padding: .6rem 0; border-bottom: 1px solid var(--border); }
 .adm-inbox { margin: .5rem clamp(.75rem, 3vw, 2rem) 1rem; }
+.adm-ai-box { margin: 0 clamp(.75rem, 3vw, 2rem) 2rem; }
+.adm-ai-box:empty { display: none; }
 .adm-warn > .panel { margin-inline: clamp(.75rem, 3vw, 2rem); }
 
 /* places */

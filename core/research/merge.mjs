@@ -127,7 +127,7 @@ export function attachResearch(tree, { vfs, livingCutoff = 1926, aliases = null,
       const ids = [...new Set((d.ids || []).map(alias))].filter((id) => tree.people[id]);
       if (!ids.length || !d.note) { warnings.push(`${group}: data note without known ids or text — skipped`); continue; }
       const rule = noteRules.find((r) => ids.includes(r.person) && r.test.test(d.note));
-      const entry = { ids, note: d.note, group, ...(wasMerged || rule ? { resolved: rule?.title || 'The duplicate records have been merged.' } : {}) };
+      const entry = { ids, note: d.note, group, ...(d.resolved || wasMerged || rule ? { resolved: d.resolved || rule?.title || 'The duplicate records have been merged.' } : {}) };
       tree.research.dataNotes.push(entry);
       for (const id of ids) (tree.people[id].dataNotes ||= []).push(entry);
     }

@@ -78,3 +78,6 @@ export function questionToLead(db, id, { by }) {
   });
   return S.getLead(db, lead);
 }
+
+/** What a note about the tree can be (tree-notes.mjs). Here, in a file that imports nothing of the research, so the planner's form can name them. */
+export const NOTE_KINDS = ['same-person', 'correction', 'lead', 'explains', 'solved'];

@@ -136,7 +136,7 @@ export function createResearchApi({ svc, json, readJson }) {
     if (a === 'proposals' && b && (c === 'approve' || c === 'reject') && m === 'POST') {
       // a life story may be put right before it is approved
       const story = typeof body.story === 'string' && S.getProposal(db, Number(b))?.payload?.change?.fields?.story != null ? { fields: { story: body.story } } : null;
-      try { return json(res, 200, O.decide(db, Number(b), c === 'approve', { by: actor, note: body.note || null, family: body.family || null, apply: body.apply !== false, change: c === 'approve' ? story : null })); }
+      try { return json(res, 200, O.decide(db, Number(b), c === 'approve', { by: actor, note: body.note || null, family: body.family || null, apply: body.apply !== false, keep: typeof body.keep === 'string' ? body.keep : null, take: body.take && typeof body.take === 'object' ? body.take : null, change: c === 'approve' ? story : null })); }
       catch (e) { return json(res, 409, { error: e.message }); }
     }
     if (a === 'sources' && b && m === 'PUT') {

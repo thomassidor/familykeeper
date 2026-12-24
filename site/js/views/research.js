@@ -247,8 +247,34 @@ const paragraphs = (text, link = false) => String(text || '').split(/\n{2,}/).fi
 const personCard = (p) => html`<a class="pcard" href="#/person/${encodeURIComponent(p.id)}" data-name="${D.displayName(p).toLowerCase()}">
   <span class="pcard-text"><span class="pcard-name">${D.displayName(p)}</span><span class="pcard-meta">${D.lifeYears(p)} · ${arr(p.research.findings).length ? tn(arr(p.research.findings).length, '{n} finding', '{n} findings') : t('searched, nothing found yet')}</span></span></a>`;
 
+/** The research lines, by the family line they belong to (lines: /api/research/lines; none: one list). latest: [{ id, g }], newest first. */
+function linesPanel(latest, lines, people) {
+  const found = {};
+  for (const p of people) for (const f of arr(p.research.findings)) {
+    const c = (found[f.group] ||= { n: 0, images: 0, differ: 0, confirmed: 0, probable: 0, possible: 0 });
+    c.n++; c.images += arr(f.images).length; if (f.conflictsWith && !f.conflictResolved) c.differ++; if (f.confidence in c) c[f.confidence]++;
+  }
+  const lineOf = (id) => lines.find((l) => arr(l.groups).some((x) => id === x || id.startsWith(x)))?.id || 'other';
+  const row = ({ id, g }) => {
+    const d = findingDate({ iso: g.researchedAt }), c = found[id];
+    return html`<details class="rs-group" id="line-${id}"><summary>
+        <span class="rs-date">${d ? formatDate(d) : ''}</span><strong class="rs-gname">${lineTitle(id, g)}</strong>
+        <span class="rs-counts">${c ? html`${tn(c.n, '{n} finding', '{n} findings')}${c.images ? ` · ${tn(c.images, '{n} image', '{n} images')}` : ''}${c.differ ? html` · <span class="rs-warn">${tn(c.differ, '{n} differs from the tree', '{n} differ from the tree')}</span>` : ''}` : t('nothing found')}</span>
+        ${c ? html`<span class="rs-conf" aria-hidden="true">${['confirmed', 'probable', 'possible'].map((k) => (c[k] ? html`<span class="b-${k}" style="flex:${c[k]}"></span>` : ''))}</span>` : ''}</summary>
+      ${peopleLinks(g.people).length ? html`<p class="small">${peopleLinks(g.people)}</p>` : ''}
+      ${g.summary ? html`<p>${linkIds(g.summary)}</p>` : ''}
+      ${D.buildMode() !== 'public' && arr(g.openQuestions).length ? html`<h4>${t('Open questions')}</h4><ul>${arr(g.openQuestions).map((q) => html`<li>${typeof q === 'string' ? q : JSON.stringify(q)}</li>`)}</ul>` : ''}
+      ${D.buildMode() !== 'public' && arr(g.searchedWithoutResult).length ? html`<h4>${t('Searched without result')}</h4><ul class="small">${arr(g.searchedWithoutResult).map((x) => html`<li>${x.source || ''}${x.query ? html` — <code>${x.query}</code>` : ''}${x.note ? html` <span class="muted">${x.note}</span>` : ''}</li>`)}</ul>` : ''}
+      ${API.hasServer() && API.may('research') ? html`<p><button type="button" class="btn btn-quiet" data-report="${id}">${t('Read the full report')}</button></p><div class="rs-report" hidden></div>` : ''}
+    </details>`;
+  };
+  const parts = [...lines, { id: 'other', title: lines.length ? t('Other') : t('Research lines'), people: [] }].map((l) => [l, latest.filter(({ id }) => lineOf(id) === l.id)]).filter(([, gs]) => gs.length);
+  return parts.map(([l, gs]) => html`<section class="panel rs-line"><h2>${l.title} <span class="muted">(${gs.length})</span></h2>
+    ${peopleLinks(l.people).length ? html`<p class="small">${peopleLinks(l.people)}</p>` : ''}${gs.map(row)}</section>`);
+}
+
 /** #/research: what the research found, in tabs: an overview, the people, the people found in records, the
- *  historical background, the places, the problems found in the tree, and every research line. With ?line=<person>
+ *  historical background, the places, and every research line. With ?line=<person>
  *  only what is about that person's family (family-line.js). */
 export function renderResearch(app, tab, params = new URLSearchParams()) {
   const R = D.research();
@@ -261,18 +287,14 @@ export function renderResearch(app, tab, params = new URLSearchParams()) {
   const byConf = (c) => findings.filter((f) => f.confidence === c).length;
   const showQuestions = D.buildMode() !== 'public';
   const newRows = newPeopleRows(people);
-  const notes = arr(R.dataNotes).filter((n) => !n.resolved && about(n.ids));
-  const fixed = arr(R.dataNotes).filter((n) => n.resolved && about(n.ids)).length;
   const context = arr(R.context).filter((c) => about(c.appliesTo)), places = arr(R.places).filter((pl) => about(pl.appliesTo));
   // newest research first (same day: the one added last)
   const latest = groups.map(([id, g], i) => ({ id, g, i })).sort((a, b) => String(b.g.researchedAt || '').localeCompare(String(a.g.researchedAt || '')) || b.i - a.i);
-  const counts = { people: people.length, new: newRows.length, background: context.length, places: places.length, problems: notes.length, lines: groups.length };
+  const counts = { people: people.length, new: newRows.length, background: context.length, places: places.length, lines: groups.length };
   const tabs = TABS.filter(([id]) => id === 'overview' || counts[id]);
   const ids = tabs.map(([id]) => id);
   const current = ids.includes(tab) ? tab : 'overview';
   const conf = { confirmed: byConf('confirmed'), probable: byConf('probable'), possible: byConf('possible') };
-  const tile = (id, text) => (counts[id] ? html`<li><a href="#/research/${id}" data-tab="${id}">${text}</a></li>` : '');
-  const num = (n) => html`<span class="rs-todo-n">${n}</span>`;
 
   const overview = html`
     ${latest.length ? html`<section class="panel"><h2>${t('Latest research')}</h2>
@@ -305,40 +327,46 @@ export function renderResearch(app, tab, params = new URLSearchParams()) {
       ${peopleLinks(pl.appliesTo).length ? html`<p class="muted small">${th('About: {people}', { people: peopleLinks(pl.appliesTo) })}</p>` : ''}
       ${pl.lat != null && pl.lon != null ? html`<p class="small"><a href="https://www.openstreetmap.org/?mlat=${pl.lat}&mlon=${pl.lon}#map=12/${pl.lat}/${pl.lon}" target="_blank" rel="noopener noreferrer">${t('map')} ↗</a></p>` : ''}
       ${sourcesList(pl.sources)}</details>`)}</section>`,
-    problems: html`<section class="panel"><h2>${D.primaryLabel() ? t('Problems found in the {source} data', { source: D.primaryLabel() }) : t('Problems found in the imported tree')} <span class="muted">(${notes.length})</span></h2>
-      <p class="muted small">${t('Possible duplicate profiles and conflicting parents spotted while researching. They are not changed automatically.')}${fixed ? html` ${tn(fixed, 'One more is fixed already.', '{n} more are fixed already.')}` : ''}</p>
-      <ul class="data-notes">${notes.map((n) => html`<li>${arr(n.ids).map(D.person).filter(Boolean).map((o, i) => html`${i ? ' · ' : ''}<a href="#/person/${encodeURIComponent(o.id)}">${D.displayName(o)} <span class="muted">(${D.lifeYears(o)})</span></a>`)}<div class="small">${linkIds(n.note)}</div></li>`)}</ul></section>`,
-    lines: html`<section class="panel"><h2>${t('Research lines')} <span class="muted">(${groups.length})</span></h2>${latest.map(({ id, g }) => { const d = findingDate({ iso: g.researchedAt }); return html`<details class="context" id="line-${id}"><summary><strong>${lineTitle(id, g)}</strong>${d ? html` <span class="muted">· ${formatDate(d)}</span>` : ''}</summary>
-      ${peopleLinks(g.people).length ? html`<p class="small">${peopleLinks(g.people)}</p>` : ''}
-      ${g.summary ? html`<p>${linkIds(g.summary)}</p>` : ''}
-      ${showQuestions && arr(g.openQuestions).length ? html`<h4>${t('Open questions')}</h4><ul>${arr(g.openQuestions).map((q) => html`<li>${typeof q === 'string' ? q : JSON.stringify(q)}</li>`)}</ul>` : ''}
-      ${showQuestions && arr(g.searchedWithoutResult).length ? html`<h4>${t('Searched without result')}</h4><ul class="small">${arr(g.searchedWithoutResult).map((x) => html`<li>${x.source || ''}${x.query ? html` — <code>${x.query}</code>` : ''}${x.note ? html` <span class="muted">${x.note}</span>` : ''}</li>`)}</ul>` : ''}
-    </details>`; })}</section>`,
+    lines: html`<div data-lines>${linesPanel(latest, [], people)}</div>`,
   };
 
   app.innerHTML = String(html`<article class="research-page">
-    <section class="panel">
-      <h1 tabindex="-1">${t('Research')}</h1>
-      <p>${D.primaryLabel() ? th('Details found in archives and indexes that are not in the {source} data. Every finding links to its sources and is marked {confirmed}, {probable} or {possible}.', { source: D.primaryLabel(), confirmed: confidenceBadge('confirmed'), probable: confidenceBadge('probable'), possible: confidenceBadge('possible') }) : th('Details found in archives and indexes that are not in the imported tree. Every finding links to its sources and is marked {confirmed}, {probable} or {possible}.', { confirmed: confidenceBadge('confirmed'), probable: confidenceBadge('probable'), possible: confidenceBadge('possible') })}</p>
-      ${D.allPeople().some((p) => p.research) ? lineFilter({ chosen, to: (id) => `#/research${id ? `?line=${encodeURIComponent(id)}` : ''}` }) : ''}
-      ${findings.length ? html`
-        <ul class="rs-todo research-stats">
-          ${tile('people', html`${num(people.length)} <span>${tn(people.length, 'person researched', 'people researched')}</span>`)}
-          ${tile('new', html`${num(newRows.length)} <span>${tn(newRows.length, 'new person found in records', 'new people found in records')}</span>`)}
-          ${tile('places', html`${num(places.length)} <span>${tn(places.length, 'place described', 'places described')}</span>`)}
-          ${tile('lines', html`${num(groups.length)} <span>${tn(groups.length, 'research line', 'research lines')}</span>`)}
-        </ul>
-        <div class="research-conf">
+    <header class="research-top">
+      <div class="rv-top"><h1 tabindex="-1">${t('Research')}</h1>${D.allPeople().some((p) => p.research) ? lineFilter({ chosen, to: (id) => `#/research${id ? `?line=${encodeURIComponent(id)}` : ''}` }) : ''}</div>
+      <p class="muted">${D.primaryLabel() ? t('Details found in archives and indexes that are not in the {source} data, each with its sources.', { source: D.primaryLabel() }) : t('Details found in archives and indexes that are not in the imported tree, each with its sources.')}</p>
+      ${findings.length ? html`<div class="research-conf">
           <span class="rs-conf" aria-hidden="true">${['confirmed', 'probable', 'possible'].map((k) => conf[k] ? html`<span class="b-${k}" style="flex:${conf[k]}"></span>` : '')}</span>
-          <span class="muted small">${t('{n} findings about {people} people: {confirmed} confirmed, {probable} probable, {possible} possible leads.', { n: findings.length, people: people.length, ...conf })}</span>
+          <p>${['confirmed', 'probable', 'possible'].filter((k) => conf[k]).map((k) => html`<span>${confidenceBadge(k)} <strong>${conf[k]}</strong></span>`)}</p>
         </div>`
         : html`<p class="muted">${line ? t('Nothing has been found about this family yet.') : t('No research has been merged yet.')}</p>`}
-    </section>
+    </header>
     ${findings.length || groups.length ? html`${tabBar(tabs.map(([id, label]) => [id, t(label), id === 'overview' ? 0 : counts[id]]), current, t('Research'))}
     ${tabs.map(([id]) => tabPanel(id, current, panels[id]))}` : ''}
   </article>`);
 
-  if (app.querySelector('.page-tabs')) bindTabs(app, { ids, base: '#/research', query });
+  const bound = app.querySelector('.page-tabs') ? bindTabs(app, { ids, base: '#/research', query }) : null;
+  const box = app.querySelector('[data-lines]'), open = params.get('open');
+  const openLine = () => { const el = open && document.getElementById(`line-${open}`); if (el) bound.reveal(el); };
+  if (box && API.hasServer()) {
+    API.api('/api/research/lines').then((lines) => {
+      const was = [...box.querySelectorAll('details[open]')].map((d) => d.id);
+      box.innerHTML = String(html`${linesPanel(latest, lines, people)}`);
+      was.forEach((id) => { const d = document.getElementById(id); if (d) d.open = true; });
+      openLine();
+    }).catch(() => {});
+    box.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-report]');
+      if (!b) return;
+      const out = b.parentElement.nextElementSibling;
+      if (!out.dataset.loaded) {
+        b.disabled = true;
+        const { markdown } = await import('../markdown.js'), r = await fetch(API.at(`/api/admin/research/report/${encodeURIComponent(b.dataset.report)}`), { credentials: 'same-origin' }).catch(() => null);
+        out.innerHTML = String(r?.ok ? markdown(await r.text()) : html`<p>${t('Could not load the report.')}</p>`); out.dataset.loaded = '1'; b.disabled = false; out.hidden = true;
+      }
+      out.hidden = !out.hidden;
+      b.textContent = out.hidden ? t('Read the full report') : t('Hide the report');
+    });
+  } else openLine();
   bindLineFilter(app, (id) => `#/research?line=${encodeURIComponent(id)}`);
   app.querySelectorAll('[data-add-found]').forEach((b) => b.addEventListener('click', async () => {
     const x = newRows.find(({ f }) => f.id === b.dataset.addFound);

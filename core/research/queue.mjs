@@ -14,6 +14,8 @@ import { createHash } from 'node:crypto';
 import { fieldsOf, parseDate, safeDate, dateInput, FIELD_LABEL } from '../person-fields.mjs';
 import { undoneBy } from '../revert.mjs';
 import { relativeLike, sameName } from '../tree-edit.mjs';
+import { personFacts, comparePeople } from '../merge-people.mjs';
+import { isStored, readTree } from '../tree-store.mjs';
 
 const DATES = new Set(['birthDate', 'deathDate']);
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -177,6 +179,17 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
   const reads = db.raw.prepare("SELECT result FROM research_readings WHERE finding = ? AND group_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1");
   const readingOf = (x) => { try { return JSON.parse(reads.get(x.finding, x.group)?.result || 'null'); } catch { return null; } };
 
+  /** Two people who may be one, side by side: the one with more in it is kept, unless the answer says otherwise. */
+  const pairOf = (x) => {
+    const ids = arr(x.people).map(alias);
+    if (ids.length !== 2 || ids[0] === ids[1] || !people[ids[0]] || !people[ids[1]] || !isStored(db)) return null;
+    const facts = ids.map((id) => personFacts({ people, families }, id));
+    const weight = (f) => f.events + f.photos * 2 + f.children * 2 + f.parents.length + f.partners.length;
+    const [keep, other] = weight(facts[1]) > weight(facts[0]) ? [facts[1], facts[0]] : facts;
+    const { differ, refused = null } = readTree(db, (ed) => comparePeople(ed, keep.id, other.id));
+    return { keep, other, differ, refused };
+  };
+
   const views = {};
   for (const p of proposals) {
     const x = p.payload || {};
@@ -188,7 +201,7 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
     const change = x.change && !applied ? changeOf(x.person, x.change) : null;
     // stamp: it can be approved with others, and what the page showed then (decideTogether in orchestrator.mjs)
     const ready = p.kind === 'tree-fix' && plainYes(change, certainty);
-    views[p.id] = { people: ids, finding, ...(certainty ? { certainty } : {}), change, ...(ready ? { stamp: stampOf(change) } : {}), ...(applied ? { changed: changedBy(p) } : {}) };
+    views[p.id] = { people: ids, finding, ...(certainty ? { certainty } : {}), change, ...(ready ? { stamp: stampOf(change) } : {}), ...(p.kind === 'same-person' && !applied ? { pair: pairOf(x) } : {}), ...(applied ? { changed: changedBy(p) } : {}) };
   }
   return { views, cards, card };
 }

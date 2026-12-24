@@ -26,6 +26,7 @@ import { treeJson } from '../materialize.mjs';
 import { applyChanges, ChangeRejected } from '../imports.mjs';
 import { policy, personBlocked, livingCutoff, runFor } from './policy.mjs';
 import { isStored, changeTree } from '../tree-store.mjs';
+import { mergePeople, dismissPair } from '../merge-people.mjs';
 import { applyChange, checkChange, describeChange } from '../tree-edit.mjs';
 import { runCanary, requestUse, requestsBack, requestHistory, utc } from './fetcher.mjs';
 import * as S from './store.mjs';
@@ -37,6 +38,7 @@ import { queueViews } from './queue.mjs';
 import { pagesFor, pageLine, surnamesFor } from './pages.mjs';
 import { needsTestQuery, testQueries } from './test-query.mjs';
 import { schedulePrompt } from './schedule.mjs';
+import { sortNotes, settleNotes } from './tree-notes.mjs';
 
 const now = () => new Date().toISOString();
 const today = () => now().slice(0, 10);
@@ -375,7 +377,7 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
    and the open questions as specific next steps, the most useful first (only a few become new leads).
    An open question is one that records can answer and that names the archive or site it needs, by the name in this
    brief: a round takes it when that archive can be used. What the owner has to decide or do
-   is none: a correction goes in \`change\` of its finding, a double person in a data_note, the rest in ask_owner.
+   is none: a correction goes in \`change\` of its finding, two people in the tree who may be one in a data_note with \`same\` (their two ids), the rest in ask_owner.
 ${x.dropped}
 ## Finding fields (record_finding)
 
@@ -613,6 +615,8 @@ export function finishTask(db, taskId, { summary = '', openQuestions = [], repor
   for (const { payload: { person, finding } } of findings) {
     if (finding.conflictsWith || finding.change) S.addProposal(db, { kind: 'tree-fix', title: `${finding.title}: ${finding.change?.relative && !finding.conflictsWith ? 'someone to add to the tree' : 'differs from the tree'}`, payload: { person, finding: finding.id, group, conflict: finding.conflictsWith || null, confidence: finding.confidence, ...(finding.change ? { change: finding.change } : {}) }, fromTask: taskId });
   }
+  // two people a researcher says may be one: somebody in the family says whether they are
+  sortNotes(db, s.filter((r) => r.kind === 'note' && r.payload.kind === 'data_note').flatMap((r, i) => (r.payload.same?.length === 2 ? [{ note: `${group}#${i}`, is: 'same-person', people: r.payload.same }] : [])), { by: actor || `agent:task-${taskId}`, fromTask: taskId });
   refreshOpinions(db);
   // a task that made no request and recorded no finding (a limit stopped it at once) read nothing: its
   // lead stays as it is, ready for a later round, and its notes (which only restate the lead) propose nothing
@@ -700,14 +704,16 @@ const DRY = Symbol('dry run');
  * the researcher proposed) is made in the tree kept in the database, in the same transaction as the
  * decision, through the same code as the site's edit form; every edit has its own audit row.
  * opts: { by, note, change (a change, core/tree-edit.mjs), apply (false: only record the decision),
- * dryRun (show what it would do; nothing is stored) }.
+ * dryRun (show what it would do; nothing is stored), keep, take (two who are one person: whose record stays, and
+ * which details of the other's to take; core/merge-people.mjs) }.
  * Returns the proposal, with { applied: { lines, family?, spouse?, relative? } } or { hint } for a tree fix.
  */
-export function decide(db, proposalId, approve, { by = 'admin', note = null, change = null, family = null, apply = true, dryRun = false } = {}) {
+export function decide(db, proposalId, approve, { by = 'admin', note = null, change = null, family = null, keep = null, take = null, apply = true, dryRun = false } = {}) {
   if (!dryRun) refreshOpinions(db, { id: proposalId });   // the opinion a decision is compared with is the one of that moment
   const p = S.getProposal(db, proposalId);
   if (!p) throw new OrchestratorError(`There is no proposal ${proposalId}.`);
   if (p.state !== 'open') throw new OrchestratorError(`Proposal ${proposalId} is ${p.state} already.`);
+  if (p.kind === 'same-person') return samePerson(db, p, approve, { by, note, keep, take, dryRun });
   if (change && !(approve && p.kind === 'tree-fix')) throw new OrchestratorError('A change goes only with approving a tree fix.');
   // family: where the change's spouse or relative goes ('new', or a family id), when the owner says so on approving
   const base = approve && p.kind === 'tree-fix' && apply ? (change || p.payload?.change || null) : null;
@@ -739,6 +745,7 @@ export function decide(db, proposalId, approve, { by = 'admin', note = null, cha
       if (e.status) throw new OrchestratorError(e.message);
       throw e;
     }
+    settleNotes(db, { by });
     if (applied.relative && p.payload.finding) relativeInTree(db, p.payload.finding, applied.relative, by);
     return { ...S.getProposal(db, proposalId), applied };
   }
@@ -748,8 +755,36 @@ export function decide(db, proposalId, approve, { by = 'admin', note = null, cha
   S.decideProposal(db, proposalId, approve ? 'approved' : 'rejected', by, note);
   db.audit(by, approve ? 'research.proposal.approve' : 'research.proposal.reject', 'proposal', proposalId, { kind: p.kind, title: p.title });
   if (p.kind === 'check-finding') refreshOpinions(db);
+  if (['tree-fix', 'new-lead'].includes(p.kind)) settleNotes(db, { by });
+  // a question that stood for a lead of the owner's: answered, the research goes on with it; if they cannot help, it rests
+  if (p.kind === 'question' && p.payload?.forLead && S.getLead(db, p.payload.lead)?.state === 'needs-human') S.setLeadState(db, p.payload.lead, approve ? 'ready' : 'blocked', { note: approve ? 'the owner answered' : 'the family cannot help with it' });
   const hint = effect || hintFor(p, approve, apply);
   return { ...S.getProposal(db, proposalId), ...(hint ? { hint } : {}) };
+}
+
+/** Two people who may be one: a yes makes them one person (undone from their History), a no is remembered and not asked again. */
+function samePerson(db, p, approve, { by, note, keep, take, dryRun }) {
+  if (isAgentActor(by)) throw new OrchestratorError('Whether two people are one is for the family to say.');
+  if (!isStored(db)) throw new OrchestratorError('The tree is still built from the imported files, so nobody can be merged here.');
+  const tree = JSON.parse(treeJson(db).json), alias = (id) => (tree.people[id] ? id : tree.merged?.[id] || id);
+  const [a, b] = p.payload.people.map(alias), kept = keep ? alias(keep) : a, other = kept === a ? b : a;
+  if (a === b || !tree.people[a] || !tree.people[b]) throw new OrchestratorError('The tree has only one of them now.');
+  if (![a, b].includes(kept)) throw new OrchestratorError('keep: one of the two.');
+  if (dryRun) return { ...p, dryRun: true };
+  try {
+    changeTree(db, by, (ed) => {
+      if (approve) {
+        const names = [kept, other].map((id) => tree.people[id].name?.full || id);
+        mergePeople(ed, kept, other, { take: take || {}, why: `research queue #${p.id}` });
+        S.setProposalPayload(db, p.id, { ...p.payload, applied: { at: now(), by, lines: [`${names[1]} (${other}) was made one with ${names[0]} (${kept})`] } });
+      } else dismissPair(db, a, b, by);
+      S.decideProposal(db, p.id, approve ? 'approved' : 'rejected', by, note);
+      db.audit(by, approve ? 'research.proposal.approve' : 'research.proposal.reject', 'proposal', p.id, { kind: p.kind, title: p.title });
+    });
+  } catch (e) { if (e.status) throw new OrchestratorError(e.message); throw e; }
+  settleNotes(db, { by });
+  const done = S.getProposal(db, p.id);
+  return approve ? { ...done, applied: done.payload.applied } : done;
 }
 
 /**

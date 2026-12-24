@@ -1,5 +1,5 @@
-// Admin → Photo dating: let the AI look at the photos it has not seen yet. What comes of it is looked at on
-// To review → Photo dates (admin-dating.js).
+// Admin → Overview: let the AI look at the photos it has not seen yet, or say that there are none. What comes of it
+// is looked at on To review → Photo dates (admin-dating.js).
 import { html, t, tn, th } from '../util.js';
 import * as D from '../data.js';
 import { api } from '../api.js';
@@ -8,26 +8,26 @@ import { aiSetup } from './admin-ai.js';
 /** The photos the AI has not seen, without those dated by hand or that are no photographs. */
 export const unseen = (photos) => photos.filter((p) => !p.ai && p.status !== 'manual' && p.status !== 'not-a-photo');
 
-export async function renderAdminDating(app) {
+export async function aiDating(app) {
   const [list, status] = await Promise.all([api('/api/admin/photos'), api('/api/admin/status')]);
   let photos = list, busy = false, stop = false;
-  app.innerHTML = String(html`<section class="adm-page" aria-labelledby="ai-h">
-    <header class="adm-head"><h1 id="ai-h" tabindex="-1">${t('Photo dating')}</h1></header>
-    <div class="panel">
-      <p>${t('The AI looks at a photo and says what in it tells when it was taken: clothes, cars, buildings, how old people look. Together with the tree that gives a date to approve or reject.')}</p>
-      <p class="muted ai-count"></p>
+  if (!photos.length) return;
+  app.innerHTML = String(html`<section class="panel" aria-labelledby="ai-h">
+      <h2 id="ai-h">${t('Photo dating with AI')}</h2>
+      <p class="ai-count"></p>
       <p><button type="button" class="btn btn-primary adm-ai" hidden></button> <span class="adm-progress" role="status"></span></p>
       ${status.aiCredentials ? '' : html`<details class="notice adm-note"><summary>${t('AI dating is off on this server')}</summary>
         <p>${aiSetup(status)} ${th('Without it, Claude Code agents can do the same job: {makeTasks}, then {importAnswers}.', {
           makeTasks: html`<code>familykeeper make-tasks</code>`, importAnswers: html`<code>familykeeper import-answers</code>`,
         })}</p></details>`}
       <p><a href="#/review/photos">${t('Look at the photo dates')}</a></p>
-    </div>
   </section>`);
   const $ = (s) => app.querySelector(s);
   function render() {
     const todo = unseen(photos), btn = $('.adm-ai');
-    $('.ai-count').textContent = t('The AI has seen {ai} of {photos} photos.', { ai: photos.filter((p) => p.ai).length, photos: photos.length });
+    $('.ai-count').textContent = todo.length ? tn(todo.length, 'The AI has not looked at {n} photo without a date set by hand.', 'The AI has not looked at {n} photos without a date set by hand.')
+      : t('The AI has looked at every photo that needs a date. When new ones are added, you start it here.');
+
     btn.hidden = !status.aiCredentials || (!todo.length && !busy);
     btn.textContent = busy ? t('Stop') : tn(todo.length, 'Analyse {n} photo with AI', 'Analyse {n} photos with AI');
   }
