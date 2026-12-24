@@ -12,10 +12,10 @@ const words = (s) => fold(s).split(' ').filter((w) => w.length > 1).map(spell);
 const yearOf = (d) => d?.year ?? (Number(String(d?.iso || d?.raw || '').match(/\b(1[0-9]{3}|20[0-9]{2})\b/)?.[1]) || null);
 
 /** The given name first in one of the person's names, with one of their surnames: the least that says it is them. */
-function named(p, name) {
+export function named(p, name) {
   const read = words(name);
   if (read.length < 2) return false;
-  const all = [p.name, ...arr(p.otherNames)].filter(Boolean);
+  const all = [p?.name, ...arr(p?.otherNames)].filter(Boolean).map((n) => (typeof n === 'string' ? { full: n } : n));
   const given = new Set(all.map((n) => words(n.given || n.full)[0]).filter(Boolean));
   const last = new Set(all.flatMap((n) => [...words(n.surname), ...words(n.marriedSurname), ...(n.surname ? [] : words(n.full).slice(-1))]));
   return given.has(read[0]) && read.slice(1).some((w) => last.has(w));
