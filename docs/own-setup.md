@@ -82,7 +82,8 @@ node fk.mjs leak-check familykeeper                   # look now
 node fk.mjs leak-check familykeeper --install-hooks   # and before every commit and push in that clone from now on
 ```
 
-It looks for the names, surnames and places in your tree, long ids, the sites it links to, phone numbers and e-mail addresses. It does not mind case or accents.
+It looks for the names, surnames and places in your tree, the full dates of its events, long ids, the sites it links to, phone numbers and e-mail addresses. It does not mind case or accents,
+or how a date is written.
 A commit is stopped by what is staged. A push is stopped by what is in the folder, or in the commits it sends and their messages.
 
 The words come from your database and never leave your computer. What it prints has them in it, so do not paste that in public. Three lists in
@@ -91,7 +92,7 @@ The words come from your database and never leave your computer. What it prints 
 | file | what is in it |
 |---|---|
 | `terms.txt` | more to look for: a street, the name of a server |
-| `allow.txt` | what may appear anyway: a surname that is also a common word, a country |
+| `allow.txt` | what may appear anyway: a surname that is also a common word, a country, a date (`1901-03-02`) that is in a public text by chance |
 | `allow-phrases.txt` | exact texts that are fine, such as the address of a public page with your name in it; the name alone is still found |
 
 It finds words, not meaning: a story anyone would recognise without a name gets through, and so do pictures. Read what you publish. It knows the tree as the site

@@ -2,8 +2,8 @@
 // familykeeper you send changes from? (`familykeeper leak-check`, docs/own-setup.md)
 //
 // The words to look for are your family's own data, so they never go into the folder that is checked. They
-// come from the tree in your database (names, surnames, places, long ids, the sites it links to, e-mail
-// addresses, phone numbers) and from three lists of your own in leak-check/, next to familykeeper.json.
+// come from the tree in your database (names, surnames, places, full dates, long ids, the sites it links to,
+// e-mail addresses, phone numbers) and from three lists of your own in leak-check/, next to familykeeper.json.
 // One entry a line; # starts a comment:
 //   terms.txt           more words to look for: a pet name, an address, the name of a server
 //   allow.txt           words that may appear anyway: a surname that is a common word, a country
@@ -38,7 +38,48 @@ export function treeForLeakCheck(file) {
   } finally { d.close(); }
 }
 
-/** What to look for: { phrases: Map(folded -> as written), patterns: [{ re, label }], allowPhrases, maxWords }. */
+// Full dates as people write them: 1901-03-02, 2 March 1901, 2. marts 1901, March 2, 1901, 2 MAR 1901, 02.03.1901,
+// and year: 1901, month: 3, day: 2. Months in English and Danish.
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'ma[jy]', 'jun', 'jul', 'aug', 'sep', 'o[ck]t', 'nov', 'dec'].map((m) => new RegExp(`^${m}`, 'i'));
+const MONTH = '((?:jan|feb|mar|apr|ma[jy]|jun|jul|aug|sep|o[ck]t|nov|dec)[a-z]*)';
+const DATES = [
+  [/(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/g, 1, 2, 3],
+  [new RegExp(`(?<!\\d)(\\d{1,2})(?:st|nd|rd|th)?\\.? (?:of )?${MONTH}\\.?,? (\\d{4})(?!\\d)`, 'gi'), 3, 2, 1],
+  [new RegExp(`\\b${MONTH}\\.? (\\d{1,2})(?:st|nd|rd|th)?,? (\\d{4})(?!\\d)`, 'gi'), 3, 1, 2],
+  [/(?<!\d)(\d{1,2})[./] ?(\d{1,2})[./] ?(\d{4})(?!\d)/g, 3, 2, 1],
+  [/\byear\W{1,4}(\d{4})\W{1,4}month\W{1,4}(\d{1,2})\W{1,4}day\W{1,4}(\d{1,2})(?!\d)/g, 1, 2, 3],
+];
+const isoDate = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+function* datesIn(text) {
+  for (const [re, y, m, d] of DATES) {
+    for (const hit of text.matchAll(re)) {
+      const month = /^\d/.test(hit[m]) ? Number(hit[m]) : MONTHS.findIndex((x) => x.test(hit[m])) + 1;
+      yield { iso: isoDate(hit[y], month, hit[d]), text: hit[0] };
+    }
+  }
+}
+
+/** The full dates of the family's own events, in the tree and in its research: Set of 1901-03-02. */
+function familyDates(tree) {
+  const out = new Set();
+  const add = (date) => {
+    const iso = typeof date === 'string' ? date : date?.iso || (date?.year && date.month && date.day ? isoDate(date.year, date.month, date.day) : '');
+    // 1 January is how many programs write a year alone
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso) && !iso.endsWith('-01-01')) out.add(iso);
+  };
+  for (const p of Object.values(tree?.people || {})) {
+    for (const e of [p.birth, p.death, ...(p.events || [])]) add(e?.date);
+    for (const f of p.research?.findings || []) {
+      // everybody was counted on the same day
+      if (!/census|residence/.test(f.eventType || '')) add(f.date);
+      add(f.relative?.birth); add(f.relative?.death);
+    }
+  }
+  for (const f of Object.values(tree?.families || {})) for (const e of f.events || []) add(e?.date);
+  return out;
+}
+
+/** What to look for: { phrases: Map(folded -> as written), dates: Set, patterns: [{ re, label }], allowPhrases, maxWords }. */
 export function leakTerms({ tree = null, lists = null } = {}) {
   const list = (name) => (lists ? readList(path.join(lists, name)) : []);
   const allow = new Set(list('allow.txt').map(fold));
@@ -71,12 +112,14 @@ export function leakTerms({ tree = null, lists = null } = {}) {
     for (const ph of p.contact?.phones || []) { const v = String(ph.value || ph); if (v.replace(/\D/g, '').length >= 6) addNumber(v); }
   }
   for (const h of hosts) add(h, 4);
+  const dates = familyDates(tree);
+  for (const a of list('allow.txt')) dates.delete(a);
   const patterns = [
     { re: /\b6000000\d{9,12}\b/g, label: 'a Geni profile or photo id' },
     { re: /[\w.+-]+@(?!example\.(?:org|com|net)\b)[\w-]+\.[\w.-]+/g, label: 'an e-mail address' },
   ];
   const words = [...phrases.keys()].filter((k) => !/^\d+$/.test(k)).map((k) => k.split(' ').length);
-  return { phrases, patterns, allowPhrases: list('allow-phrases.txt').map((p) => p.toLowerCase()), maxWords: words.reduce((a, b) => Math.max(a, b), 1) };
+  return { phrases, dates, patterns, allowPhrases: list('allow-phrases.txt').map((p) => p.toLowerCase()), maxWords: words.reduce((a, b) => Math.max(a, b), 1) };
 }
 
 /**
@@ -147,7 +190,7 @@ function filesIn(dir) {
   return walk(dir);
 }
 
-function scan(text, context, { phrases, patterns, allowPhrases, maxWords }) {
+function scan(text, context, { phrases, dates, patterns, allowPhrases, maxWords }) {
   const out = [];
   for (const a of allowPhrases) {
     for (let at = text.toLowerCase().indexOf(a); at >= 0; at = text.toLowerCase().indexOf(a)) text = `${text.slice(0, at)} ${text.slice(at + a.length)}`;
@@ -163,6 +206,7 @@ function scan(text, context, { phrases, patterns, allowPhrases, maxWords }) {
   }
   const digits = text.replace(/\D/g, '');
   if (digits.length >= 6) for (const [k, v] of phrases) if (/^\d+$/.test(k) && digits.includes(k)) out.push({ term: v, context: 'a number: a phone number or an id' });
+  if (dates.size) for (const d of datesIn(text)) if (dates.has(d.iso)) out.push({ term: d.text, context: shown });
   for (const { re, label } of patterns) for (const m of text.matchAll(re)) out.push({ term: m[0], context: label });
   return out;
 }
