@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28.1 (2026-12-24)
+
+- *Changes to the site* is in the menu under your initials and on *What's new*. Its link at the bottom of the page is not there on the wide pages, such as the tree, the map and *Admin*.
+
 ## 0.28.0 (2026-12-24)
 
 - **Open a finding on somebody's page.** Its source is shown large: the scan, or a copy of the lines that were read, with the ones that match marked, or why there is no picture. Whoever may review sees what it would change in the tree and answers it there, with the same buttons as on *To review*; when nothing waits, they can say whether it is right. Everyone else can look.
