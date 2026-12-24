@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28.2 (2026-12-24)
+
+- Findings that show the same entry share a second reading: a birth that names the parents is read once, not once for each finding from it. One that the reading does not back up still gets a reader of its own.
+
 ## 0.28.1 (2026-12-24)
 
 - *Changes to the site* is in the menu under your initials and on *What's new*. Its link at the bottom of the page is not there on the wide pages, such as the tree, the map and *Admin*.
