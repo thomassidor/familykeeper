@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.12 (2026-12-24)
+
+- **The planner isn't asked after every round where the same questions can be looked up.** It can now name a site that isn't among the archives, by its address. Before, that
+  was set aside, and the question came back after the next round.
+
 ## 0.20.11 (2026-12-24)
 
 - **A record of an ancestor who isn't in the tree yet no longer puts a doubt on your list.** Such a finding is kept on somebody who is in the tree, and the check looked
