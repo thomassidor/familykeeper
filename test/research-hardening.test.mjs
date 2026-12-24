@@ -311,7 +311,7 @@ test("a finding that rests on somebody else's entry is read as that entry", asyn
   const task = r.tasks.find((t) => t.lead === 'carl-baptism');
   const id = task.id;
   const brief = await callTool(db, 'get_task', { task_id: id });
-  assert.match(brief.text, /entry \(whose entry the first image shows/);
+  assert.match(brief.text, /entry \(whose entry the first image shows, or the page when there is no image/);
   await callTool(db, 'fetch_page', { task_id: id, url: `${base}/record/12` });
   await callTool(db, 'fetch_image', { task_id: id, url: `${base}/scan/12.png`, name: '1812-baptism.jpg', view: 'none' });
   const finding = { task_id: id, person_id: 'I1', title: 'Her grandfather was Olaf Testman', kind: 'relative', date: { iso: '1812-02-09' }, confidence: 'probable', images: ['1812-baptism.jpg'], sources: [{ title: 'Parish book', url: `${base}/record/12` }] };

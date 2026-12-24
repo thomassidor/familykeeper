@@ -51,9 +51,10 @@ const words = (s) => norm(s).split(' ').filter((w) => w.length >= 3);
 
 /**
  * What a page's text does not show of a finding: [] when it backs it up. A context finding is about the place or the
- * time, so its page need not name the person, as long as it gives a quote or a year to look for.
+ * time, so its page need not name the person, as long as it gives a quote or a year to look for. A finding that rests
+ * on somebody else's entry (entry), or is about a relative, is backed up by a page that names them instead (subjectOf).
  */
-export function missingIn(text, finding, person) {
+export function missingIn(text, finding, person, tree = null) {
   const page = ` ${norm(text)} `;
   const has = (w) => page.includes(` ${w} `) || (w.length >= 5 && page.includes(w));
   const missing = [];
@@ -62,7 +63,7 @@ export function missingIn(text, finding, person) {
     const found = q.filter(has).length;
     if (q.length && !page.includes(norm(finding.quote)) && found / q.length < 0.8) missing.push('quote');
   }
-  const names = [person?.name?.given?.split(/\s+/)[0], person?.name?.surname, ...(person?.name?.marriedSurnames || [])].filter(Boolean).flatMap(words);
+  const names = [...new Set([person, subjectOf(finding, person, tree)])].flatMap((p) => [p?.name?.given?.split(/\s+/)[0], p?.name?.surname, ...(p?.name?.marriedSurnames || [])]).filter(Boolean).flatMap(words);
   const year = String(finding.date?.iso || finding.date?.raw || '').match(/\b(1[0-9]{3}|20[0-9]{2})\b/)?.[1];
   const nameless = finding.kind === 'context' && (finding.quote || year);
   if (names.length && !nameless && !names.some(has)) missing.push('name');
@@ -261,7 +262,7 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
           if (p.error) { signIn ||= Boolean(p.signIn); continue; }
           reached++;
           if (p.scan) { scan = true; continue; }
-          const m = missingIn(p.text, f, tree.people[pid]);
+          const m = missingIn(p.text, f, tree.people[pid], tree);
           if (!best || m.length < best.length) best = m;
           if (!m.length) break;
         }

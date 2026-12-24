@@ -76,6 +76,33 @@ test('a page backs up a finding when it shows its quote, name and year', () => {
   assert.equal(norm('Bækby  Sogn'), 'baekby sogn');
 });
 
+test("a page backs up a finding that rests on somebody else's entry when it names them", async () => {
+  const page = 'Baptisms 1875. No. 12: Carl, son of Bo Example and Anna, baptised 2 May 1875 in Bækby church.';
+  const maria = { name: { given: 'Maria', surname: 'Testdatter' } }, on = { quote: 'Carl, son of Bo', date: { iso: '1875' } };
+  assert.deepEqual(missingIn(page, { ...on, kind: 'event' }, maria), ['name']);
+  assert.deepEqual(missingIn(page, { ...on, kind: 'event', entry: 'Carl' }, maria), []);
+  assert.deepEqual(missingIn(page, { ...on, kind: 'event', entry: 'Oswin Quarrel' }, maria), ['name'], 'it names neither');
+  assert.deepEqual(missingIn(page, { ...on, kind: 'relative', relative: { name: 'Carl Example', relation: 'uncle' } }, maria), []);
+  const tree = { people: { I9: { name: { given: 'Carl', surname: 'Example' } } } };
+  assert.deepEqual(missingIn(page, { ...on, kind: 'relative', relative: { inTreeId: 'I9', relation: 'uncle' } }, maria, tree), []);
+
+  // a researcher who does not say whose entry it is hears it at once; with it said, nothing goes to the owner
+  const db = demo();
+  const r = await O.startRound(db, { max: 1 });
+  const id = r.tasks[0].id;
+  await callTool(db, 'fetch_page', { task_id: id, url: `${base}/record/13` });
+  const finding = { task_id: id, person_id: 'I1', title: 'Her grandmother Maria was buried in 1899', kind: 'event', date: { iso: '1899' }, quote: 'Maria Testdatter, widow, aged 70', confidence: 'probable', sources: [{ title: 'Burials', url: `${base}/record/13` }] };
+  const vague = await callTool(db, 'record_finding', finding);
+  assert.match(vague.text, /no page you cite names Anna Example: if the entry is somebody else's/);
+  const fid = vague.text.match(/Recorded (\S+?)\./)[1];
+  const fixed = await callTool(db, 'record_finding', { ...finding, entry: 'Maria Testdatter', replaces: fid });
+  assert.doesNotMatch(fixed.text, /no page you cite names/);
+  await callTool(db, 'finish_task', { task_id: id, outcome: 'answered', summary: 'Found her.' });
+  const v = await verifyFindings(db, { round: r.round });
+  assert.deepEqual([v.ok, v.flagged.length], [1, 0]);
+  db.close();
+});
+
 test('the verifier re-opens cited pages within the limits and flags findings they do not back up', async () => {
   const db = demo();
   const r = await O.startRound(db, { max: 1 });

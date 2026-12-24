@@ -190,7 +190,8 @@ Research results go in the database. These files are how they are written and re
   `pagesRead` lists the book pages that were read, whoever they were read for: `source`, `book`, `pages`, `years`,
   `url`, `complete` (every entry on them was read), `names` seen (`name`, `what`, `page`) and a `note`.
   `entry` says whose entry the first image shows when it is not the person's own (a child whose
-  baptism names a grandfather); a second reading looks for that entry.
+  baptism names a grandfather, an ancestor who is not in the tree yet); a second reading looks for that entry, and
+  the check of the page for that name.
   An image that is a part of a page has the whole page in `page` (a copy of at most 3000 px). A source has `shown`, a
   date, when the page's text had the finding's quote, name and year as it was read (set by the program, not by the
   researcher), and `text`, the entry's words, when the page has only text and was read in a browser.
