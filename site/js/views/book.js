@@ -1,4 +1,4 @@
-// A family book to print or save as PDF (#/book/<id>?of=ancestors|descendants&gens=N): a title page,
+// A family book to print or save as PDF (#/book/<id>?of=ancestors|descendants&gens=N): a cover, who is in it, and
 // then a page for each person: their dates and places, photo, life events, family and story.
 // Ancestors are numbered the usual way (you 1, your father 2, mother 3, his father 4 …); descendants
 // in the order of the generations. Every name in the book that has its own page shows its number.
@@ -6,6 +6,7 @@ import { html, tidy, formatDate, humanize, t, tn, plural } from '../util.js';
 import { N_, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
 import { EVENT_LABEL } from './person.js';
+import { personPick, bindPersonPick } from '../person-pick.js';
 
 const MAX = 400;
 
@@ -53,12 +54,10 @@ export function renderBook(app, id, params) {
     const fams = D.spouseFamilies(p);
     const events = (p.events || []).filter((e) => e && (e.date || e.place || e.value));
     const about = typeof p.about === 'string' ? p.about : Array.isArray(p.about) ? p.about.join('\n\n') : '';
-    return html`<article class="bk-page">
-      ${i === 0 || list[i - 1].gen !== gen ? html`<p class="bk-gen">${GEN_WORD(gen, of) || D.displayName(root)}</p>` : ''}
-      <header class="bk-head">
-        <div><h2><span class="bk-num">${n}</span> ${D.displayName(p)}</h2><p class="bk-life">${D.lifeYears(p)}</p></div>
-        ${ph ? html`<img src="${D.portraitUrl(p, ph)}" alt="">` : ''}
-      </header>
+    return html`<article class="bk-page bk-paper" id="bk-${n}">
+      <p class="bk-gen"><span>${GEN_WORD(gen, of) || t('The start of the book')}</span><span class="bk-num">${n}</span></p>
+      ${ph ? html`<img class="bk-photo" src="${D.portraitUrl(p, ph)}" alt="">` : ''}
+      <h2>${D.displayName(p)}</h2><p class="bk-life">${D.lifeYears(p)}</p>
       <dl class="bk-facts">
         ${father || mother ? html`<dt>${t('Parents')}</dt><dd>${father ? ref(father) : ''}${father && mother ? html`<br>` : ''}${mother ? ref(mother) : ''}</dd>` : ''}
         ${fams.map((f) => {
@@ -77,18 +76,31 @@ export function renderBook(app, id, params) {
     </article>`;
   };
 
+  const photo = D.isPrivate(root) ? null : D.primaryPhoto(root);
+  const gensIn = [...new Set(list.map((x) => x.gen))];
   app.innerHTML = String(html`<div class="book">
-    <form class="bk-controls panel no-print">
-      <label>${t('Book of')} <select name="of"><option value="ancestors" ${of === 'ancestors' ? 'selected' : ''}>${t('ancestors')}</option><option value="descendants" ${of === 'descendants' ? 'selected' : ''}>${t('descendants')}</option></select></label>
-      <label>${t('Generations')} <select name="gens">${[2, 3, 4, 5, 6, 7, 8, 10, 12].map((g) => html`<option ${g === gens ? 'selected' : ''}>${g}</option>`)}</select></label>
-      <button type="button" class="btn btn-primary" data-print>${t('Print or save as PDF')}</button>
-      <span class="muted small">${list.length >= MAX ? tn(list.length, '{n} page (the first {max}).', '{n} pages (the first {max}).', { max: MAX }) : tn(list.length, '{n} page.', '{n} pages.')} ${t('In the print dialog, choose “Save as PDF” to keep it as a file.')}</span>
-    </form>
-    <section class="bk-title"><p class="bk-site">${D.site().title || ''}</p><h1 tabindex="-1">${title}</h1>
-      <p class="bk-life">${tn(gens, '{n} generation', '{n} generations')} · ${plural(list.length, 'person', 'people')}</p>
-      <p class="muted">${t('Made {date}', { date: new Date().toLocaleDateString(dateLocale(), { day: 'numeric', month: 'long', year: 'numeric' }) })}</p></section>
+    <header class="bk-top no-print">
+      <div class="rv-top"><h1 tabindex="-1">${t('Family book')}</h1>${personPick(D.displayName(root))}</div>
+      <form class="bk-controls">
+        <label>${t('Book of')} <select name="of"><option value="ancestors" ${of === 'ancestors' ? 'selected' : ''}>${t('ancestors')}</option><option value="descendants" ${of === 'descendants' ? 'selected' : ''}>${t('descendants')}</option></select></label>
+        <label>${t('Generations')} <select name="gens">${[2, 3, 4, 5, 6, 7, 8, 10, 12].map((g) => html`<option ${g === gens ? 'selected' : ''}>${g}</option>`)}</select></label>
+        <button type="button" class="btn btn-primary" data-print>${t('Print or save as PDF')}</button>
+      </form>
+      <p class="muted small">${list.length >= MAX ? t('The first {max} people.', { max: MAX }) : ''} ${t('This is how it looks on paper. In the print dialog, choose “Save as PDF” to keep it as a file.')}</p>
+    </header>
+    <section class="bk-cover bk-paper"><div>
+      <p class="bk-site">${D.site().title || ''}</p>
+      ${photo ? html`<img src="${D.portraitUrl(root, photo)}" alt="">` : ''}
+      <h2>${title}</h2>
+      <p class="bk-life">${tn(gensIn.length, '{n} generation', '{n} generations')} · ${plural(list.length, 'person', 'people')}</p>
+      <p class="bk-made">${new Date().toLocaleDateString(dateLocale(), { day: 'numeric', month: 'long', year: 'numeric' })}</p></div></section>
+    <nav class="bk-paper bk-page bk-contents" aria-label="${t('Who is in the book')}"><h2>${t('Who is in the book')}</h2>
+      ${gensIn.map((g) => html`<h3>${GEN_WORD(g, of) || t('The start of the book')}</h3>
+        <ul>${list.filter((x) => x.gen === g).map((x) => html`<li><button type="button" data-to="bk-${x.n}"><span class="bk-ref">${x.n}</span> <span>${D.displayName(x.p)}</span> <span class="muted">${D.lifeYears(x.p)}</span></button></li>`)}</ul>`)}</nav>
     ${list.map(page)}
   </div>`);
+  bindPersonPick(app, { chosen: root.id, choose: (to) => { location.hash = `#/book/${encodeURIComponent(to)}?of=${of}&gens=${gens}`; } });
+  app.querySelector('.bk-contents').addEventListener('click', (e) => { const b = e.target.closest('[data-to]'); if (b) document.getElementById(b.dataset.to).scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   const form = app.querySelector('.bk-controls');
   form.addEventListener('change', () => { location.hash = `#/book/${encodeURIComponent(root.id)}?of=${form.of.value}&gens=${form.gens.value}`; });
   form.querySelector('[data-print]').addEventListener('click', () => print());

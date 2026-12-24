@@ -7,6 +7,7 @@ import { html, raw, plural, t, th } from '../util.js';
 import * as D from '../data.js';
 import { openLightbox } from '../lightbox.js';
 import { setupPanZoom } from './tree.js';
+import { personPick, bindPersonPick } from '../person-pick.js';
 import * as Hs from '../history.js';
 import { separator } from '../separate.js';
 import { toTiles, tileStyle, tileView, setPicture } from '../tiles.js';
@@ -15,16 +16,17 @@ const arr = (x) => (Array.isArray(x) ? x : []);
 const state = { direct: localStorage.getItem('cloud.direct') === '1' };
 let cache = new Map(), cacheVersion = null;
 
-function build(directOnly) {
+function build(line) {   // line: whose straight line only (a person's id), or null for everybody
+  const only = line ? Hs.straightLine(line) : null;
   if (cacheVersion !== D.version()) { cache = new Map(); cacheVersion = D.version(); }
-  if (cache.has(directOnly)) return cache.get(directOnly);
+  if (cache.has(line)) return cache.get(line);
   const photos = Hs.collectPhotos();
   const events = Hs.collectEvents();
 
   // ----- who gets a cluster -----
   const photosBy = new Map();
   for (const ph of photos) (photosBy.get(ph.owner.id) || photosBy.set(ph.owner.id, []).get(ph.owner.id)).push(ph);
-  const isMember = (p) => p && !D.isPrivate(p) && (photosBy.has(p.id) || Hs.isDirect(p.id)) && (!directOnly || Hs.isDirect(p.id));
+  const isMember = (p) => p && !D.isPrivate(p) && (photosBy.has(p.id) || (only || Hs.directLine()).has(p.id)) && (!only || only.has(p.id));
   const members = D.allPeople().filter(isMember);
   const memberSet = new Set(members.map((p) => p.id));
   // photos of people who are not shown go to the first tagged person who is
@@ -145,7 +147,7 @@ function build(directOnly) {
     if (x - last >= step && x - last >= 300) { guides.push({ x, y }); last = x; }
   }
   const out = { nodes, links, guides, box: { minX, maxX, minY, maxY }, photos: photos.length };
-  cache.set(directOnly, out);
+  cache.set(line, out);
   return out;
 }
 
@@ -171,7 +173,7 @@ function clusterHtml(n, i, tile) {
 }
 
 export function renderCloud(app) {
-  const data = build(state.direct);
+  const data = build(state.direct ? Hs.lineChoice() : null);
   const { nodes, links, guides, box } = data;
   const ox = -box.minX, oy = -box.minY, cw = box.maxX - box.minX, ch = box.maxY - box.minY;
   const tiles = toTiles(nodes, (n) => [n.x, n.y]);
@@ -191,6 +193,7 @@ export function renderCloud(app) {
       <div class="tree-controls">
         <span class="cl-legend muted">${th('{father} above, {mother} below · older to the left · bigger = more significant', { father: html`<span class="cl-key side-up">${t("Father's side")}</span>`, mother: html`<span class="cl-key side-down">${t("mother's side")}</span>` })}</span>
         <label class="check"><input type="checkbox" id="cl-direct" ${state.direct ? raw('checked') : ''}> ${t('Direct line only')}</label>
+        ${state.direct ? personPick(D.displayName(D.person(Hs.lineChoice()))) : ''}
         <span class="zoom-btns" role="group" aria-label="${t('Zoom')}">
           <button type="button" class="btn btn-icon" data-zoom="out" aria-label="${t('Zoom out')}">−</button>
           <button type="button" class="btn btn-icon" data-zoom="fit" aria-label="${t('Show everything')}">⤢</button>
@@ -254,6 +257,7 @@ export function renderCloud(app) {
     },
   });
 
+  bindPersonPick(app, { chosen: Hs.lineChoice(), choose: (id) => { Hs.chooseLine(id); renderCloud(app); } });
   app.querySelector('#cl-direct').addEventListener('change', (e) => {
     state.direct = e.target.checked;
     localStorage.setItem('cloud.direct', state.direct ? '1' : '0');

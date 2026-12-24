@@ -5,6 +5,7 @@
 import { html, raw, t } from '../util.js';
 import { N_ } from '../i18n.js';
 import * as D from '../data.js';
+import { personPick, bindPersonPick } from '../person-pick.js';
 
 const W = 176, H = 68, GX = 16, GY = 64;      // card size and gaps
 const SLOT = W + GX, ROW = H + GY;
@@ -195,6 +196,7 @@ export function renderTree(app, id, { refit = false } = {}) {
         <h1 id="tree-title" tabindex="-1">${D.displayName(center)}</h1>
         <span class="muted">${D.lifeYears(center)}</span>
         <a class="btn btn-small" href="#/person/${encodeURIComponent(center.id)}">${t('Open profile')}</a>
+        ${personPick(t('Change person'))}
         ${center.id !== D.startId() ? html`<a class="btn btn-small btn-ghost" href="#/tree">${D.myPerson() ? t('Back to you') : t('Back to {name}', { name: D.givenName(D.person(D.rootId())).split(' ')[0] || t('start') })}</a>` : ''}
         ${parentChoice(center)}
       </div>
@@ -219,6 +221,8 @@ export function renderTree(app, id, { refit = false } = {}) {
     </div>
     <p class="tree-hint muted">${t('Click a person to centre the tree on them. Click the highlighted person to open their profile.')}</p>
   </section>`);
+
+  bindPersonPick(app, { chosen: center.id, choose: (id) => { location.hash = id === D.startId() ? '#/tree' : `#/tree/${encodeURIComponent(id)}`; } });
 
   const vp = app.querySelector('.tree-viewport');
   const canvas = app.querySelector('.tree-canvas');
