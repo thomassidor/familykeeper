@@ -150,6 +150,7 @@ After a round:
    `research.readingsPerRound` (24) findings a round, first those behind tree fixes that wait.
    A scan that could not be fetched, because its archive rested or a day's requests were used up, is noted. The check after this round or a
    later one fetches it by itself, puts it on its finding, and has it read.
+   A finding that cites a scan it did not keep gets it the same way.
 3. **The planner** reads the round and the plan, and suggests which leads are done, new leads, and questions for you.
 
 For a round in Claude Code, the session does this by itself (`verify_round`, `plan_round`). A round with the API does the first and the third
@@ -158,9 +159,15 @@ For a round in Claude Code, the session does this by itself (`verify_round`, `pl
 A page behind your own sign-in can't be opened again by the verifier. For a record read in your browser, the second reading is the
 only check.
 
+**Every finding shows its source** when it can: the scan, or for a page that has only text a copy of the lines that were read. Older findings
+that lack it get it with *Fetch the missing pictures* on **Admin → Research runs**, or `familykeeper research pictures --fetch`. It says first how
+many there are. It takes no Claude, only requests within each archive's limits, and at most half of what each has left that day, so
+it may take some days. A scan that another finding has already is used again. What needs your sign-in, or is off limits, is not fetched; the
+finding says so.
+
 ## What a round takes
 
-By priority, then your direct ancestors before side lines, and spread over the archives, so that research goes on when one is used up:
+What you put first (see [the plan](#the-plan)), then by priority, then your direct ancestors before side lines, and spread over the archives, so that research goes on when one is used up:
 
 - **A lead waits while its archive can't be used**, or has fewer requests left today than a task usually makes there (the middle of the last
   20 tasks), counting what the round's other tasks will need.
@@ -179,6 +186,9 @@ By priority, then your direct ancestors before side lines, and spread over the a
 Ask Claude to change it: *write a lead to find …*, *drop the lead about …*, *make an area for …*, *put the research plan in order*. That
 applies at once and is in the change log. What researchers and the planner come up with by themselves waits for you.
 
+- **What goes first** is on the Plan tab of **Research runs**: put areas, or whole family lines, on top in the order you want. Rounds take what is ready
+  in number 1, then number 2, then the rest. Only a lead you gave priority 1 yourself goes before them, and an archive that rests is
+  still left alone. The planner knows the list, and does not change it.
 - Leads have a priority: 1 is taken first. Of two alike, the one about the root person's direct ancestors goes first.
 - After every `research.tidyEveryRounds` (5) rounds the planner goes through the whole plan: it sets priorities, merges leads that ask
   the same, and moves what only you can decide to *Needs you*.
@@ -294,6 +304,7 @@ familykeeper research crosscheck --dry-run   # what is answered already;  --undo
 
 familykeeper research verify 7               # check round 7's findings again
 familykeeper research readings 7             # its second readings
+familykeeper research pictures               # how many findings show their source;  --fetch gets the missing ones
 familykeeper research usage                  # record what Claude Code used, from its transcripts
 familykeeper research requests               # every request that was made
 familykeeper research source <id> --interval 30         # change an archive's limits

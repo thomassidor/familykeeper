@@ -199,6 +199,9 @@ function restUntil(db, source, task) {
   return until > Date.now() ? new Date(until).toISOString() : null;
 }
 
+/** Does this source rest after a round, for requests that belong to no task (or to `round`)? */
+export const restsNow = (db, source, round = null) => Boolean(restUntil(db, source, { id: -1, round_id: round }));
+
 function taskInfo(db, taskId) {
   if (taskId == null) return null;
   const t = db.raw.prepare('SELECT id, round_id, status, error FROM research_tasks WHERE id = ?').get(taskId);
@@ -518,6 +521,22 @@ export function imageAddress(url) {
     } catch { /* a broken rule */ }
   }
   return url;
+}
+
+/**
+ * Is this address a viewer page that shows one scan, by a source pack's rule ("scanPages": [{ "match": regex of the page's
+ * address, "link": regex of the scan's address in it }])? With the page's html: the address of its scan, or null.
+ */
+export function scanPage(url, html = null) {
+  for (const s of KNOWN_SOURCES) for (const r of s.scanPages || []) {
+    try {
+      if (!new RegExp(r.match).test(url)) continue;
+      if (html == null) return true;
+      const at = String(html).replace(/&amp;/g, '&').match(new RegExp(r.link))?.[0];
+      if (at) return new URL(at, url).href;
+    } catch { /* a broken rule */ }
+  }
+  return html == null ? false : null;
 }
 
 // ---------- pages as text ----------

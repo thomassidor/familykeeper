@@ -195,6 +195,9 @@ Research results go in the database. These files are how they are written and re
   An image that is a part of a page has the whole page in `page` (a copy of at most 3000 px). A source has `shown`, a
   date, when the page's text had the finding's quote, name and year as it was read (set by the program, not by the
   researcher), and `text`, the entry's words, when the page has only text and was read in a browser.
+  `excerpt` on a source is a copy of the lines the page showed around the match, for a page without a scan: `lines` (a table's cells with
+  ` | ` between them), `hit` (which of them match) and `kept`, a date. `noPicture` on a finding says that its picture was looked for and not
+  got: `tries`, `at`, `why`, and `final` when it is not looked for again. The program sets both. They are left out of the tree's JSON.
   A finding that differs from the tree says how in `conflictsWith`, and may carry the correction the
   record supports in `change`; it becomes a tree fix in the research queue, and approving it makes
   the change in the tree kept in the database:
@@ -244,7 +247,8 @@ Research results go in the database. These files are how they are written and re
   `familykeeper research pack <name>`. Optional per source: `howto` (notes on using the site, a
   string or a list of lines, shown in every brief that uses it) and `images` (rules
   `{"match": regex, "url": "…$1…"}` that turn a viewer address into the address of its image, for
-  `fetch_image`), `secondary` (other people's trees) and `transcription` (typed copies and indexes of
+  `fetch_image`), `scanPages` (rules `{"match": regex, "link": regex}` for a viewer whose page links to its image: the address in the
+  page that fits `link` is the scan), `secondary` (other people's trees) and `transcription` (typed copies and indexes of
   records): `true` for the whole site, or a list of patterns for the addresses that are. All are read from the pack each time, so a newer pack takes effect without
   turning it on again.
 

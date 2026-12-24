@@ -9,6 +9,7 @@ import http from 'node:http';
 import sharp from 'sharp';
 import { openDb } from '../core/db.mjs';
 import { dbVfs } from '../core/vfs.mjs';
+import { applyChanges } from '../core/imports.mjs';
 import { treeJson } from '../core/materialize.mjs';
 import * as S from '../core/research/store.mjs';
 import { undoCrossCheck } from '../core/research/crosscheck.mjs';
@@ -764,4 +765,30 @@ test('other people\'s trees are secondary sources; pack limits that differ from 
 test('an archive added from its address gets the notes of its pack', () => {
   assert.equal(S.KNOWN_SOURCES.find((k) => k.domains.includes('kbharkiv.dk')).id, 'kbharkiv');
   assert.match(S.howtoText('kbharkiv'), /fetch_image https:\/\/api\.kbharkiv\.dk\/file\/legacy\//);
+});
+
+test('a finding without an image keeps the lines it was read from, and one that cites a scan gets it after the round', async () => {
+  const db = demo();
+  const r = await O.startRound(db, { max: 2 }), id = r.tasks.find((t) => t.lead === 'carl-baptism').id, group = r.tasks.find((t) => t.id === id).group;
+  const record = (title, url, more = {}) => callTool(db, 'record_finding', { task_id: id, person_id: 'I3', title, kind: 'event', eventType: 'baptism', date: { iso: '1875-05-02' }, confidence: 'probable', sources: [{ title: 'Parish book', url, excerpt: { lines: ['made up'] } }], ...more });
+  await callTool(db, 'fetch_page', { task_id: id, url: `${base}/record/12` });
+  await record('Read as text', `${base}/record/12`, { quote: 'No. 12: Carl, son of Bo Example' });
+  await callTool(db, 'fetch_page', { task_id: id, url: `${base}/scan/12.png` });
+  await record('Cites a scan it did not keep', `${base}/scan/12.png`);
+  await callTool(db, 'finish_task', { task_id: id, outcome: 'answered', summary: 'Found the baptism.' });
+  for (const t of r.tasks.filter((x) => x.id !== id)) await callTool(db, 'finish_task', { task_id: t.id, outcome: 'not-found', summary: 'Nothing.' });
+  const found = () => dbVfs(db).json(`research/${group}.json`).people.I3.findings;
+  const { lines, hit } = found()[0].sources[0].excerpt;
+  assert.match(lines[hit[0]], /No\. 12: Carl, son of Bo Example/);
+  assert.equal(found()[1].sources[0].excerpt, undefined, 'what the researcher says it showed is not taken');
+  // a copy that is not there yet is taken when the check opens the page
+  const doc = dbVfs(db).json(`research/${group}.json`);
+  delete doc.people.I3.findings[0].sources[0].excerpt;
+  applyChanges(db, [{ path: `research/${group}.json`, bytes: JSON.stringify(doc) }], { actor: 'cli' });
+  const said = (await callTool(db, 'verify_round', {}, { agentsDir: AGENT_DIR })).text;
+  assert.match(said, /1 scan\(s\) noted during the round were fetched now/);
+  assert.match(said, /1 finding\(s\) keep a record image for a second reading/);
+  assert.match(found()[0].sources[0].excerpt.lines.join(), /Carl, son of Bo/);
+  assert.deepEqual([found()[1].images[0].width, found()[1].images[0].height], [400, 300]);
+  db.close();
 });

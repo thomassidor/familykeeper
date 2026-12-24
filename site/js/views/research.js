@@ -67,7 +67,7 @@ export function sourcesList(sources) {
 /** "b. 1850, d. 1910" for a relative found in a record. */
 const lifeOf = (r) => [r.birth ? t('b. {date}', { date: fmtLoose(r.birth) }) : null, r.death ? t('d. {date}', { date: fmtLoose(r.death) }) : null].filter(Boolean).join(', ');
 
-function relativeLine(r) {
+export function relativeLine(r) {
   if (!r?.name) return '';
   const inTree = r.inTreeId && D.person(r.inTreeId);
   const life = lifeOf(r);
@@ -90,9 +90,11 @@ export function imageCaption(im, f) {
     <span class="lb-meta">${[d ? formatDate(d) : null, f?.title && f.title !== im.caption ? t('Research: {title}', { title: f.title }) : null].filter(Boolean).join(' · ')}</span>
     <span class="lb-credit muted">${im.sourceUrl ? html`<a href="${im.sourceUrl}" target="_blank" rel="noopener noreferrer">${t('View at the source')}</a>` : ''}${im.pageLocal && API.isLive() ? html`${im.sourceUrl ? ' · ' : ''}<a href="${D.mediaUrl({ local: im.pageLocal })}" target="_blank" rel="noopener">${t('The whole page')}</a>` : ''}${im.rights ? ` · ${im.rights}` : ''}</span>`;
 }
-/** Open finding images in the photo viewer (call once per rendered page). */
+/** Open finding images in the photo viewer, and a finding in its dialog (call once per rendered page). */
 export function bindFindingImages(root) {
   root.addEventListener('click', (e) => {
+    const open = e.target.closest('[data-open-finding]');
+    if (open) { import('./finding.js').then((m) => m.openFinding(open.dataset.openFinding, open)); return; }
     const b = e.target.closest('.finding-image');
     if (!b) return;
     const all = [...b.parentElement.querySelectorAll('.finding-image')];
@@ -116,6 +118,7 @@ function findingItem(f) {
       ? html`<p class="finding-conflict resolved"><strong>${t('Corrected in the tree:')}</strong> ${f.conflictResolved}. <span class="muted">${th('Before: {text}', { text: linkIds(f.conflictsWith) })}</span></p>`
       : html`<p class="finding-conflict"><strong>${t('Differs from the tree:')}</strong> ${linkIds(f.conflictsWith)}</p>`) : ''}
     <details class="finding-src"><summary>${tn(arr(f.sources).length, 'Source', '{n} sources')}</summary>${sourcesList(f.sources)}</details>
+    <button type="button" class="btn btn-small finding-open" data-open-finding="${f.id}" aria-haspopup="dialog">${t('Open the finding')}</button>
     ${asWritten([f.written?.title, f.written?.description, f.written?.conflictsWith])}
   </li>`;
 }

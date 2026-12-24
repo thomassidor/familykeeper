@@ -18,7 +18,8 @@ Thanks for helping. A few things keep familykeeper easy to work on:
 - **Formats:** if you change a data format, update `docs/formats.md` and keep old files readable.
 - **Documentation:** a new command goes in the list at the top of `bin/familykeeper.mjs`, and what a user notices goes in
   `CHANGELOG.md` and the page of `docs/` it belongs to. `test/docs.test.mjs` checks the links and that every command the documentation
-  names is in that list. When the app looks different, `node scripts/screenshots.mjs` makes the pictures again.
+  names is in that list. What the people who use the site notice also gets a short line in plain words in `site/js/site-news.js`
+  (the page *Changes to the site*); `test/site-news.test.mjs` fails on a new minor version without one. When the app looks different, `node scripts/screenshots.mjs` makes the pictures again.
 - **Schema changes** go in a new migration in `core/db.mjs`; never edit an existing one.
 - **Your own sources** (a parser for one website, say) belong in an adapter in [your own copy](docs/own-setup.md), not in
   familykeeper itself, unless they are general enough for others.

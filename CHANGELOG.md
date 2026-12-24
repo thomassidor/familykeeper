@@ -2,10 +2,14 @@
 
 ## 0.28.0 (2026-12-24)
 
+- **Open a finding on somebody's page.** Its source is shown large: the scan, or a copy of the lines that were read, with the ones that match marked, or why there is no picture. Whoever may review sees what it would change in the tree and answers it there, with the same buttons as on *To review*; when nothing waits, they can say whether it is right. Everyone else can look.
+- **A picture of the source on every finding, where there can be one.** Rounds keep it by themselves. For older findings *Research runs* says how many lack one and why, and *Fetch the missing pictures* gets them (`familykeeper research pictures --fetch`): without Claude, within each archive's limits, and with at most half of what each has left that day. A scan that is here already is used again.
+- **Choose what goes first in the research plan**: areas or whole family lines, in your order, on the Plan tab of *Research runs*. Rounds take them before the rest.
+- **Changes to the site**, a page linked at the bottom of every page, says in short and plain words what each version added, from this one on.
 - **A person proposed twice is one item on *To review***. An exact date now takes the place of "about 1868" or just 1868. What still differs is shown together: the proposal that says the most, with the others inside it. Approving it takes the others off the list, unless they say something it does not. Two different claims (another occupation, dates that cannot both be right) stay two items.
 - **A finding that rests only on a typed copy says so.** A transcribed census or an index can be misread, so such a finding is a strong match at most, also when it was recorded as certain.
 - **The look at the original is planned by itself**, ahead of side searches, for corrections that wait on a typed copy. A lead that asks for it already is moved up instead. It leaves the plan when the corrections are turned down.
-- Researchers no longer write which of two proposals to approve. Source packs can say which pages are typed copies (`transcription`).
+- Researchers no longer write which of two proposals to approve. Source packs can say which pages are typed copies (`transcription`), and where a viewer's page links to its scan (`scanPages`).
 
 ## 0.27.2 (2026-12-24)
 

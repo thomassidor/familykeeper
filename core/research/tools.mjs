@@ -13,6 +13,7 @@ import * as S from './store.mjs';
 import { memoriesFor } from '../memories.mjs';
 import { checkChange, relativeLike } from '../tree-edit.mjs';
 import { PLAN_INPUT, PLAN_FIELDS, relativeName, missingIn, subjectOf } from './review.mjs';
+import { excerptOf } from './source-images.mjs';
 import { agentProblems } from './agents.mjs';
 import { findPages, pageLine } from './pages.mjs';
 import { ONLY_SCHEMA, STEPS_SCHEMA, CHANGE_FORMS, checkQuestion, answerFor } from './questions.mjs';
@@ -381,7 +382,7 @@ export const researcherTools = [
       const n = db.raw.prepare("SELECT COUNT(*) n FROM research_staging WHERE task_id = ? AND (kind = 'finding' OR (kind = 'withdrawn' AND json_extract(payload, '$.was') = 'finding'))").get(t.id).n + 1;
       const id = old ? old.payload.finding.id : `${t.group_id}-f${n}`;
       const { task_id, person_id, replaces, ...rest } = a;
-      const finding = { id, ...rest, images, sources: a.sources.map(({ shown: _, ...s }) => ({ accessed: now().slice(0, 10), ...s, ...(s.text ? { text: String(s.text).slice(0, 4000) } : {}) })) };
+      const finding = { id, ...rest, images, sources: a.sources.map(({ shown: _, excerpt: __, ...s }) => ({ accessed: now().slice(0, 10), ...s, ...(s.text ? { text: String(s.text).slice(0, 4000) } : {}) })) };
       // who the change adds is who the finding is about, so they are on the list of new people until then
       const adds = a.change?.relative;
       if (adds && !a.relative && typeof adds.person === 'object') {
@@ -395,6 +396,9 @@ export const researcherTools = [
         if (!read) continue;
         const m = missingIn(read.text, finding, person, tr);
         if (!m.length) s.shown = now().slice(0, 10); else lacks.push(m.join());
+        // without an image, the lines it was read from are kept, for whoever looks at the finding
+        const excerpt = !images.length && !s.text && !m.includes('quote') && (!m.length || finding.quote) && excerptOf(read.text, finding, person, tr);
+        if (excerpt) s.excerpt = excerpt;
       }
       if (unfetched.length) finding.unverifiedSources = unfetched;
       const notes = [];
@@ -426,7 +430,7 @@ export const researcherTools = [
       const relLiving = (relPerson && personBlocked(pol, relPerson, tr)) || (!rel.death && relBorn && relBorn >= pol.livingCutoffYear && !(relPerson && pol.exceptions.some((e) => e.person === relPerson.id)));
       if (relLiving && !finding.privateDetails) { finding.privateDetails = true; notes.push('it names a relative who may be living, so it is marked privateDetails; write nothing about their present-day life'); }
       // nothing can read a record a second time when no image of it is kept
-      if (!images.length && !secondary && !copy && ['event', 'fact', 'relative'].includes(a.kind) && a.confidence !== 'possible') notes.push('it keeps no image, so nobody can read the record a second time. If the page shows a scan, keep it with fetch_image (view "none" when you have read it already) and record the finding again with replaces and images; if there is only text, leave it');
+      if (!images.length && !secondary && !copy && ['event', 'fact', 'relative'].includes(a.kind) && a.confidence !== 'possible') notes.push('it keeps no image, so nobody can read the record a second time. If the page shows a scan, keep it with fetch_image (view "none" when you have read it already) and record the finding again with replaces and images; if there is only text, leave it: the lines you read are kept');
       if (old) restage(db, old.id, { person: person_id, finding });
       else stage(db, t.id, 'finding', { person: person_id, finding });
       return { text: `${old ? 'Corrected' : 'Recorded'} ${id}.${notes.length ? ` Note: ${notes.join('; ')}.` : ''}${unfetched.length ? ` WARNING: not fetched in this task, so flagged for the owner: ${unfetched.join(', ')}. Cite pages you opened with fetch_page or fetch_image.` : ''}` };

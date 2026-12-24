@@ -34,6 +34,7 @@ const VIEWS = {
   todo: { load: () => import('./views/todo.js') },
   review: { load: () => import('./views/review.js'), admin: true },
   whatsNew: { load: () => import('./views/whats-new.js') },
+  changelog: { load: () => import('./views/changelog.js') },
   account: { load: () => import('./views/account.js') },
   myChanges: { load: () => import('./views/my-changes.js'), admin: true },
   relationship: { load: () => import('./views/relationship.js') },
@@ -95,6 +96,7 @@ function page({ parts, params }) {
     case 'review': return API.helps() || ['review', 'research', 'tree'].some(API.may) ? { view: 'review', draw: (v) => v.renderReview(app, params, arg), title: t('To review') }
       : { draw: notice(t('To review'), t('An admin can let you review what the research found.')) };
     case 'whats-new': return { view: 'whatsNew', draw: (v) => v.renderWhatsNew(app, params), title: t("What's new") };
+    case 'changelog': return { view: 'changelog', draw: (v) => v.renderChangelog(app), title: t('Changes to the site') };
     case 'my-changes': return { view: 'myChanges', draw: (v) => v.renderMyChanges(app), title: t('Your changes') };
     case 'account': return { view: 'account', draw: (v) => v.renderAccount(app), title: t('Your account') };
     case 'relationship': return { view: 'relationship', draw: (v) => v.renderRelationship(app, params), title: t('How are they related?') };

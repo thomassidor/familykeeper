@@ -6,6 +6,8 @@ import { openDb } from '../core/db.mjs';
 import { loadDemo } from '../core/demo.mjs';
 import { storeTree } from '../core/tree-store.mjs';
 import * as S from '../core/research/store.mjs';
+import { setFocus, focusList } from '../core/research/focus.mjs';
+import { tidyBrief } from '../core/research/review.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import { callTool } from '../core/research/tools.mjs';
 import { tmpdir } from './helpers.mjs';
@@ -23,6 +25,7 @@ function plan(leads, policies = {}) {
 /** Requests made hours ago, by a task of its own each (n of them), or outside any task. */
 const ask = (db, source, n, hours = 5, task = null) => { for (let i = 0; i < n; i++) db.raw.prepare("INSERT INTO source_requests (task_id, source_id, kind, url, at) VALUES (?, ?, 'page', 'https://x.example/', ?)").run(task, source, new Date(Date.now() - hours * 36e5).toISOString()); };
 const taken = (db, max = 3) => O.selectLeads(db, { max }).take.map((x) => x.lead.id);
+const planBriefText = (db) => tidyBrief(db).text;
 const why = (db, id, max = 3) => O.selectLeads(db, { max }).skipped.find((x) => x.lead.id === id);
 
 test('a lead knows its archive from its text, then its reason, then the research it follows from', () => {
@@ -125,5 +128,30 @@ test('the brief says which archive could not be used when the task was made', as
   const brief = O.getTask(db, r.tasks[0].id).brief_md;
   assert.match(brief, /north archive[^\n]*\n {2}Not when this task was made: resting until/);
   assert.doesNotMatch(brief, /south archive[^\n]*\n {2}Not when/);
+  db.close();
+});
+
+test('the directions the owner put first go before the rest, in their order; a lead they set first themselves before those', () => {
+  const db = plan([['a1', 1, 'north.example'], ['a2', 2, 'north.example']]);
+  S.upsertArea(db, { id: 'b', title: 'Another branch', line: 'one' });
+  S.upsertArea(db, { id: 'c', title: 'A theme', line: 'two' });
+  S.upsertLead(db, 'b', { id: 'b1', title: 'Lead b1', priority: 3, where: 'west.example' });
+  S.upsertLead(db, 'c', { id: 'c1', title: 'Lead c1', priority: 3, where: 'south.example' });
+  S.upsertLead(db, 'c', { id: 'c2', title: 'Lead c2', priority: 2, where: 'south.example' });
+  assert.deepEqual(taken(db, 5), ['a1', 'c2', 'a2', 'b1', 'c1']);
+  assert.deepEqual(setFocus(db, ['line:two', 'area:b', 'line:two'], { by: 'user:1' }), [{ ref: 'line:two', title: 'two' }, { ref: 'area:b', title: 'Another branch' }]);
+  assert.deepEqual(taken(db, 5), ['c2', 'c1', 'b1', 'a1', 'a2']);
+  S.upsertLead(db, 'a', { ...S.getLead(db, 'a2'), priority: 1, prioritySet: true });
+  assert.deepEqual(taken(db, 5), ['a2', 'c2', 'c1', 'b1', 'a1']);
+  // an archive that is closed does not hold the round up
+  S.setSourceState(db, 'south', 'blocked', { blockedUntil: new Date(Date.now() + 36e5).toISOString() });
+  assert.deepEqual(taken(db, 5), ['a2', 'b1', 'a1']);
+  assert.match(planBriefText(db), /directions the owner put first[\s\S]*"line":"two"[\s\S]*"area":"b"/);
+  // what is not in the plan (any more) is refused, and left out
+  assert.throws(() => setFocus(db, ['area:nowhere'], { by: 'user:1' }), /no area:nowhere/);
+  db.raw.exec("DELETE FROM research_areas WHERE id = 'b'");
+  assert.deepEqual(focusList(db).map((f) => f.ref), ['line:two']);
+  setFocus(db, [], { by: 'user:1' });
+  assert.doesNotMatch(planBriefText(db), /put first/);
   db.close();
 });
