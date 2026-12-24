@@ -343,7 +343,7 @@ test('the planner sees the questions that wait for the owner, also those a resea
   const text = planBrief(db, r.round).text;
   const part = text.split('### Questions that wait for the owner already')[1].split('\n###')[0];
   assert.match(part, /"question":"Would you order a copy of the petition from the archive\?","thisRound":true/);
-  assert.match(part, /old ledger\?"\}/);
+  assert.match(part, /old ledger\?","only":"[a-z]+"\}/);
   assert.doesNotMatch(part, /Aunt Example/);
   db.close();
 });
