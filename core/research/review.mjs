@@ -40,7 +40,7 @@ import { afterRound, sameQuestions } from './crosscheck.mjs';
 import { refreshOpinions } from './opinion.mjs';
 import { focusList } from './focus.mjs';
 import { treeNotes, sortNotes } from './tree-notes.mjs';
-import { saveTold, TELL_RULES, TELL_ROUND } from './tell.mjs';
+import { saveTold, SAYS, TELL_RULES, TELL_ROUND } from './tell.mjs';
 import { personFacts } from '../merge-people.mjs';
 import { DEFAULT_MODEL, createLlm } from 'keeperkit/llm';
 
@@ -619,7 +619,7 @@ const PLAN_TOOL = {
       lead: { type: 'string', description: 'A lead id from the plan.' }, state: { type: 'string', enum: LEAD_STATES },
       waitUntil: { type: 'string', description: 'With state "waiting": YYYY-MM-DD.' }, why: { type: 'string' } }, required: ['lead', 'state', 'why'] } },
     newLeads: { type: 'array', items: { type: 'object', properties: {
-      area: { type: 'string', description: 'An area id from the plan.' }, title: { type: 'string' }, why: { type: 'string' },
+      area: { type: 'string', description: 'An area id from the plan.' }, title: { type: 'string', description: 'What to find out about whom, at most 120 characters; the rest goes in why.' }, why: { type: 'string' },
       where: { type: 'string', description: 'The archive or site to search, by its name, and the record series. A round takes the lead when that archive can be used, so always give it when you know it.' }, people: { type: 'array', items: { type: 'string' } },
       priority: { type: 'integer', enum: [1, 2, 3], description: '1 is taken first; 3 if left out.' },
       differsFrom: { type: 'array', items: { type: 'string' }, description: 'The ids of leads with nearly the same title that ask something else, such as the same record of a wife or a brother. Without it, a new lead whose title is much like theirs is set aside.' } }, required: ['area', 'title', 'why'] } },
@@ -690,7 +690,7 @@ function roundMaterial(db, round, vfs, pol) {
   const tasks = O.roundTasks(db, round).map((t) => {
     const g = t.group_id && vfs.exists(`research/${t.group_id}.json`) ? vfs.json(`research/${t.group_id}.json`) : null;
     return { task: t.id, lead: t.lead_id, status: t.status, summary: g?.summary || null,
-      findings: g ? Object.entries(g.people || {}).flatMap(([p, x]) => (x.findings || []).map((f) => ({ id: f.id, person: p, title: f.title, confidence: f.confidence, ...(['confirmed', 'probable'].includes(f.confidence) && f.description ? { says: String(f.description).replace(/\s+/g, ' ').trim().slice(0, 260) } : {}), ...(seen.has(f.id) ? { secondReader: seen.get(f.id) } : {}) }))) : [],
+      findings: g ? Object.entries(g.people || {}).flatMap(([p, x]) => (x.findings || []).map((f) => ({ id: f.id, person: p, title: f.title, confidence: f.confidence, ...(['confirmed', 'probable'].includes(f.confidence) && f.description ? { says: String(f.description).replace(/\s+/g, ' ').trim().slice(0, SAYS) } : {}), ...(seen.has(f.id) ? { secondReader: seen.get(f.id) } : {}) }))) : [],
       openQuestions: g?.openQuestions || [], searchedWithoutResult: g?.searchedWithoutResult || [] };
   });
   // the areas the round worked in in full; elsewhere a lead's id, title and state are enough to see

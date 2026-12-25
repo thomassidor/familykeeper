@@ -25,6 +25,9 @@ test('a sentence is kept on its finding, and only on one that may be told', asyn
   assert.match(r.rejected[0], /only possible/);
   assert.ok(told(db).some(([id, text]) => id === 'demo-varga-1' && text === MILL));
   assert.equal(told(db).length, before + 1);
+  assert.deepEqual(saveTold(db, [{ finding: 'demo-varga-1', text: '' }], { by: 'test' }), { told: [], removed: ['demo-varga-1'], rejected: [] });
+  assert.equal(told(db).length, before);
+  assert.doesNotMatch(tellBrief(db).text, /demo-varga-1"/, 'not asked about again');
   const many = saveTold(db, ['demo-varga-1', 'demo-varga-2', 'demo-varga-3', 'demo-crossings-3'].map((finding) => ({ finding, text: 'Made up.' })), { by: 'test' });
   assert.equal(many.told.length, 3, 'a few after a round');
 });

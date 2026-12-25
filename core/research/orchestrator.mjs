@@ -38,6 +38,7 @@ import { refreshOpinions } from './opinion.mjs';
 import { queueViews } from './queue.mjs';
 import { pagesFor, pageLine, surnamesFor } from './pages.mjs';
 import { needsTestQuery, testQueries } from './test-query.mjs';
+import { peopleNamed } from './fact-person.mjs';
 import { schedulePrompt } from './schedule.mjs';
 import { sortNotes, settleNotes } from './tree-notes.mjs';
 
@@ -451,7 +452,8 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
    finding with a note asking to disregard it. After finish_task nothing can be changed.
 9. End with finish_task: the outcome (answered, partial, not-found or blocked), a 2–4 sentence summary,
    and the open questions as specific next steps, the most useful first (only a few become new leads).
-   An open question is one that records can answer and that names the archive or site it needs, by the name in this
+   Begin each with one short question or step, at most 120 characters, that names the person in full: it becomes the
+   lead's title. An open question is one that records can answer and that names the archive or site it needs, by the name in this
    brief: a round takes it when that archive can be used. What the owner has to decide or do
    is none: a correction goes in \`change\` of its finding, two people in the tree who may be one in a data_note with \`same\` (their two ids), the rest in ask_owner.
 ${x.dropped}
@@ -710,8 +712,8 @@ export function finishTask(db, taskId, { summary = '', openQuestions = [], repor
     // open questions become new leads, at most research.newLeadsPerTask, and never one like a lead that
     // exists or is proposed already; the others stay in the research group, where the planner reads them
     const known = [...S.listLeads(db).map((l) => l.title), ...S.listProposals(db, 'open').filter((p) => p.kind === 'new-lead').map((p) => p.payload?.title || p.title)];
-    let proposed = 0;
-    const kept = [];
+    let proposed = 0, tree = null;
+    const kept = [], about = [...new Set([...(lead.people || []), ...findings.map((f) => f.payload.person)])];
     for (const q of s.filter((r) => r.kind === 'note' && r.payload.kind === 'open_question')) {
       // the title is the question's first sentence (or its start); a question longer than that is kept whole in why
       const text = String(q.payload.text || '').replace(/\s+/g, ' ').trim();
@@ -720,7 +722,9 @@ export function finishTask(db, taskId, { summary = '', openQuestions = [], repor
       if (proposed >= pol.newLeadsPerTask) { kept.push(title); continue; }
       proposed++;
       known.push(title);
-      const p = { area: lead.area, title, why: title === text ? `Open question from ${group}` : `${text} (open question from ${group})`, from: group, people: lead.people || [] };
+      // about whom it names, who may be a brother of the lead's people; naming nobody, it is about them
+      const named = peopleNamed((tree ||= JSON.parse(treeJson(db).json)), text, about);
+      const p = { area: lead.area, title, why: title === text ? `Open question from ${group}` : `${text} (open question from ${group})`, from: group, people: named.length ? named : lead.people || [] };
       const id = S.addProposal(db, { kind: 'new-lead', title: `New lead: ${p.title}`, payload: p, fromTask: taskId, state: auto ? 'approved' : 'open' });
       if (auto) applyProposal(db, S.getProposal(db, id), 'autonomous');
     }

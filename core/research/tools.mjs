@@ -765,7 +765,7 @@ const driverTools = [
       if (round_id == null && facts.length) {
         const { saveTold } = await import('./tell.mjs');
         const p = saveTold(db, facts, { by: actorOf(ctx), most: Infinity });
-        return { text: `${p.told.length} fact(s) for the start page.${p.rejected.length ? `\nSet aside: ${p.rejected.join('; ')}. What only had the wrong form you may send once more, put right, and nothing else.` : ''}`, stop: true };
+        return { text: `${p.told.length} fact(s) for the start page.${p.removed.length ? ` ${p.removed.length} taken away.` : ''}${p.rejected.length ? `\nSet aside: ${p.rejected.join('; ')}. What only had the wrong form you may send once more, put right, and nothing else.` : ''}`, stop: true };
       }
       if (round_id == null) throw new ToolError('Give the round_id you planned after, or tidy: true.');
       const r = roundOf(db, round_id);
