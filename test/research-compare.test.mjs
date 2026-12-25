@@ -57,6 +57,7 @@ test('the material: the areas with what is new, then all about one of them, with
   assert.match(text, /"id":"lead:work"/);
   assert.match(text, new RegExp(`"id":"#${q}","question":"Did he own a shop\\?"`));
   assert.match(text, /- Who owned the shop\?/);
+  assert.match(text, /#### George Hartwell \(I9\): .*parents: [^;]+ \(I\d+\).*partners: [^;]+ \(I\d+\).*children: [^;]+ \(I\d+\)/, 'the ids of the family');
   assert.match(text, /\[g1-f1\] \(confirmed\) George Hartwell in the census\. Date: 1901/);
   assert.ok(!text.includes('somebody living'));
   assert.match((await callTool(db, 'crosscheck_material', { area: 'nobody' })).text, /no area nobody/);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.33.3 (2026-12-25)
+
+- **Comparing findings can suggest a link between two people who are both in the tree**, such as a brother found among people with no parents. It sees the ids of everyone's parents, partners and children now, and `familykeeper-crosschecker` can look a person up in the tree. Living people are left out, as before.
+- Run `familykeeper research agents` again in the folder where you compare findings: the agent has two more tools.
+
 ## 0.33.2 (2026-12-25)
 
 - **Comparing the findings of a family starts no lead on what another lead looks into.** It is now shown what is open about the close relatives too, whose findings it reads. A new lead that is much like an open one about the same people is sent back with that one's id. A mistake that waits for your answer in one finding is not brought up again for another that says the same.
