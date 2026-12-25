@@ -33,7 +33,7 @@ test('the planner gives them after a round, also when its tool does not know the
   const db = await demo();
   assert.match(PLAN_FIELDS, /facts \(finding, text\)/);
   db.raw.prepare("INSERT INTO research_rounds (id, started_at, status, report_md) VALUES (1, '2026-01-01', 'done', 'x')").run();
-  assert.match(planBrief(db, 1, { tool: 'propose_plan' }).system, /worth telling the family on the start page[\s\S]*Did you know/, 'asked for after every round');
+  assert.match(planBrief(db, 1, { tool: 'propose_plan' }).system, /interesting or surprising[\s\S]*It is optional[\s\S]*Did you know/, 'told of it after every round');
   const p = applyPlan(db, null, { leadStates: [{ lead: 'demo-varga-1', state: 'ready', why: `Fact: ${JSON.stringify({ text: MILL })}` }] }, { tidy: true });
   assert.deepEqual([p.told, p.rejected], [['demo-varga-1'], []]);
   assert.ok(told(db).some(([, text]) => text === MILL));

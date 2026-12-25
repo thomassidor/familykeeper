@@ -192,7 +192,7 @@ applies at once and is in the change log. What researchers and the planner come 
   in number 1, then number 2, then the rest. Only a lead you gave priority 1 yourself goes before them, and an archive that rests is
   still left alone. The planner knows the list, and does not change it.
 - Leads have a priority: 1 is taken first. Of two alike, the one about the root person's direct ancestors goes first.
-- The planner also writes a sentence for the few findings of a round worth telling on the start page, under *Did you know?*. For the older
+- When a round finds something interesting or surprising, good or bad, the planner may write a sentence for it on the start page, under *Did you know?*. Most rounds have none. For the older
   ones, ask Claude to *go through the findings for what is worth telling*: it starts the planner with `plan_round`, `facts: true`.
 - After every `research.tidyEveryRounds` (5) rounds the planner goes through the whole plan: it sets priorities, merges leads that ask
   the same, and moves what only you can decide to *Needs you*.
