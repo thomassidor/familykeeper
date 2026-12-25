@@ -4,6 +4,8 @@ import { N_ } from '../i18n.js';
 import { api, may } from '../api.js';
 import { inboxLists } from './inbox-list.js';
 import { aiDating } from './admin-dating-ai.js';
+import * as D from '../data.js';
+import { defaultName, showName } from '../site-name.js';
 
 const PAGES = [
   ['#/admin/log', N_('Change log'), N_('Every change made on the site, newest first: who made it and what it was.')],
@@ -25,7 +27,22 @@ export function renderAdminHome(app) {
     <ul class="adm-home">${PAGES.filter(([href]) => may(NEEDS[href] || 'admin')).map(([href, title, text]) => html`<li><a class="panel adm-card" href="${href}">
       <strong>${t(title)}</strong><span class="muted">${t(text)}</span></a></li>`)}</ul>
     <div class="adm-ai-box"></div>
+    ${may('admin') ? html`<form class="panel adm-name"><label class="pe-field"><span>${t('The name of the site')}</span><input name="title" maxlength="120" value="${D.site().title || ''}" placeholder="${defaultName()}" autocomplete="off"></label>
+      <button class="btn btn-primary">${t('Save')}</button><p class="muted small">${t('It is in the header, the browser tab and the e-mails. Empty: {name}.', { name: defaultName() })}</p><p class="adm-name-out" role="status"></p></form>` : ''}
   </section>`);
+  const form = app.querySelector('.adm-name');
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const title = form.elements.title.value.trim(), out = form.querySelector('.adm-name-out');
+    try {
+      // without a name of its own the site goes back to the family's
+      if (title) await api('/api/admin/data/settings/site.title', { method: 'PUT', body: { value: title } });
+      else if (D.site().title) await api('/api/admin/data/settings/site.title', { method: 'DELETE' });
+      D.site().title = title || null;
+      showName();
+      out.textContent = t('Saved.');
+    } catch (err) { out.textContent = err.message; }
+  });
   // what needs an admin now: backups that are missing, stale or failing
   api('/api/admin/status').then((s) => {
     const w = s.backups?.warning;

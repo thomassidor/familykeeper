@@ -1085,6 +1085,9 @@ label.adm-pick { cursor: pointer; }
 .adm-card { display: flex; flex-direction: column; gap: .35rem; height: 100%; margin: 0; text-decoration: none; color: var(--text); }
 .adm-card:hover { border-color: var(--accent-2); }
 .adm-card strong { font: 600 1.25rem/1.2 var(--serif); }
+.adm-name { margin-inline: clamp(.75rem, 3vw, 2rem); display: flex; flex-wrap: wrap; align-items: end; gap: .5rem .8rem; }
+.adm-name .pe-field { flex: 0 1 26rem; margin: 0; }
+.adm-name p { flex-basis: 100%; margin: 0; } .adm-name-out:empty { display: none; }
 .rs-body { padding: 0 clamp(.75rem, 3vw, 2rem) 3rem; }
 .rs h2 { margin: 2rem 0 .75rem; font-size: 1.35rem; }
 .rs h3 { margin: 1.25rem 0 .5rem; }
@@ -1451,7 +1454,9 @@ label.adm-pick { cursor: pointer; }
 .dt-report ul, .dt-log { margin: .3rem 0; padding-left: 1.2rem; font-size: .88rem; }
 .dt-table { width: 100%; border-collapse: collapse; }
 .dt-table th, .dt-table td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--border); vertical-align: top; font-weight: normal; }
-.dt-table input { width: 100%; padding: .3rem .45rem; }
+.dt-table input, .dt-table textarea { width: 100%; padding: .3rem .45rem; }
+.dt-table textarea { display: block; font: .88rem/1.5 var(--mono, ui-monospace, monospace); resize: vertical; }
+@media (min-width: 641px) { .dt-settings-body tr { display: grid; grid-template-columns: minmax(12rem, 24rem) minmax(0, 1fr) 10.5rem; border-bottom: 1px solid var(--border); } .dt-settings-body :is(th, td) { border-bottom: 0; overflow-wrap: anywhere; } }
 /* a phone: the setting and its help on a line of their own, its value and buttons below */
 @media (max-width: 640px) {
   .dt-settings-body tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-bottom: 1px solid var(--border); }

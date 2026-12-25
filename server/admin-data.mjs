@@ -26,7 +26,7 @@ const MAX_UPLOAD = 64 * 1024 * 1024;
 const SETTING_KEY = /^[a-z][a-z0-9_.-]{1,80}$/i;
 // settings the page explains; any other key can be set too
 const KNOWN_SETTINGS = {
-  'site.title': 'The name of the site, in the header and the browser tab (default "Family tree").',
+  'site.title': 'The name of the site, in the header and the browser tab (default: the surname of the person the tree starts from). Also on the Admin page.',
   'site.languages': 'The languages everything on the site should be in, e.g. "da, en": what is written in one of them is translated into the others by a Claude sub-agent after each round. Empty: the site\'s own language and the one the research is written in.',
   'site.historyPacks': 'History shown beside the timeline: a JSON list of packs from packs/history (default ["world"]).',
   'tree.rootPerson': 'The id of the person the tree starts from (the home page and the "direct line" views).',
@@ -187,7 +187,9 @@ export function createDataApi({ svc, config, auth, live, json, headers }) {
       if (m === 'PUT') {
         const body = JSON.parse((await readRaw(req, 64 * 1024)).toString('utf8') || '{}');
         const value = String(body.value ?? '').trim();
-        if (!value || value.length > 2000) return json(res, 400, { error: 'Give a value (at most 2000 characters).' });
+        if (!value || value.length > 40000) return json(res, 400, { error: 'Give a value (at most 40,000 characters).' });
+        // a list with a slip in it would count as no list at all, without a word
+        if (/^[[{]/.test(value)) { try { JSON.parse(value); } catch (e) { return json(res, 400, { error: `Not saved: the list is not written right, perhaps a missing comma, quote or bracket. ${e.message}` }); } }
         if (key === 'pipeline.gedcom' && !vfs.exists(value)) return json(res, 400, { error: `There is no file ${value} in the data folder.` });
         if (key === 'backup.dir') {
           const wrong = folderProblem(path.resolve(path.dirname(db.file), value));

@@ -69,6 +69,20 @@ function backupsHtml(b) {
     ${b.warning ? html`<p class="dt-bad">${b.warning}</p>` : ''}`;
 }
 
+const LINE = 60;   // a value longer than this gets a field of several lines
+/** A setting as the page shows it: a long list with each part on its own line. */
+export function settingText(v) {
+  if (v.length <= LINE || !/^\s*[[{]/.test(v)) return v;
+  try { return JSON.stringify(JSON.parse(v), null, 2); } catch { return v; }
+}
+/** The same to store: without the lines and spaces the page put in. What is no list goes as it is, for the server to judge. */
+export function settingValue(v) {
+  if (!v.includes('\n') || !/^\s*[[{]/.test(v)) return v;
+  try { return JSON.stringify(JSON.parse(v)); } catch { return v; }
+}
+/** About how many lines it takes in a field. */
+const linesOf = (v) => v.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 80)), 0);
+
 export async function renderAdminData(app, params = {}) {
   let dir = params.dir || '';
   const status = await api('/api/admin/data');
@@ -172,27 +186,39 @@ export async function renderAdminData(app, params = {}) {
   });
 
   // ---------- settings ----------
+  let saved = null;   // the setting just saved, with what to say about it: { key, said }
   function renderSettings(s) {
+    // what is typed in other fields and not saved yet stays
+    const typed = new Map([...app.querySelectorAll('.dt-settings tr[data-k]')].map((tr) => [tr.dataset.k, tr.querySelector('.dt-value')]).filter(([, x]) => x.value !== x.defaultValue).map(([k, x]) => [k, x.value]));
     const keys = [...new Set([...Object.keys(s.known), ...Object.keys(s.settings)])].sort();
+    const field = (k) => { const v = settingText(s.settings[k] ?? ''), lines = linesOf(v);
+      return lines > 1 ? html`<textarea class="dt-value" rows="${Math.min(lines, 24)}" aria-label="${k}" spellcheck="false">${v}</textarea>` : html`<input class="dt-value" value="${v}" aria-label="${k}" placeholder="${t('(not set)')}">`; };
     $('.dt-settings-body').innerHTML = String(html`<table class="dt-table"><tbody>${keys.map((k) => html`<tr data-k="${k}">
         <th scope="row"><code>${k}</code>${s.known[k] ? html`<div class="muted small">${s.known[k]}</div>` : ''}</th>
-        <td><input value="${s.settings[k] ?? ''}" aria-label="${k}" placeholder="${t('(not set)')}"></td>
+        <td>${field(k)}<div class="dt-set-out" aria-live="polite">${saved?.key === k ? saved.said : ''}</div></td>
         <td class="dt-actions"><button class="btn btn-small dt-save">${t('Save')}</button>${k in s.settings ? html` <button class="btn btn-small btn-quiet dt-unset">${t('Remove')}</button>` : ''}</td></tr>`)}
-      <tr class="dt-new"><th scope="row"><input placeholder="new.setting" aria-label="${t('New setting name')}"></th><td><input placeholder="${t('value')}" aria-label="${t('New setting value')}"></td><td><button class="btn btn-small dt-add">${t('Add')}</button></td></tr>
-      </tbody></table><div class="dt-set-out" aria-live="polite"></div>`);
-    const out = $('.dt-set-out');
-    const put = async (k, value) => {
-      try { const r = await api(`/api/admin/data/settings/${encodeURIComponent(k)}`, { method: 'PUT', body: { value } }); out.innerHTML = String(html`<p>${th('Saved {key}.', { key: html`<code>${k}</code>` })}</p>${reportView(r, { dryRun: false })}`); refresh(); }
-      catch (e) { out.innerHTML = String(html`<p class="dt-bad">${e.message}</p>`); }
+      <tr class="dt-new"><th scope="row"><input placeholder="new.setting" aria-label="${t('New setting name')}"></th><td><textarea class="dt-value" rows="1" placeholder="${t('value')}" aria-label="${t('New setting value')}" spellcheck="false"></textarea><div class="dt-set-out" aria-live="polite"></div></td><td class="dt-actions"><button class="btn btn-small dt-add">${t('Add')}</button></td></tr>
+      </tbody></table>`);
+    saved = null;
+    const put = async (key, value, tr) => {
+      try {
+        const r = await api(`/api/admin/data/settings/${encodeURIComponent(key)}`, { method: 'PUT', body: { value: settingValue(value) } });
+        saved = { key, said: html`<p>${th('Saved {key}.', { key: html`<code>${key}</code>` })}</p>${reportView(r, { dryRun: false })}` };
+        tr.querySelectorAll('.dt-value').forEach((x) => { x.defaultValue = x.value; });
+        refresh();
+      } catch (e) { tr.querySelector('.dt-set-out').innerHTML = String(html`<p class="dt-bad">${e.message}</p>`); }
     };
     app.querySelectorAll('.dt-settings tr[data-k]').forEach((tr) => {
-      tr.querySelector('.dt-save').addEventListener('click', () => put(tr.dataset.k, tr.querySelector('input').value));
+      const box = tr.querySelector('.dt-value');
+      if (typed.has(tr.dataset.k)) box.value = typed.get(tr.dataset.k);
+      tr.querySelector('.dt-save').addEventListener('click', () => put(tr.dataset.k, box.value, tr));
       tr.querySelector('.dt-unset')?.addEventListener('click', async () => {
         if (!confirm(t('Remove the setting {key}?', { key: tr.dataset.k }))) return;
-        try { await api(`/api/admin/data/settings/${encodeURIComponent(tr.dataset.k)}`, { method: 'DELETE' }); refresh(); } catch (e) { out.innerHTML = String(html`<p class="dt-bad">${e.message}</p>`); }
+        try { await api(`/api/admin/data/settings/${encodeURIComponent(tr.dataset.k)}`, { method: 'DELETE' }); box.defaultValue = box.value; refresh(); } catch (e) { tr.querySelector('.dt-set-out').innerHTML = String(html`<p class="dt-bad">${e.message}</p>`); }
       });
     });
-    $('.dt-add').addEventListener('click', () => { const [k, v] = [...app.querySelectorAll('.dt-new input')].map((i) => i.value.trim()); if (k) put(k, v); });
+    const fresh = $('.dt-new');
+    $('.dt-add').addEventListener('click', () => { const k = fresh.querySelector('input').value.trim(); if (k) put(k, fresh.querySelector('.dt-value').value.trim(), fresh); });
   }
   renderSettings(status);
 
