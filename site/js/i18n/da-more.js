@@ -779,6 +779,9 @@ export default {
   // site-news.js, changelog.js
   'A calmer page for each person: who they were in a few lines, then family, story, photos and life events.': 'En roligere side for hver person: hvem de var i få linjer, så familie, historie, billeder og livsbegivenheder.',
   'Jobs and homes are among the life events, and each event is there once, also when a source has another date.': 'Arbejde og hjem står blandt livsbegivenhederne, og hver begivenhed står der én gang, også når en kilde har en anden dato.',
+  'The photographs the research found are now among the photos.': 'De fotografier, forskningen har fundet, er nu blandt billederne.',
+  'The start page shows four photos, and four others each time you open it.': 'Forsiden viser fire billeder, og fire andre hver gang du åbner den.',
+  'The page of a world event has a new layout: who, what they did, and where it is known from.': 'Siden om en verdensbegivenhed er lagt om: hvem, hvad de gjorde, og hvor det vides fra.',
   'Each correction under To review shows how much a yes changes, from only adding something to changing the family.': 'Hver rettelse under Til gennemsyn viser, hvor meget et ja ændrer, fra kun at tilføje noget til at ændre familien.',
   'Press Sure match, Strong match or Unsure to read what it means.': 'Tryk på Sikkert match, Stærkt match eller Usikkert for at læse, hvad det betyder.',
   'What waits for your answer about somebody is at the top of their page.': 'Det, der venter på dit svar om en person, står øverst på personens side.',
