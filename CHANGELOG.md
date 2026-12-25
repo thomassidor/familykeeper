@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.2 (2026-12-25)
+
+- **A round knows better what a task needs of an archive.** It counted every task that had opened a page there, so two tasks about the same archive could start with too few requests left for the day and stop halfway. Now the tasks that did most of their work there count.
+
 ## 0.30.1 (2026-12-25)
 
 - **Two roles of the same kind in one world event.** Claude can suggest a second one when another finding tells of something else, such as somebody who first carried letters for the resistance and later joined its militia. What is there already, or was answered with no, is not suggested again.

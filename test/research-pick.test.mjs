@@ -85,6 +85,18 @@ test('what a task usually needs is learnt from the tasks before, within the limi
   db.close();
 });
 
+test('a task that only looked something up in an archive says nothing of what a lead about it needs', () => {
+  const db = plan([['a', 1, 'north.example'], ['b', 1, 'north.example']]);
+  for (let i = 0; i < 12; i++) { ask(db, 'north', 2, 100, 900 + i); ask(db, 'south', 30, 100, 900 + i); }
+  for (let i = 0; i < 4; i++) ask(db, 'north', 40, 100, 920 + i);
+  assert.equal(O.usualUse(db, S.getSource(db, 'north')), 2, 'too few to tell: all count');
+  ask(db, 'north', 40, 100, 924);
+  assert.equal(O.usualUse(db, S.getSource(db, 'north')), 40);
+  ask(db, 'north', 240);
+  assert.deepEqual(taken(db), ['a'], '60 left are enough for one of them');
+  db.close();
+});
+
 test('an archive with half of its day used is spared: the next priority goes first, but no lead of priority 1 and none two below', () => {
   const leads = [['n2', 2, 'north.example'], ['n2b', 2, 'north.example'], ['s3', 3, 'south.example']];
   const db = plan(leads);
