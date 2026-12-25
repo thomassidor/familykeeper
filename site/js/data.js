@@ -522,11 +522,14 @@ export const photoHref = (key) => `#/photo/${encodeURIComponent(key)}`;
 /** One photo of allPhotos() by its key (mediaKey), or null. */
 export const photoByKey = (key) => photosByKey().get(key) || null;
 
+/** "Album 01", "12", "Folder 3": a number, and no name. */
+const numbered = (s) => /^\s*(?:(?:photo ?|foto)?album|folder|mappe|book|bog|volume|bind|no|nr)?[\s._#-]*\d{1,3}\s*$/i.test(s);
+
 let photoIdx = null, photoIdxKeys = null, photoIdxVersion = -1;
 /**
  * Every photo in the tree once, from people's pages and from the photo albums (photos nobody is
  * tagged in are only there): { m, key, album } in the order they came, `album` { set, id, title } when
- * it is in one. Flags and coats of arms used as profile pictures are left out, and so are the photos of
+ * it is in one, `from` the numbered album it came in, which is not shown as one. Flags and coats of arms used as profile pictures are left out, and so are the photos of
  * people the site keeps private. `on`: the people whose page the photo is on.
  */
 export function allPhotos() {
@@ -540,9 +543,17 @@ export function allPhotos() {
     else if (album) { ph.album ||= album; if (!ph.albums.some((a) => a.set === album.set && a.id === album.id)) ph.albums.push(album); }
     if (on && !ph.on.includes(on)) ph.on.push(on);
   };
+  const photoOf = (m) => map.get(mediaKey(m) || m.local) || {};
   // a person's copy first: edits on the site are made there
   for (const p of Object.values(T.people)) if (!isPrivate(p)) for (const m of photos(p)) add(m, null, p.id);
-  for (const s of albumSets()) for (const a of s.albums) for (const m of arr(a.photos)) add(m, s.id === 'site' && a.id === 'loose' ? null : { set: s.id, id: a.id, title: a.title || a.id }, null);
+  for (const s of albumSets()) for (const a of s.albums) for (const m of arr(a.photos)) {
+    if (m.found && isPrivate(person(m.found.person))) continue;
+    const al = { set: s.id, id: a.id, title: a.title || a.id };
+    if ((s.id === 'site' && a.id === 'loose') || s.id === 'research') add(m, null, null);
+    // an imported album with only a number for a name tells nothing: its photos are here, the album is not
+    else if (s.id !== 'site' && numbered(al.title)) { add(m, null, null); photoOf(m).from ||= al; }
+    else add(m, al, null);
+  }
   photoIdx = [...map.values()];
   photoIdxKeys = map;
   photoIdxVersion = dataVersion;

@@ -23,6 +23,7 @@ const ACTIONS = {
   'duplicates.dismiss': N_('marked two people as not the same person'), 'checks.ok': N_('marked a check as right'),
   'suggestion.add': N_('suggested a change'), 'suggestion.answer': N_('answered a suggestion'), 'offer.add': N_('sent a photo'), 'offer.decline': N_('left out a photo someone sent'), 'ask.send': N_('asked someone in the family'),
   'media.add': N_('added a file'), 'media.update': N_('changed a file'), 'media.delete': N_('removed a file'),
+  'research.photo.add': N_('put a picture from the research among the photos'), 'research.photo.remove': N_('took a picture from the research off the photos'),
   'album.add': N_('made an album'), 'album.update': N_('changed an album'), 'album.delete': N_('removed an album'),
   'user.add': N_('added a user'), 'user.update': N_('changed a user'), 'user.disable': N_('turned off a user'), 'user.enable': N_('turned on a user'), 'user.code.reset': N_('made a new code for a user'), 'user.sign-in': N_('chose a user name and password'), 'user.sign-in.reset': N_('started the sign-in of a user over'), 'auth.setup': N_('signed in with a setup code'),
   'user.mail': N_('changed their weekly e-mail'), 'user.calendar.renew': N_('made a new calendar link'), 'user.rights': N_('changed what a user looks after'), 'user.review-line': N_('changed whose family a reviewer sees'), 'user.owner': N_('made someone the owner of the site'), 'user.sign-out-all': N_('signed everyone out'),

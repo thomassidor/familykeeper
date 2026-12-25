@@ -86,6 +86,8 @@ export default {
   'suggested a change': 'foreslog en rettelse',
   'answered a suggestion': 'svarede på et forslag',
   'asked someone in the family': 'spurgte en i familien',
+  'put a picture from the research among the photos': 'lagde et billede fra forskningen blandt billederne',
+  'took a picture from the research off the photos': 'fjernede et billede fra forskningen fra billederne',
   'made an album': 'lavede et album',
   'changed an album': 'rettede et album',
   'removed an album': 'fjernede et album',

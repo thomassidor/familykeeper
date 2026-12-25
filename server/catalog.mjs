@@ -105,8 +105,8 @@ export function createCatalog({ tree, vfs, exifStore = null }) {
     return photos;
   }
 
-  /** Every photo album: { id, photos: [key] }. */
-  const albums = () => { load(); return Object.entries(T.albums || {}).flatMap(([sid, set]) => arr(set?.albums).map((a) => ({ id: `${sid}/${a.id}`, photos: arr(a.photos).map(mediaId) }))); };
+  /** Every photo album: { id, photos: [key] }. The photographs from the research are no album: they have nothing in common. */
+  const albums = () => { load(); return Object.entries(T.albums || {}).filter(([sid]) => sid !== 'research').flatMap(([sid, set]) => arr(set?.albums).map((a) => ({ id: `${sid}/${a.id}`, photos: arr(a.photos).map(mediaId) }))); };
 
   const get = (key) => { list(); return photoByKey.get(key) || null; };
 

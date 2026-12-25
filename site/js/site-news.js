@@ -4,6 +4,11 @@
 import { N_ } from './i18n.js';
 
 export const SITE_NEWS = [
+  { version: '0.34.11', date: '2026-12-25', items: [
+    { text: N_('The photographs the research found are now among the photos.'), href: '#/photos' },
+    { text: N_('The start page shows four photos, and four others each time you open it.'), href: '#/' },
+    { text: N_('The page of a world event has a new layout: who, what they did, and where it is known from.'), href: '#/events' },
+  ] },
   { version: '0.34.7', date: '2026-12-25', items: [
     { text: N_('Each correction under To review shows how much a yes changes, from only adding something to changing the family.'), can: 'review', href: '#/review' },
   ] },

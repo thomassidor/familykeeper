@@ -202,7 +202,9 @@ export function photoDate(m, p) {
   const dy = D.deathEvent(p)?.date?.year;
   if (src && dy && src.year && src.year > dy) src = null;
   if (src && est?.year && src.year && (src.year < est.from - 1 || src.year > est.to + 1)) src = null;
-  if (src) return { kind: 'dated', text: src.raw, short: src.year ? String(src.year) : src.raw, year: src.year || null, iso: src.iso };
+  // a date that is only numbers is written out
+  const ymd = /^(\d{4})-(\d\d)-(\d\d)$/.exec(src?.raw || '');
+  if (src) return { kind: 'dated', text: ymd ? formatDate({ iso: src.raw, year: +ymd[1], month: +ymd[2], day: +ymd[3] }) : src.raw, short: src.year ? String(src.year) : src.raw, year: src.year || null, iso: src.iso };
   if (est?.year && (est.confidence === 'probable' || est.confidence === 'possible')) {
     const from = est.from ?? est.year, to = est.to ?? est.year;
     const range = from === to ? String(from) : `${from}–${to}`;

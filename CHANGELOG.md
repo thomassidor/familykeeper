@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.11 (2026-12-25)
+
+- **The photographs the research found are among the photos**, on the Photos page under the source *Found by the research*, and wherever else photos are shown. Their page names the finding they came with, and people can be marked in them like in any other photo. Scans of records stay with their findings. When a picture is taken for the wrong kind, contributors can take it off on its page, or put it there from the finding (*Show it among the photos*). A researcher now says of each picture whether it is a photograph.
+- **Imported albums with only a number for a name are no longer shown as albums** (*Album 01*). Their photos stay, and the source can still be chosen. The line with the source above the photos is gone: where a photo comes from is on its own page.
+- **After an answer under To review, or about a finding, the page keeps its translations**: the tree was loaded again without them, so texts turned back into the language they were written in until the page was opened again.
+
 ## 0.34.10 (2026-12-25)
 
 - **The start page shows four photos drawn at random**, each with what is written about it, or else who is in it, and under that the year, the place and those the text does not name. *Show others* draws again. It was the same twelve portraits each time, with only a name.

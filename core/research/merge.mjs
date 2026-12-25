@@ -17,6 +17,7 @@
 // files. A tree kept in the database (core/tree-store.mjs) has the fixes stored and runs only
 // attachResearch on every build.
 
+import { isPhotograph, RESEARCH_SET } from './photographs.mjs';
 import path from 'node:path';
 import { mediaId, primarySystemOf } from '../tree-shape.mjs';
 
@@ -52,6 +53,7 @@ export function clearResearch(tree) {
     for (const m of p.media || []) delete m.dateEstimate;
   }
   tree.research = { groups: {}, context: [], places: [], dataNotes: [] };
+  if (tree.albums?.[RESEARCH_SET]) { delete tree.albums[RESEARCH_SET]; if (!Object.keys(tree.albums).length) delete tree.albums; }
 }
 
 /**
@@ -111,7 +113,7 @@ export function attachResearch(tree, { vfs, aliases = null, resolved = null, not
           if (!rel || !local.startsWith(`${DIR}/`) || !vfs.exists(local)) { warnings.push(`${group}/${f.id}: image not found: ${im?.file}`); continue; }
           // the whole page a crop was cut from, when it was kept
           const page = im.page ? path.posix.normalize(`${DIR}/${im.page}`) : null;
-          images.push({ ...im, local, ...(page?.startsWith(`${DIR}/`) && vfs.exists(page) ? { pageLocal: page } : {}) });
+          images.push({ ...im, ...(isPhotograph(im, f) ? { photograph: true } : {}), local, ...(page?.startsWith(`${DIR}/`) && vfs.exists(page) ? { pageLocal: page } : {}) });
           imageCount++;
         }
         // what a page of text showed is long, and only wanted when the finding is opened (GET /api/review/finding/:id)

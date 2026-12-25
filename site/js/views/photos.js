@@ -5,7 +5,8 @@
 //   src       a source system (a photo's origin: 'upload', 'geni' …; 'other' for those the site does
 //             not name), or an album: <album set>/<album id>
 //   latest    the ones added on this site last, first
-// An imported album (tree.albums) is a choice under Source, not the shape of the page. The family's own
+// An imported album (tree.albums) is a choice under Source, not the shape of the page; one with only a number
+// for a name is left out, not its photos. The photographs the research found are here too. The family's own
 // albums (core/albums.mjs) are also shown at the top; contributors make them, choose photos for them here,
 // and add photos of anybody (or of people nobody can name yet).
 import { html, plural, fold, debounce, t, th, tn } from '../util.js';
@@ -20,7 +21,7 @@ const SORTS = ['old', 'new', 'latest', 'added'];
 
 /** A photo's source: its system, 'upload' for the site's own, 'other' for one the site does not name. */
 const sourceOf = (m) => (!m.origin || (m.origin !== 'upload' && D.systemHidden(m.origin)) ? 'other' : m.origin);
-const sourceLabel = (s) => (s === 'upload' ? t('Added on this site') : s === 'other' ? t('Other photos') : D.systemLabel(s));
+const sourceLabel = (s) => (s === 'research' ? t('Found by the research') : s === 'upload' ? t('Added on this site') : s === 'other' ? t('Other photos') : D.systemLabel(s));
 
 let cache = null, cacheVersion = null;
 /** Each photo with what the filters need, worked out once per version of the data. */
@@ -42,7 +43,6 @@ function index() {
 
 export function renderPhotos(app, params) {
   const all = index();
-  const sets = D.albumSets();
   const edit = API.canEdit() && API.hasServer(), send = API.canSend(), own = D.ownAlbums();
   if (!all.length) {
     app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${t('Photos')}</h1><p>${t('No photos yet.')}</p>${edit ? html`<p><button type="button" class="btn btn-primary" data-add>${t('Add photos')}</button></p>` : send ? html`<p><button type="button" class="btn btn-primary" data-add>${t('Send photos')}</button></p>` : ''}</section>`);
@@ -63,7 +63,7 @@ export function renderPhotos(app, params) {
   const opt = (value, label, on) => html`<option value="${value}" ${on ? 'selected' : ''}>${label}</option>`;
   const decadeList = [...decades.keys()].filter((d) => d !== '-').sort((a, b) => a - b);
   // a source with albums is a group: the whole source, then each of its albums
-  const albumSets = sets.filter((s) => s.albums.some((a) => inAlbum.get(`${s.id}/${a.id}`)));
+  const albumSets = D.albumSets().filter((s) => s.albums.some((a) => inAlbum.get(`${s.id}/${a.id}`)));
   const plainSources = [...sources.keys()].filter((s) => !albumSets.some((x) => x.id === s)).sort((a, b) => sources.get(b) - sources.get(a));
 
   app.innerHTML = String(html`<section class="panel photos-page">
@@ -136,23 +136,13 @@ export function renderPhotos(app, params) {
     more.querySelector('button').textContent = t('Show {n} more', { n: Math.min(left, PAGE) });
   };
 
-  // what the chosen source or album is, and where it came from
+  // the chosen album, when it was made here; where a photo comes from is on its own page
   const describe = (src) => {
     const [setId, albumId] = src.split('/');
-    const set = sets.find((s) => s.id === setId);
-    const album = albumId ? set?.albums.find((a) => a.id === albumId) : null;
-    const bits = [];
-    if (setId === 'site') {
-      if (!album) return '';
-      return html`<h2>${album.title}</h2>${album.about ? html`<p class="album-about">${album.about}</p>` : ''}${album.by ? html`<p class="small">${t('Made by {name}', { name: album.by })}</p>` : ''}
-        <p><a href="#/photos">${t('All photos')}</a><span data-album-change></span></p>`;
-    }
-    if (set && !albumId && set.about) bits.push(html`<p>${set.about}</p>`);
-    const link = (album?.url || set?.url);
-    if (link || set?.attribution) {
-      bits.push(html`<p>${link ? th('Source: {link}', { link: html`<a href="${link}" target="_blank" rel="noopener noreferrer">${album?.url ? t('original album') : link} ↗</a>` }) : ''}${set?.attribution ? `${link ? ' · ' : ''}© ${set.attribution}` : ''}</p>`);
-    }
-    return html`${bits}`;
+    const album = setId === 'site' && albumId ? own.find((a) => a.id === albumId) : null;
+    if (!album) return '';
+    return html`<h2>${album.title}</h2>${album.about ? html`<p class="album-about">${album.about}</p>` : ''}${album.by ? html`<p class="small">${t('Made by {name}', { name: album.by })}</p>` : ''}
+      <p><a href="#/photos">${t('All photos')}</a><span data-album-change></span></p>`;
   };
 
   const draw = () => {
@@ -161,7 +151,7 @@ export function renderPhotos(app, params) {
     shown = all.filter((ph) => (!fq || ph.hay.includes(fq))
       && (!who || (who === '-' ? !ph.tagged.length : ph.tagged.includes(who)))
       && (!dec || (dec === '-' ? !ph.year : ph.year && Math.floor(ph.year / 10) * 10 === +dec))
-      && (!src || (albumId ? ph.albums.some((a) => a.set === setId && a.id === albumId) : ph.source === src || ph.albums.some((a) => a.set === src))));
+      && (!src || (albumId ? ph.albums.some((a) => a.set === setId && a.id === albumId) : ph.source === src || ph.from?.set === src || ph.albums.some((a) => a.set === src))));
     if (sort === 'latest') {
       const at = (ph) => ph.m.uploadedAt || '';
       shown.sort((a, b) => at(b).localeCompare(at(a)) || a.i - b.i);
@@ -196,7 +186,8 @@ export function renderPhotos(app, params) {
     const b = e.target.closest('.gallery-item');
     if (!b) return;
     if (picking) {
-      const { key } = shown[+b.dataset.index];
+      const { key, m } = shown[+b.dataset.index];
+      if (m.found) return;   // it belongs to its finding, not in an album
       if (!picked.delete(key)) picked.add(key);
       b.classList.toggle('picked', picked.has(key)); b.setAttribute('aria-pressed', String(picked.has(key)));
       drawPicked();

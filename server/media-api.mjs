@@ -20,9 +20,13 @@
 import { changeTree, readTree, isStored } from '../core/tree-store.mjs';
 import { uploadKind, uploadPath, addMedia, updateMedia, removeMedia, mediaEntry, mayCorrectMedia, mayRemoveMedia } from '../core/media-edit.mjs';
 import { addAlbum, updateAlbum, removeAlbum } from '../core/albums.mjs';
+import { photographChanges } from '../core/research/photographs.mjs';
+import { applyChanges } from '../core/imports.mjs';
 import { MAX_OFFER_BYTES, addOffer, openOffers, acceptOffer, declineOffer, mayStillOffer } from '../core/offers.mjs';
 import { mailLater } from './talk-api.mjs';
 import { exif } from './exif.mjs';
+
+const fromResearch = (id) => /^research\//.test(String(id));
 
 export function createMediaApi({ svc, json, readJson }) {
   /** /api/albums… */
@@ -39,7 +43,7 @@ export function createMediaApi({ svc, json, readJson }) {
     if (m === 'PATCH') {
       const b = (await readJson(req)) || {};
       const change = Object.fromEntries(['title', 'about', 'add', 'remove'].filter((k) => k in b).map((k) => [k, b[k]]));
-      const r = changeTree(db, who.actor, (ed) => updateAlbum(ed, who, parts[1], change, { known: (key) => Boolean(svc.catalog.get(key)) }));
+      const r = changeTree(db, who.actor, (ed) => updateAlbum(ed, who, parts[1], change, { known: (key) => !fromResearch(key) && Boolean(svc.catalog.get(key)) }));
       svc.invalidate();
       return json(res, 200, r);
     }
@@ -116,6 +120,17 @@ export function createMediaApi({ svc, json, readJson }) {
     }
     const id = String(query.get('id') || '');
     if (!id) return json(res, 400, { error: 'Which file: ?id=<path>' });
+    // a picture the research keeps: whether it is shown among the photos is all there is to change
+    if (fromResearch(id)) {
+      if (m !== 'PATCH' || !mayCorrectMedia(who)) return json(res, 403, { error: 'Only contributors and admins can change a file.' });
+      const b = (await readJson(req)) || {};
+      if (typeof b.photograph !== 'boolean') return json(res, 400, { error: 'A picture from the research belongs to its finding: only whether it is shown among the photos can be changed.' });
+      const changes = photographChanges(vfs, id, b.photograph);
+      if (!changes.length) return json(res, 404, { error: 'The research has no such picture.' });
+      applyChanges(db, changes, { actor: who.actor, action: b.photograph ? 'research.photo.add' : 'research.photo.remove' });
+      svc.invalidate();
+      return json(res, 200, { photograph: b.photograph });
+    }
     const current = readTree(db, (ed) => mediaEntry(ed, id));
     if (!current) return json(res, 404, { error: 'That file is not on the tree.' });
     if (m === 'PATCH') {
