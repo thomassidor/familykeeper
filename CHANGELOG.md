@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.17 (2026-12-26)
+
+- **A new lead is no longer tied to a namesake from another century.** When a researcher leaves a question about somebody who is not in the tree yet, the people it names are looked up. Outside the closest family a first name and one of the surnames was enough; now the name has to end with the surname, and the years in the question have to fit the person's life. When nobody fits, the lead is about the people it came from.
+
 ## 0.34.16 (2026-12-25)
 
 - **Google's addresses in different countries are one site to the research.** Each country's address (google.dk, books.google.fi) was a site of its own with its own limits, so a lead for Google Books was started while google.com had asked for a pause. They now share the limits, the count of requests and a pause.

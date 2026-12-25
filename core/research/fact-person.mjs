@@ -11,14 +11,22 @@ const spell = (w) => w.replace(/ph/g, 'f').replace(/th/g, 't').replace(/ch|ck|c/
 const words = (s) => fold(s).split(' ').filter((w) => w.length > 1).map(spell);
 const yearOf = (d) => d?.year ?? (Number(String(d?.iso || d?.raw || '').match(/\b(1[0-9]{3}|20[0-9]{2})\b/)?.[1]) || null);
 
-/** The given name first in one of the person's names, with one of their surnames: the least that says it is them. */
-export function named(p, name) {
+/** The given name first in one of the person's names, with one of their surnames: the least that says it is them. whole: the name must end with that surname ("Anna Croft Mills" is not Anna Croft). */
+export function named(p, name, { whole = false } = {}) {
   const read = words(name);
   if (read.length < 2) return false;
   const all = [p?.name, ...arr(p?.otherNames)].filter(Boolean).map((n) => (typeof n === 'string' ? { full: n } : n));
   const given = new Set(all.map((n) => words(n.given || n.full)[0]).filter(Boolean));
   const last = new Set(all.flatMap((n) => [...words(n.surname), ...words(n.marriedSurname), ...(n.surname ? [] : words(n.full).slice(-1))]));
-  return given.has(read[0]) && read.slice(1).some((w) => last.has(w));
+  return given.has(read[0]) && (whole ? last.has(read.at(-1)) : read.slice(1).some((w) => last.has(w)));
+}
+
+/** Can a text that gives these years be about the person? Not when all are before their birth or more than a century after their death (a year in it may be a book's). */
+function fitsYears(p, text) {
+  const years = (String(text).match(/(?<!\d)(?:1[0-9]{3}|20[0-9]{2})(?!\d)/g) || []).map(Number);
+  const born = yearOf(p.birth?.date), died = yearOf(p.death?.date);
+  if (!years.length || !(born || died)) return true;
+  return years.some((y) => y >= (born ?? died - 100) - 1 && y <= (died ?? born + 100) + 100);
 }
 
 /** Everyone next to somebody in the tree: Map(id -> 'self' | 'parent' | 'partner' | 'child' | 'sibling'). */
@@ -35,15 +43,16 @@ function near(tree, id) {
 
 /**
  * The people a text names in full ("Frederik Example"), as ids. ids: whom it was written about; somebody next to them is
- * meant before a namesake elsewhere in the tree, and a name two people share is left out rather than guessed.
+ * meant before a namesake elsewhere in the tree, and a name two people share is left out rather than guessed. Somebody
+ * elsewhere needs more to be meant: the surname last in the name, and a life that fits the years the text gives.
  */
 export function peopleNamed(tree, text, ids) {
   const close = [...new Set(arr(ids).filter((id) => tree.people[id]).flatMap((id) => [...near(tree, id).keys()]))], out = new Set();
   for (const run of String(text || '').match(/\p{Lu}[\p{L}'’-]*(?:\s+\p{Lu}[\p{L}'’-]*)+/gu) || []) {
     const w = run.replace(/['’]s\b/g, '').split(/\s+/);
     for (let i = 0; i < w.length - 1; i++) {
-      const name = w.slice(i).join(' '), who = (list) => list.filter((id) => named(tree.people[id], name));
-      const here = who(close), found = here.length ? here : who(Object.keys(tree.people));
+      const name = w.slice(i).join(' '), who = (list, whole) => list.filter((id) => named(tree.people[id], name, { whole }));
+      const here = who(close, false), found = here.length ? here : who(Object.keys(tree.people), true).filter((id) => fitsYears(tree.people[id], text));
       if (found.length === 1) out.add(found[0]);
     }
   }

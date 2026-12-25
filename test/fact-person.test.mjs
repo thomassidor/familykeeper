@@ -50,4 +50,9 @@ test('the people a text names in full, those next to whom it was written about f
   assert.deepEqual(say('Which Christian Croft is it?'), [], 'father and son share the name');
   assert.deepEqual(say('Try the Croft papers in the Harbour Archive.'), []);
   assert.deepEqual(peopleNamed(tree(), 'Where was Anna Croft?', undefined), ['D']);
+  // somebody elsewhere in the tree has to fit better than by a first name and one of the surnames
+  assert.deepEqual(say('Where was Ned Peter Rudd Mills born?'), [], 'another surname after it');
+  assert.deepEqual(say('Where was Ned Peter Rudd born?'), ['Z']);
+  assert.deepEqual(say('Was Ned Rudd born on 3 May 1790?'), [], 'before he was born');
+  assert.deepEqual(say('Is Ned Rudd in the book of 1987?'), ['Z'], 'a later year may be that of a book');
 });
