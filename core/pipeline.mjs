@@ -22,6 +22,7 @@ import { applyExternalTree } from '../importers/external-tree.mjs';
 import { mergeResearch } from './research/merge.mjs';
 import { adaptersFor } from './adapters.mjs';
 import { finishTree } from './tree-shape.mjs';
+import { attachPhotographs } from './research/photographs.mjs';
 import { cutoffFor } from './research/policy.mjs';
 
 /** Bump when a change to the pipeline code should rebuild every cached tree. */
@@ -81,6 +82,7 @@ export function buildTree(vfs, { gedcom, now = new Date(), settings = {}, adapte
   const r = mergeResearch(tree, { vfs: ov, livingCutoff: cutoffFor(options['privacy.assumeDeceasedAfterYears'], now) });
   log.push(...r.summary);
   warnings.push(...r.warnings);
+  attachPhotographs(tree);
   finishTree(tree, { root: options['tree.rootPerson'] || null, systems });
   return { tree: roundTrip(tree), log, warnings, generated: ov.written };
 }

@@ -167,6 +167,9 @@ for (const f of Object.values(obj(out.families))) {
   }
 }
 
+// the photographs from the research stay with their findings in a public build, where the rules for those hold
+if (MODE === 'public' && out.albums) delete out.albums.research;
+
 // photo albums (tree.albums): a public build keeps only photos whose tagged people are all deceased
 for (const set of Object.values(obj(out.albums))) {
   for (const al of arr(set?.albums)) {

@@ -15,8 +15,7 @@ import { N_, tn, dateLocale, language } from '../i18n.js';
 import { api, at, isAdmin } from '../api.js';
 import * as D from '../data.js';
 import { storyHtml, storyPlain } from '../story.js';
-import { loadTree } from '../data.js';
-import { refreshOverlay } from '../app.js';
+import { reloadData } from '../app.js';
 import { linkIds, findingDate, sourcesList, bindFindingImages, imageCaption } from './research.js';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -608,7 +607,7 @@ export function bindQueue(root, act, { base = '/api/admin/research' } = {}) {
   };
   const lead = (id, body) => api(`/api/admin/research/leads/${encodeURIComponent(id)}`, { method: 'PUT', body });
   // a tree fix that corrected the tree: load the tree again, so the person pages show it
-  const decide = async (id, what, body) => { const r = await post(id, what, body); if (r?.applied?.lines?.length || r?.kind === 'check-finding') { await loadTree(); await refreshOverlay(); } return r; };
+  const decide = async (id, what, body) => { const r = await post(id, what, body); if (r?.applied?.lines?.length || r?.kind === 'check-finding') { await reloadData(); } return r; };
   const said = (r) => (r?.applied?.lines?.length ? `${t('The tree is corrected.')} ${UNDO()}` : t('Saved. The tree is unchanged.'));
   root.addEventListener('change', (e) => { if (e.target.closest('.q-tick')) countTicks(root); });
   /** The ticked corrections, a few at a time so the page can say how far it is. */
@@ -625,7 +624,7 @@ export function bindQueue(root, act, { base = '/api/admin/research' } = {}) {
     // the answered ones lose their tick; those that were not sent keep it
     for (const { id } of [...done, ...left]) { const x = root.querySelector(`#q-t${id}`); if (x) x.checked = false; }
     if (stopped && !done.length && !left.length) { root.querySelectorAll('.q-tick input, .q-bar button').forEach((x) => { x.disabled = false; }); countTicks(root); throw stopped; }
-    await loadTree(); await refreshOverlay();
+    await reloadData();
     return { done, left, stopped: stopped?.message };
   };
   root.addEventListener('click', (e) => {
@@ -663,7 +662,7 @@ export function bindQueue(root, act, { base = '/api/admin/research' } = {}) {
     else if (a === 'answer') go(async () => { for (const f of photos) await sendPhoto(id, f); return decide(id, 'approve', { note: text }); }, t('Thank you. The next research round gets your answer.'));
     else if (a === 'research') go(() => post(id, 'research'), t('It is a lead in the plan now. A later round takes it.'));
     else if (a === 'confirm') go(() => decide(id, 'confirm'), t('Confirmed.'));
-    else if (a === 'certain') go(async () => { const r = await api('/api/admin/research/certain', { method: 'POST', body: { ids: many } }); await loadTree(); await refreshOverlay(); return r; }, MADE);
+    else if (a === 'certain') go(async () => { const r = await api('/api/admin/research/certain', { method: 'POST', body: { ids: many } }); await reloadData(); return r; }, MADE);
     else if (a === 'confirm-all') go(() => api('/api/admin/research/confirm', { method: 'POST', body: { ids: many } }), (r) => (r.left.length ? tn(r.left.length, 'One is still on the list: look at it yourself.', '{n} are still on the list: look at them yourself.') : t('Confirmed.')));
     else if (a === 'crosscheck') go(() => api('/api/admin/research/crosscheck', { method: 'POST', body: {} }), (r) => (r.items.length ? tn(r.items.length, 'One item is off the list. You find it at the bottom.', '{n} items are off the list. You find them at the bottom.') : t('Nothing on the list is answered already.')));
     else if (a === 'reopen') go(() => post(id, 'reopen'), t('It is back on the list, for you to answer.'));

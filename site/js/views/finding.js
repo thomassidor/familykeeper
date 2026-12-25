@@ -4,12 +4,13 @@
 import { html, t, th, tn, formatDate, placeName, cap, humanize, asWritten } from '../util.js';
 import { N_, language, loadAdminTexts } from '../i18n.js';
 import * as D from '../data.js';
-import { api, isLive } from '../api.js';
+import { api, isLive, canEdit, hasServer } from '../api.js';
 import { modal } from './person-edit.js';
+import { showAmongPhotos } from './photo.js';
 import { confidenceBadge, findingDate, imageCaption, linkIds, sourcesList, relativeLine } from './research.js';
 import { queueParts, bindQueue, answering } from './admin-research-queue.js';
 import { refreshInbox } from '../header.js';
-import { refreshOverlay } from '../app.js';
+import { reloadData } from '../app.js';
 import { stillDiffers } from '../life-rows.js';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -46,7 +47,8 @@ function sourceHtml(f, more) {
   if (images.length) {
     return html`${images.map((im) => html`<figure class="fi-figure"><button type="button" class="finding-image fi-image" data-full="${D.mediaUrl(im)}" data-title="${im.caption || f.title || t('Image')}" data-caption="${String(imageCaption(im, f))}">
         <img src="${D.thumbUrl(im, 'lg')}" alt="${im.caption || t('The picture of the record')}" decoding="async"><span class="fi-zoom">${t('Press to enlarge')}</span></button>
-      <figcaption class="muted small">${[im.caption || im.description, im.pageLocal && isLive() ? html`<a href="${D.mediaUrl({ local: im.pageLocal })}" target="_blank" rel="noopener">${t('The whole page')}</a>` : ''].filter(Boolean).map((x, i) => html`${i ? ' · ' : ''}${x}`)}</figcaption></figure>`)}`;
+      <figcaption class="muted small">${[im.caption || im.description, im.pageLocal && isLive() ? html`<a href="${D.mediaUrl({ local: im.pageLocal })}" target="_blank" rel="noopener">${t('The whole page')}</a>` : '',
+        im.photograph ? html`<a href="${D.photoHref(im.local)}">${t('Among the photos')}</a>` : canEdit() && hasServer() ? html`<button type="button" class="btn-link" data-among="${im.local}">${t('Show it among the photos')}</button>` : ''].filter(Boolean).map((x, i) => html`${i ? ' · ' : ''}${x}`)}</figcaption></figure>`)}`;
   }
   if (more === undefined && isLive()) return html`<div class="fi-none" role="status"><span class="spinner" aria-hidden="true"></span> ${t('Loading…')}</div>`;
   if (isConclusion(f)) return html`<div class="fi-none"><strong>${t('No single record says this')}</strong><p>${t('It follows from several findings together. Open them to see the records.')}</p></div>`;
@@ -104,11 +106,13 @@ export async function openFinding(id, opener = null) {
     const act = answering(body, async () => { changed = true; await load(); refreshInbox(true); });
     bindQueue(body, act, { base: '/api/review' });   // also opens the pictures
     body.addEventListener('click', (e) => {
+      const among = e.target.closest('[data-among]');
+      if (among) { among.disabled = true; act(async () => { try { await showAmongPhotos(among.dataset.among, true); } finally { among.disabled = false; } }); return; }
       const b = e.target.closest('[data-judge]');
       if (b) {
         const right = b.dataset.judge === 'yes', box = b.closest('.fi-judge');
         box.querySelectorAll('button').forEach((x) => { x.disabled = true; });
-        act(async () => { try { await api(`/api/review/finding/${encodeURIComponent(id)}`, { method: 'POST', body: { right } }); } finally { box.querySelectorAll('button').forEach((x) => { x.disabled = false; }); } await D.loadTree(); await refreshOverlay(); }, t('Saved. The tree is unchanged.'), box);
+        act(async () => { try { await api(`/api/review/finding/${encodeURIComponent(id)}`, { method: 'POST', body: { right } }); } finally { box.querySelectorAll('button').forEach((x) => { x.disabled = false; }); } await reloadData(); }, t('Saved. The tree is unchanged.'), box);
         return;
       }
       if (e.target.closest('a[href^="#/"]')) dlg.close();   // a link to somebody: their page, not this one behind the dialog

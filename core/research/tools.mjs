@@ -202,9 +202,10 @@ export const researcherTools = [
       name: { type: 'string', description: 'File name: lower-case letters, digits, dots, dashes; ends in .jpg, .png, .gif, .webp or .tif.' },
       crop: { type: 'object', properties: { left: { type: 'number' }, top: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' } }, description: 'Optional crop, as fractions of the image. Another part of a scan fetched a moment ago costs no new request: give the same url, another name and the crop.' },
       description: { type: 'string', description: 'What the image shows.' },
+      photograph: { type: 'boolean', description: 'true for a photograph, portrait, postcard or drawing of people, a place or a thing: it is shown among the family\'s photos too. false for a record, a list or a page of text.' },
       view: { type: 'string', enum: ['full', 'small', 'none'], description: 'What you get to look at: full (default, up to 1600 px), small (up to 800 px) or none (the image is only kept).' },
     }, required: ['task_id', 'url', 'name'] },
-    async run(db, { task_id, url, name, crop = null, description = null, view = 'full' }, ctx = {}) {
+    async run(db, { task_id, url, name, crop = null, description = null, photograph, view = 'full' }, ctx = {}) {
       const t = activeTask(db, task_id);
       if (!Object.hasOwn(VIEWS, view)) throw new ToolError('view is full, small or none.');
       if (!NAME.test(name)) throw new ToolError('Give the image a file name of lower-case letters, digits, dots and dashes, ending in .jpg, .png, .gif, .webp or .tif.');
@@ -219,7 +220,7 @@ export const researcherTools = [
         // this round or a later one (savePendingScans).
         // It is kept whole: a crop chosen without having seen this image may miss the entry, so it is only a hint
         if (!e.restsUntil) throw e;
-        if (!exists) stage(db, t.id, 'image', { name, url, later: direct, meta: { source: url, image: direct !== url ? direct : undefined, description, area: crop || undefined } });
+        if (!exists) stage(db, t.id, 'image', { name, url, later: direct, meta: { source: url, image: direct !== url ? direct : undefined, description, photograph, area: crop || undefined } });
         return { text: `Not fetched now: ${e.stop ? 'the requests for the day are used up' : 'the archive rests'} until ${utc(e.restsUntil)}. The scan is noted as ${name}: it is fetched by itself after this round or a later one, whole, and read a second time. Do not wait for it, ask for it again, or leave it as an open question. For a record you have read already on another page (in the browser, say), refer to it in record_finding images: ["${name}"], and cite the page you opened.` };
       }
       if (/html|json|xml|text/i.test(r.contentType)) {
@@ -240,7 +241,7 @@ export const researcherTools = [
           stage(db, t.id, 'page', { name: page, url: from, width: whole.width, height: whole.height }, whole.sha);
         }
       }
-      stage(db, t.id, 'image', { name: finalName, ...(page ? { page } : {}), url: direct !== url ? url : r.url, meta: { source: direct !== url ? url : r.url, image: direct !== url ? r.url : undefined, description, width: im.width, height: im.height, crop: crop || undefined } }, im.sha);
+      stage(db, t.id, 'image', { name: finalName, ...(page ? { page } : {}), url: direct !== url ? url : r.url, meta: { source: direct !== url ? url : r.url, image: direct !== url ? r.url : undefined, description, photograph, width: im.width, height: im.height, crop: crop || undefined } }, im.sha);
       const text = `Kept as ${finalName} (${im.width}×${im.height}${crop ? `, cropped${page ? '; the whole page is kept too' : ''}` : ''}). Refer to it in record_finding images: ["${finalName}"].${had ? ' It was cut from the scan fetched before: no new request.' : ''}`;
       if (view === 'none') return { text };
       // a copy the model can read: at most 1600 px (small: 800 px) on the long side

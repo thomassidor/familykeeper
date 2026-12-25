@@ -15,12 +15,13 @@ const web = (u) => (/^https?:\/\//i.test(u || '') ? u : null);
  */
 export function originOf(ph) {
   const { m } = ph;
+  const f = m.found && (D.person(m.found.person)?.research?.findings || []).find((x) => x.id === m.found.finding);
   const seen = (ids) => [...new Set(ids)].map((id) => D.person(id)).filter((p) => p && !D.isPrivate(p));
   const people = seen([...arr(m.tagged), ...arr(ph.on)]);
   const upload = m.origin === 'upload';
   const system = upload || !m.origin || (D.systemHidden(m.origin) && !API.isAdmin()) ? null : D.systemLabel(m.origin);
   // the album it came in, not one made here
-  const from = ph.albums.find((a) => a.set !== 'site');
+  const from = ph.albums.find((a) => a.set !== 'site') || ph.from;
   const set = from && D.albumSets().find((s) => s.id === from.set), al = set?.albums.find((a) => a.id === from.id);
   const photos = arr(al?.photos), at = photos.findIndex((x) => (D.mediaKey(x) || x.local) === ph.key);
   let near = [], often = [];
@@ -35,7 +36,7 @@ export function originOf(ph) {
     for (const x of photos) for (const p of named(x)) count.set(p, (count.get(p) || 0) + 1);
     often = [...count].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([person, n]) => ({ person, n }));
   }
-  return { upload, system, people, near, often, by: m.attribution || m.uploadedBy || null, url: web(m.sourceUrl) || web(al?.url),
+  return { found: f ? { finding: f, person: D.person(m.found.person) } : null, upload, system, people, near, often, by: m.attribution || m.uploadedBy || null, url: web(m.sourceUrl) || web(al?.url),
     album: al ? { title: al.title || al.id, about: set.about || null, at: at + 1, of: photos.length, named: photos.filter((x) => arr(x.tagged).length).length } : null,
     group: !al && m.album ? m.album : null };
 }
@@ -47,10 +48,10 @@ export function originPanel(ph, { addedAt = null } = {}) {
   const o = originOf(ph), { m } = ph;
   const day = (iso) => formatDate({ iso: String(iso).slice(0, 10), year: Number(String(iso).slice(0, 4)), month: Number(String(iso).slice(5, 7)), day: Number(String(iso).slice(8, 10)) });
   const row = (label, value) => (value ? html`<div><dt>${label}</dt><dd>${value}</dd></div>` : '');
-  const source = o.upload ? (o.by ? t('{name} added it on this site.', { name: o.by }) : t('It was added on this site.'))
+  const source = m.found ? t('The research found it.') : o.upload ? (o.by ? t('{name} added it on this site.', { name: o.by }) : t('It was added on this site.'))
     : o.system || t('The family tree this site started from');
   const added = m.uploadedAt || addedAt;
-  const why = o.people.length ? th('It shows, or belongs to the page of: {names}.', { names: names(o.people) })
+  const why = o.found ? th('It came with this finding about {name}: {finding}', { name: names([o.found.person]), finding: html`<button type="button" class="btn-link" data-open-finding="${o.found.finding.id}" aria-haspopup="dialog">${o.found.finding.title || t('Finding')}</button>` }) : o.people.length ? th('It shows, or belongs to the page of: {names}.', { names: names(o.people) })
     : o.album ? t('It came along with the whole album. The album was taken over with all its {n} photos, and {named} of them name someone in the tree. Nobody is named in this one.', { n: o.album.of, named: o.album.named })
       : o.upload ? t('Nobody is named in it yet.') : t('It came along with the rest. Nobody is named in it.');
   return html`<section class="photo-origin" aria-labelledby="h-origin"><h2 id="h-origin">${t('Where this photo comes from')}</h2>

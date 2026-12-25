@@ -7,6 +7,7 @@ import * as API from '../api.js';
 import { photoCaption } from './person.js';
 import { openLightbox } from '../lightbox.js';
 import { originPanel } from '../photo-origin.js';
+import { reloadData } from '../app.js';
 
 const editing = () => import('./person-edit.js');
 
@@ -22,7 +23,8 @@ export function renderPhoto(app, key) {
   const edit = API.canEdit() && API.hasServer(), mark = API.helps() && API.hasServer();
   const talkTo = API.hasServer() && API.currentRole() && !API.isGuest();
   const title = m.caption || m.title || t('Photo');
-  const own = D.ownAlbums(), inOwn = ph.albums.filter((a) => a.set === 'site');
+  // a picture from the research belongs to its finding: no album, and what can be changed is whether it is here
+  const own = m.found ? [] : D.ownAlbums(), inOwn = ph.albums.filter((a) => a.set === 'site');
   const others = own.filter((a) => !inOwn.some((x) => x.id === a.id));
   const albumHref = (a) => `#/photos?src=${encodeURIComponent(a.set)}/${encodeURIComponent(a.id)}`;
   app.innerHTML = String(html`<article class="panel photo-page">
@@ -37,7 +39,8 @@ export function renderPhoto(app, key) {
       ${talkTo ? html`<button type="button" class="btn" data-ask>${t('Ask someone about it')}</button>` : ''}
       ${talkTo && !API.isAdmin() ? html`<button type="button" class="btn" data-suggest>${t('Something wrong?')}</button>` : ''}
       <button type="button" class="btn" data-change hidden>${API.mayRemoveFile(m) ? t('Change or remove') : t('Correct the text or date')}</button>
-      ${edit ? html`<label class="pp-album"><span class="sr-only">${t('Put it in an album')}</span><select data-album><option value="">${t('Put it in an album…')}</option>
+      ${edit && m.found ? html`<button type="button" class="btn" data-not-here>${t('Take it off the photos')}</button>` : ''}
+      ${edit && !m.found ? html`<label class="pp-album"><span class="sr-only">${t('Put it in an album')}</span><select data-album><option value="">${t('Put it in an album…')}</option>
         ${others.map((a) => html`<option value="+${a.id}">${a.title}</option>`)}<option value="new">${t('New album…')}</option>
         ${inOwn.map((a) => html`<option value="-${a.id}">${t('Take it out of “{title}”', { title: a.title })}</option>`)}</select></label>` : ''}
       <span class="pp-out small" aria-live="polite"></span>
@@ -63,6 +66,11 @@ export function renderPhoto(app, key) {
     try { await pe.changeAlbum(v.slice(1), v[0] === '+' ? { add: [key] } : { remove: [key] }, D.photoHref(key)); }
     catch (err) { out.innerHTML = String(html`<span class="dt-bad">${err.message}</span>`); e.target.value = ''; }
   });
+  $('[data-not-here]')?.addEventListener('click', async (e) => {
+    e.target.disabled = true;
+    try { await showAmongPhotos(m.local, false); location.hash = '#/photos'; }
+    catch (err) { out.innerHTML = String(html`<span class="dt-bad">${err.message}</span>`); e.target.disabled = false; }
+  });
   // a photo that is only in an album from elsewhere is changed there
   if (edit && m.id && (ph.on.length || m.origin === 'upload')) editing().then((pe) => {
     const b = $('[data-change]');
@@ -70,6 +78,12 @@ export function renderPhoto(app, key) {
     b.hidden = false;
     b.addEventListener('click', () => pe.openManageMedia(null, b, { m }));
   });
+}
+
+/** Show a picture the research keeps among the photos, or not any more; it stays with its finding. */
+export async function showAmongPhotos(local, yes) {
+  await API.api(`/api/media?id=${encodeURIComponent(local)}`, { method: 'PATCH', body: { photograph: yes } });
+  await reloadData();
 }
 
 /** Send the address of a page with the phone's own share sheet, or copy it. `out`: where to say so. */

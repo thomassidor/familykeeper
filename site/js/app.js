@@ -218,15 +218,15 @@ async function renderAdmin(rest, params) {
   } else location.replace('#/admin');   // a page that is gone, such as Photo dating: it is on the overview
 }
 
-/** Reload what the server adds to the data (tags, dates) after an admin change. */
-export async function refreshOverlay() {
-  if (API.hasServer()) D.applyOverlay(await API.api('/api/overlay'));
+/** Load the tree again with its translations and what the server adds, and leave the page as it is. */
+export async function reloadData() {
+  const [, overlay] = await Promise.all([D.loadTree().then(() => D.loadTexts()), API.hasServer() ? API.api('/api/overlay') : null]);
+  if (overlay) D.applyOverlay(overlay);
 }
 
 /** Load the tree again after a person was added or changed, then show `hash` (or the current page). */
 export async function reloadTree(hash = null) {
-  const [, overlay] = await Promise.all([D.loadTree().then(() => D.loadTexts()), API.hasServer() ? API.api('/api/overlay') : null]);
-  if (overlay) D.applyOverlay(overlay);
+  await reloadData();
   footerMeta();
   if (hash && location.hash !== hash) location.hash = hash; else route();
 }

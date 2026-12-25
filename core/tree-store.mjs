@@ -24,6 +24,7 @@ import { pipelineOptions } from './materialize.mjs';
 import { attachResearch, clearResearch } from './research/merge.mjs';
 import { finishTree } from './tree-shape.mjs';
 import { expandAlbums } from './albums.mjs';
+import { attachPhotographs } from './research/photographs.mjs';
 
 const OWN_TABLES = ['id', 'events', 'media', 'childOf', 'spouseIn', 'birth', 'death', 'edited', 'addedBy'];
 const FAMILY_TABLES = ['id', 'husband', 'wife', 'children', 'events', 'media', 'addedBy'];
@@ -134,6 +135,7 @@ function loadStoredTree(db) {
 export function buildFromStore(db, vfs, { settings = {} } = {}) {
   const tree = loadStoredTree(db);
   const r = attachResearch(tree, { vfs });
+  attachPhotographs(tree);
   finishTree(tree, { root: settings['tree.rootPerson'] || null });
   const log = [`stored tree (revision ${treeRevision(db)}): ${Object.keys(tree.people).length} people, ${Object.keys(tree.families).length} families`, ...r.summary];
   return { tree: roundTrip(tree), log, warnings: r.warnings, generated: new Map() };
