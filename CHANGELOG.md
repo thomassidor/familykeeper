@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.1 (2026-12-25)
+
+- **The planner makes a correction of a note about a wrong parent.** Its instructions still said that no change could take a parent away.
+
 ## 0.31.0 (2026-12-25)
 
 - **A wrong parent can be taken out with one answer.** When a record shows that somebody in the tree is not a person's father or mother, the suggestion under To review asks you just that. A yes takes only the link away: everyone stays in the tree, brothers and sisters keep their parents, and it can be undone in the change log. Before, you had to do it by hand on the person's page. On the command line it is `person set <id> notParents=<id>`.
