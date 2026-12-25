@@ -8,6 +8,10 @@
 - What is written about a role is translated like the rest of the site; a hidden one is sent to nobody.
 - Events of the history packs can have an `id`; those are the ones somebody can have a role in.
 
+## 0.28.9 (2026-12-25)
+
+- **A lead that names a site by its name waits for that site.** A site a researcher met on the way was only known by its full address, so a lead that wrote "WikiTree" was taken by a round while wikitree.com rested.
+
 ## 0.28.8 (2026-12-25)
 
 - **The planner sees what the second reader of a record saw**, so a remark the finding leaves out, or a year that can be read another way, can become the next lead.
