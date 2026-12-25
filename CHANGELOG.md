@@ -3,6 +3,7 @@
 ## 0.31.6 (2026-12-25)
 
 - When an archive's requests for the day are used up, Admin → Research runs and the research status say when enough of them for a task are free again. They named the time of the first one, which can be a good while earlier.
+- Researchers with a browser are told that each image they turn to in a viewer counts as a request to the archive.
 
 ## 0.31.5 (2026-12-25)
 

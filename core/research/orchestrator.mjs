@@ -328,7 +328,8 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
   **Wait for its answer before you open the page**: never send browser_visit and the step that opens the page
   together (in parallel, or in one batch). When it says no, a page sent along with it has opened all the same,
   past the archive's limit.
-  Clicking through a site's search counts too: claim each page it leads to.
+  Clicking through a site's search counts too: claim each page it leads to. So does turning to the next image in a
+  viewer: claim each image before you turn to it, also when the address stays the same.
 - Never sign in or out, type a password, create an account, accept terms, solve a CAPTCHA, or change any
   setting. If a page wants any of that, leave it.
 - If a site shows a CAPTCHA, "too many requests" or a block page, call **report_block** and stop using it.
