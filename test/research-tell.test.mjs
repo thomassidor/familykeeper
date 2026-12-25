@@ -46,6 +46,8 @@ test('going through the older findings: those not told yet, and an answer withou
   assert.doesNotMatch(b.text, /demo-hartwell-3|demo-crossings-1"/, 'neither a possible one nor one that is told');
   const material = (await callTool(db, 'plan_round', { facts: true })).text;
   assert.match(material, /What is worth telling[\s\S]*demo-varga-1/);
+  assert.equal((await callTool(db, 'plan_round', { facts: 'true', part: '1' })).text, material, 'a client that read the tool before an update sends a new field as text');
+  assert.match((await callTool(db, 'plan_round', { facts: 'false' })).text, /round/i);
   const r = await callTool(db, 'propose_plan', { facts: [{ finding: 'demo-varga-1', text: MILL }, { finding: 'nope', text: 'x' }] });
   assert.match(r.text, /^1 fact\(s\) for the start page\.\nSet aside: fact of nope/);
   assert.doesNotMatch(tellBrief(db).text, /demo-varga-1/);
