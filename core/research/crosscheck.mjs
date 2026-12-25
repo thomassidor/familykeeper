@@ -72,7 +72,7 @@ export function sameLead(a, b) {
 
 /** Does the change name something, and only parts the tree can be compared on? (An empty one is not "in the tree already".) */
 const comparable = (change, view) => {
-  const n = view.fields.length + (view.spouse ? 1 : 0) + (view.marriage ? 1 : 0) + (view.relative ? 1 : 0);
+  const n = view.fields.length + (view.spouse ? 1 : 0) + (view.marriage ? 1 : 0) + (view.relative ? 1 : 0) + (view.notParents ? 1 : 0);
   return n > 0 && view.fields.length === Object.keys(change.fields || {}).length;
 };
 
@@ -101,7 +101,7 @@ export function covers(q, p) {
 
 /** What a change says, as names: birthDate, marriage.date, relative.birthDate … */
 const partsOf = (c) => {
-  const out = Object.keys(c?.fields || {});
+  const out = [...Object.keys(c?.fields || {}), ...(c?.notParents ? ['notParents'] : [])];
   for (const [k, x] of [['marriage', c?.marriage], ['spouse', c?.spouse], ['relative', c?.relative?.person]]) if (x) out.push(k, ...(typeof x === 'object' ? Object.keys(x).filter((y) => x[y]).map((y) => `${k}.${y}`) : []));
   return out;
 };
@@ -116,6 +116,8 @@ export function sameMatter(p, q) {
   if (!a?.change || !b?.change || a.person !== b.person) return false;
   const one = (x, y) => (typeof x === 'string' || typeof y === 'string' ? x === y
     : sameName(x, y) && !['birthDate', 'deathDate'].some((k) => datesApart(x[k], y[k])));
+  const w = a.change.notParents, z = b.change.notParents;
+  if (w || z) return Boolean(w && z) && [...w].sort().join() === [...z].sort().join();
   const r = a.change.relative, s = b.change.relative;
   if (r || s) return Boolean(r && s) && r.as === s.as && one(r.person, s.person);
   if (a.change.spouse && b.change.spouse) return one(a.change.spouse, b.change.spouse);

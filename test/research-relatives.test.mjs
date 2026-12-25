@@ -15,6 +15,7 @@ import * as O from '../core/research/orchestrator.mjs';
 import { queueViews } from '../core/research/queue.mjs';
 import { refreshOpinions } from '../core/research/opinion.mjs';
 import { crossCheck } from '../core/research/crosscheck.mjs';
+import { revert } from '../core/revert.mjs';
 import { callTool } from '../core/research/tools.mjs';
 import { tmpdir, startServer, signIn } from './helpers.mjs';
 
@@ -155,4 +156,36 @@ test('adding someone from the New people tab marks the finding', async (t) => {
   // a finding that does not exist does not stop the person from being added
   const [again, other] = await post({ fields: EDDA.person, relation: { to: made.id, as: 'child', family: 'new' }, finding: '../x-f1' });
   assert.equal(again, 200, JSON.stringify(other));
+});
+
+test('a wrong parent is taken out by an approved change: only the link goes, and it can be undone', async () => {
+  const { db, father, mother, fid, kids } = stored('not-parents'), [kid] = kids, about = { confidence: 'confirmed' };
+  refused(() => checkChange({ notParents: [] }), /one or two ids/);
+  refused(() => checkChange({ notParents: [father], fields: { occupation: 'x' } }), /change of its own/);
+  refused(() => O.proposeChange(db, { person: kid, change: { notParents: [kid] }, by: 'cli' }), /is not a parent of/);
+  const parents = () => tree(db).people[kid].childOf.flatMap((f) => [tree(db).families[f].husband, tree(db).families[f].wife]).filter(Boolean);
+  const before = JSON.stringify(tree(db).families[fid]);
+
+  // the father only: the mother stays, in a family without him
+  const one = O.proposeChange(db, { person: kid, change: { notParents: [father] }, by: 'agent:task-1', ...about }).id;
+  assert.equal(O.proposeChange(db, { person: kid, change: { notParents: [father] }, by: 'agent:task-1' }).id, one, 'the same is not asked twice');
+  refreshOpinions(db);
+  const v = look(db)[one].change;
+  assert.deepEqual([v.same, v.notParents.wrong.map((x) => x.id), v.notParents.now.length, v.notParents.left.length], [false, [father], 2, 1]);
+  assert.deepEqual(S.getProposal(db, one).payload.opinion.parts.map((x) => [x.part, x.sure]), [['notParents', false]], 'the fixed rules are never certain of it');
+  const last = db.raw.prepare('SELECT MAX(id) n FROM audit_log').get().n;
+  O.decide(db, one, true, { by: 'cli' });
+  assert.deepEqual(parents(), [mother]);
+  assert.ok(tree(db).people[father] && tree(db).families[fid].husband === father && tree(db).families[fid].wife === mother);
+  assert.deepEqual(tree(db).families[fid].children, kids.filter((x) => x !== kid));
+  for (const r of db.raw.prepare("SELECT id FROM audit_log WHERE id > ? AND action LIKE 'person.%' ORDER BY id DESC").all(last)) revert(db, r.id, { actor: 'cli' });
+  assert.deepEqual([parents().sort(), Object.keys(JSON.parse(before)).length > 0], [[father, mother].sort(), true]);
+
+  // both: no parents are left, and a proposal that still waits is not needed any more
+  const both = O.proposeChange(db, { person: kid, change: { notParents: [father, mother] }, by: 'cli' }).id;
+  O.decide(db, both, true, { by: 'cli' });
+  assert.deepEqual([parents(), tree(db).families[fid].husband], [[], father]);
+  const late = S.addProposal(db, { kind: 'tree-fix', title: 'Not the father', payload: { person: kid, change: { notParents: [father] } } });
+  assert.equal(look(db)[late].change.same, true);
+  db.close();
 });

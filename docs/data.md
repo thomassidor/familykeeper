@@ -100,6 +100,7 @@ familykeeper person I12                                  # details and family li
 familykeeper person set I12 birthDate=1871-03-02 deathDate=1938-10-14 --dry-run
 familykeeper person set I12 spouseGiven=Anna spouseSurname=Berg spouseSex=F marriageDate=1895-05-20
 familykeeper person set I12 spouse=I40 marriagePlace=Bath     # someone already in the tree
+familykeeper person set I12 notParents=I41,I42                 # not their parents after all: only the link goes
 familykeeper person set I12 spouseGiven=Hugo spouseSurname=Stone family=new   # a later spouse, not the children's parent
 familykeeper person add given=Karl surname=Berg --as child --of I12
 familykeeper person event I12 add type=baptism date="2 March 1871" place=Bath source="Parish register|p. 12"

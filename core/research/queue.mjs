@@ -13,7 +13,7 @@
 import { createHash } from 'node:crypto';
 import { fieldsOf, parseDate, safeDate, dateInput, FIELD_LABEL } from '../person-fields.mjs';
 import { undoneBy } from '../revert.mjs';
-import { relativeLike, sameName } from '../tree-edit.mjs';
+import { FAMILY_PARTS, relativeLike, sameName } from '../tree-edit.mjs';
 import { personFacts, comparePeople } from '../merge-people.mjs';
 import { isStored, readTree } from '../tree-store.mjs';
 import { getLead, restsOnCopy } from './store.mjs';
@@ -51,7 +51,7 @@ export function certaintyOf(f, x = {}, reading = null) {
   const checks = [];
   const add = (sign, code, more = {}) => checks.push({ code, sign, ...more });
   const agrees = Boolean(reading?.agree);
-  const fields = arr(x.opinion?.parts).filter((o) => !['spouse', 'marriage', 'relative'].includes(o.part));
+  const fields = arr(x.opinion?.parts).filter((o) => !FAMILY_PARTS.includes(o.part));
   const says = (r) => fields.some((o) => arr(o.reasons).includes(r));
   // a reading can agree with the finding and still say otherwise about the value for the tree, or not give it
   const partly = agrees && (says('reading-differs') ? 'reading-differs' : says('reading-silent') ? 'reading-partly' : null);
@@ -125,7 +125,7 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
     const id = alias(personId), p = people[id];
     if (!p || !change) return null;
     const now = fieldsOf(p);
-    const out = { fields: [], spouse: null, marriage: null, relative: null, families: [] };
+    const out = { fields: [], spouse: null, marriage: null, relative: null, notParents: null, families: [] };
     for (const [field, to] of Object.entries(change.fields || {})) {
       if (!(field in FIELD_LABEL)) continue;
       const isDate = DATES.has(field);
@@ -166,7 +166,13 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
       if (as === 'child' && !there && (!change.family || change.family === 'new')) out.families = own.map((f) => ({ id: f.id, partner: people[partnerIn(f, id)] ? nameOf(people[partnerIn(f, id)]) : null, children: arr(f.children).filter((c) => people[c]).map((c) => given(people[c], c)) }));
       out.newFamily = change.family === 'new';
     }
-    out.same = [...out.fields, out.spouse, out.marriage, out.relative].filter(Boolean).every((x) => x.same);
+    if (change.notParents) {
+      const wrong = change.notParents.map(alias), now = [...new Set(arr(p.childOf).map((x) => families[x]).filter(Boolean).flatMap((f) => [f.husband, f.wife]))].filter((x) => people[x]);
+      const who = (ids) => ids.map((x) => ({ id: x, name: nameOf(people[x], x), sex: people[x]?.sex || 'U' }));
+      change.notParents.forEach(card);
+      out.notParents = { wrong: who(wrong.filter((x) => now.includes(x))), now: who(now).map((x) => x.name), left: who(now.filter((x) => !wrong.includes(x))).map((x) => x.name), same: !wrong.some((x) => now.includes(x)) };
+    }
+    out.same = [...out.fields, out.spouse, out.marriage, out.relative, out.notParents].filter(Boolean).every((x) => x.same);
     return out;
   };
 
@@ -177,7 +183,7 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
       .map(([field, c]) => (DATES.has(field) ? { field, date: true, from: c.from ? safeDate(c.from) : null, to: c.to ? safeDate(c.to) : null } : { field, date: false, from: c.from, to: c.to }));
     const spouse = p.payload?.change?.spouse, relative = p.payload?.change?.relative?.person;
     const called = (x) => (x ? (typeof x === 'string' ? nameOf(people[alias(x)], x) : [x.given, x.surname].filter(Boolean).join(' ')) : null);
-    return { undone, fields, spouse: called(spouse), relative: called(relative), marriage: rows.some((r) => r.action === 'family.update') || Boolean(p.payload?.change?.marriage) };
+    return { undone, fields, spouse: called(spouse), relative: called(relative), notParents: arr(p.payload?.change?.notParents).map(called), marriage: rows.some((r) => r.action === 'family.update') || Boolean(p.payload?.change?.marriage) };
   };
 
   /** The comparison of a finding's latest second reading, if it has one. */

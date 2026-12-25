@@ -4,6 +4,9 @@
 import { N_ } from './i18n.js';
 
 export const SITE_NEWS = [
+  { version: '0.31.0', date: '2026-12-25', items: [
+    { text: N_('A wrong father or mother can be taken out with one answer under To review. Everyone stays in the tree.'), can: 'review', href: '#/review' },
+  ] },
   { version: '0.30.0', date: '2026-12-25', items: [
     { text: N_('A calmer page for each person: who they were in a few lines, then family, story, photos and life events.') },
     { text: N_('Jobs and homes are among the life events, and each event is there once, also when a source has another date.') },
