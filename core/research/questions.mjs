@@ -32,7 +32,9 @@ export function checkShows(db, taskId, { question, only, shows = null }) {
     if (only === 'knows' && own.length && asksOfPicture(question)) throw new ToolError(`They do not see the picture you ask about. Say in shows which findings have it (with images here: ${own.map((f) => `${f.id}, "${f.title}"`).join('; ')}), or shows: [] when it is none of these.`);
     return null;
   }
-  const ids = [...new Set(shows.map(String))], wrong = ids.filter((id) => !own.some((f) => f.id === id));
+  // a session that has not read the tools again since an update sends what it knows: one id, or the list as text
+  const list = Array.isArray(shows) ? shows : String(shows).split(/[\s,"'[\]]+/);
+  const ids = [...new Set(list.map(String).filter(Boolean))], wrong = ids.filter((id) => !own.some((f) => f.id === id));
   if (wrong.length) throw new ToolError(`No finding with an image in this task: ${wrong.join(', ')}. Record the finding first, with its images.`);
   return ids;
 }
