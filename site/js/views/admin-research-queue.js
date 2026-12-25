@@ -145,7 +145,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
     if (x.field === 'about' || x.field === 'story') return brief(v || '', 200);
     return x.field === 'birthPlace' || x.field === 'deathPlace' ? tidy(v) : v || '';
   };
-  const compare = (rows, [left, right], sure = true) => (rows.length ? html`<dl class="q-compare${sure ? '' : ' even'}">${rows.map(([label, a, b]) => html`${label ? html`<dt>${label}</dt>` : ''}<dd><small>${left}</small><strong>${a || t('nothing')}</strong></dd><dd><small>${right}</small><strong>${b || t('nothing')}</strong></dd>`)}</dl>` : '');
+  const compare = (rows, [left, right], sure = true) => (rows.length ? html`<dl class="q-compare${sure ? '' : ' even'}">${rows.map(([label, a, b, added]) => html`${label ? html`<dt>${label}</dt>` : ''}<dd><small>${left}</small><strong>${a || t('nothing')}</strong></dd><dd>${added ? html`<small>${t('After a yes')}</small><strong>${a}</strong><strong class="q-added"><span aria-hidden="true">+</span> ${b} <span class="tag-new">${t('new')}</span></strong>` : html`<small>${right}</small><strong>${b || t('nothing')}</strong>`}</dd>`)}</dl>` : '');
   const marriageText = (m) => [m?.date ? formatDate(m.date) : '', m?.place ? tidy(m.place) : ''].filter(Boolean).join(', ');
   const lifeText = (r) => { const life = [r.born?.year ? t('b. {date}', { date: formatDate(r.born) }) : '', r.died?.year ? t('d. {date}', { date: formatDate(r.died) }) : ''].filter(Boolean).join(', '); return `${r.name}${life ? ` (${life})` : ''}`; };
   /** What to ask about a relative to add: by what they are to the person. */
@@ -156,13 +156,15 @@ export function queueParts(data, { review = false, only = null } = {}) {
     : t({ M: N_('Take {relative} out as the father of {name}?'), F: N_('Take {relative} out as the mother of {name}?') }[wrong[0].sex] || N_('Take {relative} out as a parent of {name}?'), { relative: wrong[0].name, name }));
   /** A change without the parts the tree has already; one it has whole stays as it is, to say so. */
   const news = (c) => (!c || c.same ? c : { ...c, fields: c.fields.filter((x) => !x.same), spouse: c.spouse?.same ? null : c.spouse, marriage: c.marriage?.same ? null : c.marriage, relative: c.relative?.same ? null : c.relative, notParents: c.notParents?.same ? null : c.notParents });
+  /** A row: [what, what the tree has, what comes, added]. added: it comes beside what the tree has, which stays. */
   const changeRows = (c, person) => {
+    const partners = and(arr(cards[person]?.partners).map((x) => x.name)), family = c.relative && and(arr(c.relative.now));
     const n = c.fields.length + (c.spouse ? 1 : 0) + (c.marriage ? 1 : 0) + (c.relative ? 1 : 0) + (c.notParents ? 1 : 0);
     return [
       ...c.fields.map((x) => [n > 1 ? t(FIELD[x.field][1]) : '', value(x, 'from'), value(x, 'to')]),
-      ...(c.spouse ? [[n > 1 ? t('Partner') : '', c.spouse.same ? c.spouse.name : and(arr(cards[person]?.partners).map((x) => x.name)) || t('no partner'), lifeText(c.spouse)]] : []),
+      ...(c.spouse ? [[n > 1 ? t('Partner') : '', c.spouse.same ? c.spouse.name : partners || t('no partner'), lifeText(c.spouse), Boolean(partners && !c.spouse.same)]] : []),
       ...(c.marriage ? [[n > 1 ? t('Marriage') : '', marriageText(c.marriage.from), marriageText(c.marriage.to)]] : []),
-      ...(c.relative ? [[t(c.relative.as === 'parent' ? N_('Parents') : N_('Children')), and(arr(c.relative.now)), lifeText(c.relative)]] : []),
+      ...(c.relative ? [[t(c.relative.as === 'parent' ? N_('Parents') : N_('Children')), family, lifeText(c.relative), Boolean(family && !c.relative.same)]] : []),
       ...(c.notParents ? [[t('Parents'), and(c.notParents.now), and(c.notParents.left) || t('no parents')]] : []),
     ];
   };

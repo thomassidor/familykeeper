@@ -1334,6 +1334,7 @@ label.adm-pick { cursor: pointer; }
 .q-compare dt { grid-column: 1 / -1; font-size: .85rem; font-weight: 600; margin-top: .2rem; }
 .q-compare dd { margin: 0; background: var(--bg-2); border-radius: var(--radius-sm); padding: .5rem .7rem; }
 .q-compare:not(.even) dd + dd { background: color-mix(in srgb, var(--confirmed) 16%, var(--surface)); }
+.q-compare .q-added { display: block; margin-top: .25rem; }
 .q-compare small { display: block; color: var(--muted); font-size: .8rem; }
 .q-evidence:empty { display: none; }
 .q-evidence { margin: 0 0 .9rem; font-size: .95rem; }
