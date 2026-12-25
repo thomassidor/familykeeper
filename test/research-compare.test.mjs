@@ -94,7 +94,7 @@ test('when plan changes wait for the owner, so does this; a part of an answer is
   await ask(db, { answered: [{ item: `#${l}`, answer: 'Glazier.', findings: b(1) }] });
   assert.equal(S.getProposal(db, l).state, 'withdrawn');
   assert.deepEqual([p.kind, p.payload.state, p.payload.basis.length], ['lead-state', 'done', 1]);
-  assert.match(S.getLead(db, 'shop').plannerNote, /^Known already, from g1-f3: It may be/);
+  assert.match(S.getLead(db, 'shop').comparedNote, /^Known already, from g1-f3: It may be/);
   assert.equal(S.getLead(db, 'shop').state, 'needs-human');
   O.decide(db, p.id, true, { by: 'user:1' });
   assert.equal(S.getLead(db, 'work').state, 'done');
@@ -123,7 +123,7 @@ test('questions and suggested leads leave the list; what does not hold is set as
 
 test('a conclusion is a finding that names what it follows from, no more certain than the weakest, and no record of its own', async () => {
   const db = stored('cmp-together'), was = plain(db);
-  const one = { person_id: 'I9', title: 'George Hartwell had a glazier\'s shop at home', says: 'He lived at Mill Lane 4, and the shop was at Mill Lane 4.', confidence: 'confirmed', findings: b(1, 2), change: { fields: { occupation: 'Glazier with a shop of his own' } } };
+  const one = { person_id: 'I9', title: 'George Hartwell had a glazier\'s shop at home', says: 'He lived at Mill Lane 4, and the shop was at Mill Lane 4.', confidence: 'confirmed', findings: b(1, 2), change: { fields: { occupation: 'Glazier with a shop of his own' } }, lead: 'none' };
   const r = await ask(db, { together: [one, { ...one, findings: b(1) }, { ...one, title: 'He was in a list of names', findings: b(1, 3) }] });
   assert.match(r.text, /2 conclusion\(s\) recorded: compared-hartwells-f1, compared-hartwells-f2/);
   assert.match(r.text, /at least two different findings/);
@@ -159,7 +159,7 @@ test('a contradiction becomes a lead, a finding to look at, or a question with i
   assert.match(r.text, /wrong is one of its findings/);
   assert.match(r.text, /not sent to websites/);
   assert.ok(S.listLeads(db, 'hartwells').some((l) => /burial of George/.test(l.title) && l.state === 'ready'));
-  assert.match(S.getLead(db, 'work').plannerNote, /contradict each other/);
+  assert.match(S.getLead(db, 'work').comparedNote, /contradict each other/);
   const open = S.listProposals(db, 'open'), check = open.find((p) => p.kind === 'check-finding'), q = open.find((p) => p.kind === 'question');
   assert.deepEqual([check.payload.finding, check.payload.basis.map((y) => y.finding)], ['g1-f4', ['g1-f1']]);
   assert.equal(view(db, check.id).certainty.level, 'doubt');
@@ -168,5 +168,34 @@ test('a contradiction becomes a lead, a finding to look at, or a question with i
   O.decide(db, check.id, false, { by: 'user:1' });
   assert.ok(tree(db).people.I9.research.findings.find((f) => f.id === 'g1-f4').rejected);
   assert.throws(() => applyComparison(db, 'nobody', {}), /no area nobody/);
+  db.close();
+});
+
+test('nothing comes twice: a change goes to the lead that looks into it, and notes stay beside each other', async () => {
+  const db = stored('cmp-twice');
+  S.setLeadFields(db, 'work', { plannerNote: 'The census of 1911 is still to be read.', plannerRound: 4 });
+  const one = { person_id: 'I9', title: 'George Hartwell had a glazier\'s shop at home', says: 'He lived where the shop was.', confidence: 'probable', findings: b(1, 2), change: { fields: { occupation: 'Glazier with a shop of his own' } } };
+  // a change without a word on the leads about them is sent back, with those leads
+  const back = (await ask(db, { together: [one] })).text;
+  assert.match(back, /which open lead looks into it already.*lead:work \(What George Hartwell worked as\)/s);
+  assert.ok(!tree(db).people.I9.research.findings.some((f) => /^compared-/.test(f.id)), 'nothing is recorded of it');
+  assert.match((await ask(db, { together: [{ ...one, lead: 'lead:nobody' }] })).text, /no open lead lead:nobody/);
+  const r = (await ask(db, { together: [{ ...one, lead: 'lead:work' }] })).text;
+  assert.match(r, /1 conclusion\(s\) recorded/);
+  assert.deepEqual(S.listProposals(db, 'open').filter((p) => p.kind === 'tree-fix'), [], 'the family is not asked');
+  assert.match(S.getLead(db, 'work').comparedNote, /^Findings together say: George Hartwell had .*\(compared-hartwells-f1\)$/);
+  // the same findings give no second conclusion, for another area either
+  assert.match((await callTool(db, 'propose_crosscheck', { area: 'else', together: [{ ...one, title: 'He worked where he slept', lead: 'none' }] })).text, /compared-hartwells-f1 follows from the same findings already/);
+  // another note comes after, the same one does not, and the planner's own stays
+  const part = { item: 'lead:work', answer: 'Perhaps in a list too.', partly: true, findings: b(3) };
+  await ask(db, { answered: [part] });
+  assert.match((await ask(db, { answered: [part] })).text, /noted on lead:work already/);
+  const l = S.getLead(db, 'work');
+  assert.equal(l.comparedNote.split('\n').length, 2);
+  assert.equal(l.plannerNote, 'The census of 1911 is still to be read.');
+  const text = (await callTool(db, 'list_leads', { lead: 'work' })).text;
+  assert.match(text, /learnt so far \(the planner, after round 4\): The census/);
+  assert.match(text, /learnt so far \(from comparing the findings\): Findings together say/);
+  assert.match((await callTool(db, 'crosscheck_material', { area: 'hartwells' })).text, /"noted":"The census of 1911 is still to be read\. Findings together say/);
   db.close();
 });

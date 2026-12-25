@@ -95,7 +95,8 @@ export async function renderAdminResearch(app, tab) {
     ${l.why ? html`<p>${l.why}</p>` : ''}
     ${l.where ? html`<p><strong>${t('Where:')}</strong> ${l.where}</p>` : ''}${l.how ? html`<p>${l.how}</p>` : ''}
     ${l.stateNote ? html`<p class="rs-meta">${l.stateNote}</p>` : ''}
-    ${l.plannerNote ? html`<p class="rs-meta">${t('The planner, after round {round}: {note}', { round: l.plannerRound, note: l.plannerNote })}</p>` : ''}
+    ${l.plannerNote ? html`<p class="rs-meta">${l.plannerRound == null ? t('From comparing the findings: {note}', { note: l.plannerNote }) : t('The planner, after round {round}: {note}', { round: l.plannerRound, note: l.plannerNote })}</p>` : ''}
+    ${l.comparedNote ? html`<p class="rs-meta">${t('From comparing the findings: {note}', { note: l.comparedNote })}</p>` : ''}
     ${l.people?.length ? html`<p class="rs-people">${l.people.map(person)}</p>` : ''}
     ${l.from ? html`<p class="rs-meta">${th('From {groups}', { groups: String(l.from).split(/[\s,;]+/).filter(Boolean).map((g, i) => html`${i ? ', ' : ''}${groupLink(g)}`) })}</p>` : ''}
   </details></li>`;

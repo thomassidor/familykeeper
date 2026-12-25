@@ -329,7 +329,7 @@ Task id: **${x.task}** (give it to every tool). Research group: \`${x.group}\`.
 
 ${x.area ? `Area: **${x.area.title}**${x.area.question ? ` — ${x.area.question}` : ''}\n${x.area.summary ? `\nWhere it stands: ${x.area.summary}\n` : ''}` : ''}
 Lead: **${x.lead.title}**
-${x.lead.why ? `- Why: ${x.lead.why}\n` : ''}${x.lead.where ? `- Where: ${x.lead.where}\n` : ''}${x.lead.how ? `- How: ${x.lead.how}\n` : ''}${x.lead.plannerNote ? `- Learnt so far (the planner, after round ${x.lead.plannerRound}): ${x.lead.plannerNote}\n` : ''}
+${x.lead.why ? `- Why: ${x.lead.why}\n` : ''}${x.lead.where ? `- Where: ${x.lead.where}\n` : ''}${x.lead.how ? `- How: ${x.lead.how}\n` : ''}${S.leadNotes(x.lead).map((n) => `- Learnt so far (${S.notedBy(n)}): ${n.note}\n`).join('')}
 ## People (ids as in the tree)
 
 ${x.people.join('\n') || '- (no particular people: see the lead)'}

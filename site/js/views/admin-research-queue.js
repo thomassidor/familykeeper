@@ -409,7 +409,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
   };
 
   const human = (l) => ({ ask: plainNames(l.title), sub: l.area?.title || '',
-    body: html`<p>${t('The research cannot do this itself: it may take a sign-in, a payment, a letter or a visit.')}</p>${l.how ? line(t('What to do:'), rich(l.how)) : ''}${l.where ? line(t('Where:'), rich(l.where)) : ''}${l.why ? line(t('Why it matters:'), rich(l.why)) : ''}${who(l.people)}${notes(l.plannerNote, l.stateNote)}
+    body: html`<p>${t('The research cannot do this itself: it may take a sign-in, a payment, a letter or a visit.')}</p>${l.how ? line(t('What to do:'), rich(l.how)) : ''}${l.where ? line(t('Where:'), rich(l.where)) : ''}${l.why ? line(t('Why it matters:'), rich(l.why)) : ''}${who(l.people)}${notes(l.plannerNote, l.comparedNote, l.stateNote)}
       ${textBox(`l-${l.id}`, t('What you found, if anything'))}
       ${answers(button('lead-done', l.id, t('Done, carry on'), t('A later round looks into it again and reads what you wrote.'), true), button('lead-drop', l.id, t('Drop it'), t('No later round looks into it. The tree does not change.')))}` });
 

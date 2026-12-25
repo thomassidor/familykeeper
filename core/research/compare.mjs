@@ -8,7 +8,8 @@
 //   together        what follows from two or more findings and none says alone: recorded as a finding of its own, in the
 //                   group compared-<area>, whose sources are those findings ({ finding, title, quote }). It is never more
 //                   certain than the least certain of them, and never counts as a record (opinion.mjs). With a change to
-//                   the tree, that waits for a yes as every other
+//                   the tree, that waits for a yes as every other; when an open lead looks into it already, it is
+//                   noted there instead
 //   contradictions  findings that cannot all be right: a lead to settle it (or a note on the one that looks into it), a
 //                   finding to look at under To review (one of them is wrong), or a question to the family
 //
@@ -78,7 +79,7 @@ const HOW = (language, area) => `You compare what this family's research has fou
 Read every part first. Then go through it person by person, and through each open question, and answer once with propose_crosscheck, area "${area}":
 
 1. answered: an open lead, a question that waits for the family, or a suggested lead (their ids are in square brackets) that findings answer, though they were made for something else. Only when somebody who reads the findings would say that nothing is left to ask. partly: true when they answer a part of a lead: then it stays open, and the next researcher sees what is known.
-2. together: what follows from two or more findings and none of them says alone: who somebody was, when or where something must have happened, that two people in the records are one. Not a summary, not what one finding says already, and not what is merely likely for the time. In says, write the steps from the findings to the conclusion. change, when the tree should be corrected or filled in because of it: ${CHANGE_FORMS}
+2. together: what follows from two or more findings and none of them says alone: who somebody was, when or where something must have happened, that two people in the records are one. Not a summary, and not what is merely likely for the time. Search the findings on the person first: when one of them says it already, however certain it is, it is nothing new, and you leave it out. In says, write the steps from the findings to the conclusion. change, when the tree should be corrected or filled in because of it: ${CHANGE_FORMS} With a change, look through the open leads: when one looks into the same thing, give its id in lead, and the conclusion is noted there for the next researcher instead of asked of the family; when none does, lead is "none".
 3. contradictions: findings that cannot all be right (two births, a death before a child's birth, two people taken for one). Not a small difference in spelling, or an age that is a year or two off, as records often have. Say how it is settled: lead, when a record can settle it (with where to look, or the id of the open lead that looks into it already); wrong, when the others show that one finding is mistaken; ask, only when somebody in the family may know.
 
 For each finding you rest on, give its id and the exact words that say so, copied from below. A few that hold are worth more than many that may: the family reads each one. An empty list is a good answer.`;
@@ -97,7 +98,7 @@ export function crosscheckMaterial(db, { area: id = null } = {}) {
   }
   const g = gather(db, area), was = seen(area), J = JSON.stringify, { tree } = g;
   const name = (p) => tree.people[g.alias(p)]?.name?.full || p;
-  const lead = (l) => J({ id: `lead:${l.id}`, state: l.state, title: l.title, ...(l.why && l.why !== l.title ? { why: short(l.why, 600) } : {}), ...(l.where ? { where: short(l.where, 200) } : {}), ...(l.plannerNote ? { noted: short(l.plannerNote, 300) } : {}), people: arr(l.people).map(name) });
+  const lead = (l) => J({ id: `lead:${l.id}`, state: l.state, title: l.title, ...(l.why && l.why !== l.title ? { why: short(l.why, 600) } : {}), ...(l.where ? { where: short(l.where, 200) } : {}), ...(S.leadNotes(l).length ? { noted: short(S.leadNotes(l).map((n) => n.note).join(' '), 900) } : {}), people: arr(l.people).map(name) });
   const finding = ({ f }) => `- [${f.id}] (${RANK[rank(f)]}${f.copyOnly ? ', from a typed copy' : ''}${was.size && !was.has(f.id) ? ', NEW' : ''}${S.isConclusion(f) ? `, follows from ${f.sources.map((s) => s.finding).join(', ')}: rest on those, not on this` : ''}) ${f.title || f.kind || ''}${f.date?.raw || f.date?.iso ? `. Date: ${f.date.raw || f.date.iso}` : ''}${f.place ? `. Place: ${f.place}` : ''}${f.relative?.name ? `. About their ${f.relative.relation || 'relative'} ${f.relative.name}` : ''}${f.description ? `. ${short(f.description, 900)}` : ''}${f.quote ? ` Quote: "${short(f.quote, 500)}"` : ''}${f.conflictsWith && !f.conflictResolved ? ` Against the tree: ${short(f.conflictsWith, 300)}` : ''}${S.isConclusion(f) ? '' : ` Source: ${short(arr(f.sources).map((s) => [s.title, s.citation].filter(Boolean).join(', ')).join('; '), 200)}`}`;
   const people = [...new Set([...g.core, ...g.near])];
   const facts = (p) => { const x = personFacts(tree, p); return [x.born && `born ${x.born}`, x.died && `died ${x.died}`, x.parents.length && `parents: ${x.parents.join(', ')}`, x.partners.length && `partners: ${x.partners.join(', ')}`].filter(Boolean).join('; ') || 'no dates in the tree'; };
@@ -124,7 +125,7 @@ export function applyComparison(db, areaId, input, { by = 'agent:crosschecker' }
   if (!area) throw new ToolError(`There is no area ${areaId}.`);
   const g = gather(db, area), pol = policy(db), auto = pol.mode === 'autonomous';
   const out = { closed: [], noted: [], recorded: [], proposals: [], rejected: [] };
-  const used = new Set();
+  const used = new Set(), earlier = new Set(g.byId.keys());
 
   /** The findings something rests on, each with its words; throws with what is wrong. */
   const basis = (list, least) => {
@@ -150,6 +151,14 @@ export function applyComparison(db, areaId, input, { by = 'agent:crosschecker' }
   };
   const working = (id) => db.raw.prepare("SELECT 1 FROM research_tasks WHERE lead_id = ? AND status IN ('ready', 'running') LIMIT 1").get(id);
   const putBack = (id) => db.raw.prepare("SELECT 1 FROM proposals WHERE kind = 'lead-state' AND json_extract(payload, '$.lead') = ? AND json_extract(payload, '$.basis') IS NOT NULL AND (state = 'rejected' OR json_extract(payload, '$.crosscheck.undone') IS NOT NULL) LIMIT 1").get(id);
+  /** A note on a lead, beside the planner's and after what an earlier comparison noted. */
+  const note = (id, text, rows) => {
+    const was = S.getLead(db, id).comparedNote || '';
+    if (rows.every((r) => was.includes(r.finding))) throw new ToolError(`that is noted on lead:${id} already`);
+    S.setLeadFields(db, id, { comparedNote: [was, text].filter(Boolean).join('\n') });
+    if (!out.noted.includes(id)) out.noted.push(id);
+  };
+  const openLead = (x) => { const l = g.leadOf.get(String(x).replace(/^lead:/, '')); if (!l || !OPEN.has(l.state)) throw new ToolError(`there is no open lead ${x}`); return l; };
   const leadClosed = new Set(arr(input.answered).filter((x) => !x?.partly).map((x) => String(x?.item)));
 
   each(input.answered, 'answered', (x) => {
@@ -162,8 +171,8 @@ export function applyComparison(db, areaId, input, { by = 'agent:crosschecker' }
       if (!l || !OPEN.has(l.state)) throw new ToolError('there is no such open lead');
       if (working(l.id)) throw new ToolError('a task is working on it');
       if (x.partly) {
-        S.setLeadFields(db, l.id, { plannerNote: `Known already, from ${rows.map((r) => r.finding).join(', ')}: ${answer}`, plannerRound: null });
-        used.add(item); out.noted.push(l.id);
+        note(l.id, `Known already, from ${rows.map((r) => r.finding).join(', ')}: ${answer}`, rows);
+        used.add(item);
         return;
       }
       if (!weakest) throw new ToolError('a finding that is only possible closes nothing: give partly: true');
@@ -210,7 +219,15 @@ export function applyComparison(db, areaId, input, { by = 'agent:crosschecker' }
     const { rows, weakest } = basis(x.findings, 2);
     const same = [...g.byId.values()].find((y) => y.person === person && S.isConclusion(y.f) && similarText(y.f.title, title));
     if (same) throw new ToolError(`${same.f.rejected ? 'the family said that this is wrong' : 'it is recorded already'} (${same.f.id})`);
-    if (x.change != null) { try { checkChange(x.change); } catch (e) { throw new ToolError(`change: ${e.message}`); } }
+    const known = [...g.byId.values()].find((y) => earlier.has(y.f.id) && S.isConclusion(y.f) && y.f.sources.length === rows.length && rows.every((r) => y.f.sources.some((s) => s.finding === r.finding)));
+    if (known) throw new ToolError(`${known.f.id} follows from the same findings already ("${short(known.f.title, 100)}")`);
+    // a lead that looks into it already settles it: the family is asked when the record is read, not before
+    const looks = x.lead && x.lead !== 'none' ? openLead(x.lead) : null;
+    if (x.change != null) {
+      try { checkChange(x.change); } catch (e) { throw new ToolError(`change: ${e.message}`); }
+      const theirs = g.openLeads.filter((l) => arr(l.people).map(g.alias).includes(person) && !leadClosed.has(`lead:${l.id}`));
+      if (!x.lead && theirs.length) throw new ToolError(`with a change, say in lead which open lead looks into it already, or "none". Theirs: ${theirs.slice(0, 25).map((l) => `lead:${l.id} (${short(l.title, 90)})`).join('; ')}`);
+    }
     const j = doc(), all = Object.values(j.people).flatMap((y) => arr(y.findings));
     const id = `${group}-f${Math.max(0, ...all.map((y) => Number(/-f(\d+)$/.exec(y.id)?.[1]) || 0)) + 1}`;
     const claimed = RANK.includes(x.confidence) ? RANK.indexOf(x.confidence) : weakest;
@@ -224,6 +241,7 @@ export function applyComparison(db, areaId, input, { by = 'agent:crosschecker' }
     applyChanges(db, [{ path: file, bytes: JSON.stringify(j, null, 2) }], { actor: by, action: 'research.import' });
     g.byId.set(id, { f: { ...f, group }, person, may: true });
     out.recorded.push(id);
+    if (looks) { note(looks.id, `Findings together say: ${title}. ${says} (${id})`, [{ finding: id }]); return; }
     if (x.change == null) return;
     // the finding stands, whatever becomes of its change
     if (f.confidence === 'possible') { out.rejected.push(`the change of ${id}: what is only possible changes nothing in the tree`); return; }
@@ -243,10 +261,7 @@ export function applyComparison(db, areaId, input, { by = 'agent:crosschecker' }
     const people = [...new Set(rows.map((r) => r.person))], words = `${what} ${rows.map((r) => `${r.finding}: "${r.quote}".`).join(' ')}`;
     if (x.lead) {
       if (x.lead.id) {
-        const l = g.leadOf.get(String(x.lead.id).replace(/^lead:/, ''));
-        if (!l || !OPEN.has(l.state)) throw new ToolError(`there is no open lead ${x.lead.id}`);
-        S.setLeadFields(db, l.id, { plannerNote: `Findings contradict each other: ${words}`, plannerRound: null });
-        out.noted.push(l.id);
+        note(openLead(x.lead.id).id, `Findings contradict each other: ${words}`, rows);
         return;
       }
       const t = shortTitle(flat(x.lead.title));
@@ -285,7 +300,7 @@ const BASIS = (n) => ({ type: 'array', minItems: n, items: { type: 'object', pro
 export const COMPARE_INPUT = (questions) => ({ type: 'object', properties: {
   area: { type: 'string', description: 'The id of the area you read.' },
   answered: { type: 'array', items: { type: 'object', properties: { item: { type: 'string', description: 'The id in the material: "lead:…" or "#…".' }, answer: { type: 'string', description: 'The answer, in one to three sentences.' }, partly: { type: 'boolean', description: 'true: they answer only a part of the lead.' }, findings: BASIS(1) }, required: ['item', 'answer', 'findings'] } },
-  together: { type: 'array', items: { type: 'object', properties: { person_id: { type: 'string', description: 'The person it is about.' }, title: { type: 'string', description: 'The conclusion, in one line.' }, says: { type: 'string', description: 'How it follows from the findings, step by step, in plain words.' }, confidence: { type: 'string', enum: RANK, description: 'How certain the conclusion is; at most as certain as the least certain finding.' }, event_type: { type: 'string', description: 'Only when it is an event of their own life, such as birth, marriage or emigration.' }, date: { type: 'string' }, place: { type: 'string' }, change: { type: 'object', description: `Only when the tree should change. ${CHANGE_FORMS}` }, findings: BASIS(2) }, required: ['person_id', 'title', 'says', 'confidence', 'findings'] } },
+  together: { type: 'array', items: { type: 'object', properties: { person_id: { type: 'string', description: 'The person it is about.' }, title: { type: 'string', description: 'The conclusion, in one line.' }, says: { type: 'string', description: 'How it follows from the findings, step by step, in plain words.' }, confidence: { type: 'string', enum: RANK, description: 'How certain the conclusion is; at most as certain as the least certain finding.' }, event_type: { type: 'string', description: 'Only when it is an event of their own life, such as birth, marriage or emigration.' }, date: { type: 'string' }, place: { type: 'string' }, change: { type: 'object', description: `Only when the tree should change. ${CHANGE_FORMS}` }, lead: { type: 'string', description: 'The open lead that looks into it already: the conclusion is noted there, and the family is not asked. Needed with a change: "none" when no lead does.' }, findings: BASIS(2) }, required: ['person_id', 'title', 'says', 'confidence', 'findings'] } },
   contradictions: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, what: { type: 'string', description: 'What cannot both be right, and what speaks for each.' }, findings: BASIS(2),
     lead: { type: 'object', description: 'A record can settle it.', properties: { id: { type: 'string', description: 'The open lead that looks into it already.' }, title: { type: 'string', description: 'Else a new one: what to find, for whom, about when.' }, where: { type: 'string', description: 'The archive and series.' } } },
     wrong: { type: 'string', description: 'The id of the finding that the others show to be mistaken.' },
