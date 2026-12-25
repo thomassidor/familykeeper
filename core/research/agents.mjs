@@ -32,7 +32,7 @@ const CHROME = ['tabs_context_mcp', 'tabs_create_mcp', 'tabs_close_mcp', 'naviga
   'list_connected_browsers', 'select_browser'].map((n) => `mcp__claude-in-chrome__${n}`);
 
 // the research browser's, but for the one that opens its sign-in page and the one that forgets the sign-ins: those are the owner's to ask for
-const OWN = ['open', 'read', 'fill', 'click', 'look', 'close'].map((n) => `mcp__buildbox-browser__${n}`);
+const OWN = ['open', 'read', 'fill', 'click', 'act', 'look', 'close'].map((n) => `mcp__buildbox-browser__${n}`);
 
 export const AGENTS = {
   'familykeeper-researcher': {

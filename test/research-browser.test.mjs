@@ -56,6 +56,7 @@ test('a round with the research browser takes only sites the owner is signed in 
   assert.deepEqual(tasks.map((t) => [t.lead_id, t.browser]), [['lead-signedin', 'own']]);
   const task_id = tasks[0].id, brief = (await callTool(db, 'get_task', { task_id })).text;
   assert.match(brief, /You have the research browser/);
+  assert.match(brief, /\*\*A PDF\*\* is fetched once[^]*\*\*act\*\* clicks/);
   assert.doesNotMatch(brief, /Claude in Chrome/);
 
   const visit = await callTool(db, 'browser_visit', { task_id, url: 'https://signedin.example/book?page=4' });
@@ -82,7 +83,7 @@ test('a round without a browser says so; the key for passes is a secret', async 
   assert.equal(db.raw.prepare("SELECT COUNT(*) n FROM settings WHERE key = 'research.ownBrowserKey'").get().n, 0);
   assert.equal(db.raw.prepare("SELECT COUNT(*) n FROM secrets WHERE key = 'research.ownBrowserKey'").get().n, 1);
   const own = AGENTS['familykeeper-researcher-own-browser'].tools;
-  assert.ok(own.includes('mcp__buildbox-browser__open') && !own.some((t) => /sign_in_page|forget|claude-in-chrome|Bash|WebFetch/.test(t)));
+  assert.ok(own.includes('mcp__buildbox-browser__open') && own.includes('mcp__buildbox-browser__act') && !own.some((t) => /sign_in_page|forget|claude-in-chrome|Bash|WebFetch/.test(t)));
   db.close();
 });
 

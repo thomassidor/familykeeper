@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.32.3 (2026-12-25)
+
+- **Researchers with the research browser can do what they did in your own Chrome**: read PDFs that are too large for the fetch tool, search a whole book for a name, zoom in on small writing, and work the archives' viewers of scans. It needs the newest image of [buildbox's browser](https://github.com/thomassidor/buildbox/tree/main/browser#readme).
+- Run `familykeeper research agents` again in the folder where your rounds run: the agent for the research browser has one more tool.
+
 ## 0.32.2 (2026-12-25)
 
 - `familykeeper research agents` works on a computer without a database, such as a box that runs the rounds of a site online. It asked for one before.

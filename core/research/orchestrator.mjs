@@ -289,6 +289,17 @@ owner's sign-in (the owner is signed in there) or that the fetch tools cannot re
   Findings may cite only pages opened so.
 - What a page shows comes as text, with a [ref=…] for each link, button and field. **read** gives the rest of a long
   page, **fill** writes in fields, **click** presses something, **look** shows a picture of the page or of one part.
+- **Small writing:** call **look** with area: that part of the picture is drawn larger. Do it for every name, date and
+  place you read from a scan, rather than reading them from the whole page.
+- **A PDF** is fetched once and kept while its tab is open: claim and open the file once, then **read** gives the text of
+  any page, or with find every place a word is in the whole book, and **look** with page a picture. Its pages need no
+  browser_visit of their own. Give the page number in the finding. Its text was often read by a machine, with
+  mistakes: try other spellings, and check what you use in the picture. When a file is too large for fetch_page, or
+  that gives no text, open it here.
+- **A viewer of scans or a map** whose parts have no ref: **act** clicks, scrolls (many viewers zoom with it), drags,
+  types and presses keys at places in the picture, and shows how it looks afterwards. Turning to the next image counts
+  as a page: call browser_visit with its address (the viewer's own when the address does not change) before you turn
+  to it, and give act the pass.
 - A click that leads to another page is stopped, and the answer gives the address: call browser_visit with it, then
   open it with the pass, or for a form **click** again with the pass (opening it would lose what you filled in).
 - Never sign in or out, create an account, accept terms, solve a CAPTCHA, or change any setting. If a page wants any
