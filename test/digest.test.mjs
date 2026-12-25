@@ -142,6 +142,16 @@ test('the weekly e-mail, What\'s new, Your account and the calendar link', async
   const news = (await call('/api/whats-new')).body.items;
   assert.deepEqual(news.map((x) => [x.kind, x.by]), [['memory', 'Vera'], ['changed', 'Vera']]);
   assert.equal(news[1].name, 'Alice Hartwell');
+  // a memory is shown as it is now, and not at all once its author took it away; nor is somebody who was removed again
+  const m = (await call('/api/memories', 'POST', { person: 'I8', body: 'A secret, first said so.' })).body, mid = m.item.id;
+  assert.equal((await call(`/api/memories/${mid}`, 'PATCH', { body: 'Said better.' })).status, 200);
+  assert.ok((await call('/api/whats-new')).body.items.some((x) => x.text === 'Said better.'));
+  assert.equal((await call(`/api/memories/${mid}`, 'DELETE')).status, 200);
+  const extra = (await call('/api/people', 'POST', { fields: { given: 'Nobody', surname: 'Long' }, relation: { to: 'I8', as: 'child' } })).body.id;
+  assert.ok((await call('/api/whats-new')).body.items.some((x) => x.person === extra));
+  assert.equal((await call(`/api/people/${extra}`, 'DELETE')).status, 200);
+  const later = JSON.stringify((await call('/api/whats-new')).body.items);
+  assert.ok(!/secret|Said better|Nobody/.test(later), later);
 
   // your account: no e-mail until mail is set up; the address is checked
   let acc = (await call('/api/me/account')).body;
@@ -187,6 +197,9 @@ test('the weekly e-mail, What\'s new, Your account and the calendar link', async
     assert.equal(digestFor(db2, { tree: { people: {}, families: {} }, user: { name: 'X' }, now: new Date(2020, 0, 1) }).empty, true);
     // in the site's language
     db2.setSetting('site.locale', 'da');
+    db2.raw.prepare("UPDATE users SET language = 'en' WHERE name = 'Vera'").run();
+    await sendDigests(db2, { actorName: createAuth(db2).actorName });
+    assert.match(bodyOf(smtp.got.at(-1)), /^Hello Vera,/, 'the reader\'s own language, on a Danish site');
     const da = digestFor(db2, { tree: JSON.parse(treeJson(db2).json), user: { name: 'Vera' }, now: new Date() });
     assert.match(da.text, /^Hej Vera\n/);
     assert.match(da.text, /NYT PÅ SIDEN/);

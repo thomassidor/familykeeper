@@ -58,8 +58,10 @@ export function backupState(db, { now = new Date() } = {}) {
   const due = Boolean(s.dir) && age(l.scheduled) >= s.everyHours && !(failedSince && age(l.failed) < 1);
   const limit = s.dir ? s.everyHours * 2 : 24 * 7;
   const stale = age(l.ok) > limit;
+  const missing = l.scheduled?.media?.missing || 0;   // how many media files it could not find
   let warning = null;
   if (failedSince) warning = `The last scheduled backup failed (${l.failed.error || 'unknown error'}).`;
+  else if (missing) warning = `${missing} media file(s) are missing in the media folder, so the last scheduled backup is without them (familykeeper check --media names them).`;
   else if (!s.dir && stale) warning = 'No backups are scheduled: set backup.dir to a folder on another disk.';
   else if (stale) warning = l.ok ? `The last backup is from ${l.ok.at.slice(0, 16).replace('T', ' ')}, longer ago than the schedule allows.` : 'There is no backup yet.';
   return { configured: Boolean(s.dir), ...s, last: l.ok, lastScheduled: l.scheduled, failed: failedSince ? l.failed : null, due, stale, warning };
@@ -84,9 +86,10 @@ export function backupToDir(db, { dir = null, keep = null, actor = 'server', now
   try {
     if (!dir) throw new Error('no folder: set backup.dir, or give --to-dir');
     fs.mkdirSync(dir, { recursive: true });
+    // what a run that was cut off left: never a backup, and only in the way
+    for (const n of fs.readdirSync(dir)) if (n.startsWith(`${path.basename(db.file).replace(/\.[^.]+$/, '')}-`) && /\.part(-wal|-shm|-journal)?$/.test(n) && now - fs.statSync(path.join(dir, n)).mtime > 24 * 3600e3) fs.rmSync(path.join(dir, n), { force: true });
     const file = path.join(dir, backupName(db.file, now));
     const r = backup(db, file, { force: true, withMedia: path.join(dir, 'media') });
-    if (r.integrity !== 'ok') throw new Error(`the backup failed its integrity check: ${r.integrity}`);
     const pruned = [];
     const all = listScheduled(db, dir);
     for (const old of all.slice(0, Math.max(0, all.length - keep))) {
@@ -95,7 +98,7 @@ export function backupToDir(db, { dir = null, keep = null, actor = 'server', now
       for (const f of [old.file, side, `${side.replace(/\.fkdb$/, '')}.json`]) fs.rmSync(f, { force: true });
       pruned.push(old.name);
     }
-    const detail = { file, bytes: r.bytes, integrity: r.integrity, pruned, keep, media: r.media.mode === 'inline' ? undefined : r.media };
+    const detail = { file, bytes: r.bytes, integrity: r.integrity, pruned, keep, media: r.media.mode === 'inline' ? undefined : { ...r.media, ...(r.media.missing ? { missing: r.media.missing.length } : {}) } };
     db.audit(actor, 'backup.scheduled', 'file', file, detail);
     return { ...detail, media: r.media };
   } catch (e) {

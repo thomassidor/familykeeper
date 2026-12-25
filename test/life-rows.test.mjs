@@ -73,6 +73,6 @@ test('how a story begins', () => {
 });
 
 test('a logged date and a name, to read', () => {
-  assert.deepEqual(['1842-02-23', 'about 1842', '1842-02', 'BET 1840 AND 1842', ''].map(dateText), ['23 February 1842', 'c. 1842', 'February 1842', 'BET 1840 AND 1842', '']);
+  assert.deepEqual(['1842-02-23', 'about 1842', '1842-02', 'BET 1840 AND 1842', ''].map(dateText), ['23 February 1842', 'c. 1842', 'February 1842', 'between 1840 and 1842', '']);
   assert.deepEqual(['Anna', 'agent:claude-code', 'agent:claude-code (for Anna)', null].map(whoDid), ['Anna', 'Claude', 'Claude, for Anna', null]);
 });

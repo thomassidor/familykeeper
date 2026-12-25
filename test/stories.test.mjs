@@ -46,7 +46,7 @@ test('a life story: the material, the draft, the owner’s wording, the page, an
   assert.equal(open.length, 1);
   assert.ok(open[0].title.length < 200);
   assert.ok(!tree(db).people[p.id].story, 'nothing on the page before the owner says yes');
-  decideCertain(db, { by: 'user:1', ids: [open[0].id] });
+  await decideCertain(db, { by: 'user:1', ids: [open[0].id] });
   assert.equal(S.getProposal(db, open[0].id).state, 'open', 'no rule is ever certain of a story');
   const { createAuth } = await import('../server/auth.mjs');
   const { code } = await createAuth(db).addUser({ name: 'Owner', role: 'admin' });

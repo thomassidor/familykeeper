@@ -93,6 +93,7 @@ export function setEvent(owner, type, e) {
   else if (!empty) { if (type === 'birth') owner.events.unshift(next); else owner.events.push(next); }
 }
 
+const fullName = (n) => [n.prefix, n.given, n.surname, n.suffix].filter(Boolean).join(' ');
 const firstOf = (p, type) => (p.events || []).find((x) => x?.type === type) || null;
 
 /**
@@ -107,7 +108,7 @@ export function applyFields(p, changes, { livingCutoff = 1926 } = {}) {
     if (!(k in changes)) continue;
     if (to(k)) p.name[k] = to(k); else delete p.name[k];
   }
-  if (has('given', 'surname')) p.name.full = [p.name.given, p.name.surname].filter(Boolean).join(' ');
+  if (has('given', 'surname')) p.name.full = fullName(p.name);
   if (has('sex')) p.sex = to('sex');
   if (has('birthDate', 'birthPlace')) setEvent(p, 'birth', { ...(has('birthDate') ? { date: to('birthDate') } : {}), ...(has('birthPlace') ? { place: to('birthPlace') } : {}) });
   if (has('deathDate', 'deathPlace')) setEvent(p, 'death', { ...(has('deathDate') ? { date: to('deathDate') } : {}), ...(has('deathPlace') ? { place: to('deathPlace') } : {}) });
@@ -126,6 +127,55 @@ export function applyFields(p, changes, { livingCutoff = 1926 } = {}) {
   }
   if (has('about')) p.about = to('about') || null;
   if (has('story')) { if (to('story')) p.story = to('story'); else delete p.story; }
+  return p;
+}
+
+const NAMES = ['given', 'surname', 'marriedSurname', 'nickname'], PLACE = ['place', 'placeLabel', 'address'];
+const copyKeys = (to, from, keys) => { for (const k of keys) if (from?.[k] != null) to[k] = structuredClone(from[k]); else delete to[k]; };
+const lastJob = (p) => (p.events || []).findLastIndex((x) => x?.type === 'occupation' && x.value);
+
+/** What the parts of a person that `changes` touches hold now, whole: for the log, so an undo puts back exactly that (putBack). */
+export function partsOf(p, changes) {
+  const has = (...ks) => ks.some((k) => k in changes), out = {};
+  if (has(...NAMES)) out.name = p.name || {};
+  if (has('sex')) out.sex = p.sex;
+  for (const t of ['birth', 'death']) if (has(`${t}Date`, `${t}Place`)) Object.assign(out, { [t]: firstOf(p, t), [`${t}At`]: (p.events || []).findIndex((x) => x?.type === t) });
+  if (has('birthDate', 'birthPlace', 'deathDate', 'deathPlace', 'deceased')) Object.assign(out, { isDeceased: Boolean(p.isDeceased), probablyLiving: Boolean(p.probablyLiving) });
+  if (has('occupation')) { const i = lastJob(p); out.occupation = i >= 0 ? { i, event: p.events[i] } : null; }
+  for (const k of ['about', 'story']) if (has(k)) out[k] = p[k] ?? null;
+  return structuredClone(out);
+}
+
+/** Undo `changes` on a person (in place) with what partsOf kept before them. Only what they touched goes back. */
+export function putBack(p, changes, was) {
+  const has = (...ks) => ks.some((k) => k in changes);
+  if (has(...NAMES)) {
+    p.name ||= {};
+    copyKeys(p.name, was.name, NAMES.filter((k) => k in changes));
+    const same = ['given', 'surname'].every((k) => (p.name[k] || '') === (was.name?.[k] || ''));
+    if (has('given', 'surname')) p.name.full = same && was.name?.full ? was.name.full : fullName(p.name);
+  }
+  if (has('sex')) p.sex = was.sex;
+  for (const t of ['birth', 'death']) {
+    const keys = [...(has(`${t}Date`) ? ['date'] : []), ...(has(`${t}Place`) ? PLACE : [])];
+    if (!keys.length) continue;
+    p.events ||= [];
+    const i = p.events.findIndex((x) => x?.type === t), e = i >= 0 ? p.events[i] : null;
+    if (e) { copyKeys(e, was[t], keys); if (!was[t] && !e.date && !e.place && !e.address) p.events.splice(i, 1); }
+    else if (was[t]) p.events.splice(Math.min(was[`${t}At`], p.events.length), 0, structuredClone(was[t]));
+  }
+  if ('isDeceased' in was) {
+    p.isDeceased = was.isDeceased || Boolean(firstOf(p, 'death'));
+    p.probablyLiving = was.probablyLiving && !p.isDeceased;
+  }
+  if (has('occupation')) {
+    const evs = (p.events ||= []), i = lastJob(p), c = changes.occupation, back = was.occupation && structuredClone(was.occupation.event);
+    if (!back) { if (i >= 0) evs.splice(i, 1); }
+    else if (c.to && i >= 0) evs[i] = back;
+    else evs.splice(Math.min(was.occupation.i, evs.length), 0, back);
+  }
+  if (has('about')) p.about = was.about;
+  if (has('story')) { if (was.story) p.story = was.story; else delete p.story; }
   return p;
 }
 
@@ -156,6 +206,11 @@ export const FIELD_LABEL = {
 };
 const LIMIT = { given: 200, surname: 200, marriedSurname: 200, nickname: 200, birthPlace: 300, deathPlace: 300, occupation: 200, about: 20000, story: 20000 };
 
+// text as the form stores it: one line with single spaces, or (about and story) trimmed
+const tidy = (k, v) => { v = String(v ?? '').replace(/\r\n/g, '\n'); return k === 'about' || k === 'story' ? v.trim() : v.replace(/\s+/g, ' ').trim(); };
+/** Whether two values of a field read the same in the form. */
+export const sameField = (k, a, b) => (typeof a === 'boolean' || typeof b === 'boolean' ? Boolean(a) === Boolean(b) : tidy(k, a) === tidy(k, b));
+
 /**
  * Compare what the form sent with the person as they are now.
  * Returns { changes: { field: { from, to } } }. Throws (status 400) when a field is not valid.
@@ -163,20 +218,16 @@ const LIMIT = { given: 200, surname: 200, marriedSurname: 200, nickname: 200, bi
 export function diffFields(current, sent) {
   const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
   const changes = {};
-  // text as the form stores it: one line with single spaces, or (about and story) trimmed
-  const tidy = (k, v) => { v = String(v ?? '').replace(/\r\n/g, '\n'); return k === 'about' || k === 'story' ? v.trim() : v.replace(/\s+/g, ' ').trim(); };
   for (const k of Object.keys(FIELD_LABEL)) {
     if (!(k in sent)) continue;
     let v = sent[k];
     if (k === 'deceased') v = Boolean(v);
     else if (k === 'sex') { v = String(v || 'U'); if (!['M', 'F', 'U'].includes(v)) throw bad('Sex must be M, F or U.'); }
-    else {
-      v = tidy(k, v);
-      if (v.length > LIMIT[k]) throw bad(`The ${FIELD_LABEL[k]} can be at most ${LIMIT[k]} characters.`);
-    }
+    else v = tidy(k, v);
     // what the person has now, tidied the same way: stray spaces in imported text are no change
     const now = typeof current[k] === 'string' ? tidy(k, current[k]) : current[k];
     if (v === now) continue;
+    if (LIMIT[k] && v.length > LIMIT[k]) throw bad(`The ${FIELD_LABEL[k]} can be at most ${LIMIT[k]} characters.`);
     // only a changed date is read: one the form cannot write (a range) stays as it was. It is compared and logged as the
     // tree keeps it, so "23 February 1842" is the 1842-02-23 the tree has, and the change can be undone (revert.mjs)
     if (k.endsWith('Date') && v) {

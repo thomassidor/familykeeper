@@ -274,8 +274,11 @@ test('the owner approves the tree fixes they ticked together; what would do some
   assert.deepEqual(all.filter((id) => views[id].stamp), [father, mother, other, job, job2, later], 'a text to read, and one without a rating, are answered one at a time');
 
   const items = [father, mother, other, job, job2, story].map((id) => ({ id, stamp: views[id].stamp || 'x' }));
-  assert.throws(() => O.decideTogether(db, items, { by: 'agent:claude-code' }), /Only the owner/);
-  const r = O.decideTogether(db, [...items, { id: 99999, stamp: 'x' }], { by: 'user:1' });
+  await assert.rejects(O.decideTogether(db, items, { by: 'agent:claude-code' }), /Only the owner/);
+  let turns = 0;
+  const others = setInterval(() => turns++, 0), r = await O.decideTogether(db, [...items, { id: 99999, stamp: 'x' }], { by: 'user:1' });
+  clearInterval(others);
+  assert.ok(turns >= 2, `the site answers others between two corrections (${turns})`);
   assert.deepEqual(r.done.map((x) => x.id), [father, mother, job], 'both parents, but not a second father, nor another occupation than the page showed');
   assert.deepEqual(r.left.map((x) => x.id), [other, job2, story, 99999]);
   const now = tree(db), f = now.families[now.people[a].childOf[0]];

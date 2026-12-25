@@ -87,6 +87,9 @@ test('a viewer reads the site but not the admin pages', async () => {
   const cookie = await signIn(VIEWER);
   assert.equal((await req('/data/tree.json', { cookie })).status, 200);
   assert.equal((await req('/api/admin/data', { cookie })).status, 403);
+  // the files the tree was made from: with the download of the tree, for those who may
+  for (const f of ['sources/family.ged', 'research/demo.json', 'corrections.json']) assert.equal((await req(`/data/${f}`, { cookie })).status, 404, f);
+  assert.equal((await req('/data/sources/family.ged', { cookie: await signIn(ADMIN) })).status, 200);
   assert.equal((await req('/api/admin/data/file?path=sources/family.ged', { cookie })).status, 403);
   assert.equal((await req('/api/admin/data/file?path=x.txt', { cookie, method: 'PUT', body: 'x' })).status, 403);
 });

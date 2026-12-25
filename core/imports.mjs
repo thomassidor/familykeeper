@@ -132,8 +132,9 @@ export function importGedcom(db, { name, bytes, actor = 'cli', dryRun = false })
   const others = vfs.list('sources').filter((f) => /\.ged$/i.test(f) && `sources/${f}` !== target).map((f) => `sources/${f}`);
   const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes);
   let stats = null;
+  const said = [];   // what the file had wrong, or the site has no place for
   try {
-    const t = gedcomToTree(buf, { source: name });
+    const t = gedcomToTree(buf, { source: name, warn: (w) => said.push(w) });
     stats = { people: Object.keys(t.people).length, families: Object.keys(t.families).length };
   } catch (e) { throw new ChangeRejected([`${target}: could not be read as GEDCOM: ${e.message}`]); }
   const sha = sha256(buf);
@@ -143,7 +144,7 @@ export function importGedcom(db, { name, bytes, actor = 'cli', dryRun = false })
     before: (d) => { for (const p of others) { const m = vfs.meta(p); if (m) d.recordImport('gedcom.replaced', { label: path.basename(p), path: p, sha256: m.sha256, actor }); } },
     after: (d) => d.recordImport('gedcom', { label: name, path: target, sha256: sha, actor, stats }),
   });
-  return { ...r, stats, replaced: others };
+  return { ...r, warnings: [...said, ...r.warnings], stats, replaced: others };
 }
 
 // ---------- folders: captures, photos ----------

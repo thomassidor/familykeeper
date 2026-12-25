@@ -8,7 +8,8 @@ import { openDb } from '../core/db.mjs';
 import { loadDemo } from '../core/demo.mjs';
 import { treeJson } from '../core/materialize.mjs';
 import { storeTree, changeTree, readTree, treeRevision } from '../core/tree-store.mjs';
-import { applyChange, addPerson, changeFromPairs, checkChange, describeChange, linksOf } from '../core/tree-edit.mjs';
+import { fieldsOf, dateInput } from '../core/person-fields.mjs';
+import { updatePerson, setFamilyEvent, applyChange, addPerson, changeFromPairs, checkChange, describeChange, linksOf } from '../core/tree-edit.mjs';
 import { decide } from '../core/research/orchestrator.mjs';
 import * as S from '../core/research/store.mjs';
 import { tmpdir } from './helpers.mjs';
@@ -204,5 +205,28 @@ test('approving a tree fix that adds a spouse to a lone parent needs --family; t
   assert.equal(S.getProposal(db, id).payload.change.family, 'new', 'the decision is kept with the change');
   assert.ok(!tree(db).families[fam].husband);
   assert.throws(() => decide(db, S.addProposal(db, { kind: 'tree-fix', title: 'x', payload: { person: mother, change: { fields: { sex: 'F' } } } }), true, { by: 'cli', family: 'new' }), /adds a spouse/);
+  db.close();
+});
+
+test('two people with the same form open: different fields are both kept, the same field is refused', () => {
+  const db = openDb(path.join(tmpdir('te-base'), 'b.fkdb'));
+  loadDemo(db); storeTree(db, { actor: 'cli' });
+  const change = (f, base) => changeTree(db, 'cli', (ed) => updatePerson(ed, 'I1', f, { base }));
+  const f = readTree(db, (ed) => fieldsOf(ed.person('I1')));
+  change({ birthPlace: 'York' }, { birthPlace: f.birthPlace });
+  change({ nickname: 'Tom' }, { nickname: f.nickname });
+  assert.deepEqual(readTree(db, (ed) => { const x = fieldsOf(ed.person('I1')); return [x.birthPlace, x.nickname]; }), ['York', 'Tom']);
+  assert.throws(() => change({ birthPlace: 'Leeds' }, { birthPlace: f.birthPlace }), (e) => e.status === 409 && /meanwhile/.test(e.message));
+  assert.equal(change({ birthPlace: 'York' }, { birthPlace: f.birthPlace }).unchanged, true);   // both typed the same
+  const fid = readTree(db, (ed) => ed.person('I1').spouseIn[0]);
+  const wed = (e, base) => changeTree(db, 'cli', (ed) => setFamilyEvent(ed, fid, 'marriage', e, { base }));
+  const is = readTree(db, (ed) => { const e = ed.family(fid).events.find((x) => x.type === 'marriage'); return { date: dateInput(e?.date), place: e?.placeLabel || e?.place || '' }; });
+  wed({ ...is, place: 'Hull' }, is);
+  assert.throws(() => wed({ ...is, place: 'Leeds' }, is), (e) => e.status === 409);
+  // a long text from an import does not stop a change of something else
+  changeTree(db, 'cli', (ed) => { const p = ed.person('I1'); p.about = 'x'.repeat(30000); ed.putPerson(p); });
+  const now = readTree(db, (ed) => fieldsOf(ed.person('I1')));
+  assert.deepEqual(Object.keys(change({ ...now, nickname: 'T' }).changes), ['nickname']);
+  assert.throws(() => change({ about: 'y'.repeat(30000) }), /at most/);
   db.close();
 });

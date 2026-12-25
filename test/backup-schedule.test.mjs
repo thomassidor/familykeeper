@@ -10,6 +10,7 @@ import { openDb } from '../core/db.mjs';
 import { loadDemo } from '../core/demo.mjs';
 import { backupToDir, backupState, backupName, listScheduled } from '../core/backup-schedule.mjs';
 import { check } from '../core/backup.mjs';
+import { mediaStore } from '../core/media-store.mjs';
 import { tmpdir } from './helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -98,4 +99,33 @@ test('familykeeper backup --to-dir and --scheduled write a backup; status shows 
   const status = run('status');
   assert.match(status, /backups +every 24 h to .*scheduled, keeping 14/);
   assert.match(status, /last .*backup\.scheduled/);
+});
+
+test('a backup that fails leaves no file that looks like one, and pushes out no good one', (t) => {
+  const { dir, db } = demo('bs-half'), out = path.join(dir, 'backups'), day = (n) => new Date(2026, 0, n, 3, 0, 0);
+  mediaStore(db).move('folder');
+  for (const n of [1, 2]) backupToDir(db, { dir: out, keep: 3, now: day(n) });
+  const good = listScheduled(db, out).map((x) => x.name);
+  fs.rmSync(path.join(out, 'media'), { recursive: true });
+  t.mock.method(fs, 'copyFileSync', () => { throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' }); });
+  for (const n of [3, 4, 5, 6]) assert.throws(() => backupToDir(db, { dir: out, keep: 3, now: day(n) }), /no space/);
+  t.mock.restoreAll();
+  assert.deepEqual(fs.readdirSync(out).filter((n) => n !== 'media' && !n.endsWith('.json')), good);
+  backupToDir(db, { dir: out, keep: 3, now: day(7) });
+  assert.equal(listScheduled(db, out).length, 3);
+  // what a run that was cut off left goes with the next one
+  const cut = path.join(out, 'family-20260101-040000.fkdb.part');
+  fs.writeFileSync(cut, 'x');
+  fs.utimesSync(cut, day(1), day(1));
+  backupToDir(db, { dir: out, keep: 3, now: day(8) });
+  assert.equal(fs.existsSync(cut), false);
+});
+
+test('a missing media file is told, and does not stop the backup', () => {
+  const { dir, db } = demo('bs-missing'), out = path.join(dir, 'backups'), store = mediaStore(db);
+  store.move('folder');
+  fs.rmSync(store.folderFile(store.shas('folder')[0].sha256));
+  const r = backupToDir(db, { dir: out, keep: 3 });
+  assert.equal(r.media.missing.length, 1);
+  assert.match(backupState(db).warning, /1 media file\(s\) are missing/);
 });

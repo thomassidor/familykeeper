@@ -10,6 +10,8 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { openDb } from '../core/db.mjs';
 import { loadDemo } from '../core/demo.mjs';
+import { storeTree, changeTree } from '../core/tree-store.mjs';
+import { treeJson } from '../core/materialize.mjs';
 import { tmpdir } from './helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -88,4 +90,38 @@ test('a photo someone marked a living person in, on the site, stays out of a pub
   } finally {
     fs.rmSync(out, { recursive: true, force: true });
   }
+});
+
+test('texts about the dead do not name the living in a public build', () => {
+  const dbFile = path.join(tmpdir('privacy-texts'), 'demo.fkdb'), db = openDb(dbFile);
+  loadDemo(db); storeTree(db, { actor: 'cli' });
+  const tree = JSON.parse(treeJson(db).json);
+  // a child who may be living, of a parent who died
+  const dead = Object.values(tree.people).find((p) => p.isDeceased && p.spouseIn.some((f) => tree.families[f].children.some((c) => tree.people[c].probablyLiving)));
+  const fid = dead.spouseIn.find((f) => tree.families[f].children.some((c) => tree.people[c].probablyLiving));
+  const child = tree.people[tree.families[fid].children.find((c) => tree.people[c].probablyLiving)], first = child.name.given.split(' ')[0];
+  const far = Object.values(tree.people).find((p) => p.isDeceased && !p.spouseIn.length && p.id !== dead.id && !p.childOf.includes(fid));
+  changeTree(db, 'cli', (ed) => {
+    const p = ed.person(dead.id);
+    p.story = `A quiet man who kept bees. His daughter ${first} works at the Zebra bank. He sang.\n\n${first}'s house is in Zebra Street.`;
+    p.about = `${first}s Zebra garden is large.`;
+    p.notes = ['Kept bees.', `Told by ${first}, born at Zebra.`];
+    p.events = [...p.events, { type: 'residence', place: 'Bath', note: `Lived with ${first} in Zebra Street.` }];
+    ed.putPerson(p);
+    const q = ed.person(far.id);
+    q.about = `Kept a shop. ${first} ${child.name.surname} of Zebra Street has the sign. It was green.`;
+    ed.putPerson(q);
+  });
+  db.close();
+  const rel = `.cache/test-public-texts-${process.pid}`, out = path.join(ROOT, rel);
+  try {
+    const said = String(execFileSync(process.execPath, [path.join(ROOT, 'bin/familykeeper.mjs'), 'build', '--public', '--no-thumbs', '--out', rel, '--db', dbFile], { stdio: 'pipe' }));
+    const t = JSON.parse(fs.readFileSync(path.join(out, 'data/tree.json'), 'utf8')), p = t.people[dead.id];
+    assert.equal(p.story, 'A quiet man who kept bees. He sang.');
+    assert.ok(!p.about);
+    assert.deepEqual(p.notes, ['Kept bees.']);
+    assert.equal(t.people[far.id].about, 'Kept a shop. It was green.');
+    assert.ok(!/Zebra/.test(JSON.stringify(t)));
+    assert.match(said, /left out for naming a living person: [1-9]/);
+  } finally { fs.rmSync(out, { recursive: true, force: true }); }
 });

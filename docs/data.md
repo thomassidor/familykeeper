@@ -186,6 +186,7 @@ familykeeper restore family-copy.fkdb         # put it in place (stop the site f
 - **private** (the default): everything, living people and contact details included. Serve it with `familykeeper serve --static`, behind the
   sign-in. Never put it on the open web.
 - **`--public`**: for distant relatives, on any static host. It leaves out contact details, the names of uploaders and photos of people who may be living.
+  Sentences, captions and albums that name one of them are left out too, by first name in texts about their closest relatives and by full name elsewhere; look the copy through all the same.
   Those people keep only their first name, birth surname, sex and family links, and show as *Living*. Someone counts as possibly living
   unless there is a death or burial, or a birth year (their own, or estimated from relatives) longer ago than
   `privacy.assumeDeceasedAfterYears`.

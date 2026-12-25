@@ -147,3 +147,18 @@ test('over HTTP: the form gets events, sources and marriages and stores them in 
   assert.equal(bad.status, 400);
   assert.equal((await get()).fields.nickname, 'Tom');
 });
+
+test('saving one life event leaves what the form does not show in the others', () => {
+  const p = { events: [
+    { type: 'burial', subtype: 'urn', place: 'Bath', sources: [{ title: 'Church book', page: '3', text: 'as written', quality: 2 }], mark: 'research' },
+    { type: 'occupation', value: 'Clerk', sources: [{ title: 'Census', text: 'clerk in a mill' }] }] };
+  const ed = { person: () => p, putPerson() {}, audit() {} }, was = structuredClone(p.events), list = editableEvents(p);
+  list[1].value = 'Miller';
+  setEvents(ed, 'x', list);
+  assert.deepEqual(p.events, [was[0], { ...was[1], value: 'Miller' }]);
+  const again = editableEvents(p);
+  again[0].place = 'York'; again[0].sources.push({ title: 'Letter' });
+  setEvents(ed, 'x', again);
+  assert.equal(p.events[0].subtype, 'urn');
+  assert.deepEqual(p.events[0].sources, [was[0].sources[0], { title: 'Letter' }]);
+});

@@ -5,20 +5,24 @@
 import { html, tidy, placeName, formatDate, humanize, t, tn, plural } from '../util.js';
 import { N_, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
+import { storyPlain } from '../story.js';
 import { EVENT_LABEL } from './person.js';
 import { personPick, bindPersonPick } from '../person-pick.js';
 
 const MAX = 400;
 
-function ancestorsOf(root, gens) {
+export function ancestorsOf(root, gens) {
+  // one generation at a time: somebody reached by two lines gets the nearest place, and their parents are followed from there
   const out = new Map([[root.id, 1]]);
-  const walk = (p, n, g) => {
-    if (g >= gens) return;
-    const { father, mother } = D.parents(p);
-    if (father && !out.has(father.id)) { out.set(father.id, n * 2); walk(father, n * 2, g + 1); }
-    if (mother && !out.has(mother.id)) { out.set(mother.id, n * 2 + 1); walk(mother, n * 2 + 1, g + 1); }
-  };
-  walk(root, 1, 1);
+  let now = [[root, 1]];
+  for (let g = 1; g < gens && now.length; g++) {
+    const next = [];
+    for (const [p, n] of now) {
+      const { father, mother } = D.parents(p);
+      for (const [x, k] of [[father, n * 2], [mother, n * 2 + 1]]) if (x && !out.has(x.id)) { out.set(x.id, k); next.push([x, k]); }
+    }
+    now = next;
+  }
   return [...out].sort((a, b) => a[1] - b[1]).slice(0, MAX).map(([id, n]) => ({ p: D.person(id), n, gen: Math.floor(Math.log2(n)) + 1 }));
 }
 function descendantsOf(root, gens) {
@@ -54,6 +58,7 @@ export function renderBook(app, id, params) {
     const fams = D.spouseFamilies(p);
     const events = (p.events || []).filter((e) => e && (e.date || e.place || e.value));
     const about = typeof p.about === 'string' ? p.about : Array.isArray(p.about) ? p.about.join('\n\n') : '';
+    const text = [D.isPrivate(p) ? '' : storyPlain(p.story).trim(), about.trim()].filter(Boolean).join('\n\n');
     return html`<article class="bk-page bk-paper" id="bk-${n}">
       <p class="bk-gen"><span>${GEN_WORD(gen, of) || t('The start of the book')}</span><span class="bk-num">${n}</span></p>
       ${ph ? html`<img class="bk-photo" src="${D.portraitUrl(p, ph)}" alt="">` : ''}
@@ -72,7 +77,7 @@ export function renderBook(app, id, params) {
       </dl>
       ${events.length ? html`<table class="bk-events"><tbody>${events.map((e) => html`<tr><th>${EVENT_LABEL[e.type] ? t(EVENT_LABEL[e.type]) : e.type ? humanize(e.type) : t('Event')}</th>
         <td>${e.date ? formatDate(e.date) : ''}</td><td>${[e.value && !['birth', 'death'].includes(e.type) ? tidy(String(e.value)) : '', placeName(e.placeLabel || e.place || '')].filter(Boolean).join(' · ')}</td></tr>`)}</tbody></table>` : ''}
-      ${about ? html`<div class="bk-about">${about.split(/\n{2,}/).map((para) => html`<p>${para}</p>`)}</div>` : ''}
+      ${text ? html`<div class="bk-about">${text.split(/\n{2,}/).map((para) => html`<p>${para}</p>`)}</div>` : ''}
     </article>`;
   };
 

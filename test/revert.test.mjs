@@ -176,3 +176,35 @@ test('photo tags, photo dates and places are undone; contributors only undo thei
   assert.notEqual(tree(svc.db).people[pid].name.nickname, 'Mine');
   assert.throws(() => revert(svc.db, lastId(svc.db, 'tree.store'), ADMIN), /cannot be undone/);
 });
+
+test('an undo puts back exactly what was there: prefix, address, order of events, a range, and only what was changed', () => {
+  const { db } = stored('rv-exact');
+  changeTree(db, 'cli', (ed) => {
+    const p = ed.person('I1');
+    p.name = { ...p.name, prefix: 'Dr.', suffix: 'Jr.', full: `Dr. ${p.name.given} ${p.name.surname} Jr.` };
+    p.events = [{ type: 'occupation', value: 'Clerk', note: 'at the mill', sources: [{ title: 'Letter' }] }, { type: 'birth', date: { raw: 'BET 1870 AND 1872', year: 1870, iso: '1870', qualifier: 'between' }, place: 'Mill Farm, Bath', placeLabel: 'Bath', address: { city: 'Bath' }, note: 'told by an aunt' },
+      { type: 'death', date: { raw: '1944', year: 1944, iso: '1944' }, note: 'at home' }];
+    ed.putPerson(p);
+  });
+  const get = () => { const { edited, ...p } = tree(db).people.I1; return p; };
+  const was = get(), edit = (f) => changeTree(db, 'cli', (ed) => updatePerson(ed, 'I1', f));
+  for (const f of [{ given: 'Tom' }, { birthPlace: 'Bristol' }, { birthDate: '1871-02-03' }, { deathDate: '', deathPlace: '' }, { occupation: '' }, { occupation: 'Miller' }, { birthDate: '', birthPlace: '', about: 'New', sex: 'F', nickname: 'T' }]) {
+    edit(f);
+    if (f.given) assert.equal(get().name.full, `Dr. Tom ${was.name.surname} Jr.`);
+    assert.notDeepEqual(get(), was);
+    const id = lastId(db, 'person.update'), then = get();
+    revert(db, id, ADMIN);
+    assert.deepEqual(get(), was, JSON.stringify(f));
+    revert(db, lastId(db, 'person.update'), ADMIN);   // a redo
+    assert.deepEqual(get(), then, `redo ${JSON.stringify(f)}`);
+    revert(db, lastId(db, 'person.update'), ADMIN);
+  }
+  // what was changed afterwards stays
+  edit({ given: 'Tom' });
+  const id = lastId(db, 'person.update');
+  edit({ surname: 'Newname', birthPlace: 'York' });
+  revert(db, id, ADMIN);
+  assert.equal(get().name.full, `Dr. ${was.name.given} Newname Jr.`);
+  assert.equal(get().birth.place, 'York');
+  db.close();
+});

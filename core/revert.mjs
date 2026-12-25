@@ -23,13 +23,15 @@ import { undoMedia } from './media-edit.mjs';
 import { undoAlbum } from './albums.mjs';
 import { dbVfs } from './vfs.mjs';
 import { undoMemory, memoryRow } from './memories.mjs';
+import { undoRole } from './roles.mjs';
 import { forgetNo } from './face-answers.mjs';
 
 const TREE = new Set(['album.add', 'album.update', 'album.delete', 'person.update', 'person.events', 'person.sources', 'person.add', 'person.link', 'person.unlink', 'person.delete', 'person.merge', 'person.parents', 'family.update', 'media.add', 'media.update', 'media.delete']);
 const PHOTO = new Set(['photo.tag.add', 'photo.tag.update', 'photo.tag.delete', 'photo.date.set', 'photo.date.reject', 'photo.date.clear']);
 const PLACE = new Set(['place.set', 'place.reset']);
 const MEMORY = new Set(['memory.add', 'memory.edit', 'memory.delete', 'memory.restore']);
-const REVERTABLE = new Set([...TREE, ...PHOTO, ...PLACE, ...MEMORY]);
+const ROLE = new Set(['role.add', 'role.update', 'role.remove', 'role.dismiss']);
+const REVERTABLE = new Set([...ROLE, ...TREE, ...PHOTO, ...PLACE, ...MEMORY]);
 
 const parse = (r) => (r ? { ...r, detail: typeof r.detail === 'string' ? JSON.parse(r.detail) : r.detail } : null);
 const atLeast = (role, min) => ['viewer', 'contributor', 'admin'].indexOf(role) >= ['viewer', 'contributor', 'admin'].indexOf(min);
@@ -56,9 +58,14 @@ export function revertable(db, row, who, undone = null) {
     const by = (undone || undoneBy(db, [row.id])).get(row.id);
     return by ? { ok: false, reason: `This change was undone already (change #${by}).`, undoneBy: by } : { ok: true };
   }
+  if (ROLE.has(row.action)) {
+    const d = row.detail || {};
+    if (!('before' in d)) return { ok: false, reason: 'This kind of change cannot be undone here.' };   // logged before roles kept what they were
+    if (who?.role !== 'admin' && (d.before?.hidden || d.after?.hidden)) return { ok: false, reason: 'Only an admin can undo this change.' };
+  }
   if (!who || !atLeast(who.role, 'contributor')) return { ok: false, reason: 'Only contributors and admins can undo changes.' };
   const looksAfter = who.rights?.includes('tree') || who.rights?.includes('review');   // photo dates and places too (server/auth.mjs RIGHTS)
-  if (who.role !== 'admin' && (row.actor !== who.actor || !(TREE.has(row.action) || row.action.startsWith('photo.tag.') || (looksAfter && REVERTABLE.has(row.action))))) return { ok: false, reason: 'You can undo your own changes to the tree and the people you marked in photos; an admin can undo any change.' };
+  if (who.role !== 'admin' && (row.actor !== who.actor || !(TREE.has(row.action) || ROLE.has(row.action) || row.action.startsWith('photo.tag.') || (looksAfter && REVERTABLE.has(row.action))))) return { ok: false, reason: 'You can undo your own changes to the tree and the people you marked in photos; an admin can undo any change.' };
   if (TREE.has(row.action) && !isStored(db)) return { ok: false, reason: 'The tree is not kept in the database.' };
   const by = (undone || undoneBy(db, [row.id])).get(row.id);
   if (by) return { ok: false, reason: `This change was undone already (change #${by}).`, undoneBy: by };
@@ -93,10 +100,11 @@ export function revert(db, id, { actor = 'cli', role = 'admin', rights = [], dry
   try {
     if (PHOTO.has(row.action)) photoRevert(db, row, d, actor, opts, lines);
     else if (MEMORY.has(row.action)) undoMemory(db, row, actor, opts, lines);
+    else if (ROLE.has(row.action)) undoRole(db, row, actor, opts, lines);
     else placeRevert(db, row, d, actor, opts, lines);
     db.raw.exec(dryRun ? 'ROLLBACK' : 'COMMIT');
   } catch (e) { db.raw.exec('ROLLBACK'); throw e; }
-  return { id: row.id, kind: PHOTO.has(row.action) ? 'photo' : MEMORY.has(row.action) ? 'memory' : 'place', lines, dryRun };
+  return { id: row.id, kind: PHOTO.has(row.action) ? 'photo' : MEMORY.has(row.action) ? 'memory' : ROLE.has(row.action) ? 'role' : 'place', lines, dryRun };
 }
 
 /** What was changed again, field by field: whole words, which the site has in Danish too (da-errors.js). */
@@ -123,7 +131,7 @@ function treeRevert(db, ed, row, d, opts, lines) {
         if (Object.keys(diffFields(cur, { [k]: c.to }).changes).length) throw changedSince(`${FIELD_OF[k]}${nameOf(p)}`);
         back[k] = c.from ?? '';
       }
-      const r = updatePerson(ed, pid, back, { livingCutoff: livingCutoff(db), ...opts });
+      const r = updatePerson(ed, pid, back, { livingCutoff: livingCutoff(db), ...(d.was ? { undo: { changes: d.changes, was: d.was } } : {}), ...opts });
       lines.push(r.unchanged ? `${nameOf(p)}: nothing to put back` : `${nameOf(p)}: ${Object.entries(r.changes).map(([k, c]) => `${FIELD_LABEL[k]} back to ${c.to === '' ? '(none)' : c.to}`).join(', ')}`);
       return;
     }
