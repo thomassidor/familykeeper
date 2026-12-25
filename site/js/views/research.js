@@ -1,7 +1,7 @@
 // Research findings (data/research/*.json merged by scripts/merge-research.mjs).
 // Findings are shown apart from the GEDCOM facts, always with confidence and sources.
 
-import { html, tidy, placeName, formatDate, cap, humanize, t, th, tn, plural } from '../util.js';
+import { html, asWritten, tidy, placeName, formatDate, cap, humanize, t, th, tn, plural } from '../util.js';
 import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 import * as API from '../api.js';
@@ -215,7 +215,7 @@ export function researchPanel(p) {
     ${rest.length ? list(rest, t('Research')) : ''}
     ${relatives.length ? html`<h3>${t('Relatives found in records')}</h3>${list(relatives, t('Relatives found in records'))}` : ''}
     ${ctx.length ? html`<h3>${t('Historical background')}</h3>${ctx.map((c) => html`<details class="context"><summary>${c.title}</summary>
-      <div class="prose">${String(c.text || '').split(/\n{2,}/).map((t) => html`<p>${t}</p>`)}</div>${sourcesList(c.sources)}</details>`)}` : ''}
+      <div class="prose">${String(c.text || '').split(/\n{2,}/).map((t) => html`<p>${t}</p>`)}</div>${asWritten([c.written?.title, c.written?.text])}${sourcesList(c.sources)}</details>`)}` : ''}
   </section>`;
 }
 
@@ -350,11 +350,11 @@ export function renderResearch(app, tab, params = new URLSearchParams()) {
       <p class="muted" data-none hidden>${t('No one by that name.')}</p></section>`,
     new: newRows.length ? newPeopleSection(newRows, API.canEdit() && API.hasServer()) : '',
     background: html`<section class="panel"><h2>${t('Historical background')} <span class="muted">(${context.length})</span></h2>${context.map((c) => html`<details class="context"><summary>${c.title}</summary>
-      <div class="prose">${paragraphs(c.text)}</div>
+      <div class="prose">${paragraphs(c.text)}</div>${asWritten([c.written?.title, c.written?.text])}
       ${peopleLinks(c.appliesTo).length ? html`<p class="muted small">${th('About: {people}', { people: peopleLinks(c.appliesTo) })}</p>` : ''}
       ${sourcesList(c.sources)}</details>`)}</section>`,
     places: html`<section class="panel"><h2>${t('Places')} <span class="muted">(${places.length})</span></h2>${places.map((pl) => html`<details class="context research-place"><summary><strong>${pl.name}</strong>${peopleLinks(pl.appliesTo).length ? html` <span class="muted small">· ${plural(peopleLinks(pl.appliesTo).length, 'person', 'people')}</span>` : ''}</summary>
-      <div class="prose">${paragraphs(pl.note || pl.text, true)}</div>
+      <div class="prose">${paragraphs(pl.note || pl.text, true)}</div>${asWritten(pl.written?.note || pl.written?.text)}
       ${arr(pl.asWrittenInTree).length ? html`<p class="muted small">${t('Written in the tree as: {names}', { names: arr(pl.asWrittenInTree).join(', ') })}</p>` : ''}
       ${peopleLinks(pl.appliesTo).length ? html`<p class="muted small">${th('About: {people}', { people: peopleLinks(pl.appliesTo) })}</p>` : ''}
       ${pl.lat != null && pl.lon != null ? html`<p class="small"><a href="https://www.openstreetmap.org/?mlat=${pl.lat}&mlon=${pl.lon}#map=12/${pl.lat}/${pl.lon}" target="_blank" rel="noopener noreferrer">${t('map')} ↗</a></p>` : ''}

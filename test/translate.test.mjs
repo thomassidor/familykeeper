@@ -7,6 +7,9 @@ import { loadDemo } from '../core/demo.mjs';
 import { dbVfs } from '../core/vfs.mjs';
 import { treeJson } from '../core/materialize.mjs';
 import * as S from '../core/research/store.mjs';
+import { applyChanges } from '../core/imports.mjs';
+import { treeTranslations, untranslated } from '../core/research/translate.mjs';
+import { mapTreeTexts } from '../site/js/tree-texts.js';
 import { callTool } from '../core/research/tools.mjs';
 import { createAuth } from '../server/auth.mjs';
 import { tmpdir, startServer, signIn } from './helpers.mjs';
@@ -69,4 +72,28 @@ test('what waits is translated beside what was written, and the review page show
   assert.deepEqual(read(await waiting()).flatMap((x) => Object.values(x.texts)), ['What was the bakery called?']);
   // and in another language there is none yet
   assert.equal((await page('en')).help[0].title, 'Order a copy');
+});
+
+test('the background of the research and the notes on events are translated too', async () => {
+  const file = path.join(tmpdir('translate-background'), 'demo.fkdb'), db = openDb(file);
+  loadDemo(db);
+  db.setSetting('site.languages', 'Danish, en');
+  const tree = JSON.parse(treeJson(db).json), [person] = Object.keys(tree.people);
+  applyChanges(db, [{ path: 'research/made-up.json', bytes: JSON.stringify({ group: 'made-up', people: {}, context: [{ title: 'Why people left the made-up valley', text: 'The harvest failed, and the mill closed for good.', appliesTo: [person], sources: [] }],
+    places: [{ name: 'Madeupton', note: 'This was a village with a church and a mill.', appliesTo: [person] }] }) }], { actor: 'test' });
+  const waiting = untranslated(db, { language: 'da', max: Infinity }).items.flatMap((x) => Object.entries(x.texts));
+  const danish = [['Why people left the made-up valley', 'Hvorfor folk forlod den opdigtede dal'], ['The harvest failed, and the mill closed for good.', 'Høsten slog fejl, og møllen lukkede for altid.'], ['This was a village with a church and a mill.', 'Det var en landsby med kirke og mølle.']];
+  const translations = [];
+  for (const [s, text] of danish) { const at = waiting.find(([, x]) => x === s)?.[0]; assert.ok(at, s); translations.push({ id: at, text }); }
+  assert.match((await callTool(db, 'save_translations', { translations })).text, /^3 saved/);
+  const now = JSON.parse(treeJson(db).json), say = treeTranslations(db, now, 'da');
+  mapTreeTexts(now, (s) => say[s] ?? s);
+  const c = now.research.context.find((x) => x.group === 'made-up'), pl = now.research.places.find((x) => x.name === 'Madeupton');
+  assert.deepEqual([c.title, c.text, c.written.title, pl.note], [danish[0][1], danish[1][1], danish[0][0], danish[2][1]]);
+
+  // a note on an event of somebody, and on a marriage
+  const t = { people: { A: { id: 'A', events: [{ type: 'residence', note: 'Over the shop' }] } }, families: { F: { husband: 'A', wife: 'B', events: [{ type: 'marriage', note: 'At home' }] } } }, seen = [];
+  mapTreeTexts(t, (s, x) => { seen.push([s, x.kind, x.people]); return s; });
+  assert.deepEqual(seen, [['Over the shop', 'story', ['A']], ['At home', 'story', ['A', 'B']]]);
+  db.close();
 });
