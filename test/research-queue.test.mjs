@@ -43,7 +43,7 @@ const finding = (db, id) => Object.values(dbVfs(db).json('research/g1.json').peo
 test('an item shows who it is about, the record, and the tree next to it, however its text was written', () => {
   const db = stored('queue-views');
   const fix = add(db, 'tree-fix', { person: 'I1', finding: 'g1-f1', group: 'g1', conflict: 'tree.json I1 has 28 JUL', change: { fields: { deathDate: '1914-07-26', occupation: fieldsOf(tree(db).people.I1).occupation } } });
-  const wed = add(db, 'tree-fix', { person: 'I8', change: { spouse: { given: 'Edwin', surname: 'Pascoe', sex: 'M', birthDate: 'about 1867' }, marriage: { date: '1896-09-12', place: 'Bristol' } } });
+  const wed = add(db, 'tree-fix', { person: 'I8', change: { spouse: { given: 'Edwin', surname: 'Pascoe', sex: 'M', birthDate: 'about 1867', deathDate: '1899-02-03' }, marriage: { date: '1896-09-12', place: 'Bristol' } } });
   const old = add(db, 'tree-fix', { people: ['I1', 'nobody'] }, 'Two records for one man');
   const lost = add(db, 'check-finding', { person: 'I9', finding: 'g1-f9', group: '../secrets' });
   const { views, cards } = look(db);
@@ -54,6 +54,7 @@ test('an item shows who it is about, the record, and the tree next to it, howeve
   assert.ok(cards.I9.parents.includes('Thomas Hartwell'));
   assert.equal(cards.nobody, undefined);
 
+  assert.deepEqual([views[wed].change.spouse.born.year, views[wed].change.spouse.died.iso], [1867, '1899-02-03']);
   const v = views[fix];
   const date = v.change.fields.find((x) => x.field === 'deathDate');
   assert.deepEqual([date.from.iso, date.to.iso, date.same], ['1914-07-28', '1914-07-26', false]);

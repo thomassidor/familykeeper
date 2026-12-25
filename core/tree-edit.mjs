@@ -368,16 +368,17 @@ export function checkChange(change) {
   return change;
 }
 
+const lifeOf = (x) => { const life = [x.birthDate && `born ${x.birthDate}`, x.deathDate && `died ${x.deathDate}`].filter(Boolean).join(', '); return life ? ` (${life})` : ''; };
 /** One line that says what a change does, for the queue and the command line. */
 export function describeChange(change) {
   if (!change) return '';
   const parts = [];
   for (const [k, v] of Object.entries(change.fields || {})) parts.push(`${FIELD_LABEL[k] || k}: ${v === '' ? '(none)' : ['about', 'story'].includes(k) ? shortTitle(v, 100) : v}`);
   if (typeof change.spouse === 'string') parts.push(`spouse: ${change.spouse}`);
-  else if (change.spouse) parts.push(`new spouse: ${[change.spouse.given, change.spouse.surname].filter(Boolean).join(' ')}${change.spouse.birthDate ? ` (born ${change.spouse.birthDate})` : ''}`);
+  else if (change.spouse) parts.push(`new spouse: ${[change.spouse.given, change.spouse.surname].filter(Boolean).join(' ')}${lifeOf(change.spouse)}`);
   if (change.relative) {
     const { as, person } = change.relative;
-    parts.push(typeof person === 'string' ? `${as}: ${person}` : `new ${as}: ${[person.given, person.surname].filter(Boolean).join(' ')}${person.birthDate ? ` (born ${person.birthDate})` : ''}`);
+    parts.push(typeof person === 'string' ? `${as}: ${person}` : `new ${as}: ${[person.given, person.surname].filter(Boolean).join(' ')}${lifeOf(person)}`);
   }
   if (change.marriage) parts.push(`married: ${[change.marriage.date, change.marriage.place].filter(Boolean).join(', ') || '(none)'}`);
   if (change.family) parts.push(change.family === 'new' ? 'in a family of their own' : `joining family ${change.family}`);

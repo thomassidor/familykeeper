@@ -48,7 +48,7 @@ test('a relative in a change is a parent or a child, alone in its change', () =>
   refused(() => checkChange({ relative: { as: 'parent' } }), /id of someone in the tree/);
   refused(() => checkChange({ relative: OSWIN, spouse: 'I2' }), /change of its own/);
   refused(() => checkChange({ relative: { ...OSWIN, role: 'x' } }), /not role/);
-  assert.equal(describeChange({ relative: OSWIN }), 'new parent: Oswin Quarrel (born 1801)');
+  assert.equal(describeChange({ relative: OSWIN }), 'new parent: Oswin Quarrel (born 1801, died 1870)');
   assert.ok(sameName({ given: 'Oswin James', surname: 'Quárrel', birthDate: 'about 1802' }, OSWIN.person));
   assert.ok(!sameName({ given: 'Oswin', surname: 'Quarrel', birthDate: '1820' }, OSWIN.person));
 });

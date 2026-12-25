@@ -134,8 +134,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
   };
   const compare = (rows, [left, right], sure = true) => (rows.length ? html`<dl class="q-compare${sure ? '' : ' even'}">${rows.map(([label, a, b]) => html`${label ? html`<dt>${label}</dt>` : ''}<dd><small>${left}</small><strong>${a || t('nothing')}</strong></dd><dd><small>${right}</small><strong>${b || t('nothing')}</strong></dd>`)}</dl>` : '');
   const marriageText = (m) => [m?.date ? formatDate(m.date) : '', m?.place ? tidy(m.place) : ''].filter(Boolean).join(', ');
-  const spouseText = (s) => `${s.name}${s.born?.year ? ` (${t('b. {date}', { date: formatDate(s.born) })})` : ''}`;
-  const relativeText = (r) => { const life = [r.born?.year ? t('b. {date}', { date: formatDate(r.born) }) : '', r.died?.year ? t('d. {date}', { date: formatDate(r.died) }) : ''].filter(Boolean).join(', '); return `${r.name}${life ? ` (${life})` : ''}`; };
+  const lifeText = (r) => { const life = [r.born?.year ? t('b. {date}', { date: formatDate(r.born) }) : '', r.died?.year ? t('d. {date}', { date: formatDate(r.died) }) : ''].filter(Boolean).join(', '); return `${r.name}${life ? ` (${life})` : ''}`; };
   /** What to ask about a relative to add: by what they are to the person. */
   const RELATIVE_ASK = { parent: { M: N_('Add {relative} as the father of {name}?'), F: N_('Add {relative} as the mother of {name}?'), U: N_('Add {relative} as a parent of {name}?') },
     child: { M: N_('Add {relative} as a son of {name}?'), F: N_('Add {relative} as a daughter of {name}?'), U: N_('Add {relative} as a child of {name}?') } };
@@ -145,9 +144,9 @@ export function queueParts(data, { review = false, only = null } = {}) {
     const n = c.fields.length + (c.spouse ? 1 : 0) + (c.marriage ? 1 : 0) + (c.relative ? 1 : 0);
     return [
       ...c.fields.map((x) => [n > 1 ? t(FIELD[x.field][1]) : '', value(x, 'from'), value(x, 'to')]),
-      ...(c.spouse ? [[n > 1 ? t('Partner') : '', c.spouse.same ? c.spouse.name : and(arr(cards[person]?.partners).map((x) => x.name)) || t('no partner'), spouseText(c.spouse)]] : []),
+      ...(c.spouse ? [[n > 1 ? t('Partner') : '', c.spouse.same ? c.spouse.name : and(arr(cards[person]?.partners).map((x) => x.name)) || t('no partner'), lifeText(c.spouse)]] : []),
       ...(c.marriage ? [[n > 1 ? t('Marriage') : '', marriageText(c.marriage.from), marriageText(c.marriage.to)]] : []),
-      ...(c.relative ? [[t(c.relative.as === 'parent' ? N_('Parents') : N_('Children')), and(arr(c.relative.now)), relativeText(c.relative)]] : []),
+      ...(c.relative ? [[t(c.relative.as === 'parent' ? N_('Parents') : N_('Children')), and(arr(c.relative.now)), lifeText(c.relative)]] : []),
     ];
   };
   /** The record: its picture, its words, and where it is. */

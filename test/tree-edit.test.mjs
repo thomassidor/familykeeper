@@ -85,6 +85,7 @@ test('key=value words become a change', () => {
   assert.throws(() => changeFromPairs(['spouse=I2', 'spouseGiven=Anna']), /either spouse/);
   assert.throws(() => changeFromPairs(['born=1900']), /Unknown field "born"/);
   assert.throws(() => changeFromPairs(['birthDate']), /not key=value/);
+  assert.match(describeChange({ spouse: { given: 'Anna', surname: 'Berg', birthDate: '1871', deathDate: '1890-03-01' } }), /^new spouse: Anna Berg \(born 1871, died 1890-03-01\)$/);
   assert.match(describeChange(c), /birth date: 1871-03-02; death date: 1938-10-14; new spouse: Anna Berg; married: 1895-05-20, Bath/);
 });
 

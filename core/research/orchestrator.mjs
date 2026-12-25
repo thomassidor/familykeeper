@@ -360,7 +360,8 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
    \`conflictsWith\`; never "correct" by preference. Corrections are decided by the owner. With a conflict,
    put the correction the record supports in \`change\`, so the owner can approve it in one step:
    \`{ fields: {birthDate, birthPlace, deathDate, deathPlace, given, surname, …}, spouse: <id in the tree> or
-   {given, surname, sex, birthDate}, marriage: {date, place}, family: "new" }\`, dates as 1871-03-02, 1871 or about 1870.
+   {given, surname, sex, birthDate, birthPlace, deathDate, deathPlace}, marriage: {date, place}, family: "new" }\`, dates as
+   1871-03-02, 1871 or about 1870. With a new spouse, give all you know of them.
    Give \`family: "new"\` with a spouse who is not the parent of the person's children already in the tree
    (a later marriage, for example).
    Only what this record shows; leave a field out when the record does not settle it.

@@ -137,10 +137,10 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
       const sid = alias(change.spouse);
       couple = own.find((f) => partnerIn(f, id) === sid) || null;
       card(change.spouse);
-      out.spouse = { id: sid, name: nameOf(people[sid], sid), sex: people[sid]?.sex || 'U', born: people[sid]?.birth?.date || null, same: Boolean(couple) };
+      out.spouse = { id: sid, name: nameOf(people[sid], sid), sex: people[sid]?.sex || 'U', born: people[sid]?.birth?.date || null, died: people[sid]?.death?.date || null, same: Boolean(couple) };
     } else if (change.spouse) {
       const s = change.spouse;
-      out.spouse = { id: null, name: [s.given, s.surname].filter(Boolean).join(' '), sex: s.sex || 'U', born: s.birthDate ? safeDate(s.birthDate) : null, same: false };
+      out.spouse = { id: null, name: [s.given, s.surname].filter(Boolean).join(' '), sex: s.sex || 'U', born: s.birthDate ? safeDate(s.birthDate) : null, died: s.deathDate ? safeDate(s.deathDate) : null, same: false };
     } else if (own.length === 1) couple = own[0];
     if (change.marriage) {
       const e = marriageOf(couple), m = change.marriage, place = e?.placeLabel || e?.place || '';
