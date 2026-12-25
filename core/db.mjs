@@ -403,11 +403,13 @@ const MIGRATIONS = [
        created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
     'CREATE INDEX IF NOT EXISTS person_roles_person ON person_roles (person_id)',
   ] },
+  // which browser a task's researcher has: chrome (Claude in Chrome), own (the research browser) or none; null before this
+  { version: 23, name: 'the browser of a research task', sql: ['ALTER TABLE research_tasks ADD COLUMN browser TEXT'] },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
 
 /** Settings that are secrets: kept in their own table, left out of `backup --no-secrets`. */
-export const isSecretKey = (k) => k === 'session_secret' || k.startsWith('code_') || k === 'mail.pass';
+export const isSecretKey = (k) => k === 'session_secret' || k.startsWith('code_') || k === 'mail.pass' || k === 'research.ownBrowserKey';
 
 const now = () => new Date().toISOString();
 

@@ -27,6 +27,8 @@ const DEFAULTS = {
   'research.maxWaitSec': '90',
   'research.browser': '0',
   'research.browserPath': '',
+  'research.ownBrowser': '0',
+  'research.ownBrowserSites': '',
   'research.review': '1',
   'research.model': '',
   'research.effort': 'high',
@@ -52,6 +54,8 @@ export const POLICY_HELP = {
   'research.droppedTopics': 'Topics the owner does not want asked about again (one per line).',
   'research.browser': '1 lets researchers run by Claude Code also use a browser (Claude in Chrome), for sites that need JavaScript or a sign-in the owner already has there. Each page is claimed with browser_visit first, so the archive limits and the record of what was read still hold.',
   'research.review': '1 (default): after a round run here with the Claude API, re-open every page its findings cite to check they show what the findings say (within the archive limits), and let a planner propose lead states, new leads and questions. 0: neither.',
+  'research.ownBrowser': '1 lets a round use the research browser: a Chrome of its own on a computer that is always on (docs/research.md). It opens only the pages that browser_visit has given a pass for. The Claude Code session that starts the round chooses it.',
+  'research.ownBrowserSites': 'The sites where you are signed in in the research browser, with commas (example: danishfamilysearch.com, familysearch.org). Other sites that need a sign-in are not opened in it.',
   'research.browserPath': 'A Chrome or Edge executable for rendering pages (fetch_page render: true). Default: an installed Chrome, then Edge.',
   'research.model': `The model researchers run on (a Claude model id). Default: ai.model, else ${DEFAULT_MODEL}. A lead can name its own (familykeeper research lead <id> model <id>). Claude Code rounds pass it to each sub-agent as opus, sonnet, haiku or fable.`,
   'research.effort': 'How hard researchers think: low, medium, high (default), xhigh or max. A lead can set its own (familykeeper research lead <id> effort <level>).',
@@ -95,6 +99,8 @@ export function policy(db) {
     allowPrivateHosts: g('research.allowPrivateHosts') === '1',
     maxWaitSec: num('research.maxWaitSec'),
     browser: g('research.browser') === '1',
+    ownBrowser: g('research.ownBrowser') === '1',
+    ownBrowserSites: String(g('research.ownBrowserSites')).split(/[,\s]+/).map((d) => d.trim().toLowerCase().replace(/^(https?:\/\/)?(www\.)?/, '').replace(/\/.*$/, '')).filter(Boolean),
     review: g('research.review') !== '0',
     model: String(g('research.model') || db.setting('ai.model') || DEFAULT_MODEL).trim(),
     effort: EFFORTS.includes(g('research.effort')) ? g('research.effort') : 'high',
@@ -106,6 +112,16 @@ export function policy(db) {
     readingsPerRound: count('research.readingsPerRound'),
     tidyEveryRounds: count('research.tidyEveryRounds'),
   };
+}
+
+/**
+ * Can a source be read in this browser? kind: 'chrome' (Claude in Chrome), 'own' (the research browser), or none. A site that
+ * needs a sign-in can in the owner's Chrome, and in the research browser only when they said they are signed in there.
+ */
+export function browserOpens(pol, source, kind) {
+  if (source.access === 'forbidden' || !kind || kind === 'none') return false;
+  if (kind !== 'own' || source.access === 'open') return true;
+  return source.domains.some((d) => pol.ownBrowserSites.some((x) => d === x || d.endsWith(`.${x}`)));
 }
 
 /** The model and effort a lead's researcher runs with: the lead's own, else the settings. */
