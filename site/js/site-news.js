@@ -4,6 +4,11 @@
 import { N_ } from './i18n.js';
 
 export const SITE_NEWS = [
+  { version: '0.29.0', date: '2026-12-25', items: [
+    { text: N_('See what the family took part in, and what hit them: the war, the resistance, emigration.'), href: '#/events' },
+    { text: N_('Contributors can add a role in a world event on somebody’s page, under More.') },
+    { text: N_('Roles Claude suggests wait under To review.'), can: 'review', href: '#/review/roles' },
+  ] },
   { version: '0.28.0', date: '2026-12-24', items: [
     { text: N_('Open a finding on somebody’s page to see its source large: the scan, or the lines that were read.') },
     { text: N_('Answer a finding right there, with the same buttons as under To review.'), can: 'review' },

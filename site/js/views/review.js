@@ -12,6 +12,7 @@ import { queueParts, bindQueue, keepTyped, answering } from './admin-research-qu
 import { lineFilter, bindLineFilter } from '../line-filter.js';
 import { familyLine } from '../family-line.js';
 import { treeChecksHtml, bindTreeChecks } from './tree-checks.js';
+import { suggestedRoles, rolesHtml, bindRoles } from './roles-review.js';
 import { refreshInbox } from '../header.js';
 
 // each kind of item: its address, and what a yes does, in a line
@@ -19,6 +20,7 @@ const PAGES = [
   ['tree-fix', '', N_('Nothing changes in the tree before somebody says yes.')],
   ['same-person', 'people', N_('The research thinks these may be in the tree twice. Nothing changes before somebody says yes.')],
   ['checks', 'tree', N_('Hints from the tree itself, such as a date that cannot be right. Put it right on the person\'s page, or say that it is right as it is.')],
+  ['roles', 'roles', N_('Claude found these on the pages of the family. A yes puts them under World events and on the page of the person.')],
   ['question', 'questions', N_('What the family may know, remember or have at home.')],
   ['human', 'help', N_('What the research cannot do itself: it may take a sign-in, a payment, a letter or a visit.')],
   ['check-finding', 'records', N_('Did the research read these records right? The tree does not change.')],
@@ -40,7 +42,7 @@ function head(page, line, about, counts = []) {
     <nav class="rv-tabs" aria-label="${t('What to review')}">${shown}${photos() ? tab('photos', t('Photo dates')) : ''}</nav>
     <p class="muted rv-about">${about}${!kept && person ? html` ${tn(n, 'The family is one person.', 'The family is {n} people: ancestors, everyone who descends from them, and their partners.')}` : ''}</p>`;
 }
-const LABEL = { '': N_('Correct the tree'), people: N_('The same person?'), tree: N_('Mistakes in the tree?'), questions: N_('Questions for you'), help: N_('Can you help?'), records: N_('Look at a record') };
+const LABEL = { '': N_('Correct the tree'), people: N_('The same person?'), tree: N_('Mistakes in the tree?'), roles: N_('World events'), questions: N_('Questions for you'), help: N_('Can you help?'), records: N_('Look at a record') };
 
 /** On a phone the tabs scroll sideways: the open one in sight. */
 function showTab(app) {
@@ -76,13 +78,14 @@ export async function renderReview(app, params, arg) {
   const slow = waiting(app, wants && photos() ? 'photos' : PAGES.some(([, id]) => id === arg) ? arg : '', line);
   const dates = wants && photos() ? Promise.all([import('./admin-dating.js'), api(`/api/admin/photos${line ? `?line=${encodeURIComponent(line)}` : ''}`)]) : null;
   dates?.catch(() => {});   // told below, where it is waited for
-  let data, all;
-  try { [data, all] = await Promise.all([findings() ? api(`/api/review?lang=${language()}${line ? `&line=${encodeURIComponent(line)}` : ''}`) : null, helps() ? api('/api/checks') : null]); } finally { clearTimeout(slow); }
+  let data, all, roles;
+  try { [data, all, roles] = await Promise.all([findings() ? api(`/api/review?lang=${language()}${line ? `&line=${encodeURIComponent(line)}` : ''}`) : null, helps() ? api('/api/checks') : null, findings() ? suggestedRoles(line) : null]); } finally { clearTimeout(slow); }
   if (location.hash !== here) return;   // another page was opened meanwhile
   const inLine = keptTo('tree') || line, family = inLine ? familyLine(D.treeDoc(), inLine) : null;
   const checks = (all?.items || []).filter((x) => !family || family.has(x.person));
   const parts = (only) => queueParts({ plan: { areas: [{ id: '', title: '', leads: data.leads }] }, groups: [], orchestrator: { proposals: data.proposals }, queue: data.queue, help: data.help }, { review: true, only });
   const counts = [...(data ? parts(null).todo : []), ...(checks.length ? [['checks', LABEL.tree, checks.length]] : [])];
+  if (roles?.roles.length) counts.push(['roles', LABEL.roles, roles.roles.length]);
   if (wants && photos()) {
     const [{ renderPhotoDates }, list] = await dates;
     if (location.hash !== here) return;
@@ -98,13 +101,14 @@ export async function renderReview(app, params, arg) {
   app.innerHTML = String(html`<section class="adm rs rv" aria-labelledby="rv-h">
     <header class="adm-head">${head(page, line, t(about), counts)}</header>
     <div class="rs-out" role="status"></div>
-    ${kind === 'checks' ? html`<div class="rv-checks">${treeChecksHtml(checks)}</div>` : data ? parts(kind).html : html`<p class="muted">${t('Nothing waits for you.')}</p>`}
+    ${kind === 'checks' ? html`<div class="rv-checks">${treeChecksHtml(checks)}</div>` : kind === 'roles' ? html`<div class="rv-roles">${roles ? rolesHtml(roles) : ''}</div>` : data ? parts(kind).html : html`<p class="muted">${t('Nothing waits for you.')}</p>`}
     ${may('research') && kind !== 'checks' ? html`<p class="muted small rv-more"><a href="#/admin/research/queue">${t('Changes to the plan are on Research runs')}</a></p>` : ''}
   </section>`);
   restore();
   showTab(app);
-  if (kind === 'checks') {
-    bindTreeChecks(app.querySelector('.rv-checks'), checks, (n) => { const el = app.querySelector('.rv-tabs [aria-current] .pt-n'); if (el) el.textContent = n || ''; refreshInbox(true); });
+  if (kind === 'checks' || kind === 'roles') {
+    const left = (n) => { const el = app.querySelector('.rv-tabs [aria-current] .pt-n'); if (el) el.textContent = n || ''; refreshInbox(true); };
+    if (kind === 'checks') bindTreeChecks(app.querySelector('.rv-checks'), checks, left); else bindRoles(app.querySelector('.rv-roles'), left);
     bindLineFilter(app, (id) => address(page, id));
     return;
   }

@@ -12,12 +12,13 @@ import { photoNeedsReview } from '../site/js/life.js';
 
 export const photosToReview = (photos) => photos.filter(photoNeedsReview).length;
 
-export function inbox({ admin = false, looksAfter = admin, runsResearch = admin, reviews = runsResearch, dates = looksAfter, suggestions = 0, offers = 0, claims = 0, review = 0, research = 0, decided = 0, faces = {}, duplicates = 0, places = {}, photos = 0 }) {
+export function inbox({ admin = false, looksAfter = admin, runsResearch = admin, reviews = runsResearch, dates = looksAfter, suggestions = 0, offers = 0, claims = 0, review = 0, research = 0, roles = 0, decided = 0, faces = {}, duplicates = 0, places = {}, photos = 0 }) {
   const rows = [
     ['suggestions', 'answer', suggestions, '#/todo'],
     ['offers', 'answer', offers, '#/todo'],
     admin && ['claims', 'answer', claims, '#/admin/users'],
     reviews && ['review', 'answer', review, '#/review'],
+    reviews && ['roles', 'answer', roles, '#/review/roles'],
     runsResearch && ['research', 'answer', research, '#/admin/research'],
     ['faces-check', 'answer', faces.toCheck || 0, '#/faces'],
     runsResearch && ['decided', 'answer', decided, '#/admin/research'],

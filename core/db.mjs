@@ -386,6 +386,23 @@ const MIGRATIONS = [
   { version: 21, name: "a user's language", sql: [], js(db) {
     if (!db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'language'").get()) db.exec('ALTER TABLE users ADD COLUMN language TEXT');
   } },
+  // what somebody did in a great event of their time (core/roles.mjs); apart from the tree, as some are for the owner only
+  { version: 22, name: 'roles in world events', sql: [
+    `CREATE TABLE IF NOT EXISTS person_roles (
+       id INTEGER PRIMARY KEY,
+       person_id TEXT NOT NULL,
+       event TEXT NOT NULL,
+       role TEXT NOT NULL,
+       what TEXT, date TEXT, place TEXT,
+       basis TEXT NOT NULL CHECK (basis IN ('record', 'told')),
+       sources TEXT NOT NULL DEFAULT '[]',
+       hidden INTEGER NOT NULL DEFAULT 0,
+       state TEXT NOT NULL CHECK (state IN ('suggested', 'confirmed', 'dismissed')),
+       why TEXT,
+       by TEXT NOT NULL,
+       created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+    'CREATE INDEX IF NOT EXISTS person_roles_person ON person_roles (person_id)',
+  ] },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
 
