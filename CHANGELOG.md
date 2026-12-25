@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.33.2 (2026-12-25)
+
+- **Comparing the findings of a family starts no lead on what another lead looks into.** It is now shown what is open about the close relatives too, whose findings it reads. A new lead that is much like an open one about the same people is sent back with that one's id. A mistake that waits for your answer in one finding is not brought up again for another that says the same.
+
 ## 0.33.1 (2026-12-25)
 
 - **Comparing the findings of a family no longer asks you what is being looked into already.** When an open lead looks into the same thing, what the findings say together is noted on that lead for the next researcher, and there is no correction to answer. The same findings give no second conclusion, for another area either.

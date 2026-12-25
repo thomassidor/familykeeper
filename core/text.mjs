@@ -44,6 +44,12 @@ export function shortTitle(s, max = 140) {
 const STOP = new Set(['the', 'and', 'for', 'from', 'with', 'his', 'her', 'their', 'who', 'what', 'where', 'when', 'which', 'was', 'were', 'are', 'did', 'does', 'that', 'this', 'into', 'about', 'find', 'search', 'look', 'check', 'any', 'other', 'more']);
 const keyWords = (s) => new Set(fold(s).split(' ').filter((w) => w.length >= 3 && !STOP.has(w)));
 
+/** How many words with a meaning two texts share, and what part of the shorter one that is. */
+export function sharedWords(a, b) {
+  const x = keyWords(a), y = keyWords(b), n = [...x].filter((w) => y.has(w)).length;
+  return { n, part: n / Math.max(1, Math.min(x.size, y.size)) };
+}
+
 /**
  * Do two lead titles or questions ask the same thing? Their telling words overlap: 60% of all of them,
  * or 80% of the shorter one's (when it has three or more; not with `whole`, for when a wrong yes costs more

@@ -199,3 +199,22 @@ test('nothing comes twice: a change goes to the lead that looks into it, and not
   assert.match((await callTool(db, 'crosscheck_material', { area: 'hartwells' })).text, /"noted":"The census of 1911 is still to be read\. Findings together say/);
   db.close();
 });
+
+test('what is open about close relatives is shown, and a lead like an open one is not made again', async () => {
+  const db = stored('cmp-relatives'), t = tree(db);
+  const wife = Object.values(t.families).find((f) => f.husband === 'I9').wife;
+  S.upsertLead(db, 'else', { id: 'died', title: 'The death of George Hartwell in 1899, in the parish books', state: 'ready', priority: 2, people: ['I9'] });
+  S.upsertLead(db, 'else', { id: 'hers', title: 'Where his wife was baptised', state: 'ready', priority: 2, people: [wife] });
+  S.addProposal(db, { kind: 'check-finding', title: 'Check "A shop": other findings say something else', payload: { person: wife, finding: 'x', why: 'There was no shop in that street.' } });
+  const { text } = await callTool(db, 'crosscheck_material', { area: 'hartwells' });
+  assert.match(text, /"id":"lead:hers"/);
+  assert.match(text, /other findings say something else: There was no shop/);
+  const x = { title: 'Dead and alive', what: 'He cannot have died in 1899 and be counted in 1901.', findings: b(1, 4) };
+  const lead = { title: 'Burial or death of George Hartwell, 1899: the day', where: 'Hillside parish register' };
+  const had = S.listLeads(db).length;
+  assert.match((await ask(db, { contradictions: [{ ...x, lead }] })).text, /may look into it already: lead:died \(The death of George/);
+  assert.equal(S.listLeads(db).length, had);
+  await ask(db, { contradictions: [{ ...x, lead: { ...lead, new: true } }] });
+  assert.equal(S.listLeads(db).length, had + 1);
+  db.close();
+});

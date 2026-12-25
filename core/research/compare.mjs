@@ -19,7 +19,7 @@
 import { dbVfs } from '../vfs.mjs';
 import { treeJson } from '../materialize.mjs';
 import { applyChanges, ChangeRejected } from '../imports.mjs';
-import { similarText, shortTitle } from '../text.mjs';
+import { similarText, sharedWords, shortTitle } from '../text.mjs';
 import { parseDate } from '../person-fields.mjs';
 import { checkChange } from '../tree-edit.mjs';
 import { personFacts } from '../merge-people.mjs';
@@ -62,7 +62,8 @@ function gather(db, area, all = shared(db)) {
   }
   const about = (person, f) => near.has(person) || near.has(alias(f.relative?.inTreeId));
   const findings = [...byId.values()].filter((x) => x.may && !x.f.rejected && about(x.person, x.f));
-  const ours = (people) => arr(people).map(alias).some((id) => core.has(id));
+  // what is open about the close relatives too: their findings are read as well, so it would be asked again
+  const ours = (people) => arr(people).map(alias).some((id) => near.has(id));
   return { ...all, core, near, findings,
     openLeads: leads.filter((l) => OPEN.has(l.state) && (l.area === area.id || ours(l.people))),
     questions: open.filter((p) => p.kind === 'question' && !p.payload?.signIn && (leadOf.get(p.payload?.lead)?.area === area.id || ours([p.payload?.person, ...arr(p.payload?.people), ...arr(leadOf.get(p.payload?.lead)?.people)]))),
@@ -80,7 +81,7 @@ Read every part first. Then go through it person by person, and through each ope
 
 1. answered: an open lead, a question that waits for the family, or a suggested lead (their ids are in square brackets) that findings answer, though they were made for something else. Only when somebody who reads the findings would say that nothing is left to ask. partly: true when they answer a part of a lead: then it stays open, and the next researcher sees what is known.
 2. together: what follows from two or more findings and none of them says alone: who somebody was, when or where something must have happened, that two people in the records are one. Not a summary, and not what is merely likely for the time. Search the findings on the person first: when one of them says it already, however certain it is, it is nothing new, and you leave it out. In says, write the steps from the findings to the conclusion. change, when the tree should be corrected or filled in because of it: ${CHANGE_FORMS} With a change, look through the open leads: when one looks into the same thing, give its id in lead, and the conclusion is noted there for the next researcher instead of asked of the family; when none does, lead is "none".
-3. contradictions: findings that cannot all be right (two births, a death before a child's birth, two people taken for one). Not a small difference in spelling, or an age that is a year or two off, as records often have. Say how it is settled: lead, when a record can settle it (with where to look, or the id of the open lead that looks into it already); wrong, when the others show that one finding is mistaken; ask, only when somebody in the family may know.
+3. contradictions: findings that cannot all be right (two births, a death before a child's birth, two people taken for one). Not a small difference in spelling, or an age that is a year or two off, as records often have. Say how it is settled: lead, when a record can settle it (the id of the open lead that looks into it already, or else a new one with where to look: search the open leads first); wrong, when the others show that one finding is mistaken (once: not when that mistake waits for the family already, in this finding or another that says the same); ask, only when somebody in the family may know.
 
 For each finding you rest on, give its id and the exact words that say so, copied from below. A few that hold are worth more than many that may: the family reads each one. An empty list is a good answer.`;
 
@@ -109,7 +110,7 @@ export function crosscheckMaterial(db, { area: id = null } = {}) {
     '### Open leads', ...list(g.openLeads.map(lead)), '',
     '### Questions that wait for the family', ...list(g.questions.map((p) => J({ id: `#${p.id}`, question: p.payload?.question || p.title, ...(p.payload?.why ? { why: short(p.payload.why, 400) } : {}), ...(p.payload?.lead ? { lead: `lead:${p.payload.lead}` } : {}) }))), '',
     '### Suggested leads that wait for the owner', ...list(g.suggested.map((p) => J({ id: `#${p.id}`, title: p.payload?.title || p.title, why: short(p.payload?.why, 400) }))), '',
-    '### Waits for the family already: do not bring it up again', ...list(g.waits.map((p) => `- ${short(p.title, 220)}`)), '',
+    '### Waits for the family already: do not bring it up again', ...list(g.waits.map((p) => `- ${short(p.title, 220)}${p.kind === 'check-finding' && p.payload?.why ? `: ${short(p.payload.why, 200)}` : ''}`)), '',
     ...(kept.length ? ['### Questions the researchers left open (no id: when findings answer one, that is a conclusion for together)', ...kept.slice(0, 60).map((q) => `- ${short(q, 300)}`), ''] : []),
     ...(wrong.length ? ['### The family said that these conclusions are wrong: do not draw them again', ...wrong.map((x) => `- ${x.f.title}`), ''] : []),
     '### The people, and what was found about each (the tree\'s own facts first)',
@@ -269,7 +270,10 @@ export function applyComparison(db, areaId, input, { by = 'agent:crosschecker' }
       if (added >= pol.newLeadsPerRound) throw new ToolError(`more than ${pol.newLeadsPerRound} new leads at once`);
       if (pol.droppedTopics.some((d) => d && t.toLowerCase().includes(d.toLowerCase()))) throw new ToolError('a dropped topic');
       const like = S.listLeads(db).find((l) => similarText(l.title, t)) || S.listProposals(db, 'open').find((p) => p.kind === 'new-lead' && similarText(p.payload?.title || '', t));
+      // near enough to ask: the same people, and much the same words
+      const close = x.lead.new === true ? [] : S.listLeads(db).filter((l) => OPEN.has(l.state) && arr(l.people).map(g.alias).some((y) => people.includes(y))).filter((l) => { const s = sharedWords(l.title, t); return s.n >= 3 && s.part >= 0.4; });
       if (like) throw new ToolError(`much like ${like.payload ? `#${like.id}` : `lead:${like.id} (${like.state})`}: when that one is open, give its id in lead`);
+      if (close.length) throw new ToolError(`these open leads may look into it already: ${close.slice(0, 10).map((l) => `lead:${l.id} (${short(l.title, 120)})`).join('; ')}. Give the id of the one that does, or new: true when none does`);
       added++;
       const id = S.addProposal(db, { kind: 'new-lead', title: `New lead: ${t}`, payload: { area: area.id, title: t, why: words, where: flat(x.lead.where), people, from: 'crosscheck', priority: 2 } });
       if (auto) O.decide(db, id, true, { by: 'autonomous' });
@@ -302,7 +306,7 @@ export const COMPARE_INPUT = (questions) => ({ type: 'object', properties: {
   answered: { type: 'array', items: { type: 'object', properties: { item: { type: 'string', description: 'The id in the material: "lead:…" or "#…".' }, answer: { type: 'string', description: 'The answer, in one to three sentences.' }, partly: { type: 'boolean', description: 'true: they answer only a part of the lead.' }, findings: BASIS(1) }, required: ['item', 'answer', 'findings'] } },
   together: { type: 'array', items: { type: 'object', properties: { person_id: { type: 'string', description: 'The person it is about.' }, title: { type: 'string', description: 'The conclusion, in one line.' }, says: { type: 'string', description: 'How it follows from the findings, step by step, in plain words.' }, confidence: { type: 'string', enum: RANK, description: 'How certain the conclusion is; at most as certain as the least certain finding.' }, event_type: { type: 'string', description: 'Only when it is an event of their own life, such as birth, marriage or emigration.' }, date: { type: 'string' }, place: { type: 'string' }, change: { type: 'object', description: `Only when the tree should change. ${CHANGE_FORMS}` }, lead: { type: 'string', description: 'The open lead that looks into it already: the conclusion is noted there, and the family is not asked. Needed with a change: "none" when no lead does.' }, findings: BASIS(2) }, required: ['person_id', 'title', 'says', 'confidence', 'findings'] } },
   contradictions: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, what: { type: 'string', description: 'What cannot both be right, and what speaks for each.' }, findings: BASIS(2),
-    lead: { type: 'object', description: 'A record can settle it.', properties: { id: { type: 'string', description: 'The open lead that looks into it already.' }, title: { type: 'string', description: 'Else a new one: what to find, for whom, about when.' }, where: { type: 'string', description: 'The archive and series.' } } },
+    lead: { type: 'object', description: 'A record can settle it.', properties: { id: { type: 'string', description: 'The open lead that looks into it already.' }, title: { type: 'string', description: 'Else a new one: what to find, for whom, about when.' }, where: { type: 'string', description: 'The archive and series.' }, new: { type: 'boolean', description: 'true: you looked at the open leads like it, and none looks into this.' } } },
     wrong: { type: 'string', description: 'The id of the finding that the others show to be mistaken.' },
     ask: { ...questions, description: 'Somebody in the family may know.' } }, required: ['title', 'what', 'findings'] } },
 }, required: ['area'] });
