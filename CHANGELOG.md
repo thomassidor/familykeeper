@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.16 (2026-12-25)
+
+- **Google's addresses in different countries are one site to the research.** Each country's address (google.dk, books.google.fi) was a site of its own with its own limits, so a lead for Google Books was started while google.com had asked for a pause. They now share the limits, the count of requests and a pause.
+
 ## 0.34.15 (2026-12-25)
 
 - **An archive is only read out of a lead when its name stands there as a word.** A name inside another word counted too: a first name with *geni* in it tied a lead to Geni, which is never opened, and every lead that named Danish Family Search also needed FamilySearch, so it waited when that one was signed out. The leads in the plan are matched again when the next round starts.

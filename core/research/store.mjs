@@ -54,9 +54,12 @@ function rowToSource(r) {
 export const listSources = (db) => R(db).prepare('SELECT * FROM sources ORDER BY name').all().map(rowToSource);
 export const getSource = (db, id) => rowToSource(R(db).prepare('SELECT * FROM sources WHERE id = ?').get(id));
 
+/** One service under many countries' addresses (google.dk, books.google.co.uk) is one site, with one set of limits: its .com address. */
+export const siteHost = (host) => String(host || '').toLowerCase().replace(/^www\./, '').replace(/(^|\.)google\.(?:[a-z]{2}|com?\.[a-z]{2})$/, '$1google.com');
+
 /** The source a URL belongs to (longest matching domain; on a tie, a source from a pack over one added automatically), or null. */
 export function sourceForHost(db, host) {
-  host = String(host || '').toLowerCase().replace(/^www\./, '');
+  host = siteHost(host);
   let best = null, len = 0;
   for (const s of listSources(db)) for (const d of s.domains) {
     if (!(host === d || host.endsWith(`.${d}`))) continue;
@@ -230,7 +233,9 @@ function mentions(db, text) {
   for (const m of t.replace(/[\w-]+(?:\.[\w-]+)+/g, (x) => ' '.repeat(x.length)).matchAll(/[\p{L}\p{N}]+/gu)) if (!words.has(m[0])) words.set(m[0], m.index);
   // a site called after a place (the site of a town) is not meant when a text names the place
   const isPlace = (w) => R(db).prepare("SELECT name FROM places WHERE name LIKE '%' || ? || '%'").all(w).some((p) => p.name.toLowerCase().split(/[^\p{L}\p{N}]+/u).includes(w));
-  return listSources(db).map((s) => {
+  // an address registered as a site of its own before it was known to belong to another one names nothing
+  const all = listSources(db), joined = (s) => s.domains.length > 0 && s.domains.every((d) => siteHost(d) !== d && all.some((o) => o.id !== s.id && o.domains.some((x) => siteHost(d) === x || siteHost(d).endsWith(`.${x}`))));
+  return all.filter((s) => !joined(s)).map((s) => {
     const at = [s.name, ...s.domains, ...(KNOWN_SOURCES.find((k) => k.id === s.id)?.match || [])].filter(Boolean).map((w) => nameAt(t, w));
     for (const w of new Set(s.domains.map(siteWord))) if (w && words.has(w) && !isPlace(w)) at.push(words.get(w));
     return { id: s.id, at: Math.min(...at.filter((n) => n >= 0)) };
