@@ -157,6 +157,8 @@ async function sendData(req, res, urlPath, thumb, face = null, { role = null, ac
   // (a photo sent with an answer to the research is for those who answer it)
   if (!meta || (rel.startsWith('media/removed/') && role !== 'admin')
     || (rel.startsWith('research/answers/') && !atLeast(role, 'contributor'))
+    // the files the tree was made from hold what a download of the tree does, and findings that were turned down
+    || ((/^(sources|research)\/.*\.(json|ged|gedcom|csv|txt)$/i.test(rel) || rel === 'corrections.json') && !atLeast(role, 'contributor'))
     || (rel.startsWith('media/waiting/') && !atLeast(role, 'contributor') && offeredBy(svc.db, rel) !== actor)) return send(res, 404, 'Not found');
   const size = thumbs.sizes[thumb];
   if (size) {

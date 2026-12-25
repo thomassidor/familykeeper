@@ -122,18 +122,37 @@ function simpleDate(s) {
   const out = { year: Number(y) };
   if (dual) out.year = Number(String(y).slice(0, String(y).length - dual.length) + dual);
   if (mon && MONTHS[mon]) out.month = MONTHS[mon];
-  if (d) out.day = Number(d);
+  // a day the month does not have (31 February) is a slip: the month stands
+  if (d && !(out.month && Number(d) > new Date(Date.UTC(2000, out.month, 0)).getUTCDate())) out.day = Number(d);
   if (qual) out.qualifier = QUALIFIERS[qual];
   return out;
+}
+/** Dates as some programs write them outside the standard: 1900-05-03, 3.5.1900, 25/3/1900, "ca. 1850". */
+function looseDate(s) {
+  const about = /^(?:ca?|circa)\.?\s+(\d{3,4})$/i.exec(s);
+  if (about) return { year: Number(about[1]), qualifier: 'about' };
+  let y, mo, d, m;
+  if ((m = /^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?$/.exec(s))) [y, mo, d] = [m[1], m[2], m[3]].map((x) => Number(x || 0));
+  else if ((m = /^(\d{1,2})([./])(\d{1,2})\2(\d{4})$/.exec(s))) {
+    [d, mo, y] = [m[1], m[3], m[4]].map(Number);
+    if (m[2] === '/') {
+      if (mo > 12 && d <= 12) [d, mo] = [mo, d];
+      else if (d <= 12 && d !== mo) return { year: y };   // 5/3/1900: which is the month is not said
+    }
+  } else return null;
+  if (mo < 1 || mo > 12 || d > new Date(Date.UTC(2000, mo, 0)).getUTCDate()) return null;
+  return { year: y, month: mo, ...(d ? { day: d } : {}) };
 }
 const isoOf = (d) => [String(d.year).padStart(4, '0'), d.month && String(d.month).padStart(2, '0'), d.day && String(d.day).padStart(2, '0')].filter(Boolean).join('-');
 export function parseDate(s) {
   if (!s) return null;
-  const raw = s.trim();
-  const one = simpleDate(raw);
+  const raw = s.trim(), said = raw.replace(/^@#D(?:JULIAN|GREGORIAN)@\s*/i, '');
+  const one = simpleDate(said) || looseDate(said);
   if (one) return { raw, ...one, iso: isoOf(one) };
   // ranges: BET x AND y, FROM x TO y, FROM x, TO y; INT x (text)
-  const r = raw.toUpperCase().match(/^(?:BET\s+(.+?)\s+AND\s+(.+)|FROM\s+(.+?)(?:\s+TO\s+(.+))?|TO\s+(.+)|INT\s+(.+?)(?:\s*\(.*\))?)$/);
+  const years = /^(\d{4})\s*[-–]\s*(\d{4})$/.exec(said);
+  if (years && +years[2] > +years[1]) return { raw, year: +years[1], iso: years[1], qualifier: 'between', to: +years[2] };
+  const r = said.toUpperCase().match(/^(?:BET\s+(.+?)\s+AND\s+(.+)|FROM\s+(.+?)(?:\s+TO\s+(.+))?|TO\s+(.+)|INT\s+(.+?)(?:\s*\(.*\))?)$/);
   if (r) {
     const [, b1, b2, f1, f2, t1, i1] = r;
     const a = simpleDate(b1 || f1 || t1 || i1 || '');

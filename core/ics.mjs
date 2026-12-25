@@ -6,7 +6,7 @@ import { yearly } from '../site/js/days.js';
 import { mailWords } from './mail-words.mjs';
 
 const pad = (n) => String(n).padStart(2, '0');
-const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
 /** Lines longer than 75 bytes are folded (a CRLF and a space), never inside a character. */
 function fold(line) {
   const out = [];

@@ -195,7 +195,7 @@ if (MODE === 'public' && out.research && typeof out.research === 'object') {
 
 // Research on a deceased person can still mention a living relative ("their daughter Ann, born 5 May 1955").
 // In public builds, drop findings that name a living close relative, and cut such sentences from free text.
-let researchImagesHidden = 0, researchScrubbed = 0;
+let researchImagesHidden = 0, researchScrubbed = 0, textsCut = 0;
 if (MODE === 'public') {
   const fams = obj(tree.families);
   const relIds = (id) => {
@@ -207,14 +207,53 @@ if (MODE === 'public') {
     return ids;
   };
   const nameRe = (ids) => {
-    const names = [...ids].filter((x) => livingIds.has(x)).map((x) => String(people[x]?.name?.given || '').trim().split(/\s+/)[0]).filter((n) => n.length > 2);
-    return names.length ? new RegExp(`(^|[^\\p{L}])(${[...new Set(names)].map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}])`, 'u') : null;
+    const names = [...ids].filter((x) => livingIds.has(x)).flatMap((x) => [String(people[x]?.name?.given || '').trim().split(/\s+/)[0], String(people[x]?.name?.nickname || '').trim()]).filter((n) => n.length > 2);
+    return wordsRe(names);
   };
-  const scrubText = (t, re) => {
+  // "Ann", and also "Ann's", "Anns"
+  const wordsRe = (names) => (names.length ? new RegExp(`(^|[^\\p{L}])(${[...new Set(names)].map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?:['’]?s)?(?![\\p{L}])`, 'u') : null);
+  // anybody who may be living, by first name and surname, in a text about anybody
+  const anyLiving = wordsRe([...livingIds].flatMap((id) => {
+    const n = people[id]?.name || {}, first = String(n.given || '').trim().split(/\s+/)[0];
+    return [n.full, ...(first ? [n.surname, n.marriedSurname].filter(Boolean).map((s) => `${first} ${s}`) : [])].map((x) => String(x || '').trim()).filter((x) => /\s/.test(x));
+  }));
+  /** What somebody wrote, wherever it is in `x`, without the sentences that name a living person: one of `re` (the closest relatives), or anybody by full name. */
+  const TEXT = new Set(['about', 'story', 'note', 'notes', 'caption', 'title', 'text', 'description', 'value', 'comment', 'album', 'location', 'infoText']);
+  const cutTexts = (x, re) => {
+    const cut = (s) => {
+      const before = researchScrubbed, r = scrubText(s, re);
+      textsCut += researchScrubbed - before; researchScrubbed = before;
+      return r;
+    };
+    if (Array.isArray(x)) { for (let i = x.length - 1; i >= 0; i--) if (x[i] && typeof x[i] === 'object') cutTexts(x[i], re); return; }
+    for (const [k, v] of Object.entries(obj(x))) {
+      if (k === 'research') continue;   // its own rules, below
+      if (TEXT.has(k) && typeof v === 'string') { const r = cut(v); if (r) x[k] = r; else if (v) delete x[k]; }
+      else if (TEXT.has(k) && Array.isArray(v) && v.some((s) => typeof s === 'string')) { x[k] = v.map((s) => (typeof s === 'string' ? cut(s) : s)).filter((s) => s !== ''); cutTexts(x[k], re); }
+      else if (v && typeof v === 'object') cutTexts(v, re);
+    }
+  };
+  const scrubText = (t, re) => cutNamed(cutNamed(t, re), anyLiving);
+  const cutNamed = (t, re) => {
     if (!re || typeof t !== 'string') return t;
     return t.split(/\n{2,}/).map((para) => para.split(/(?<=[.!?])\s+/).filter((s) => { const hit = re.test(s); if (hit) researchScrubbed++; return !hit; }).join(' ')).filter(Boolean).join('\n\n');
   };
-  const mentions = (f, re) => re && re.test(JSON.stringify([f.title, f.description, f.quote, f.relative?.name, f.conflictsWith]));
+  const mentions = (f, re) => [re, anyLiving].some((r) => r?.test(JSON.stringify([f.title, f.description, f.quote, f.relative?.name, f.conflictsWith, f.tell, f.note])));
+  for (const p of Object.values(obj(out.people))) if (!p.redacted) cutTexts(p, nameRe(relIds(p.id)));
+  for (const f of Object.values(obj(out.families))) cutTexts(f, nameRe(new Set([f.husband, f.wife].filter(Boolean).flatMap((id) => [...relIds(id)]))));
+  for (const set of Object.values(obj(out.albums))) {
+    const all = arr(set?.albums);
+    // an album called after somebody living goes; its photos are still on the pages of those in them
+    if (set?.albums) set.albums = all.filter((al) => !nameRe(new Set(arr(al.photos).flatMap((m) => peopleIn(m)).flatMap((id) => [...relIds(id)])))?.test(String(al.title || '')) && !anyLiving?.test(String(al.title || '')));
+    textsCut += all.length - arr(set?.albums).length;
+    for (const al of arr(set?.albums)) {
+      for (const m of arr(al.photos)) cutTexts(m, nameRe(new Set(peopleIn(m).flatMap((id) => [...relIds(id)]))));
+      const { photos, ...own } = al;
+      cutTexts(own, null);
+      for (const k of Object.keys(al)) if (k !== 'photos' && !(k in own)) delete al[k];
+      Object.assign(al, own);
+    }
+  }
   for (const p of Object.values(obj(out.people))) {
     if (!p.research) continue;
     const re = nameRe(relIds(p.id));
@@ -233,6 +272,8 @@ if (MODE === 'public') {
       researchImagesHidden += n - f.images.length;
     }
   }
+  if (out.corrections) cutTexts(out.corrections, null);
+  if (out.research?.places) cutTexts(out.research.places, null);
   for (const g of Object.values(obj(out.research?.groups))) {
     const ids = new Set(arr(g.people).flatMap((id) => [...relIds(id)]));
     g.summary = scrubText(g.summary, nameRe(ids));
@@ -377,6 +418,7 @@ if (MODE === 'public') {
   console.log(`  living/possibly living people redacted: ${redacted}`);
   console.log(`  people with contact data removed: ${contactsRemoved}`);
   console.log(`  research findings/sentences hidden for naming living relatives: ${researchScrubbed}`);
+  console.log(`  sentences, captions and albums left out for naming a living person: ${textsCut}`);
   console.log(`  research images kept private (may show living people): ${researchImagesHidden}`);
 } else {
   console.log('  PRIVATE build: contains contact details and full data for living people. Do not publish openly.');

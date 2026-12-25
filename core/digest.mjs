@@ -76,7 +76,7 @@ export async function sendDigests(db, { now = new Date(), actorName = (a) => a, 
   const mail = mailSettings(db);
   if (!mail) throw new Error('Mail is not set up: set mail.host, mail.from (and mail.user / mail.pass) first.');
   const tree = JSON.parse(treeJson(db).json);
-  const users = db.raw.prepare('SELECT id, name, email FROM users WHERE digest = 1 AND email IS NOT NULL AND disabled_at IS NULL ORDER BY id').all()
+  const users = db.raw.prepare('SELECT id, name, email, language FROM users WHERE digest = 1 AND email IS NOT NULL AND disabled_at IS NULL ORDER BY id').all()
     .filter((u) => !only || only.includes(u.id));
   const out = { sent: 0, skipped: 0, failed: [] };
   for (const u of users) {

@@ -125,6 +125,7 @@ export default {
   'est.': 'anslået',
   'calc.': 'beregnet',
   'before': 'før',
+  'between {a} and {b}': 'mellem {a} og {b}',
   'after': 'efter',
   'See the {link}.': 'Se {link}.',
 

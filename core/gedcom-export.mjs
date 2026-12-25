@@ -24,6 +24,7 @@ function gedcomDate(d) {
   const raw = String(d.raw || '').trim();
   if (raw && /^((ABT|BEF|AFT|EST|CAL|BET|FROM|TO|INT)\b.*|(\d{1,2} )?([A-Z]{3} )?\d{3,4})$/.test(raw)) return raw;
   if (!Number.isInteger(d.year)) return raw || null;
+  if (d.qualifier === 'between' && d.to) return `BET ${d.year} AND ${d.to}`;
   const base = [d.day, d.month ? MON[d.month - 1] : null, d.year].filter((x) => x != null).join(' ');
   return d.qualifier && QUAL[d.qualifier] ? `${QUAL[d.qualifier]} ${base}` : base;
 }

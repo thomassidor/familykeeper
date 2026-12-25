@@ -9,6 +9,7 @@
 //     -> [{ day: 'YYYY-MM-DD', at, kind, by, actor, auto?, person?, people?, photo?, title?, titles?, text?, count }]
 //   tree: with it, findings are only told when they are (still) in the tree and not marked wrong
 
+import { memoryRow } from './memories.mjs';
 import { undoneBy } from './revert.mjs';
 
 const ACTIONS = ['person.add', 'person.update', 'person.events', 'person.sources', 'person.parents', 'person.link', 'family.update',
@@ -27,9 +28,14 @@ export function whatsNew(db, { since = null, until = null, limit = 200, tree = n
   const rows = db.raw.prepare(`SELECT * FROM audit_log WHERE at >= ? AND at <= ? AND action IN (${ACTIONS.map(() => '?').join(',')})
     AND json_extract(detail, '$.reverts') IS NULL ORDER BY id DESC LIMIT 2000`).all(from, until || '9999', ...ACTIONS);
   const undone = undoneBy(db, rows.map((r) => r.id));
+  // what was taken away again since is no news: its last removal, unless that was undone
+  const gone = new Map();
+  const removed = db.raw.prepare("SELECT id, entity_id e FROM audit_log WHERE at >= ? AND action IN ('person.delete', 'media.delete', 'album.delete')").all(from);
+  const back = undoneBy(db, removed.map((r) => r.id));
+  for (const r of removed) if (!back.has(r.id)) gone.set(r.e, r.id);
   const out = [], seen = new Map(), upkeep = new Map();
   for (const r of rows) {
-    if (undone.has(r.id)) continue;
+    if (undone.has(r.id) || (gone.get(r.entity_id) || 0) > r.id) continue;
     const d = r.detail ? JSON.parse(r.detail) : {};
     const kind = r.action === 'person.update' && d.changes?.story?.to ? 'story' : KIND[r.action];
     const auto = !/^user:\d+$/.test(r.actor || '');   // the command line or an agent, not someone in the family
@@ -62,7 +68,10 @@ export function whatsNew(db, { since = null, until = null, limit = 200, tree = n
     } else if (kind === 'album') {
       Object.assign(item, { album: r.entity_id, title: d.title || null });
     } else if (kind === 'memory') {
-      Object.assign(item, { about: d.kind, subject: d.subject, name: d.kind === 'person' ? personName(d.subject) || d.label : d.label, text: String(d.body || '').slice(0, 280), by: d.author || item.by });
+      // the memory as it is now: its author may have changed it, or taken it away
+      const now = memoryRow(db, r.entity_id);
+      if (!now || now.deleted_at) continue;
+      Object.assign(item, { about: d.kind, subject: d.subject, name: d.kind === 'person' ? personName(d.subject) || d.label : d.label, text: String(now.body || '').slice(0, 280), by: d.author || item.by });
     } else if (kind === 'named') {
       const a = d.after;
       if (!a?.person || a.status !== 'confirmed' || (r.action === 'photo.tag.update' && d.before?.person === a.person && d.before?.status === 'confirmed')) continue;
