@@ -33,7 +33,7 @@ export function mapTreeTexts(tree, f) {
     arr(p.media).forEach((m) => photo(m, who));
     put(p.research, ['narrative'], 'finding', who);
     for (const x of arr(p.research?.findings)) {
-      put(x, ['title', 'description', 'conflictsWith', 'conflictResolved'], 'finding', who);
+      put(x, ['title', 'description', 'tell', 'conflictsWith', 'conflictResolved'], 'finding', who);
       arr(x?.images).forEach((m) => put(m, ['caption'], 'finding', who));
     }
     arr(p.dataNotes).forEach((x) => put(x, ['note'], 'finding', who));

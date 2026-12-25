@@ -9,6 +9,7 @@
         {
           "id": "demo-crossings-1",
           "title": "Arrival in New York on the Augusta Marie",
+          "tell": "Anna Varga landed in New York in May 1896 with eleven dollars.",
           "kind": "event",
           "eventType": "immigration",
           "confidence": "confirmed",
@@ -91,6 +92,7 @@
         {
           "id": "demo-crossings-4",
           "title": "Citizen on the same day as Anna",
+          "tell": "William Hartwell and Anna Varga became American citizens on the same day.",
           "kind": "event",
           "eventType": "naturalization",
           "confidence": "confirmed",

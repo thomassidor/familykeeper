@@ -1707,6 +1707,12 @@ label.adm-pick { cursor: pointer; }
 .td-sugg p { margin: .3rem 0; }
 .wn-you:not([hidden]) { margin-bottom: 1.5rem; }
 .home-you { margin-bottom: 1.25rem; border-color: var(--gold); }
+.home-fact:not([hidden]) { margin-bottom: 1.25rem; }
+.fact-top { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.fact-now { display: flex; gap: 1.1rem; align-items: center; }
+.fact-now img { flex: none; width: 64px; aspect-ratio: 4/5; height: auto; object-fit: cover; object-position: 50% 25%; border-radius: var(--radius-sm); background: var(--bg-2); }
+.fact-text { margin: 0; font: 500 1.35rem/1.35 var(--serif); font-variant-numeric: lining-nums; max-width: 60ch; }
+.fact-by { margin: .5rem 0 0; font-size: .92rem; }
 .life-story p, .q-story-text p { max-width: 70ch; }
 .story-ref { line-height: 0; }
 .story-ref a { text-decoration: none; padding: 0 .15em; }

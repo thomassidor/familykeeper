@@ -4,6 +4,8 @@ import { language, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
 import { personCard } from './person.js';
 import { comingUp, onThisDay } from '../days.js';
+import { familyFacts, pickFact } from '../facts.js';
+import { confidenceBadge } from './research.js';
 import { placeIndex, placeTitle, isVague } from '../map/routes.js';
 import * as API from '../api.js';
 import { lifeBrief } from '../brief.js';
@@ -51,6 +53,51 @@ function meetSection(people) {
   return html`<section class="panel meet" aria-labelledby="h-meet"><h2 id="h-meet">${t('Someone to meet today')}</h2>
     <a class="meet-card" href="#/person/${encodeURIComponent(p.id)}">${m ? html`<img src="${D.portraitUrl(p, m)}" alt="" width="120" height="150" decoding="async">` : ''}
       <span><strong>${D.displayName(p)}</strong> <span class="muted">${D.lifeYears(p)}</span><span class="meet-text">${text.length > 260 ? `${text.slice(0, 260).replace(/\s+\S*$/, '')}…` : text}</span></span></a></section>`;
+}
+
+/** A fact (facts.js) in words; the names in it are links. */
+function factText(f) {
+  const [a, b] = names(f.people);
+  switch (f.kind) {
+    case 'told': return f.text;
+    case 'age': return f.most ? th('{name} lived to be {n}. Nobody else in the tree got as old.', { name: link(a), n: f.n }) : th('{name} lived to be {n}.', { name: link(a), n: f.n });
+    case 'marriage': return f.most ? th('{names} were married for {n} years, longer than anybody else in the tree.', { names: both(f.people), n: f.n }) : th('{names} were married for {n} years.', { names: both(f.people), n: f.n });
+    case 'children': return f.most ? th('{names} had {n} children, more than anybody else in the tree.', { names: both(f.people), n: f.n }) : th('{names} had {n} children.', { names: both(f.people), n: f.n });
+    case 'grandchildren': return f.most ? th('{name} lived to see {n} grandchildren born, more than anybody else in the tree.', { name: link(a), n: f.n }) : th('{name} lived to see {n} grandchildren born.', { name: link(a), n: f.n });
+    case 'twins': return th('{names} were born as twins in {year}.', { names: both(f.people), year: f.year });
+    case 'birthday': return th('{parent} and {child}, parent and child, were born on the same day of the year: {date}.', { parent: link(a), child: link(b), date: new Date(2000, f.month - 1, f.day, 12).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'long' }) });
+    case 'late': return th('{name} was {n} when {child} was born.', { name: link(a), n: f.n, child: link(b) });
+    default: return t('{n} people in the tree have {name} as their first name.', { n: f.n, name: f.name });
+  }
+}
+
+const SEEN = 'home.facts';
+/** "Did you know?": one fact about the family, another one each time the page is opened. */
+function showFact(box) {
+  const facts = familyFacts(D.treeDoc());
+  let seen = [];
+  try { seen = JSON.parse(localStorage.getItem(SEEN)) || []; } catch { /* private mode, or not a list */ }
+  const f = pickFact(facts, Array.isArray(seen) ? seen : []);
+  if (!f) { box.remove(); return; }
+  // when all have been shown it starts over, but not with the one shown last
+  const known = new Set(facts.map((x) => x.id)), was = seen.filter((id) => known.has(id) && id !== f.id);
+  try { localStorage.setItem(SEEN, JSON.stringify(was.length + 1 >= facts.length ? [f.id] : [...was, f.id])); } catch { /* shown all the same */ }
+  const p = D.person(f.people[0]), m = p && D.primaryPhoto(p);
+  box.querySelector('.fact-now').innerHTML = String(html`${m ? html`<img src="${D.portraitUrl(p, m)}" alt="" width="64" height="80" decoding="async">` : ''}
+    <div><p class="fact-text">${factText(f)}</p>
+      ${f.kind === 'told' ? html`<p class="fact-by">${confidenceBadge(f.confidence)} ${link(p)} · <button type="button" class="btn-link" data-fact-source="${f.finding}">${t('Where it comes from')}</button></p>` : ''}</div>`);
+  box.querySelector('[data-fact-next]').hidden = facts.length < 2;
+  box.hidden = false;
+}
+
+function factSection(app) {
+  const box = app.querySelector('.home-fact');
+  showFact(box);
+  box.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-fact-next]')) { showFact(box); return; }
+    const by = e.target.closest('[data-fact-source]');
+    if (by) (await import('./finding.js')).openFinding(by.dataset.factSource, by);
+  });
 }
 
 /** The newest things on the site (views/whats-new.js), filled in when the server has answered. */
@@ -189,6 +236,9 @@ export function renderHome(app) {
     </dl>
   </section>
 
+  <section class="panel home-fact" aria-labelledby="h-fact" hidden>
+    <div class="fact-top"><h2 id="h-fact">${t('Did you know?')}</h2><button type="button" class="btn-link" data-fact-next>${t('Another one')}</button></div>
+    <div class="fact-now" aria-live="polite"></div></section>
   ${API.hasServer() && !API.isGuest() ? html`<section class="panel home-you" aria-labelledby="h-foryou" hidden></section>` : ''}
   <div class="two-col">
     ${API.hasServer() ? html`<section class="panel home-news" aria-labelledby="h-news"><h2 id="h-news">${t("What's new")}</h2><p class="muted">${t('Loading…')}</p></section>` : ''}
@@ -216,6 +266,7 @@ export function renderHome(app) {
   `);
   document.title = document.body.dataset.siteTitle;
   setupList(app);
+  factSection(app);
   const news = app.querySelector('.home-news');
   if (news) fillNews(news);
   const you = app.querySelector('.home-you');
