@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.34.8 (2026-12-25)
+
+- ***World events* is laid out again**: under each person their roles stand in order of time, with the date on the left and what they did beside it. The role, the place and the source are one quiet line below, and the source opens when it is pressed. Changing a role is the **⋯** at the end of the line.
+- The pictures there show the person: somebody who is only in a group photo without their face marked has the plain figure instead of a small cut of the whole group.
+- The roles on a person's page look the same, gathered under each event.
+- More room between *Sure match* and its like and the name beside it, under *Did you know?* and in the findings.
+
 ## 0.34.7 (2026-12-25)
 
 - **Each correction under *To review* shows how much a yes changes**, with small bars and a word: *Only adds*, *Small change*, *Big change* or *Changes the family*. An opened one says why, detail by detail. It is worked out from what the tree has now, and is not how certain the correction is, which keeps its own chip.
