@@ -197,16 +197,28 @@ export function deleteLead(db, id) {
 export const givesAddress = (text) => (String(text || '').match(/(?<![\w.@-])(?:[a-z0-9-]+\.)*[a-z0-9-]{2,}\.[a-z]{2,24}(?![\w-])/g) || [])
   .some((x) => !/\.(pdf|jpe?g|png|tiff?|gif|webp|txt|html?|docx?|xlsx?|csv|json)$/.test(x));
 
-/** The registered sources a text names, by name, address or a word of their own: ids. */
+// words in a site's address that say nothing about which site it is
+const PLAIN = new Set(['archive', 'archives', 'library', 'museum', 'history', 'genealogy', 'family', 'families', 'records', 'digital', 'national', 'search', 'online']);
+/** The name in a site's address, as people write it: "wikitree" of www.wikitree.com; null when it is short or an ordinary word. */
+const siteWord = (domain) => { const w = String(domain).toLowerCase().split('.').at(-2) || ''; return /^[a-z][a-z0-9]{5,}$/.test(w) && !PLAIN.has(w) ? w : null; };
+
+/** The registered sources a text names, by name, address or a word of their own (the name in the address counts as a whole word): ids. */
 export function sourcesNamed(db, text) {
   const t = String(text).toLowerCase();
   if (!t.trim()) return [];
-  return listSources(db).filter((s) => [s.name, ...s.domains, ...(KNOWN_SOURCES.find((k) => k.id === s.id)?.match || [])].some((w) => w && t.includes(w.toLowerCase()))).map((s) => s.id);
+  // an address in the text is matched as an address: the words in it name no other site
+  const words = new Set(t.replace(/[\w-]+(?:\.[\w-]+)+/g, ' ').split(/[^\p{L}\p{N}]+/u));
+  return listSources(db).filter((s) => s.domains.some((d) => words.has(siteWord(d))) || [s.name, ...s.domains, ...(KNOWN_SOURCES.find((k) => k.id === s.id)?.match || [])].some((w) => w && t.includes(w.toLowerCase()))).map((s) => s.id);
 }
 
 function linkLeadSources(db, leadId, text) {
   R(db).prepare('DELETE FROM lead_sources WHERE lead_id = ?').run(leadId);
   for (const id of sourcesNamed(db, text)) R(db).prepare('INSERT OR IGNORE INTO lead_sources (lead_id, source_id) VALUES (?, ?)').run(leadId, id);
+}
+
+/** Match the open leads to the archives known now: a site met since a lead was written may be the one it names. */
+export function linkLeads(db) {
+  for (const l of listLeads(db)) if (l.state === 'ready' || l.state === 'waiting') linkLeadSources(db, l.id, `${l.where || ''} ${l.how || ''} ${l.title || ''}`);
 }
 
 // ---------- proposals, events, notes ----------
