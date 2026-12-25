@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.14 (2026-12-25)
+
+- **A no can say why.** After *No, it is wrong* (and a no to a correction, or to two people being one), under To review and on a finding opened from a person's page, there is a field for what is wrong or what the record really says. It can be left empty. The words are kept with the answer and shown on the finding, and become a lead at the top of the plan: a researcher opens the source again and records what it shows.
+- **The day of a wedding is no longer held against a birth date.** When a second reading finds an entry about another event than the finding, only the dates that entry gives for the finding's own event are compared. Checks that were asked only because of this leave the list at the next cross-check.
+- **A partner who stays is no longer struck out** in the list of corrections when somebody is only added beside them.
+
 ## 0.34.13 (2026-12-25)
 
 - **The settings have a page of their own, Admin → Settings**, with the name of the site at the top and the rest in groups that open and close: the site and the tree, e-mail, research and AI, backups and files, import, and others. *Admin → Data* is about the data only, and the name is no longer on the Admin overview.

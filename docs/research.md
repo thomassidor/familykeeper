@@ -100,6 +100,10 @@ and what each answer does.
   written is kept, and is what the research goes on with. Texts about people who may be living are not sent.
   To have it done between rounds, ask Claude: *translate what is missing on the site*.
 - **A finding to check**: when you call it wrong, it is marked as wrong on the person's page, and later rounds are told.
+- **Why it is wrong**: a no to a correction, to a finding or to two people being one asks why, and can be sent without. What you
+  write, such as what the record says word for word, is kept with the answer and becomes a lead at the top of the plan: a researcher
+  opens the source again with your words in mind and records what it really shows. Your words are not cited as a source. A later yes
+  about the same finding takes the lead off the plan again.
 - **A new website**: one you say no to is not opened again.
 - **Changes to the plan**, and **questions only you can answer**: what the family knows, has at home or must decide, or something to pay for.
   Each says why it is for you, and what to do, step by step. Answer in words, with photos, or both: later rounds read the words in their

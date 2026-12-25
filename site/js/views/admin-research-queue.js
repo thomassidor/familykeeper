@@ -85,7 +85,7 @@ const OUTCOME = {
 const CLOSED = {
   'state-already': N_('The plan says this already.'), 'tree-has-it': N_('The tree says this already.'), 'finding-gone': N_('What it was about is no longer stored.'),
   'no-name-needed': N_('It is about the place or the time, so the page need not name anybody.'),
-  'reading-agrees': N_('A second reading of the picture says the same.'), 'like-lead': N_('The plan has one like it: “{title}”.'), 'like-item': N_('One like it waits already: “{title}”.'),
+  'reading-agrees': N_('A second reading of the picture says the same.'), 'reading-other': N_('The second reading gave the day of another event in the record, so the two do not disagree.'), 'like-lead': N_('The plan has one like it: “{title}”.'), 'like-item': N_('One like it waits already: “{title}”.'),
   'same-question': N_('Another question asks the same, and its answer counts for both: “{title}”.'),
   'findings-answer': N_('What the research has found already answers it.'),
   applied: N_('It is in the plan now. It waited from before plan changes applied at once.'), overtaken: N_('The plan was changed again later.'),
@@ -105,6 +105,8 @@ const brief = (s, max = 110) => { const x = String(s || '').replace(/\s+/g, ' ')
 const rich = (s) => String(s ?? '').split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:)\]])/).map((x, i) => (i % 2 ? html`<a href="${x}" target="_blank" rel="noopener noreferrer">${brief(x.replace(/^https?:\/\/(www\.)?/, ''), 60)}</a>` : linkIds(x)));
 /** The same without links, for headings. */
 const plainNames = (s) => String(s ?? '').replace(/\b([A-Z]{0,3}-?[A-Z]?\d{1,19})\b/g, (m) => { const p = D.person(m); return p ? D.displayName(p) : m; });
+/** A no that can be explained: askWhy() opens under it. */
+const noButton = (id, label, does) => html`<button type="button" class="q-answer" data-act="reject" data-why data-id="${id}"><span>${label}</span><small>${does}</small></button>`;
 const button = (act, id, label, does, main = false) => html`<button type="button" class="q-answer${main ? ' main' : ''}" data-act="${act}" data-id="${id}"><span>${label}</span><small>${does}</small></button>`;
 const line = (label, text) => (text ? html`<p class="q-line"><strong>${label}</strong> ${text}</p>` : '');
 const when = (iso) => (iso ? new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '');
@@ -273,7 +275,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
       ${rel?.alike.length ? html`<p class="rs-warn">${t('The tree has someone like this already:')} ${rel.alike.map((a, i) => html`${i ? ', ' : ''}<a href="#/person/${encodeURIComponent(a.id)}">${a.name}${a.born || a.died ? ` (${a.born || '?'}–${a.died || ''})` : ''}</a>`)}. ${t('If it is the same person, choose “Yes, but I’ll correct it myself” and link them on {name}’s page.', { name })}</p>` : ''}
       ${rel && c.families.length ? html`<p>${t('Say who the other parent of {relative} is.', { relative: rel.name })}</p>` : c.families.length ? html`<p>${t('{name} is the only parent of {children} in the tree. Say whether {spouse} is their other parent.', { name, children: and(c.families.flatMap((fam) => fam.children)), spouse: c.spouse.name })}</p>` : ''}
       ${sizeSection(v.size, c)}${certainty(v.certainty, c.same ? null : x.opinion)}${evidence(f, x)}${notes(conflict, ...(conclusion ? [] : [f?.description, x.why]))}
-      ${answers(yes, c.same ? '' : button('reject', p.id, from && !['deceased', 'about'].includes(one.field) ? t('No, keep {value}', { value: from }) : t('No, keep the tree as it is'), t('Nothing in the tree changes.')), c.same ? '' : button('accept-only', p.id, t('Yes, but I’ll correct it myself'), t('It leaves this list. Nothing changes until you edit the person’s page.')))}
+      ${answers(yes, c.same ? '' : noButton(p.id, from && !['deceased', 'about'].includes(one.field) ? t('No, keep {value}', { value: from }) : t('No, keep the tree as it is'), t('Nothing in the tree changes.')), c.same ? '' : button('accept-only', p.id, t('Yes, but I’ll correct it myself'), t('It leaves this list. Nothing changes until you edit the person’s page.')))}
       <p class="q-line"><a href="${personPage}">${t('Open {name}’s page', { name })}</a></p>` };
   };
 
@@ -288,7 +290,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
       <div class="muted small">${[f.children ? tn(f.children, '{n} child', '{n} children') : '', f.photos ? tn(f.photos, '{n} photo', '{n} photos') : ''].filter(Boolean).join(' · ')}</div></div>`;
     const why = x.why ? html`<p>${rich(plainNames(x.why))}</p>` : '';
     const ask = names[0] === names[1] ? t('Are these two {name} the same person?', { name: names[0] }) : t('Are {name} and {other} the same person?', { name: names[0], other: names[1] });
-    const no = button('reject', p.id, t('No, two different people'), t('Nothing in the tree changes, and it is not asked again.'));
+    const no = noButton(p.id, t('No, two different people'), t('Nothing in the tree changes, and it is not asked again.'));
     if (!two || two.refused) return { ask, sub: '', body: html`${two ? html`<div class="dup-two">${side(two.keep)}<span class="dup-eq" aria-hidden="true">=</span>${side(two.other)}</div>` : who(v.people)}${why}
       ${two ? html`<p class="rs-warn">${t('The tree has them as closely related, so they cannot be made one here.')}</p>` : ''}${answers(no)}` };
     return { ask, sub: [two.keep, two.other].map((f) => f.years || t('no years')).join(' = '), body: html`<div class="dup-two">${side(two.keep)}<span class="dup-eq" aria-hidden="true">=</span>${side(two.other)}</div>${why}
@@ -300,7 +302,8 @@ export function queueParts(data, { review = false, only = null } = {}) {
   const checkFinding = (p, v) => {
     const x = p.payload || {}, f = v.finding, r = x.secondReading ? x.reading || {} : null;
     const name = nameOf(x.person), title = f?.title || x.title || p.title;
-    const read = findingDate(r?.date), said = findingDate(f?.date);
+    // an entry about another event (a wedding, for a birth): its own day says nothing about the finding's
+    const read = findingDate(x.otherEvent ? (x.readDate ? { iso: String(x.readDate) } : null) : r?.date), said = findingDate(f?.date);
     const differs = r && !x.readingAgrees;
     const found = r && r.found !== false;
     const dates = differs && found && read?.day && said?.day && formatDate(read) !== formatDate(said);
@@ -313,7 +316,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
       if (arr(x.differs).some((d) => /^the place/.test(d))) rows.push([t('Place'), f?.place, r.place || r.residence]);
     }
     const oneDate = rows.length === 1 && rows[0][0] === t('Date');
-    const said2 = [r?.name, r?.date?.raw || r?.date?.iso, r?.place].filter(Boolean).join(', ');
+    const said2 = (x.otherEvent ? [r?.name, x.readDate && formatDate(read)] : [r?.name, r?.date?.raw || r?.date?.iso, r?.place]).filter(Boolean).join(', ');
     return { ask, sub: differs ? (found ? t('Two readings of the record disagree') : t('A second reading did not find it in the picture')) : missing.length ? t('Not on the web page: {what}', { what: and(missing) }) : arr(x.basis).length ? t('Other findings say something else') : '',
       body: html`${who(x.person ? [x.person] : [])}
         ${arr(x.basis).length ? html`${x.why ? html`<p>${rich(x.why)}</p>` : ''}${basis(t('What the others say:'), x.basis)}` : ''}
@@ -323,7 +326,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
         ${rows.length ? compare(oneDate ? [['', rows[0][1], rows[0][2]]] : rows, [t('First reading'), t('Second reading')], false) : ''}
         ${certainty(v.certainty)}${evidence(f, { urls: arr(x.urls) })}${notes(f?.description, r?.transcription, r?.notes)}
         ${answers(button('approve', p.id, dates ? t('{value} is right', { value: formatDate(said) }) : t('Yes, it is right'), x.person ? t('The finding stays on {name}’s page. The tree does not change.', { name }) : t('The finding stays. The tree does not change.'), true),
-          button('reject', p.id, t('No, it is wrong'), x.person ? t('The finding is marked as wrong on {name}’s page. The tree does not change.', { name }) : t('The finding is marked as wrong. The tree does not change.')))}` };
+          noButton(p.id, t('No, it is wrong'), x.person ? t('The finding is marked as wrong on {name}’s page. The tree does not change.', { name }) : t('The finding is marked as wrong. The tree does not change.')))}` };
   };
 
   const question = (p, v) => {
@@ -453,7 +456,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
     const checks = arr(v.certainty?.checks).filter((x) => CHECK[x.code]), against = checks.filter((x) => x.sign === '!');
     const said = against.length ? against : checks.filter((x) => x.sign === '+');
     const glance = html`<span class="q-glance">
-      ${made.rows.map(([label, from, to]) => html`<span class="q-change">${label ? html`<small>${label}</small> ` : ''}${from ? html`<s>${from}</s> → ` : ''}<strong>${to || t('nothing')}</strong></span>`)}
+      ${made.rows.map(([label, from, to, added]) => html`<span class="q-change">${label ? html`<small>${label}</small> ` : ''}${from ? (added ? html`${from}, ` : html`<s>${from}</s> → `) : ''}<strong>${from && added ? '+ ' : ''}${to || t('nothing')}</strong></span>`)}
       ${c && (life(c) || kinOf(c).length) ? html`<span>${[c.name, life(c)].filter(Boolean).join(', ')}${kinOf(c).length ? ` · ${kinOf(c).join(', ')}` : ''}</span>` : ''}
       ${f?.quote ? html`<q lang="und">${brief(f.quote, 170)}</q>` : f?.description ? html`<span>${brief(plainNames(f.description), 170)}</span>` : ''}
       ${said.map((x) => html`<span class="${x.sign === '!' ? 'is-against' : 'is-for'}"><b aria-hidden="true">${x.sign === '!' ? '!' : '✓'}</b> ${CHECK[x.code](x)}</span>`)}</span>`;
@@ -551,12 +554,14 @@ export function keepTyped(root) {
   const open = [...root.querySelectorAll('details[open][id]')].map((d) => d.id);
   // a tick stands for what the page showed: one whose correction reads differently now is not ticked again
   const ticked = [...root.querySelectorAll('.q-tick input:checked')].map((x) => [x.id, x.dataset.stamp]);
-  const typed = [...root.querySelectorAll('textarea.q-ta, textarea.q-story')].filter((x) => x.value !== x.defaultValue).map((x) => [x.id, x.value]);
+  const whys = [...root.querySelectorAll('.q-why textarea')].filter((x) => x.value).map((x) => [x.closest('.q-why').dataset.for, x.value]);
+  const typed = [...root.querySelectorAll('textarea.q-ta:not(.q-reason), textarea.q-story')].filter((x) => x.value !== x.defaultValue).map((x) => [x.id, x.value]);
   return () => {
     root.querySelectorAll('details[id]').forEach((d) => { if (open.includes(d.id)) d.open = true; });
     for (const [id, stamp] of ticked) { const x = root.querySelector(`#${CSS.escape(id)}`); if (x?.dataset.stamp === stamp) x.checked = true; }
     countTicks(root);
     for (const [id, v] of typed) { const x = root.querySelector(`#${CSS.escape(id)}`); if (x) x.value = v; }
+    for (const [id, v] of whys) { root.querySelector(`button[data-why][data-id="${CSS.escape(id)}"]`)?.click(); const x = root.querySelector(`.q-why[data-for="${CSS.escape(id)}"] textarea`); if (x) x.value = v; }
   };
 }
 
@@ -572,10 +577,10 @@ export function answering(app, redraw) {
   const act = async (fn, okMsg, card = null) => {
     let r;
     try { r = await fn(); } catch (e) {
-      app.querySelectorAll('button[data-act]').forEach((x) => { x.disabled = false; });
+      app.querySelectorAll('button[data-act], .q-why button').forEach((x) => { x.disabled = false; });
       if (!card) return say(e.message, true);
       card.querySelector('.q-refused')?.remove();
-      (card.querySelector('.q-answers') || card.firstElementChild).insertAdjacentHTML('beforebegin', String(html`<p class="q-refused rs-warn" role="alert">${e.message}</p>`));
+      (card.querySelector('.q-answers:not([hidden])') || card.firstElementChild).insertAdjacentHTML('beforebegin', String(html`<p class="q-refused rs-warn" role="alert">${e.message}</p>`));
       return;
     }
     // the next item comes where the answered one was, not one a screen further down
@@ -597,6 +602,29 @@ export function answering(app, redraw) {
   return act;
 }
 
+/**
+ * After a no: why, in the reader's own words, or what the record really says. The answers are out of the way meanwhile;
+ * it can be left empty. send(note) gives the answer; what is written is followed up by a researcher (core/research/follow-up.mjs).
+ */
+export function askWhy(answers, id, send) {
+  answers.hidden = true;
+  answers.insertAdjacentHTML('afterend', String(html`<form class="q-why" data-for="${id}">
+    <label class="q-text">${t('What is wrong?')}<textarea class="q-ta q-reason" rows="4" maxlength="2000"></textarea>
+      <small class="muted">${t('Write what the record says, word for word if you can read it, or what you know yourself. A researcher looks into it in a later round. You can also leave it empty.')}</small></label>
+    <div class="q-answers"><button type="submit" class="q-answer main"><span>${t('Save my no')}</span></button><button type="button" class="q-answer" data-back><span>${t('Back')}</span></button></div></form>`));
+  const form = answers.nextElementSibling, box = form.querySelector('textarea');
+  form.querySelector('[data-back]').addEventListener('click', () => { form.remove(); answers.hidden = false; answers.querySelector('[data-why]')?.focus(); });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    form.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+    send(box.value.trim());
+  });
+  box.focus({ preventScroll: true });
+  form.scrollIntoView({ block: 'nearest' });
+}
+/** What is said after a no, when somebody wrote why. */
+export const FOLLOWED = (r) => (r?.followUp ? t('Thank you. A researcher looks into what you wrote in a later round.') : null);
+
 const UNDO = () => (isAdmin() ? t('You can undo it in the change log.') : t('You can undo it under Your changes.'));
 
 export function bindQueue(root, act, { base = '/api/admin/research' } = {}) {
@@ -610,7 +638,7 @@ export function bindQueue(root, act, { base = '/api/admin/research' } = {}) {
   const lead = (id, body) => api(`/api/admin/research/leads/${encodeURIComponent(id)}`, { method: 'PUT', body });
   // a tree fix that corrected the tree: load the tree again, so the person pages show it
   const decide = async (id, what, body) => { const r = await post(id, what, body); if (r?.applied?.lines?.length || r?.kind === 'check-finding') { await reloadData(); } return r; };
-  const said = (r) => (r?.applied?.lines?.length ? `${t('The tree is corrected.')} ${UNDO()}` : t('Saved. The tree is unchanged.'));
+  const said = (r) => FOLLOWED(r) || (r?.applied?.lines?.length ? `${t('The tree is corrected.')} ${UNDO()}` : t('Saved. The tree is unchanged.'));
   root.addEventListener('change', (e) => { if (e.target.closest('.q-tick')) countTicks(root); });
   /** The ticked corrections, a few at a time so the page can say how far it is. */
   const approveTicked = async (items, button) => {
@@ -646,6 +674,7 @@ export function bindQueue(root, act, { base = '/api/admin/research' } = {}) {
     const b = e.target.closest('.q-answers button[data-act]');
     if (!b) return;
     const { act: a, id, family } = b.dataset;
+    if ('why' in b.dataset) { askWhy(b.closest('.q-answers'), id, (note) => act(() => decide(id, 'reject', note ? { note } : {}), said, b.closest('.q-card'))); return; }
     const card = b.closest('.q-card, .q-tidy'), box = card.querySelector('.q-ta');
     const text = box?.value.trim() || '';
     const many = a === 'certain' || a === 'confirm-all' ? id.split(',').map(Number) : null;

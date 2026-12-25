@@ -50,6 +50,7 @@ export const REASON = {
   'state-already': (x) => `the lead is ${x.leadState} already`,
   'tree-has-it': () => 'the tree says this already',
   'finding-gone': () => 'the finding is no longer stored',
+  'reading-other': (x) => `second reading ${x.reading} read the day of another event in the record, which says nothing against it`,
   'reading-agrees': (x) => `second reading ${x.reading} of its image agrees (${x.compared.join(', ')})`,
   'no-name-needed': () => 'it is about the place or the time, so its page need not name the person',
   'like-lead': (x) => `like the lead "${x.like.title}" (${x.like.id})`,
@@ -240,6 +241,8 @@ function answers(db) {
     const r = db.raw.prepare("SELECT id, reading FROM research_readings WHERE finding = ? AND group_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1").get(x.finding, x.group);
     const result = r && compareReading(f, subjectOf(f, tree.people[person], tree), P(r.reading));
     if (result?.agree && result.compared.includes('name') && result.compared.length > 1) answer(p, 'reading-agrees', { reading: r.id, compared: result.compared });
+    // asked only because a reading of another event was held against it (before the two were told apart)
+    else if (result?.agree && result.otherEvent && x.secondReading && !x.readingAgrees && !arr(x.missing).length && !x.looked) answer(p, 'reading-other', { reading: r.id });
   }
   return out;
 }

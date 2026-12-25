@@ -8,7 +8,7 @@ import { api, isLive, canEdit, hasServer } from '../api.js';
 import { modal } from './person-edit.js';
 import { showAmongPhotos } from './photo.js';
 import { confidenceBadge, findingDate, imageCaption, linkIds, sourcesList, relativeLine } from './research.js';
-import { queueParts, bindQueue, answering } from './admin-research-queue.js';
+import { queueParts, askWhy, FOLLOWED, bindQueue, answering } from './admin-research-queue.js';
 import { refreshInbox } from '../header.js';
 import { reloadData } from '../app.js';
 import { stillDiffers } from '../life-rows.js';
@@ -58,7 +58,7 @@ function sourceHtml(f, more) {
 }
 
 const textHtml = (f) => html`
-  ${f.rejected ? html`<p class="finding-rejected rs-warn">${t('Marked as wrong: the record does not show this.')}</p>` : ''}
+  ${f.rejected ? html`<p class="finding-rejected rs-warn">${t('Marked as wrong: the record does not show this.')}${f.rejected.note ? html` ${t('They wrote: “{text}”', { text: f.rejected.note })}` : ''}</p>` : ''}
   ${f.quote ? html`<blockquote class="finding-quote" lang="und">${f.quote}</blockquote>` : ''}
   ${f.description ? html`<p>${linkIds(f.description)}</p>` : ''}
   ${f.relative ? relativeLine(f.relative) : ''}
@@ -78,7 +78,7 @@ function answerHtml(f, more) {
   if (!more.judge) return said;
   return html`<div class="q-answers fi-judge"><h3 class="fi-h">${t('Does the source show this?')}</h3>${said}
     ${more.said?.right ? '' : html`<button type="button" class="q-answer" data-judge="yes"><span>${t('Yes, it is right')}</span><small>${t('Nothing in the tree changes.')}</small></button>`}
-    ${f.rejected ? '' : html`<button type="button" class="q-answer" data-judge="no"><span>${t('No, it is wrong')}</span><small>${t('It is marked as wrong on the page. Nothing in the tree changes.')}</small></button>`}</div>`;
+    ${f.rejected ? '' : html`<button type="button" class="q-answer" data-judge="no" data-why><span>${t('No, it is wrong')}</span><small>${t('It is marked as wrong on the page. Nothing in the tree changes.')}</small></button>`}</div>`;
 }
 
 export async function openFinding(id, opener = null) {
@@ -111,8 +111,14 @@ export async function openFinding(id, opener = null) {
       const b = e.target.closest('[data-judge]');
       if (b) {
         const right = b.dataset.judge === 'yes', box = b.closest('.fi-judge');
-        box.querySelectorAll('button').forEach((x) => { x.disabled = true; });
-        act(async () => { try { await api(`/api/review/finding/${encodeURIComponent(id)}`, { method: 'POST', body: { right } }); } finally { box.querySelectorAll('button').forEach((x) => { x.disabled = false; }); } await reloadData(); }, t('Saved. The tree is unchanged.'), box);
+        const give = (note) => act(async () => {
+          let r;
+          box.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+          try { r = await api(`/api/review/finding/${encodeURIComponent(id)}`, { method: 'POST', body: { right, ...(note ? { note } : {}) } }); } finally { box.querySelectorAll('button').forEach((x) => { x.disabled = false; }); }
+          await reloadData();
+          return r;
+        }, (r) => FOLLOWED(r) || t('Saved. The tree is unchanged.'), box.parentElement);
+        if (right) give(); else askWhy(box, id, give);
         return;
       }
       if (e.target.closest('a[href^="#/"]')) dlg.close();   // a link to somebody: their page, not this one behind the dialog
