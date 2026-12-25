@@ -92,8 +92,9 @@ test('a question about a picture shows it', async () => {
   for (const finding of list) db.raw.prepare("INSERT INTO research_staging (task_id, kind, payload, created_at) VALUES (?, 'finding', ?, ?)").run(id, JSON.stringify({ person: 'I1', finding }), new Date().toISOString());
   assert.match((await ask({})).text, /do not see the picture[\s\S]*-f1, "A photograph of the mill workers"/);
   assert.match((await ask({ shows: [`${group_id}-f2`] })).text, /No finding with an image/);
-  assert.match((await ask({ shows: [`${group_id}-f1`] })).text, /Asked/);
-  assert.match((await ask({ question: 'Who took the pictures at home?', shows: [] })).text, /Asked/, 'about none of them');
+  assert.match((await ask({ shows: `${group_id}-f2` })).text, /No finding with an image/, 'one id, not in a list');
+  assert.match((await ask({ shows: `["${group_id}-f1"]` })).text, /Asked/, 'the list as text');
+  assert.match((await ask({ question: 'Who took the pictures at home?', shows: '[]' })).text, /Asked/, 'about none of them');
   assert.match((await ask({ question: 'What was the mill called?' })).text, /Asked/);
 
   // the task is over: its findings are the group, with the pictures as files
