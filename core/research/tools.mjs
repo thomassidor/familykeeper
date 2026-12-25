@@ -21,6 +21,8 @@ import { ONLY_SCHEMA, STEPS_SCHEMA, CHANGE_FORMS, checkQuestion, answerFor } fro
 import { recordReportedUsage } from './usage.mjs';
 import { KINDS, untranslated, saveTranslations } from './translate.mjs';
 import { siteLanguages, languageCode, languageName } from '../languages.mjs';
+import { roleMaterial, checkSuggested, saidIn } from './role-material.mjs';
+import { addRole, ROLE_KINDS } from '../roles.mjs';
 import { SET_STATES, AREA_KINDS, AREA_STATES, planText, leadText, saveLead, saveArea, whenTaken } from './leads.mjs';
 
 const now = () => new Date().toISOString();
@@ -914,6 +916,42 @@ function storyPerson(tr, pol, id) {
   return p;
 }
 
+// ---------- roles in world events (core/roles.mjs), from what the site already holds ----------
+
+const roleTools = [
+  {
+    name: 'role_material',
+    description: 'What the site already holds that may tell what somebody did in a great event of their time (a war, the resistance, emigration), to suggest roles for the page World events, and how to do it. In parts: call it again with from as it says. Only when the owner asked for it.',
+    annotations: { readOnlyHint: true },
+    input: { type: 'object', properties: { from: { type: 'integer', minimum: 0, description: 'Where to go on, as the last part said.' } } },
+    run(db, { from = 0 }) { return { text: roleMaterial(db, tree(db), { from, language: policy(db).language }).text }; },
+  },
+  {
+    name: 'propose_roles',
+    description: 'Suggest roles in world events that role_material\'s texts tell of. They wait for a yes or a no under Research → To review; nothing is shown before that. Only when the owner asked for it.',
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    input: { type: 'object', properties: { roles: { type: 'array', maxItems: 50, items: { type: 'object', properties: {
+      person_id: { type: 'string' }, event: { type: 'string', description: 'The id of the event.' }, role: { type: 'string', enum: ROLE_KINDS }, what: { type: 'string' },
+      date: { type: 'string', description: 'For example 1943 or 9 April 1940.' }, place: { type: 'string' }, basis: { type: 'string', enum: ['record', 'told'] },
+      quote: { type: 'string', description: 'The exact words that say so.' }, finding: { type: 'string', description: 'The id of the finding they are from, if any.' } }, required: ['person_id', 'event', 'role', 'basis', 'quote'] } } }, required: ['roles'] },
+    run(db, { roles }, ctx = {}) {
+      if (!Array.isArray(roles)) throw new ToolError('roles is a list.');
+      const tr = tree(db), wrong = [];
+      let n = 0;
+      roles.forEach((v, i) => {
+        const no = checkSuggested(db, tr, v);
+        if (no) { wrong.push(`${i + 1} (${v?.person_id}): ${no}`); return; }
+        const from = saidIn(db, tr.people[v.person_id], v);
+        try {
+          addRole(db, tr, v.person_id, { ...v, sources: [{ title: v.finding ? '' : from.source, finding: from.finding, quote: v.quote }] }, { actor: actorOf(ctx), suggested: true });
+          n++;
+        } catch (e) { wrong.push(`${i + 1} (${v.person_id}): ${e.message}`); }
+      });
+      return { text: `${n} role(s) wait under Research → To review.${wrong.length ? `\nNot taken:\n${wrong.map((x) => `- ${x}`).join('\n')}` : ''}` };
+    },
+  },
+];
+
 // ---------- the site's languages (core/languages.mjs) ----------
 
 const TRANSLATE_PROMPT = 'Translate for familykeeper: call texts_to_translate, answer with save_translations, and go on until nothing is left, at most 12 times.';
@@ -985,7 +1023,7 @@ const readerTools = [
   },
 ];
 
-export const allTools = [...driverTools, ...planTools, ...changeTools, ...storyTools, ...translateTools, ...researcherTools, ...readerTools];
+export const allTools = [...driverTools, ...planTools, ...changeTools, ...storyTools, ...roleTools, ...translateTools, ...researcherTools, ...readerTools];
 const toolByName = new Map(allTools.map((t) => [t.name, t]));
 
 /**

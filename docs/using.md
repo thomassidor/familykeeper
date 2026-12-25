@@ -20,7 +20,7 @@ The menu has four rooms, and a fifth for admins. On a phone they are the bar at 
 | room | pages |
 |---|---|
 | **Family** | the tree around one person, the full tree, surnames, *How are they related?*, the family book and the pedigree poster |
-| **Places & time** | the map, the timeline, and every place with who was born, married, lived and died there |
+| **Places & time** | the map, the timeline, world events and who had a part in them, and every place with who was born, married, lived and died there |
 | **Photos** | all photos (by person, decade or source), the image cloud, and *Who is this?* |
 | **Research** | the findings from the archives, with their sources, *What's new*, and for contributors and admins, **To review** |
 | **Admin** | overview (with AI dating), research runs, places on the map, duplicates, data and settings, users, change log |
@@ -214,6 +214,13 @@ The e-mail needs a mail account, which an admin sets once: [deploying.md](deploy
 - **Pedigree poster**: three to nine generations of ancestors as an SVG file, which a print shop can print at any size.
 
 The tree, the book and the poster open on you; the button with a name, or **Change person**, changes who they are about.
+**World events** shows what people in the family did in the great events of their time, or what these did to them: a soldier, somebody
+in the resistance, a refugee, an emigrant. Each role says whether a record or the family tells it. Who only lived then is in a folded list
+below. Contributors add a role on somebody's page: **More → Add a role in a world event**. Some roles only admins see until they decide
+otherwise: a conviction, a camp, collaboration, violence, and any role of somebody who may be living. Ask Claude (connected to the site)
+to go through what the site already holds and suggest roles: it calls `role_material` and `propose_roles`, and you say yes or no under
+**Research → To review**.
+
 **Direct line only**, on the timeline, the map and the image cloud, shows you with your ancestors and descendants, or anybody else you choose
 beside it. On the timeline, crowded years have more photos than there is room for: the button at the top of them moves up to the rest. Drag the line between the photos and
 the events to give either more room.

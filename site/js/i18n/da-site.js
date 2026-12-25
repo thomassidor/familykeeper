@@ -429,4 +429,5 @@ export default {
   'Nobody in the tree yet': 'Der er ingen i træet endnu',
   'This page shows the people in the tree. Start on the {home} by adding the first person.': 'Siden viser personerne i træet. Begynd på {home} ved at tilføje den første person.',
   'start page': 'forsiden',
+  'What the family took part in, and what hit them': 'Hvad familien deltog i, og hvad der ramte dem',
 };

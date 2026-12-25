@@ -1877,3 +1877,30 @@ label.adm-pick { cursor: pointer; }
 .cl-release h2 { margin: 0 0 .4rem; font-size: 1.15rem; }
 .cl-release ul { margin: 0; padding-left: 1.2rem; }
 .cl-release li { margin: .4rem 0; }
+
+/* World events (views/events.js), a person's roles in them, and the suggested ones */
+.wev-head h1 { margin-bottom: .2rem; }
+.wev-tabs { display: flex; gap: .45rem; overflow-x: auto; padding: .2rem 0 .6rem; margin-bottom: .6rem; }
+.wev-tabs .chip { flex: none; }
+.wev-tabs .chip[aria-current] { background: var(--accent); color: var(--accent-text); }
+.wev-years { font-size: .75em; font-weight: 400; }
+.wev-people, .role-list, .rr-list, .wev-lived ul { list-style: none; margin: 0; padding: 0; }
+.wev-people > li { display: flex; gap: .9rem; padding: .9rem 0; border-top: 1px solid var(--border); }
+.wev-pic img { width: 72px; height: 72px; object-fit: cover; border-radius: var(--radius-sm); }
+.wev-who { min-width: 0; flex: 1; }
+.wev-name { font-weight: 600; font-size: 1.08rem; }
+.role, .role-list > li { display: grid; gap: .2rem; margin-top: .4rem; justify-items: start; overflow-wrap: anywhere; }
+.role-list > li + li { border-top: 1px solid var(--border); padding-top: .6rem; margin-top: .6rem; }
+.wev-people > li:first-child { border-top: 0; padding-top: .3rem; }
+.role-says { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: center; }
+.role-says .linkish { padding: .35rem 0; min-height: 1.5rem; font-size: .9rem; }
+.role-src { font-size: .85rem; }
+.role-basis, .role-hidden { display: inline-block; font-size: .78rem; font-weight: 600; padding: .1rem .5rem; border: 1px solid currentColor; border-radius: 999px; }
+.role-record { color: var(--confirmed); }
+.role-told { color: var(--data-note); border-style: dashed; }
+.role-hidden { color: var(--bad); }
+.role-error, .rr-err { color: var(--bad); }
+.role-form fieldset { border: 0; padding: 0; }
+.wev-lived summary { cursor: pointer; font-weight: 600; min-height: 1.75rem; }
+.wev-lived li { padding: .25rem 0; }
+.rr-list h3 { margin: 0; }

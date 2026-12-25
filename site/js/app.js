@@ -29,6 +29,7 @@ const VIEWS = {
   cloud: { load: () => withFiles(import('./views/cloud.js'), import('./tiles.js'), import('./separate.js')) },
   photos: { load: () => import('./views/photos.js') },
   map: { load: () => import('./views/map.js') },
+  events: { load: () => import('./views/events.js') },
   book: { load: () => import('./views/book.js') },
   poster: { load: () => import('./views/poster.js') },
   todo: { load: () => import('./views/todo.js') },
@@ -90,6 +91,7 @@ function page({ parts, params }) {
     case 'timeline': return { view: 'timeline', draw: (v) => v.renderTimeline(app, params), title: t('Timeline') };
     case 'cloud': return { view: 'cloud', draw: (v) => v.renderCloud(app), title: t('Image cloud') };
     case 'map': return { view: 'map', draw: (v) => v.renderMap(app, params), title: t('Map') };
+    case 'events': return API.hasServer() ? { view: 'events', draw: (v) => v.renderEvents(app, arg), title: t('World events') } : { draw: notice(t('Page not found'), html`<a href="#/">${t('Go to the start page')}</a>`), title: t('Page not found') };
     case 'photos': return { view: 'photos', draw: (v) => v.renderPhotos(app, params) };
     case 'todo': return API.helps() ? { view: 'todo', draw: (v) => v.renderTodo(app), title: t('To do') }
       : { draw: notice(t('Contributors only'), t('The to-do list is for contributors and admins.')) };

@@ -461,8 +461,23 @@ const memories = [
 ];
 const found = { 'photos/three-girls-1908.jpg': null, 'photos/maya-lucas-2012.jpg': ['Claire', 7], 'photos/michael-grace-1973.jpg': ['Robert', 12], 'photos/novak-bakery-1955.jpg': ['Robert', 18] };
 for (const [file, by] of Object.entries(found)) if (by) { const f = faces.filter((x) => x.photo === `media/${file}` && x.person).at(-1); [f.by, f.daysAgo] = by; }
+// what they did in the great events of their time (core/roles.mjs); two wait for a yes or a no
+const roles = [
+  {"person": "I10", "event": "ww1", "role": "helper", "what": "Nurse at a field hospital at Étaples for four winters", "date": "from 1915 to 1919", "place": "Étaples, France", "basis": "record", "sources": [{"title": "Service card, Volunteer nurses"}], "state": "confirmed"},
+  {"person": "I13", "event": "ww1", "role": "killed", "what": "Infantryman; fell, and nobody knows where", "date": "1916", "basis": "told", "sources": [{"title": "The family Bible"}], "state": "confirmed"},
+  {"person": "I25", "event": "ww1", "role": "soldier", "what": "US Army, in France in the last year of the war", "date": "1918", "place": "France", "basis": "record", "sources": [{"title": "Discharge paper"}], "state": "confirmed"},
+  {"person": "I21", "event": "ww2", "role": "killed", "what": "Fire warden, killed on duty on the first night of the raids", "date": "24 November 1940", "place": "Bristol, England", "basis": "record", "sources": [{"title": "Civil defence roll of honour"}], "state": "confirmed"},
+  {"person": "I28", "event": "ww2", "role": "soldier", "what": "Played the trumpet in an army band", "date": "from 1943 to 1945", "basis": "told", "sources": [{"title": "Emma"}], "state": "confirmed"},
+  {"person": "I29", "event": "ww2", "role": "soldier", "what": "Built bridges with the US Army engineers", "date": "from 1944 to 1946", "place": "Normandy, France", "basis": "told", "sources": [{"title": "His own lessons, as Jim remembers them"}], "state": "confirmed"},
+  {"person": "I7", "event": "emigration-americas", "role": "emigrant", "what": "Left Bristol at twenty-seven for Cleveland", "date": "1895", "place": "New York, USA", "basis": "record", "sources": [{"title": "Passenger list"}], "state": "confirmed"},
+  {"person": "I12", "event": "emigration-americas", "role": "emigrant", "what": "Crossed from Hamburg alone, the day after her twentieth birthday", "date": "1896", "place": "New York, USA", "basis": "record", "sources": [{"title": "Passenger list"}], "state": "confirmed"},
+  {"person": "I18", "event": "emigration-americas", "role": "emigrant", "what": "Took the train until there was sea again", "date": "1904", "place": "Seattle, USA", "basis": "told", "sources": [{"title": "Family story"}], "state": "confirmed"},
+  {"person": "I24", "event": "ww2", "role": "helper", "what": "Wrote about the refugees who came over the sea", "date": "1943", "place": "Stockholm, Sweden", "basis": "told", "sources": [{"title": "note", "quote": "He hid two of them in the print room."}], "state": "suggested", "why": "The note says that they stayed with him."},
+  {"person": "I26", "event": "ww2", "role": "convicted", "what": "Fined for selling ration stamps", "date": "1944", "place": "Toledo, USA", "basis": "told", "sources": [{"title": "note", "quote": "It cost him forty dollars."}], "hidden": true, "state": "suggested"},
+];
+
 json('life.json', { note: 'What the demo\'s made-up relatives wrote on the site, and who is where in the photos (box: x, y, width, height, as parts of the photo). core/demo.mjs puts it in the database.',
-  relatives: { Maya: 'I51', Jim: 'I39', Robert: 'I31', Claire: 'I52', Emma: 'I54', Sophie: 'I55' }, memories, faces });
+  relatives: { Maya: 'I51', Jim: 'I39', Robert: 'I31', Claire: 'I52', Emma: 'I54', Sophie: 'I55' }, memories, faces, roles });
 
 const info = { root: ROOT, title: 'The Hartwell family (demo)', people: Object.keys(P).length, families: Object.keys(F).length };
 json('demo.json', info);

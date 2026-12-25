@@ -51,6 +51,7 @@ export default {
   // dates and life events
   '"{a}": "{b}" is not a month': '"{a}": "{b}" er ikke en måned',
   '"{a}" is not a date this form can read: write 1901-03-02, 2 March 1901, 1901 or about 1900': '"{a}" er ikke en dato, formularen kan læse. Skriv f.eks. 1901-03-02, 2. marts 1901, 1901 eller ca. 1900',
+  '"{a}": it ends before it begins': '"{a}": Det slutter, før det begynder',
   '"{a}": the year {b} is out of range': '"{a}": Årstallet {b} kan ikke passe',
   '"{a}": there is no month {b}': '"{a}": Der er ingen måned {b}',
   '"{a}": a day needs a month': '"{a}": En dag skal have en måned',
@@ -177,4 +178,12 @@ export default {
   'Whether a finding is right is for a person to say.': 'Om et fund er rigtigt, skal et menneske sige.',
   'A round is running. Fetch the pictures when it is done.': 'Der er en runde i gang. Hent billederne, når den er færdig.',
   'Research is paused. Turn it on again first.': 'Forskningen er sat på pause. Slå den til igen først.',
+  'Choose what they were.': 'Vælg, hvad de var.',
+  'Choose an event.': 'Vælg en begivenhed.',
+  'Say whether a record or the family tells it.': 'Vælg, om en kilde eller familien fortæller det.',
+  'Say what they did.': 'Skriv, hvad de gjorde.',
+  'Say which record: a role from a record needs its source.': 'Skriv hvilken kilde: en rolle fra en kilde skal have sin kilde med.',
+  'There is no such role.': 'Den rolle findes ikke.',
+  'Answer it under To review first.': 'Svar på den under Til gennemsyn først.',
+  'A role has at most 10 sources.': 'En rolle kan højst have 10 kilder.',
 };

@@ -72,8 +72,8 @@ export function modal(title, body, opener, build) {
     <button type="button" class="btn btn-icon btn-quiet pe-close" aria-label="${t('Close')}">×</button></div>${body}`);
   document.body.append(dlg);
   const close = () => dlg.close();
-  let form = null, before = '';
-  const leave = () => { if (!form?.isConnected || !form.querySelector('.pe-cancel') || typed(form) === before || confirm(t('Close without saving? What you wrote is lost.'))) close(); };
+  let form = null, before = '', hadCancel = false;   // a form whose Cancel is gone has been sent
+  const leave = () => { if (!form?.isConnected || (hadCancel && !form.querySelector('.pe-cancel')) || typed(form) === before || confirm(t('Close without saving? What you wrote is lost.'))) close(); };
   dlg.addEventListener('click', (e) => { if (e.target.closest('.pe-close, .pe-cancel')) leave(); });
   // Escape is caught as a key too: a browser lets a page refuse the closing itself only once
   dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); leave(); } });
@@ -81,8 +81,8 @@ export function modal(title, body, opener, build) {
   dlg.addEventListener('close', () => { dlg.remove(); opener?.focus?.(); });
   dlg.showModal();
   build(dlg, close);
-  form = dlg.querySelector('form.pe-form');
-  if (form) before = typed(form);
+  form = dlg.querySelector('form.pe-form, form.role-form');
+  if (form) { before = typed(form); hadCancel = Boolean(form.querySelector('.pe-cancel')); }
   return dlg;
 }
 

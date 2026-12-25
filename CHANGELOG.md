@@ -10,6 +10,14 @@
 - **The labels for how certain a finding is are the same everywhere** (*Sure match*, *Strong match*, *Unsure*), easier to read, and say what they mean when pressed.
 - Fixed: a change of a date typed in words, such as *23 February 1842*, could not be undone. Messages about undoing are wholly in Danish on a Danish page, dates in a person's history are written out, and what an agent changed is called Claude's.
 
+## 0.29.0 (2026-12-25)
+
+- **World events**: a page under Places & time with what people in the family did in the great events of their time, or what these did to them: a soldier, somebody in the resistance, a refugee, an emigrant. Each role says whether a record or the family tells it, and stands on the person's page too. Who only lived then is in a folded list of its own.
+- Contributors add a role on a person's page, under More. A role that may hurt somebody (a conviction, a camp, collaboration, violence), and any role of somebody who may be living, is for admins only until they decide to show it. Roles are not in the tree file the site hands out, nor in the public version of a site.
+- Claude can go once through what the site already holds and suggest roles (`role_material`, `propose_roles`); they wait under Research → To review.
+- What is written about a role is translated like the rest of the site; a hidden one is sent to nobody.
+- Events of the history packs can have an `id`; those are the ones somebody can have a role in.
+
 ## 0.28.9 (2026-12-25)
 
 - **A lead that names a site by its name waits for that site.** A site a researcher met on the way was only known by its full address, so a lead that wrote "WikiTree" was taken by a round while wikitree.com rested.
