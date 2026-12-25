@@ -37,6 +37,15 @@ test('a lead knows its archive from its text, then its reason, then the research
   db.close();
 });
 
+test('the name of the research a lead came from does not say which archive it needs', () => {
+  const db = plan([['cut', 1, null, { from: 'west.example-trees', why: 'Look for his death in the books of the North archive. (open question from west.example-trees)' }], ['bare', 1, null, { from: 'west.example-2', why: 'Open question from west.example-2' }]]);
+  assert.deepEqual(S.leadNeeds(db, 'cut'), { ids: ['north'], by: 'why' });
+  assert.deepEqual(S.leadNeeds(db, 'bare'), { ids: [], by: null });
+  ask(db, 'north', 290);
+  assert.match(why(db, 'cut').reason, /^north archive: 10 of its 300 requests a day are left/, 'it waits for the archive it needs');
+  db.close();
+});
+
 test('a lead waits when its archive has fewer requests left than a task needs, counting the round\'s other tasks', async () => {
   const db = plan([['one', 1, 'north.example'], ['two', 1, 'north.example'], ['other', 3, 'south.example']]);
   assert.equal(O.usualUse(db, S.getSource(db, 'north')), 20, 'a fifteenth of the day until tasks have used it');
