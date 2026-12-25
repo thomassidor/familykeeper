@@ -348,6 +348,26 @@ test('the planner sees the questions that wait for the owner, also those a resea
   db.close();
 });
 
+test('the planner sees what the second reader of a record saw', async () => {
+  const db = demo();
+  const r = await O.startRound(db, { max: 1 });
+  const id = r.tasks[0].id;
+  await fetchForTask(db, { taskId: id, url: `${base}/record/12` });
+  for (const title of ['Baptism of Carl Example', 'His parents']) {
+    const f = await callTool(db, 'record_finding', { task_id: id, person_id: 'I3', title, kind: 'event', date: { iso: '1875-05-02' }, quote: 'Carl, son of Bo Example and Anna', confidence: 'probable', sources: [{ title: 'Record 12', url: `${base}/record/12` }] });
+    assert.ok(!f.isError, f.text);
+  }
+  await callTool(db, 'finish_task', { task_id: id, summary: 'Found the baptism.' });
+  const g = O.getTask(db, id).group_id, [one, two] = Object.values(dbVfs(db).json(`research/${g}.json`).people).flatMap((p) => p.findings.map((f) => f.id));
+  const add = (finding, reading, result) => db.raw.prepare("INSERT INTO research_readings (round_id, group_id, finding, person, image, status, reading, result, created_at) VALUES (?, ?, ?, 'I3', 'x.jpg', 'done', ?, ?, '2026-01-01')").run(r.round, g, finding, JSON.stringify(reading), JSON.stringify(result));
+  add(one, { found: true, transcription: 'Carl Example. Estate 24/8', notes: `The year may be 1874. ${'x'.repeat(900)}` }, {});
+  add(two, { found: true, notes: 'The year may be 1874.' }, { shared: 1 });
+  const text = planBrief(db, r.round).text;
+  assert.match(text, /"title":"Baptism of Carl Example","confidence":"[a-z]+","secondReader":\{"entry":"Carl Example\. Estate 24\/8","notes":"The year may be 1874\. x{100,500}…"\}/);
+  assert.equal(text.split('The year may be 1874').length, 2, 'a reading that stands for several findings is told once');
+  db.close();
+});
+
 test('the planner proposes lead states, new leads and questions; what does not fit the plan is set aside', async () => {
   const db = demo();
   db.setSetting('research.droppedTopics', 'DNA tests');
