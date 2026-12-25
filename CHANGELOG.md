@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.32.0 (2026-12-25)
+
+- **Research can have a browser of its own**, on a computer at home that is always on, such as a NAS. Rounds that need a sign-in then run without your own Chrome. You sign in once from your phone, on a page that opens with a code that works once. It opens only pages that were counted against the archive's limits, and only the sign-in sites you name. It is off until you set it up: [A browser of its own](docs/research.md#a-browser-of-its-own). There is a container for it, `ghcr.io/thomassidor/familykeeper:latest-browser`.
+- **A round can be started without a browser** (`start_round` with `browser: "none"`), for when the computer with your Chrome is off: it then takes only what needs none.
+- **After this update, run `familykeeper research agents` again** in the folder where your rounds run: there is one more agent. Rounds on the computer with the database wait for it; others go on, and need it only for the research browser.
+
 ## 0.31.1 (2026-12-25)
 
 - **The planner makes a correction of a note about a wrong parent.** Its instructions still said that no change could take a parent away.

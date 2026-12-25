@@ -1,0 +1,29 @@
+# The research browser, on a computer at home that is always on (docs/research.md, "A browser of its own").
+# Fill in the three values under environment: none of them is a password.
+services:
+  browser:
+    image: ghcr.io/thomassidor/familykeeper:latest-browser
+    container_name: familykeeper-browser
+    restart: unless-stopped
+    init: true
+    environment:
+      # The site's public key for passes: ask Claude for research_status, which says it.
+      FAMILYKEEPER_BROWSER_KEY: ""
+      # The hash of the token that the Claude Code session sends: familykeeper browser token makes both.
+      FAMILYKEEPER_BROWSER_TOKEN: ""
+      # This computer's address at home, as a phone reaches it: https://192.168.1.10:4450
+      FAMILYKEEPER_BROWSER_PAGE: ""
+    ports:
+      - "4450:4450"   # the sign-in page: https, only open for the minutes it is asked for
+      - "4451:4451"   # for the Claude Code session, with its token
+    volumes:
+      - profile:/data   # the browser's profile, with your sign-ins
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 2500m
+volumes:
+  profile:

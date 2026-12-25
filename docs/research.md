@@ -10,6 +10,7 @@ by the program around the agents, not left to them.
 - [How findings are checked](#how-findings-are-checked)
 - [The plan](#the-plan)
 - [Archives and their rules](#archives-and-their-rules)
+- [A browser of its own](#a-browser-of-its-own)
 - [Rounds on a schedule](#rounds-on-a-schedule)
 - [From claude.ai, the Claude apps, or another computer](#from-claudeai-the-claude-apps-or-another-computer)
 - [Settings](#settings), and [commands](#commands)
@@ -221,12 +222,57 @@ how many requests are free, when the used ones come back (24 hours after each), 
 
 **Sites that need your sign-in, or that the tools can't read.** With `familykeeper research browser on`, agents in Claude Code may also use
 Claude in Chrome, in the session you already have there. The same limits hold and every page is noted. They still never sign in, and
-sites that are off limits stay so.
+sites that are off limits stay so. That needs the computer with your Chrome to be on; the research can also have
+[a browser of its own](#a-browser-of-its-own).
+
+**Read the terms of an archive you sign in to.** Some forbid automated reading or AI tools, also with your own account, and may close it. `research.forbiddenDomains` keeps
+a site out of the research altogether.
 
 **Pages made by JavaScript** are read with a browser on the server, when there is one: the optional `playwright-core` package and Chrome or
 Edge, or the one `research.browserPath` names.
 
 Your own archives go in a pack: [formats.md](formats.md#packs-packs).
+
+## A browser of its own
+
+Rounds that need a sign-in can run on a computer at home that is always on, such as a NAS, without your own Chrome. The research browser is
+a container with a Chrome of its own. You sign in to the archives in it once, from your phone.
+
+What holds there:
+
+- **It opens only pages that were counted.** `browser_visit` gives a signed pass for one page, good once and for three minutes. Without one
+  the browser opens nothing: a link, a form or a script that leads elsewhere is stopped. It never reaches your home network.
+- **You sign in, nobody else.** The sign-in page is open only for the minutes you ask for, on your home network, with a code that works
+  once. Agents cannot open it, and the browser refuses to fill in a form with a password.
+- **Only sites you name are read with a sign-in.** Others that need one are left out of its rounds.
+- **Whoever runs that computer can reach the sign-ins.** Treat it like a computer where you stay signed in.
+
+To set it up:
+
+1. **On the site**, under Admin → Data → Settings, set `research.ownBrowser` to `1`. Then ask Claude for the research status: it says the *key for
+   passes*.
+2. **Make a token** for the Claude Code session that will run the rounds: `familykeeper browser token` prints it and its hash. Only the hash
+   goes in the next step.
+3. **Start the container** with [compose.browser.yaml](../compose.browser.yaml), after filling in the key, the hash and the computer's address.
+4. **In the folder where the rounds run**, install the agents and add both servers:
+
+   ```sh
+   familykeeper research agents
+   claude mcp add --transport http familykeeper https://family.example.org/mcp
+   claude mcp add --transport http familykeeper-browser http://192.168.1.10:4451/mcp --header "Authorization: Bearer <the token>"
+   ```
+
+   Use `/mcp` in Claude Code to sign in to the first. Keep both names: the agents' tools are named after them.
+5. **Sign in to the archives.** Ask Claude: *open the sign-in page for danishfamilysearch.com*. Open the address it gives on your phone, accept the
+   warning about the certificate (it was made on your own computer), write the code, sign in, and press **Done**.
+6. **Name those sites** in the setting `research.ownBrowserSites`, with commas.
+
+Then ask Claude there to run a round. It starts it with the research browser; a session with your own Chrome goes on as before. When an archive
+signs you out, *To review* asks you to do step 5 again. To be signed out everywhere, ask Claude to *forget the sign-ins of the research
+browser*.
+
+Chrome runs only while it is used, and takes about 1 GB with a few pages open. It has a protection of its own against bad pages (its sandbox), which many NAS
+systems do not allow; the log says so, and then the container alone holds it.
 
 ## Rounds on a schedule
 
@@ -285,6 +331,8 @@ may use, can also be changed on **Admin → Research runs**, under **Change the 
 | `research.droppedTopics` | | what you don't want asked about again, one per line |
 | `research.forbiddenDomains` | | sites that are never opened, with commas |
 | `research.exceptions` | | people to research although they may be living, from historical records only: `[{"person":"I12","note":"…"}]` |
+| `research.browser` | off | Claude in Chrome for rounds in Claude Code |
+| `research.ownBrowser`, `research.ownBrowserSites` | off | the [research browser](#a-browser-of-its-own), and the sites you are signed in to there, with commas |
 | `research.planLimitPercent` | | no new round once this much of your Claude plan is used |
 | `research.newLeadsPerTask`, `research.newLeadsPerRound` | 3, 6 | new leads suggested by a researcher and by the planner |
 | `research.staleTaskMinutes` | 90 | a task whose agent went quiet for this long is ended, with what it recorded |

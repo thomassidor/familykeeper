@@ -110,3 +110,16 @@ jobs:
           curl -fs -b "$RUNNER_TEMP/guest" http://127.0.0.1:5177/demo/data/tree.json | grep -q "Hartwell"
           test "$(curl -s -o /dev/null -w '%{http_code}' -b "$RUNNER_TEMP/guest" -X POST http://127.0.0.1:5177/demo/api/memories)" = 403
           docker logs fk-demo
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: docker build -f Dockerfile.browser -t familykeeper-browser .
+      - name: The research browser's image opens a page and its sign-in page, read-only and with no capabilities
+        timeout-minutes: 10
+        run: node scripts/check-browser.mjs familykeeper-browser

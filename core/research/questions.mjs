@@ -26,7 +26,7 @@ export function checkQuestion({ question, why = null, only, steps = [] }, { brow
   const q = text(question), list = (Array.isArray(steps) ? steps : [steps]).map(text).filter(Boolean);
   if (!q) throw new ToolError('Give the question.');
   if (!ONLY[only]) throw new ToolError(`Say why only the owner can answer (only): ${Object.entries(ONLY).map(([k, v]) => `${k} (${v})`).join('; ')}. When none fits, do not ask: it is research.`);
-  if (only !== 'pays' && WEB.test([q, ...list].join(' '))) throw new ToolError(`Not asked: the owner is not sent to websites, and does not read records for the research. ${browser ? 'Open the page yourself in Chrome (browser_visit), or leave' : 'Leave'} it as an open question in finish_task that names the archive.`);
+  if (only !== 'pays' && WEB.test([q, ...list].join(' '))) throw new ToolError(`Not asked: the owner is not sent to websites, and does not read records for the research. ${browser ? 'Open the page yourself in the browser (browser_visit), or leave' : 'Leave'} it as an open question in finish_task that names the archive.`);
   if ((only === 'has' || only === 'pays') && !list.length) throw new ToolError('Say in steps what they do, one action in each, in plain words.');
   return { question: q, why: why ? text(why) : null, only, ...(list.length ? { steps: list.slice(0, 8) } : {}) };
 }
