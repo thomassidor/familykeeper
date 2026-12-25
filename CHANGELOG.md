@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.10 (2026-12-25)
+
+- **The start page shows four photos drawn at random**, each with what is written about it, or else who is in it, and under that the year, the place and those the text does not name. *Show others* draws again. It was the same twelve portraits each time, with only a name.
+
 ## 0.34.9 (2026-12-25)
 
 - **The name of the site can be changed on the Admin page.** It was only in the table of settings, as `site.title`. Left empty, the site is called after the surname of the person the tree starts from.

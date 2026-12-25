@@ -658,7 +658,6 @@ export default {
   'Yes, change it to {value}': 'Ja, ret til {value}',
   'Yes, add {value}': 'Ja, tilføj {value}',
   'parent of {names}': 'forælder til {names}',
-  '{n} more': '{n} mere',
   'child of {names}': 'barn af {names}',
   'male': 'mand',
   'female': 'kvinde',
