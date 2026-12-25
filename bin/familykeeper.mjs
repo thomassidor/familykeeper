@@ -728,7 +728,7 @@ async function researchCommand(d, [sub, a, b, ...more]) {
       for (const t of r.tasks) console.log(`  task ${t.id}  ${t.lead}  → ${t.group}  (${agentModel(t.model)}, ${t.effort} effort)`);
       const { agentProblems } = await import('../core/research/agents.mjs');
       const missing = agentProblems();
-      console.log(`\nRun each task in Claude Code with the sub-agent ${policy(d).browser ? 'familykeeper-researcher-browser' : 'familykeeper-researcher'}, on the model and effort shown: "Call get_task with task_id <id> and follow the brief."${missing.length ? `\nFirst: familykeeper research agents (${missing.join('; ')}).` : ''}`);
+      console.log(`\nRun each task in Claude Code with the sub-agent ${r.browser === 'chrome' ? 'familykeeper-researcher-browser' : 'familykeeper-researcher'}, on the model and effort shown: "Call get_task with task_id <id> and follow the brief."${missing.length ? `\nFirst: familykeeper research agents (${missing.join('; ')}).` : ''}`);
       return;
     }
     case 'usage': {

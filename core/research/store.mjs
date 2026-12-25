@@ -300,12 +300,12 @@ export function logShape(db, settingsOf) {
   };
 }
 
-/** A source's rules in words. browser: researchers may use a browser (research.browser). */
+/** A source's rules in words. browser: researchers may read it in a browser: true or 'chrome' for the owner's Chrome, 'own' for the research browser. */
 export function rulesText(s, { browser = false } = {}) {
   if (s.access === 'forbidden') return 'Never fetched: off limits.';
   const p = s.policy;
   const limits = `at least ${p.minIntervalSec} s between requests, at most ${p.maxPerTask} per task, ${p.maxParallelTasks} task${p.maxParallelTasks === 1 ? '' : 's'} at once${p.cooldownSec ? `, ${Math.round(p.cooldownSec / 60)} min pause after a round` : ''}, ${p.dailyCap} a day`;
-  if ((s.access === 'owner' || s.access === 'login') && browser) return `Needs the owner's sign-in: read it only in the browser, in the session the owner already has there (never sign in yourself). Claim each page with browser_visit: ${limits}.`;
+  if ((s.access === 'owner' || s.access === 'login') && browser) return `Needs the owner's sign-in: read it only in the browser, in the session the owner already has there${browser === 'own' ? ' (the research browser)' : ''} (never sign in yourself). Claim each page with browser_visit: ${limits}.`;
   if (s.access === 'owner') return 'Only the owner, in their own signed-in browser. The research tools never fetch it.';
   if (s.access === 'login') return 'Needs a login: the research tools never fetch it.';
   return `${limits[0].toUpperCase()}${limits.slice(1)}. Enforced by the fetch tools.`;

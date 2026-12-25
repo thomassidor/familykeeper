@@ -10,6 +10,7 @@ by the program around the agents, not left to them.
 - [How findings are checked](#how-findings-are-checked)
 - [The plan](#the-plan)
 - [Archives and their rules](#archives-and-their-rules)
+- [A browser of its own](#a-browser-of-its-own)
 - [Rounds on a schedule](#rounds-on-a-schedule)
 - [From claude.ai, the Claude apps, or another computer](#from-claudeai-the-claude-apps-or-another-computer)
 - [Settings](#settings), and [commands](#commands)
@@ -221,12 +222,45 @@ how many requests are free, when the used ones come back (24 hours after each), 
 
 **Sites that need your sign-in, or that the tools can't read.** With `familykeeper research browser on`, agents in Claude Code may also use
 Claude in Chrome, in the session you already have there. The same limits hold and every page is noted. They still never sign in, and
-sites that are off limits stay so.
+sites that are off limits stay so. That needs the computer with your Chrome to be on; the research can also have
+[a browser of its own](#a-browser-of-its-own).
+
+**Read the terms of an archive you sign in to.** Some forbid automated reading or AI tools, also with your own account, and may close it. `research.forbiddenDomains` keeps
+a site out of the research altogether.
 
 **Pages made by JavaScript** are read with a browser on the server, when there is one: the optional `playwright-core` package and Chrome or
 Edge, or the one `research.browserPath` names.
 
 Your own archives go in a pack: [formats.md](formats.md#packs-packs).
+
+## A browser of its own
+
+Rounds that need a sign-in can run on a computer at home that is always on, such as a NAS, without your own Chrome. The research browser is
+[the browser of buildbox](https://github.com/thomassidor/buildbox/tree/main/browser#readme): a container with a Chrome of its own, beside the box where
+Claude Code runs. You sign in to the archives in it yourself, from your phone.
+
+- **It opens only pages that were counted.** `browser_visit` gives a signed pass for one page, good once and for three minutes. Without one
+  the browser opens nothing: a link, a form or a script that leads elsewhere is stopped.
+- **Only sites you name are read with a sign-in.** Others that need one are left out of its rounds.
+
+To set it up:
+
+1. **On the site**, under Admin → Data → Settings, set `research.ownBrowser` to `1`. Then ask Claude for the research status: it says the *key for
+   passes*.
+2. **On the box**, follow [the browser's own steps](https://github.com/thomassidor/buildbox/tree/main/browser#setting-it-up) in the folder where the rounds will run,
+   with that key. They end with you signed in to the archives.
+3. **In the same folder**, install the agents and add the site:
+
+   ```sh
+   familykeeper research agents
+   claude mcp add --transport http familykeeper https://family.example.org/mcp
+   ```
+
+   Use `/mcp` in Claude Code to sign in to it. Keep the names `familykeeper` and `buildbox-browser`: the agents' tools are named after them.
+4. **Name the archives** you signed in to in the setting `research.ownBrowserSites`, with commas.
+
+Then ask Claude there to run a round. It starts it with the research browser; a session with your own Chrome goes on as before. When an archive
+signs you out, *To review* asks you to sign in again.
 
 ## Rounds on a schedule
 
@@ -285,6 +319,8 @@ may use, can also be changed on **Admin → Research runs**, under **Change the 
 | `research.droppedTopics` | | what you don't want asked about again, one per line |
 | `research.forbiddenDomains` | | sites that are never opened, with commas |
 | `research.exceptions` | | people to research although they may be living, from historical records only: `[{"person":"I12","note":"…"}]` |
+| `research.browser` | off | Claude in Chrome for rounds in Claude Code |
+| `research.ownBrowser`, `research.ownBrowserSites` | off | the [research browser](#a-browser-of-its-own), and the sites you are signed in to there, with commas |
 | `research.planLimitPercent` | | no new round once this much of your Claude plan is used |
 | `research.newLeadsPerTask`, `research.newLeadsPerRound` | 3, 6 | new leads suggested by a researcher and by the planner |
 | `research.staleTaskMinutes` | 90 | a task whose agent went quiet for this long is ended, with what it recorded |

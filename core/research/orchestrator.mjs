@@ -24,7 +24,7 @@ import { shortTitle, similarText } from '../text.mjs';
 import { mediaStore } from '../media-store.mjs';
 import { treeJson } from '../materialize.mjs';
 import { applyChanges, ChangeRejected } from '../imports.mjs';
-import { policy, personBlocked, livingCutoff, runFor } from './policy.mjs';
+import { browserOpens, policy, personBlocked, livingCutoff, runFor } from './policy.mjs';
 import { isStored, changeTree } from '../tree-store.mjs';
 import { mergePeople, dismissPair } from '../merge-people.mjs';
 import { applyChange, checkChange, describeChange } from '../tree-edit.mjs';
@@ -54,8 +54,22 @@ export const roundTasks = (db, roundId) => db.raw.prepare('SELECT * FROM researc
 
 // ---------- choosing the work ----------
 
-/** Researchers have a browser (Claude in Chrome) when research.browser is on and Claude Code runs them (not the API runner, not claude.ai). */
-export const hasBrowser = (pol, runner) => pol.browser && runner === 'claude-code';
+/**
+ * The browser of a round's researchers: 'chrome' (Claude in Chrome, when research.browser is on), 'own' (the research browser,
+ * when research.ownBrowser is on and the session that starts the round asked for it) or 'none'. Only Claude Code has one,
+ * not the API runner and not claude.ai.
+ */
+export function browserFor(pol, runner, wanted = null) {
+  if (runner !== 'claude-code' || wanted === 'none') return 'none';
+  if (wanted === 'own') {
+    if (!pol.ownBrowser) throw new OrchestratorError('The research browser is off (the setting research.ownBrowser).');
+    return 'own';
+  }
+  if (wanted === 'chrome' && !pol.browser) throw new OrchestratorError('Claude in Chrome is not part of research here (the setting research.browser is off).');
+  return pol.browser ? 'chrome' : 'none';
+}
+/** The browser of a task: what its round chose; for one from before that was kept, what the settings say. */
+export const taskBrowser = (pol, task) => task?.browser || browserFor(pol, task?.runner || 'claude-code');
 
 /** When a source's pause after a round ends (from the last request a task made; a test query does not start it), or null. */
 function restUntil(db, s) {
@@ -81,13 +95,13 @@ export function usualUse(db, s) {
 /**
  * Can a source be used now? { why, until, passes, need, left, used }: why not (null when it can), until when (null when nobody knows), whether
  * that passes by itself (a pause, a block, a used-up day; not a sign-in), what a task usually needs of it, and its requests
- * of the last 24 hours. browser: the researchers have a browser (sign-in sources usable).
+ * of the last 24 hours. browser: the researchers' browser (true or 'chrome', or 'own'), for sources that need a sign-in.
  */
 export function sourceRoom(db, s, { browser = false } = {}) {
   const day = requestUse(db, { sourceId: s.id, limit: s.policy.dailyCap });
   const need = usualUse(db, s), base = { need, left: day.left, used: day.used, freeAt: day.freeAt };
   const no = (why, until = null, passes = true) => ({ ...base, why: `${s.name}: ${why}`, until, passes, shut: s.state === 'blocked' || day.left < need });
-  if (s.access === 'forbidden' || (s.access !== 'open' && !browser)) return no(s.access === 'owner' ? 'only the owner can search it' : s.access === 'login' ? 'needs a login' : 'off limits', null, false);
+  if (s.access === 'forbidden' || (s.access !== 'open' && !browserOpens(policy(db), s, browser))) return no(browser === 'own' && s.access !== 'forbidden' ? 'not signed in in the research browser' : s.access === 'owner' ? 'only the owner can search it' : s.access === 'login' ? 'needs a login' : 'off limits', null, false);
   if (s.state === 'blocked' && S.signInQuestion(db, s.id)) return no('signed out; it waits until the owner has signed in again');
   if (s.state === 'blocked' && (!s.blocked_until || Date.parse(s.blocked_until) > Date.now() || s.canary)) return no(`blocked${s.blocked_until ? ` until ${s.blocked_until.slice(0, 10)}` : ''}${s.canary && !s.canary.url ? ' (needs a test query)' : ''}`, s.blocked_until && Date.parse(s.blocked_until) > Date.now() ? s.blocked_until : null);
   const rest = restUntil(db, s);
@@ -143,9 +157,9 @@ const UNKNOWN = 0.5;     // a lead that names no archive may need one that is sh
  * Returns { take: [{lead, sources}], skipped: [{lead, reason, until}], moreAt }: until, when the reason ends (if known);
  * moreAt, when a round that is not full now could take more.
  */
-export function selectLeads(db, { max = null, runner = 'claude-code' } = {}) {
+export function selectLeads(db, { max = null, runner = 'claude-code', browser: wanted = null } = {}) {
   const pol = policy(db);
-  const browser = hasBrowser(pol, runner);
+  const browser = browserFor(pol, runner, wanted);
   const limit = max ?? pol.budget.tasksPerRound;
   const tree = JSON.parse(treeJson(db).json);
   const t = today();
@@ -265,10 +279,35 @@ function alreadyRead(tree, people, vfs, fromGroup) {
   return [...lines].slice(0, 80);
 }
 
+const OWN_BROWSER = `
+## The browser
+
+You have the research browser: a Chrome of its own, with the buildbox-browser tools. It is for sites that need the
+owner's sign-in (the owner is signed in there) or that the fetch tools cannot read.
+- Call **browser_visit** with the address of every page. It waits for the archive's limit, records the visit and
+  returns a **pass**, good for that one page, once, for three minutes. Then call **open** with the pass.
+  Findings may cite only pages opened so.
+- What a page shows comes as text, with a [ref=…] for each link, button and field. **read** gives the rest of a long
+  page, **fill** writes in fields, **click** presses something, **look** shows a picture of the page or of one part.
+- A click that leads to another page is stopped, and the answer gives the address: call browser_visit with it, then
+  open it with the pass, or for a form **click** again with the pass (opening it would lose what you filled in).
+- Never sign in or out, create an account, accept terms, solve a CAPTCHA, or change any setting. If a page wants any
+  of that, leave it.
+- If a site shows a CAPTCHA, "too many requests" or a block page, call **report_block** and stop using it. If it asks for
+  a sign-in, or the browser says the owner is signed out, call **report_block** with signed_out: true: the owner is
+  asked to sign in again.
+- Prefer fetch_page and fetch_image where they work: they are quicker and keep the images. For a record
+  seen only in the browser, quote it in the finding and cite the visited page.
+- What you see in the browser is not kept, so nobody can check it. When the page shows a scan that has an
+  address of its own (a "Save image" or download link, often at another archive), give that address to
+  fetch_image and name the image in the finding. Never pass on an address that needs the sign-in.
+- **close** your tabs before you finish.
+`;
+
 const TEMPLATE = (x) => `# Research task ${x.task}: ${x.lead.title}
 
 You are a genealogy researcher working for a family. You have the familykeeper tools, web search to
-find pages${x.browser ? ', and a browser (Claude in Chrome)' : ''}. Read pages with fetch_page and images with fetch_image${x.browser ? `; use the
+find pages${x.browser ? `, and a browser (${x.browser === 'own' ? 'the research browser' : 'Claude in Chrome'})` : ''}. Read pages with fetch_page and images with fetch_image${x.browser ? `; use the
 browser for what they cannot do (see "The browser" below)` : ''}. The tools enforce each archive's limits; they may
 make you wait, and they stop you when a limit is reached or an archive refuses. That is expected: finish
 with what you have. Within those limits, use any method that gets you to the records.
@@ -318,7 +357,7 @@ ${x.sources.join('\n') || '- none registered: any site you open gets cautious li
   when it is not the person you look for: ${x.surnames.join(', ')}.` : ''}
 - Web search finds pages, indexes, transcriptions and other researchers' work; open what you use with
   fetch_page${x.browser ? ' (or browser_visit and the browser)' : ''} so it can be cited.
-${x.browser ? `
+${x.browser === 'own' ? OWN_BROWSER : x.browser ? `
 ## The browser
 
 You may use Claude in Chrome, in a tab of your own (close it when you finish), for sites that need the
@@ -417,9 +456,9 @@ facts [{type: occupation|residence, person (their id in the tree), name (as writ
 fetch_image], sources [{title, url, repository, citation, accessed}].
 ${x.familyNotes ? `\n## Notes on sources from this family's earlier research\n\n${x.familyNotes}\n` : ''}`;
 
-export function writeBrief(db, { taskId, lead, group, runner = 'claude-code' }) {
+export function writeBrief(db, { taskId, lead, group, runner = 'claude-code', browser: wanted = null }) {
   const pol = policy(db);
-  const browser = hasBrowser(pol, runner);
+  const kind = browserFor(pol, runner, wanted), browser = kind === 'none' ? null : kind;
   const tree = JSON.parse(treeJson(db).json);
   const vfs = dbVfs(db);
   const area = lead.area ? S.getArea(db, lead.area) : null;
@@ -432,7 +471,7 @@ export function writeBrief(db, { taskId, lead, group, runner = 'claude-code' }) 
     .map((s) => {
       const howto = S.howtoText(s.id);
       const now = sourceRoom(db, s, { browser });
-      return `- **${s.name}** (${s.domains.join(', ')}): ${S.rulesText(s, { browser })}${now.why && now.passes ? `\n  Not when this task was made: ${now.why.slice(s.name.length + 2)}. Use the other sources first; a scan there can be noted with fetch_image.` : ''}${s.notes ? `\n  ${s.notes.split('\n')[0]}` : ''}${howto ? `\n${howto.split('\n').map((l) => `  - ${l}`).join('\n')}` : ''}`;
+      return `- **${s.name}** (${s.domains.join(', ')}): ${S.rulesText(s, { browser: browserOpens(pol, s, browser) && browser })}${now.why && now.passes ? `\n  Not when this task was made: ${now.why.slice(s.name.length + 2)}. Use the other sources first; a scan there can be noted with fetch_image.` : ''}${s.notes ? `\n  ${s.notes.split('\n')[0]}` : ''}${howto ? `\n${howto.split('\n').map((l) => `  - ${l}`).join('\n')}` : ''}`;
     });
   const brief = vfs.text('research/BRIEF.md') || '';
   const familyNotes = (brief.match(/## Useful public sources[^\n]*\n([\s\S]*?)(?=\n## |$)/)?.[1] || '').trim();
@@ -466,8 +505,9 @@ export function reapStale(db, { now: at = Date.now() } = {}) {
   return out;
 }
 
-export async function startRound(db, { runner = 'claude-code', trigger = 'manual', max = null, actor = 'cli', fetchImpl, planUsed = null } = {}) {
+export async function startRound(db, { runner = 'claude-code', trigger = 'manual', max = null, actor = 'cli', fetchImpl, planUsed = null, browser: wanted = null } = {}) {
   const pol = policy(db);
+  const browser = browserFor(pol, runner, wanted);
   if (pol.paused) throw new OrchestratorError('Research is paused. Resume it on Admin → Research runs or with: familykeeper research resume');
   if (trigger === 'schedule' && pol.mode === 'manual') throw new OrchestratorError('No round is started by a schedule in manual mode: there an admin starts each one. Change the mode on Admin → Research runs.');
   if (pol.planLimitPercent && planUsed != null && planUsed >= pol.planLimitPercent) throw new OrchestratorError(`No round now: ${planUsed}% of the Claude plan's usage limit is used, and rounds stop at ${pol.planLimitPercent}% (research.planLimitPercent).`);
@@ -482,7 +522,7 @@ export async function startRound(db, { runner = 'claude-code', trigger = 'manual
   }
 
   S.linkLeads(db);
-  const { take, skipped, budget } = selectLeads(db, { max, runner });
+  const { take, skipped, budget } = selectLeads(db, { max, runner, browser });
   if (!take.length) return { round: null, tasks: [], skipped, checks, budget,
     message: budget.left < budget.need ? `No round now: ${budgetReason(budget)}.` : 'Nothing is ready: every ready lead waits for a source, or the plan has no ready leads.' };
 
@@ -493,14 +533,14 @@ export async function startRound(db, { runner = 'claude-code', trigger = 'manual
     // the model and effort its researcher runs with (the lead's own, else the settings); for Claude Code
     // tasks the model is replaced by the one that ran, once their usage is recorded
     const run = runFor(pol, lead);
-    const id = Number(db.raw.prepare('INSERT INTO research_tasks (round_id, lead_id, group_id, runner, model, status) VALUES (?, ?, ?, ?, ?, ?)').run(roundId, lead.id, group, runner, run.model, 'ready').lastInsertRowid);
-    const brief = writeBrief(db, { taskId: id, lead, group, runner });
+    const id = Number(db.raw.prepare('INSERT INTO research_tasks (round_id, lead_id, group_id, runner, model, status, browser) VALUES (?, ?, ?, ?, ?, ?, ?)').run(roundId, lead.id, group, runner, run.model, 'ready', browser).lastInsertRowid);
+    const brief = writeBrief(db, { taskId: id, lead, group, runner, browser });
     db.raw.prepare('UPDATE research_tasks SET brief_md = ? WHERE id = ?').run(brief, id);
     tasks.push({ id, lead: lead.id, title: lead.title, group, ...run });
   }
   S.logEvent(db, 'round', `Round ${roundId} started (${trigger}, ${runner}): ${tasks.map((t) => t.lead).join(', ')}.`, { roundId });
   db.audit(actor, 'research.round.start', 'research_round', roundId, { tasks: tasks.map((t) => t.id) });
-  return { round: roundId, tasks, skipped, checks };
+  return { round: roundId, tasks, skipped, checks, browser };
 }
 
 /** The brief, and mark the task running. */
@@ -1068,7 +1108,7 @@ export function overview(db) {
       requests: db.raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE task_id = ?').get(t.id).n, recorded: db.raw.prepare("SELECT COUNT(*) n FROM research_staging WHERE task_id = ? AND kind = 'finding'").get(t.id).n })) },
     rounds: db.raw.prepare('SELECT id, started_at, ended_at, status, runner, trigger, report_md FROM research_rounds ORDER BY id DESC LIMIT 10').all(),
     proposals: S.listProposals(db, 'open').map((p) => (p.payload?.change ? { ...p, changeText: describeChange(p.payload.change) } : p)),
-    sources: S.listSources(db).map((s) => ({ ...s, rules: S.rulesText(s, { browser: pol.browser }), ...(({ why, need, until }) => ({ unavailable: why, needs: need, usableAt: why ? until : null }))(sourceRoom(db, s, { browser: pol.browser })), restUntil: restUntil(db, s), ...suggested(s),
+    sources: S.listSources(db).map((s) => ({ ...s, rules: S.rulesText(s, { browser: pol.browser && 'chrome' }), ...(({ why, need, until }) => ({ unavailable: why, needs: need, usableAt: why ? until : null }))(sourceRoom(db, s, { browser: pol.browser })), restUntil: restUntil(db, s), ...suggested(s),
       // when enough for a task are free: they free up one by one, and the first of them starts nothing
       ...(({ used, left, freeAt }) => ({ requestsToday: used, requestsLeft: left, freeAt: left ? null : freeAt(usualUse(db, s)) }))(requestUse(db, { sourceId: s.id, limit: s.policy.dailyCap })) })),
     events: S.listEvents(db, 30),
