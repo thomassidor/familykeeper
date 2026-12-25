@@ -40,6 +40,8 @@ test('an answer can have photos, which the next researcher sees; an older questi
   const { db, file } = base('questions-site');
   const add = (payload) => S.addProposal(db, { kind: 'question', title: payload.question, payload: { lead: 'diary', ...payload } });
   const has = add({ question: 'Do you have the diary?', only: 'has', steps: ['Look.'] }), old = add({ question: 'Can you open the record of the marriage?', where: 'film 12, page 9', why: 'It names his father.' });
+  S.upsertSource(db, { id: 'members', name: 'Members only', domains: ['members.example'], state: 'blocked', access: 'owner' });
+  const member = add({ question: 'Can you sign in to Members only again?', only: 'pays', steps: ['Sign in.'], signIn: 'members' });
   const { createAuth } = await import('../server/auth.mjs');
   const auth = createAuth(db);
   const admin = (await auth.addUser({ name: 'Owner', role: 'admin' })).code, guest = (await auth.addUser({ name: 'Cousin', role: 'viewer' })).code;
@@ -61,6 +63,7 @@ test('an answer can have photos, which the next researcher sees; an older questi
   assert.deepEqual([await see(Cookie), await see(other)], [200, 404]);
   const [s2, made] = await call(`/api/admin/research/proposals/${old}/research`, 'POST', '{}');
   assert.equal(s2, 200, JSON.stringify(made));
+  assert.equal((await call('/api/admin/research/sources/members', 'PUT', '{"state":"ok"}'))[0], 200);
   await srv.stop();
 
   const after = openDb(file);
@@ -68,6 +71,7 @@ test('an answer can have photos, which the next researcher sees; an older questi
   assert.deepEqual([lead.state, lead.where, lead.people], ['ready', 'film 12, page 9', ['I2']]);
   assert.match(lead.why, /names his father/);
   assert.equal(S.getProposal(after, old).state, 'rejected');
+  assert.equal(S.getProposal(after, member).state, 'approved', 'an archive opened by hand: the owner has signed in');
   assert.match(O.writeBrief(after, { taskId: 1, lead: S.getLead(after, 'diary'), group: 'g' }), new RegExp(`Do you have the diary\\?" Answer[^\\n]*1 photo\\(s\\)[^\\n]*question_id ${has}`));
   const r = await callTool(after, 'get_answer', { question_id: has });
   assert.equal(r.image?.mimeType, 'image/jpeg', r.text);

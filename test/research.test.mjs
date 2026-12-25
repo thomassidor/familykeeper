@@ -366,6 +366,18 @@ test('with the browser on, researchers claim each page: limits hold, sign-in sou
   const f = await callTool(db, 'record_finding', { task_id: id, person_id: 'I2', title: 'Seen in the browser', kind: 'fact', confidence: 'probable', sources: [{ title: 'Record 7', url: 'https://owner.example/record/7' }] });
   assert.doesNotMatch(f.text, /WARNING/, 'a visited page can be cited');
 
+  // signed out: it waits for the owner, who is asked once, and the answer opens it again
+  const out = { task_id: id, url: 'https://owner.example/login', what: 'a sign-in page', signed_out: true };
+  assert.match((await callTool(db, 'report_block', out)).text, /waits until the owner has signed in again/);
+  const asked = S.signInQuestion(db, 'owner-site');
+  await callTool(db, 'report_block', out);
+  assert.equal(db.raw.prepare("SELECT COUNT(*) n FROM proposals WHERE json_extract(payload, '$.signIn') = 'owner-site'").get().n, 1, 'asked once');
+  assert.match((await callTool(db, 'browser_visit', { task_id: id, url: 'https://owner.example/record/9' })).text, /signed out in the browser/);
+  assert.match(O.sourceRoom(db, S.getSource(db, 'owner-site'), { browser: true }).why, /signed out/);
+  O.decide(db, asked, true, { by: 'owner', note: 'Done' });
+  assert.equal(S.getSource(db, 'owner-site').state, 'ok');
+  assert.equal(O.sourceRoom(db, S.getSource(db, 'owner-site'), { browser: true }).why, null);
+
   const blocked = await callTool(db, 'report_block', { task_id: id, url: 'https://owner.example/record/9', what: 'a CAPTCHA' });
   assert.ok(!blocked.stop);
   assert.equal(S.getSource(db, 'owner-site').state, 'blocked');

@@ -212,6 +212,7 @@ requests per task and a day, how many tasks at once, and the pause after a round
 how many requests are free, when the used ones come back (24 hours after each), and which archives rest until when.
 
 - **An archive that refuses is left alone.** One refusal (403) is about that page. A second within an hour blocks the archive for six hours. When it refuses again within a day of that, the break is twice as long, up to three days.
+- **An archive you are signed in to may sign you out.** The first researcher to see it says so, and nobody spends a task on that archive until you have signed in again: one question on **Research → To review** asks for it, and answering it opens the archive.
 - **Some archives serve made-up data** after too many searches. A pack can say how to tell, and such an answer blocks the archive too, when a researcher gets it. An empty page does not, and neither does the check after a round. It is
   used again only after a *test query*, a search with a known answer, shows what it should. Its entry under Sources suggests searches that gave a sure
   finding there before; choose one, or write your own under **Change**. When the test fails, the archive rests another day.

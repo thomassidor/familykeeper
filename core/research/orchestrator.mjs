@@ -85,6 +85,7 @@ export function sourceRoom(db, s, { browser = false } = {}) {
   const need = usualUse(db, s), base = { need, left: day.left, used: day.used, freeAt: day.freeAt };
   const no = (why, until = null, passes = true) => ({ ...base, why: `${s.name}: ${why}`, until, passes });
   if (s.access === 'forbidden' || (s.access !== 'open' && !browser)) return no(s.access === 'owner' ? 'only the owner can search it' : s.access === 'login' ? 'needs a login' : 'off limits', null, false);
+  if (s.state === 'blocked' && S.signInQuestion(db, s.id)) return no('signed out; it waits until the owner has signed in again');
   if (s.state === 'blocked' && (!s.blocked_until || Date.parse(s.blocked_until) > Date.now() || s.canary)) return no(`blocked${s.blocked_until ? ` until ${s.blocked_until.slice(0, 10)}` : ''}${s.canary && !s.canary.url ? ' (needs a test query)' : ''}`, s.blocked_until && Date.parse(s.blocked_until) > Date.now() ? s.blocked_until : null);
   const rest = restUntil(db, s);
   if (rest) return no(`resting until ${rest.slice(11, 16)} UTC`, rest);
@@ -320,8 +321,10 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
   past the archive's limit.
   Clicking through a site's search counts too: claim each page it leads to.
 - Never sign in or out, type a password, create an account, accept terms, solve a CAPTCHA, or change any
-  setting. If a page wants any of that, leave it, and use ask_owner if it matters.
+  setting. If a page wants any of that, leave it.
 - If a site shows a CAPTCHA, "too many requests" or a block page, call **report_block** and stop using it.
+- If a site the owner is signed in to asks for a sign-in, call **report_block** with signed_out: true: the owner
+  is asked to sign in again, and no round spends a task on it until then.
 - Prefer fetch_page and fetch_image where they work: they are quicker and keep the images. For a record
   seen only in the browser, quote it in the finding and cite the visited page.
 - What you see in the browser is not kept, so nobody can check it. When the page shows a scan that has an
@@ -461,7 +464,7 @@ export async function startRound(db, { runner = 'claude-code', trigger = 'manual
   // test queries for blocked sources whose block has run out
   const checks = [];
   for (const s of S.listSources(db)) {
-    if (s.state === 'blocked' && s.canary?.url && !(Date.parse(s.blocked_until) > Date.now())) checks.push({ source: s.id, ...(await runCanary(db, s, { fetchImpl })) });
+    if (s.state === 'blocked' && !S.signInQuestion(db, s.id) && s.canary?.url && !(Date.parse(s.blocked_until) > Date.now())) checks.push({ source: s.id, ...(await runCanary(db, s, { fetchImpl })) });
   }
 
   const { take, skipped, budget } = selectLeads(db, { max, runner });
@@ -768,6 +771,8 @@ export function decide(db, proposalId, approve, { by = 'admin', note = null, cha
   if (['tree-fix', 'new-lead'].includes(p.kind)) settleNotes(db, { by });
   // a question that stood for a lead of the owner's: answered, the research goes on with it; if they cannot help, it rests
   if (p.kind === 'question' && p.payload?.forLead && S.getLead(db, p.payload.lead)?.state === 'needs-human') S.setLeadState(db, p.payload.lead, approve ? 'ready' : 'blocked', { note: approve ? 'the owner answered' : 'the family cannot help with it' });
+  // signed in again: the archive is open to the research
+  if (p.kind === 'question' && p.payload?.signIn && approve && S.getSource(db, p.payload.signIn)?.state === 'blocked') S.setSourceState(db, p.payload.signIn, 'ok', { note: 'the owner signed in again' });
   const hint = effect || hintFor(p, approve, apply);
   return { ...S.getProposal(db, proposalId), ...(hint ? { hint } : {}) };
 }

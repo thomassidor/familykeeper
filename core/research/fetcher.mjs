@@ -17,7 +17,7 @@
 import dns from 'node:dns';
 import net from 'node:net';
 import sharp from 'sharp';
-import { sourceForHost, upsertSource, setSourceState, addProposal, setProposalPayload, logEvent, DEFAULT_POLICY, KNOWN_SOURCES } from './store.mjs';
+import { sourceForHost, signInQuestion, upsertSource, setSourceState, addProposal, setProposalPayload, logEvent, DEFAULT_POLICY, KNOWN_SOURCES } from './store.mjs';
 import { fold } from '../text.mjs';
 import { policy } from './policy.mjs';
 import { mediaStore } from '../media-store.mjs';
@@ -107,6 +107,7 @@ function resolveSource(db, url, taskId, { browser = false } = {}) {
         : `${s.name} needs a login, and research never logs in. If it matters, leave an open question that names it and what to look up.`);
   }
   if (s.state === 'blocked') {
+    if (signInQuestion(db, s.id)) throw new ToolError(`${s.name} is signed out in the browser. The owner is asked to sign in again; use other sources, or finish and list what is left in open_questions.`);
     const until = s.blocked_until ? Date.parse(s.blocked_until) : Infinity;
     if (until > Date.now()) throw new ToolError(`${s.name} is blocked${s.blocked_until ? ` until ${s.blocked_until.slice(0, 16).replace('T', ' ')} UTC` : ''} after it refused requests. Use other sources, or finish.`);
     if (s.canary) throw new ToolError(`${s.name} was blocked and needs its test query before it is used again; the orchestrator runs it at the start of a round.`);
@@ -504,6 +505,26 @@ export function reportRefusal(db, { taskId, url, what }) {
   if (!source) throw new ToolError(`${u.hostname} is not a registered source; nothing to block. Stop using it.`);
   const b = blockSource(db, source, `seen in the browser: ${String(what || 'a refusal').slice(0, 150)}`, { taskId });
   return { source, until: b.until };
+}
+
+/**
+ * The researcher saw that a site which needs the owner's sign-in is signed out. It is left alone, without an end, and the
+ * owner gets one question about it; "done" there opens it again (orchestrator.mjs decide). Returns { source, asked }.
+ */
+export function reportSignedOut(db, { taskId, url }) {
+  const u = webAddress(url), source = sourceForHost(db, u.hostname);
+  if (!source) throw new ToolError(`${u.hostname} is not a registered source. Stop using it.`);
+  const waiting = signInQuestion(db, source.id);
+  if (waiting) return { source, asked: waiting };
+  const task = taskInfo(db, taskId), site = source.url || u.origin;
+  setSourceState(db, source.id, 'blocked', { note: 'signed out in the browser' });
+  logEvent(db, 'source-signed-out', `${source.name} is signed out in the browser; it waits until the owner has signed in.`, { taskId });
+  const asked = addProposal(db, { kind: 'question', title: `Can you sign in to ${source.name} again?`, fromTask: taskId, payload: {
+    question: `Can you sign in to ${source.name} again? The research reads it in your Chrome, and it is signed out there.`, only: 'pays',
+    why: 'What needs this site waits until then.',
+    steps: [`Open Chrome on the computer the research runs on, and go to ${site}`, 'Sign in as you usually do. You can close the page afterwards.', 'Answer here that you have signed in.'],
+    signIn: source.id, ...(task ? { lead: task.lead_id, group: task.group_id } : {}) } });
+  return { source, asked };
 }
 
 // ---------- image addresses ----------

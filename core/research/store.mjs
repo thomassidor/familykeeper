@@ -85,6 +85,9 @@ export function setSourceState(db, id, state, { blockedUntil = null, note = null
   if (note) R(db).prepare('INSERT INTO source_checks (source_id, at, ok, detail) VALUES (?, ?, ?, ?)').run(id, now(), state === 'ok' ? 1 : 0, note);
 }
 
+/** The open question that asks the owner to sign in to a source again (it is signed out in the researchers' browser), or null. */
+export const signInQuestion = (db, sourceId) => R(db).prepare("SELECT id FROM proposals WHERE kind = 'question' AND state = 'open' AND json_extract(payload, '$.signIn') = ? ORDER BY id LIMIT 1").get(sourceId)?.id ?? null;
+
 // ---------- plan ----------
 
 const rowToArea = (r) => r && ({ ...P(r.data, {}), id: r.id, line: r.line, kind: r.kind, title: r.title, question: r.question, status: r.status, summary: r.summary });

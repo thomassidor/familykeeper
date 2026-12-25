@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28.7 (2026-12-25)
+
+- **An archive that has signed you out waits for you.** When a researcher finds that a site you are signed in to in Chrome asks for a sign-in, *To review* has one question about it, with what to do. Until you answer it, rounds take what needs other archives instead of starting tasks that cannot get anywhere.
+
 ## 0.28.6 (2026-12-25)
 
 - **A round no longer starts a task whose archive is used up for the day because of a name.** When the research a lead came from had an archive's name in its own, the lead was taken to need that archive too.
