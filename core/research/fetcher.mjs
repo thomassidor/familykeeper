@@ -18,7 +18,7 @@ import dns from 'node:dns';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import net from 'node:net';
 import sharp from 'sharp';
-import { sourceForHost, signInQuestion, upsertSource, setSourceState, addProposal, setProposalPayload, logEvent, DEFAULT_POLICY, KNOWN_SOURCES } from './store.mjs';
+import { siteHost, sourceForHost, signInQuestion, upsertSource, setSourceState, addProposal, setProposalPayload, logEvent, DEFAULT_POLICY, KNOWN_SOURCES } from './store.mjs';
 import { fold } from '../text.mjs';
 import fs from 'node:fs';
 import { policy, browserOpens } from './policy.mjs';
@@ -120,7 +120,7 @@ async function checkHost(pol, url) {
 
 /** The registered source for a URL; an unknown site is added with cautious limits. browser: the page is opened in the researcher's browser ('chrome' or 'own'). */
 function resolveSource(db, url, taskId, { browser = null } = {}) {
-  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  const host = siteHost(url.hostname);
   let s = sourceForHost(db, host);
   if (!s) {
     s = upsertSource(db, { id: host.replace(/[^a-z0-9]+/g, '-'), name: host, url: `${url.protocol}//${url.host}/`, domains: [host], state: 'new', policy: DEFAULT_POLICY,
