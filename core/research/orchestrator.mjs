@@ -86,7 +86,7 @@ export function usualUse(db, s) {
 export function sourceRoom(db, s, { browser = false } = {}) {
   const day = requestUse(db, { sourceId: s.id, limit: s.policy.dailyCap });
   const need = usualUse(db, s), base = { need, left: day.left, used: day.used, freeAt: day.freeAt };
-  const no = (why, until = null, passes = true) => ({ ...base, why: `${s.name}: ${why}`, until, passes, shut: s.state === 'blocked' });
+  const no = (why, until = null, passes = true) => ({ ...base, why: `${s.name}: ${why}`, until, passes, shut: s.state === 'blocked' || day.left < need });
   if (s.access === 'forbidden' || (s.access !== 'open' && !browser)) return no(s.access === 'owner' ? 'only the owner can search it' : s.access === 'login' ? 'needs a login' : 'off limits', null, false);
   if (s.state === 'blocked' && S.signInQuestion(db, s.id)) return no('signed out; it waits until the owner has signed in again');
   if (s.state === 'blocked' && (!s.blocked_until || Date.parse(s.blocked_until) > Date.now() || s.canary)) return no(`blocked${s.blocked_until ? ` until ${s.blocked_until.slice(0, 10)}` : ''}${s.canary && !s.canary.url ? ' (needs a test query)' : ''}`, s.blocked_until && Date.parse(s.blocked_until) > Date.now() ? s.blocked_until : null);
@@ -133,7 +133,8 @@ const UNKNOWN = 0.5;     // a lead that names no archive may need one that is sh
  * research does not stand still when one is used up:
  * - a lead waits while none of its archives can be used, or has fewer requests left than a task usually needs
  *   (what the round's other tasks will need counts as used);
- * - a lead waits while the archive its title names first is blocked or signed out, whatever else it names;
+ * - a lead waits while the archive its title names first is blocked, signed out or used up for the day, whatever else it
+ *   names (one that only rests is back within the hour or so);
  * - a lead gives way to leads of the next priority when some of its archives cannot be used now, when one that rests
  *   after a round is in this round already, or when all of them have half of their day used.
  * A lead of priority 1 never gives way.

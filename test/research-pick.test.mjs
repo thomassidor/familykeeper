@@ -65,6 +65,12 @@ test('a lead waits while the archive its title is about is blocked, though anoth
   S.setSourceState(db, 'north', 'blocked', { blockedUntil: new Date(Date.now() + 36e5).toISOString() });
   assert.deepEqual(taken(db), ['other']);
   assert.match(why(db, 'about').reason, /^north archive: blocked until/);
+  S.setSourceState(db, 'north', 'ok');
+  assert.equal(taken(db, 1)[0], 'about');
+  ask(db, 'north', 300);
+  assert.deepEqual(taken(db), ['other']);
+  assert.match(why(db, 'about').reason, /^north archive: its 300 requests a day are used up/);
+  assert.deepEqual(['Her death (North arch…', 'Her death (North…', 'Her death (North arch'].map((t) => S.firstNamed(db, t)), ['north', null, null], 'a title cut within the name');
   db.close();
 });
 

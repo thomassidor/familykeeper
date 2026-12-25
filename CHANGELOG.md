@@ -3,6 +3,7 @@
 ## 0.30.3 (2026-12-25)
 
 - **Researchers are told when the site's own machine has no browser.** Pages that build themselves with JavaScript, such as Geneteka's results, cannot be rendered there. The instructions still recommended it, which cost requests; now they say to open such a page in Claude in Chrome.
+- **A lead also waits when the archive it is about has used up its day**, not only when that archive is blocked or signed out. A round took such a lead for the sake of a lesser site it mentioned, and could not answer it.
 
 ## 0.30.2 (2026-12-25)
 

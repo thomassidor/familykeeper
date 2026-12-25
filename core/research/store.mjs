@@ -219,8 +219,13 @@ function mentions(db, text) {
 }
 /** The registered sources a text names, by name, address or a word of their own (the name in the address counts as a whole word): ids. */
 export const sourcesNamed = (db, text) => mentions(db, text).map((x) => x.id);
-/** The source a text names first, which is what a lead with that title is about; null when it names none. */
-export const firstNamed = (db, text) => mentions(db, text).sort((a, b) => a.at - b.at)[0]?.id || null;
+/** The source a lead's title names first, which is what the lead is about; null when it names none. A title cut short may end within the name. */
+export function firstNamed(db, title) {
+  const first = mentions(db, title).sort((a, b) => a.at - b.at)[0]?.id;
+  if (first || !/…\s*$/.test(title)) return first || null;
+  const t = String(title).toLowerCase().replace(/[\s…]+$/, '');
+  return listSources(db).find((s) => { const w = s.name.toLowerCase(); for (let n = w.length - 1; n >= 8; n--) if (t.endsWith(w.slice(0, n))) return true; return false; })?.id || null;
+}
 
 function linkLeadSources(db, leadId, text) {
   R(db).prepare('DELETE FROM lead_sources WHERE lead_id = ?').run(leadId);
