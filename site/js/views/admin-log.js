@@ -1,6 +1,6 @@
 // Admin → Change log: every change, who made it and what it was, newest first. Filter by person who
 // made it, by kind of change, or by a person in the tree (#/admin/log?person=<id>). Data: /api/admin/log
-import { html, dayAndTime, t, tn, th } from '../util.js';
+import { html, dayAndTime, t, tn, th, cap } from '../util.js';
 import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 import { api, isAdmin, isLive, may, roleName } from '../api.js';
@@ -48,6 +48,7 @@ export function describe(r) {
     const who = p ? html`<a href="#/person/${encodeURIComponent(p.id)}">${D.displayName(p)}</a>` : html`${d.name || r.entity_id}${r.action === 'person.delete' ? '' : html` <span class="muted small">${t('(not in the tree now)')}</span>`}`;
     return html`${who} ${c.what}${c.changes}${c.why}`;
   }
+  if (r.action === 'family.update') { const c = personChange(r); return html`${cap(c.what)}${c.changes}${c.why}`; }
   const what = ACTIONS[r.action] ? t(ACTIONS[r.action]) : r.action;
   if (r.action === 'auth.signin' || r.action === 'auth.setup') return html`${what}`;
   if (r.entity === 'user') {

@@ -49,8 +49,13 @@ function factRow(type, x) {
 /**
  * The rows, oldest first: { type, date, place, value, own (theirs, not a partner's or child's), partner | child (a person),
  * notes, sources, found: findings that show it, says: [{ date, found }] what other findings have instead,
+ * entry: what the tree itself has, when the row is one entry of it: { type, date, place, value, family? } (server/people.mjs),
  * fromResearch: only the research has it, recordPlace, fact: the job or home }.
  */
+/** What the tree itself has for an event, as it was written: birth and death are details of the person, and give null. */
+export const entryOf = (ev, family) => (['birth', 'death'].includes(ev.type) && !family ? null
+  : { type: ev.type || '', date: ev.date?.raw || '', place: ev.placeLabel || ev.place || '', value: ev.written?.value ?? ev.value ?? '', ...(family ? { family } : {}) });
+
 export function lifeRows(p) {
   const rows = [], seen = new Set();
   const facts = { occupation: arr(p.occupations), residence: arr(p.residences) };
@@ -70,7 +75,8 @@ export function lifeRows(p) {
     if (seen.has(sig)) continue;   // the GEDCOM sometimes repeats events
     seen.add(sig);
     const home = factRows.get(facts[ev.type] ? factOf(ev, facts[ev.type]) : null);
-    if (!home) { add(ev, { own: true }); continue; }
+    if (!home) { add(ev, { own: true, entry: entryOf(ev) }); continue; }
+    home.entry = home.entry === undefined ? entryOf(ev) : null;   // several entries make one job or home: the form has them
     if (ev.note) home.notes.push(ev.note);
     if (ev.type === 'residence' && String(ev.value || '').trim()) home.notes.push(ev.value);
     home.sources = [...home.sources, ...arr(ev.sources)];
@@ -79,7 +85,7 @@ export function lifeRows(p) {
 
   for (const f of D.spouseFamilies(p)) {
     const partner = D.spouseIn(f, p);
-    for (const ev of arr(f.events)) add(ev, { partner });
+    for (const ev of arr(f.events)) add(ev, { partner, entry: entryOf(ev, f.id) });
     for (const c of D.childrenOf(f)) {
       const born = D.birthEvent(c);
       if (!D.isPrivate(c) && born?.date?.year) add({ type: 'birth', date: born.date, place: born.place, placeLabel: born.placeLabel }, { child: c });

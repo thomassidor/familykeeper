@@ -6,7 +6,9 @@
 //   bindTreeChecks(box, items, gone)   their buttons; gone(): after one is marked as right
 import { html, t } from '../util.js';
 import { N_ } from '../i18n.js';
-import { api } from '../api.js';
+import { api, canEdit } from '../api.js';
+import * as D from '../data.js';
+import { entryOf } from '../life-rows.js';
 import { EVENT_LABEL } from './person.js';
 
 const ORDER = ['dates', 'after-death', 'parent-age', 'old', 'alone', 'no-dates'];
@@ -46,9 +48,17 @@ export function treeChecksHtml(items) {
       <p class="muted small">${t(HELP[k])}</p>
       <ul class="td-list">${list.slice(0, shown.get(k) || SHOW).map((x) => html`<li data-key="${x.key}">
         <span><a href="#/person/${encodeURIComponent(x.person)}">${x.name}</a>: ${says(x)}</span>
-        <button type="button" class="btn btn-small btn-quiet" data-ok>${t('It is right')}</button></li>`)}</ul>
+        ${canEdit() ? html`<button type="button" class="btn btn-small td-fix" data-fix>${t('Correct it')}</button>` : ''}<button type="button" class="btn btn-small btn-quiet" data-ok>${t('It is right')}</button></li>`)}</ul>
       ${list.length > (shown.get(k) || SHOW) ? html`<p><button type="button" class="btn btn-small" data-more="${k}">${t('Show all {n}', { n: list.length })}</button></p>` : ''}
     </details>`)}` : html`<p>${t('Nothing to check in the tree.')} 🎉</p>`;
+}
+
+/** The entry of the life events a check is about: { q, label }, or null when it is about the person's own details, or nobody can tell. */
+export function entryIn(x, person, family) {
+  const year = x.vars?.year, own = (e) => e?.date?.year === year && !['birth', 'death'].includes(e.type);
+  if (year == null) return null;
+  const found = (x.family ? (family?.events || []).filter((e) => e?.type === 'marriage' && own(e)) : (person?.events || []).filter(own));
+  return found.length === 1 ? { q: entryOf(found[0], x.family), label: [EVENT_LABEL[found[0].type] ? t(EVENT_LABEL[found[0].type]) : what(x.vars.what), year].join(', ') } : null;
 }
 
 export function bindTreeChecks(box, items, gone) {
@@ -59,6 +69,12 @@ export function bindTreeChecks(box, items, gone) {
     box.querySelectorAll('details[data-kind]').forEach((d) => { d.open = open.includes(d.dataset.kind); });
   };
   box.addEventListener('click', async (e) => {
+    const fix = e.target.closest('[data-fix]');
+    if (fix) {
+      const y = list.find((z) => z.key === fix.closest('li').dataset.key), p = D.person(y.person), at = entryIn(y, p, D.treeDoc().families[y.family]), m = await import('./person-edit.js');
+      if (at) m.openEntry(p, at.q, `${y.name}: ${at.label}`, fix); else m.openEditPerson(p, fix);
+      return;
+    }
     const more = e.target.closest('[data-more]'), ok = e.target.closest('[data-ok]');
     if (more) { shown.set(more.dataset.more, Infinity); draw(); }
     if (!ok) return;
