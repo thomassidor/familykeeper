@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.3 (2026-12-25)
+
+- **Corrections can say "before 1901" or "after 1899".** The researchers' instructions named only exact and rough dates, so a death known only from a widower's new marriage was never suggested.
+- "Before" and "after" are compared as what they say: a death in 1888 no longer contradicts one before 1901.
+- The hint for a date in the edit forms names "before 1900" too.
+
 ## 0.31.2 (2026-12-25)
 
 - **A divorce or engagement without a date can be taken away.** The edit form showed only an empty date field, as if there were none. It now has a tick to clear.

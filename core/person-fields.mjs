@@ -34,7 +34,7 @@ export function parseDate(input, { now = new Date() } = {}) {
     mo = MONTH_NAMES[m[2].toLowerCase()];
     if (!mo) throw new Error(`"${input}": "${m[2]}" is not a month`);
     [d, y] = [m[1] ? +m[1] : null, +m[3]];
-  } else throw new Error(`"${input}" is not a date this form can read: write 1901-03-02, 2 March 1901, 1901 or about 1900`);
+  } else throw new Error(`"${input}" is not a date this form can read: write 1901-03-02, 2 March 1901, 1901, about 1900 or before 1900`);
   if (y < 1000 || y > now.getFullYear() + 1) throw new Error(`"${input}": the year ${y} is out of range`);
   if (mo != null && (mo < 1 || mo > 12)) throw new Error(`"${input}": there is no month ${mo}`);
   if (d != null) {

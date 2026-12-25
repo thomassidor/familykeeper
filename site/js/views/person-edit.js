@@ -7,7 +7,7 @@ import { api, isLive, isAdmin, whoAmI, canEdit, mayRemoveFile } from '../api.js'
 import { reloadTree } from '../app.js';
 
 // the server reads English and Danish month names and words (core/person-fields.mjs parseDate)
-const DATE_HINT = N_('For example 1901-03-02, 2 March 1901, 1901 or about 1900');
+const DATE_HINT = N_('For example 1901-03-02, 2 March 1901, 1901, about 1900 or before 1900');
 
 // how a child belongs to a family (person.parentKinds)
 const KINDS = [['birth', N_('By birth')], ['adopted', N_('Adopted')], ['step', N_('Step')], ['foster', N_('Foster')]];
