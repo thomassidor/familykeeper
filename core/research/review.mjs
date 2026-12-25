@@ -492,7 +492,13 @@ export function sharesName(person, text) {
  * for the tree (a baptism entry that gives the birth date backs a birth date); name: a given name or surname
  * of the person (accents and case aside) must be in the name read, or, for a fact or a relative whose
  * finding does not say whose entry it is, in the name of somebody the entry names; place: the places must share a word.
+ * An entry about another event than the finding (a wedding that gives the groom's birth date): otherEvent. The day and place
+ * of that event are not the finding's, so only the other dates it gives for the finding's event count.
  */
+const EVENT_WORDS = [['birth', /\b(birth|born|baptism|baptized|baptised|christening|fødsel|født|dåb|døbt)/i], ['marriage', /\b(marriage|married|wedding|banns|betrothal|vielse|viet|viede|ægteskab|bryllup)/i], ['death', /\b(death|died|deceased|burial|buried|funeral|død|dødsfald|begravelse|begravet)/i]];
+/** The kind of event a record's words say: birth (or baptism), marriage or death (or burial); null when they say none of them, or several. */
+const eventOf = (s) => { const own = EVENT_WORDS.filter(([, re]) => re.test(String(s || ''))); return own.length === 1 ? own[0][0] : null; };
+
 export function compareReading(finding, person, reading) {
   if (reading?.picture && !reading.found) return { agree: false, differs: [], unreadable: false, picture: true, compared: [] };
   if (!reading?.found) return { agree: false, differs: ['not found on the image'], unreadable: true, compared: [] };
@@ -502,7 +508,9 @@ export function compareReading(finding, person, reading) {
   // is one of the finding's
   const rel = finding.kind === 'relative' ? finding.relative || {} : {};
   const dates = (list) => list.filter(Boolean).map((d) => ({ y: yearOf(d), iso: isoOf(d) })).filter((d) => d.y);
-  const fd = dates([finding.date, rel.birth, rel.death, finding.change?.fields?.birthDate, finding.change?.fields?.deathDate]), rd = dates([reading.date, ...(reading.otherDates || [])]);
+  const fd = dates([finding.date, rel.birth, rel.death, finding.change?.fields?.birthDate, finding.change?.fields?.deathDate]), others = (reading.otherDates || []).filter(Boolean);
+  const event = finding.kind === 'event' ? eventOf(finding.eventType) : null, read = event && eventOf(reading.event), otherEvent = Boolean(read && read !== event);
+  const rd = dates(otherEvent ? others.filter((d) => [null, event].includes(eventOf(d.what))) : [reading.date, ...others]);
   if (fd.length && rd.length) {
     compared.push('date');
     if (!fd.some((a) => rd.some((b) => a.y === b.y))) differs.push(`the year (${rd[0].y} on the image, ${fd[0].y} in the finding)`);
@@ -515,13 +523,13 @@ export function compareReading(finding, person, reading) {
   const shares = reading.name ? sharesName(person, [reading.name, ...named].filter(Boolean).join(' ')) : null;
   if (shares != null) compared.push('name');
   if (shares === false) differs.push(`the name ("${reading.name}" on the image)`);
-  const readPlace = [reading.place, reading.residence].filter(Boolean).join(' ');
+  const readPlace = otherEvent ? '' : [reading.place, reading.residence].filter(Boolean).join(' ');
   if (finding.place && readPlace) {
     const a = new Set(fold(finding.place).split(' ').filter((w) => w.length >= 4)), b = fold(readPlace).split(' ').filter((w) => w.length >= 4);
     if (a.size && b.length) compared.push('place');
     if (a.size && b.length && !b.some((w) => a.has(w) || [...a].some((x) => x.startsWith(w.slice(0, 5)) || w.startsWith(x.slice(0, 5))))) differs.push(`the place ("${reading.place || reading.residence}" on the image, "${finding.place}" in the finding)`);
   }
-  return { agree: !differs.length, differs, unreadable: false, compared };
+  return { agree: !differs.length, differs, unreadable: false, compared, ...(otherEvent ? { otherEvent, ...(rd[0] ? { readDate: rd[0].iso || rd[0].y } : {}) } : {}) };
 }
 
 /** What a second reading says, as the end of a check's title. */
@@ -536,7 +544,7 @@ const readingWords = (result) => (result.agree ? 'a second reading of its image 
 function readingToCheck(db, r, f, reading, result) {
   if (result.picture) return;   // a portrait or a view, with nothing to read: that says nothing about the finding
   const open = S.listProposals(db, 'open').find((p) => p.kind === 'check-finding' && p.payload?.finding === f.id);
-  const about = { reading, differs: result.differs, readingAgrees: result.agree, image: r.image, secondReading: r.id };
+  const about = { reading, differs: result.differs, readingAgrees: result.agree, image: r.image, secondReading: r.id, otherEvent: result.otherEvent || undefined, readDate: result.readDate || undefined };
   if (open) {
     const base = open.payload?.pageTitle || open.title;
     // a page check keeps what the page lacked and adds the reading; a check a reading opened says the new result

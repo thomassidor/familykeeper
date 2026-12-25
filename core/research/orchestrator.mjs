@@ -41,6 +41,7 @@ import { needsTestQuery, testQueries } from './test-query.mjs';
 import { peopleNamed } from './fact-person.mjs';
 import { schedulePrompt } from './schedule.mjs';
 import { sortNotes, settleNotes } from './tree-notes.mjs';
+import { followUp } from './follow-up.mjs';
 
 const now = () => new Date().toISOString();
 const today = () => now().slice(0, 10);
@@ -271,7 +272,7 @@ function relatives(tree, id) {
 function alreadyRead(tree, people, vfs, fromGroup) {
   const lines = new Set();
   for (const id of people) for (const f of tree.people[id]?.research?.findings || []) {
-    for (const s of f.sources || []) lines.add(`- ${s.title || 'source'}${s.citation ? `, ${s.citation}` : ''}${s.url ? ` <${s.url}>` : ''} (finding ${f.id}${f.rejected ? ', which the owner marked as wrong' : ''})`);
+    for (const s of f.sources || []) lines.add(`- ${s.title || 'source'}${s.citation ? `, ${s.citation}` : ''}${s.url ? ` <${s.url}>` : ''} (finding ${f.id}${f.rejected ? `, which the family marked as wrong${f.rejected.note ? `: "${String(f.rejected.note).replace(/\s+/g, ' ').slice(0, 300)}"` : ''}` : ''})`);
   }
   if (fromGroup) {
     const g = vfs.json(`research/${fromGroup}.json`);
@@ -790,7 +791,14 @@ const DRY = Symbol('dry run');
  * which details of the other's to take; core/merge-people.mjs) }.
  * Returns the proposal, with { applied: { lines, family?, spouse?, relative? } } or { hint } for a tree fix.
  */
-export function decide(db, proposalId, approve, { by = 'admin', note = null, change = null, family = null, keep = null, take = null, apply = true, dryRun = false } = {}) {
+export function decide(db, proposalId, approve, opts = {}) {
+  const r = decideOne(db, proposalId, approve, opts);
+  if (opts.dryRun || isAgentActor(opts.by || 'admin')) return r;
+  // what somebody wrote with a no is looked into (follow-up.mjs)
+  const lead = followUp(db, r, approve, { by: opts.by || 'admin', note: opts.note });
+  return lead ? { ...r, followUp: lead } : r;
+}
+function decideOne(db, proposalId, approve, { by = 'admin', note = null, change = null, family = null, keep = null, take = null, apply = true, dryRun = false } = {}) {
   if (!dryRun) refreshOpinions(db, { id: proposalId });   // the opinion a decision is compared with is the one of that moment
   const p = S.getProposal(db, proposalId);
   if (!p) throw new OrchestratorError(`There is no proposal ${proposalId}.`);

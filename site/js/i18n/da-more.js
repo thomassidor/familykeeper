@@ -753,6 +753,12 @@ export default {
 
   // finding.js
   'No, it is wrong': 'Nej, det er forkert',
+  'What is wrong?': 'Hvad er forkert?',
+  'Write what the record says, word for word if you can read it, or what you know yourself. A researcher looks into it in a later round. You can also leave it empty.': 'Skriv, hvad der står i kilden, gerne ord for ord, hvis du kan læse det, eller hvad du selv ved. En researcher ser på det i en senere runde. Du kan også lade feltet stå tomt.',
+  'Save my no': 'Gem mit nej',
+  'Thank you. A researcher looks into what you wrote in a later round.': 'Tak. En researcher ser på det, du skrev, i en senere runde.',
+  'They wrote: “{text}”': 'Begrundelsen var: “{text}”',
+  'The second reading gave the day of another event in the record, so the two do not disagree.': 'Den anden læsning gav dagen for en anden begivenhed i kilden, så de to er ikke uenige.',
   'Nothing in the tree changes.': 'Intet i træet ændres.',
   'Saved. The tree is unchanged.': 'Gemt. Træet er uændret.',
   'The picture of the record': 'Billedet af kilden',
@@ -779,6 +785,7 @@ export default {
   // site-news.js, changelog.js
   'A calmer page for each person: who they were in a few lines, then family, story, photos and life events.': 'En roligere side for hver person: hvem de var i få linjer, så familie, historie, billeder og livsbegivenheder.',
   'Jobs and homes are among the life events, and each event is there once, also when a source has another date.': 'Arbejde og hjem står blandt livsbegivenhederne, og hver begivenhed står der én gang, også når en kilde har en anden dato.',
+  'When you answer that something is wrong, you can write why, or what the record really says. A researcher looks into it.': 'Når du svarer, at noget er forkert, kan du skrive hvorfor, eller hvad der faktisk står i kilden. En researcher ser på det.',
   'The photographs the research found are now among the photos.': 'De fotografier, forskningen har fundet, er nu blandt billederne.',
   'The start page shows four photos, and four others each time you open it.': 'Forsiden viser fire billeder, og fire andre hver gang du åbner den.',
   'The page of a world event has a new layout: who, what they did, and where it is known from.': 'Siden om en verdensbegivenhed er lagt om: hvem, hvad de gjorde, og hvor det vides fra.',

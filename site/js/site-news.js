@@ -4,6 +4,9 @@
 import { N_ } from './i18n.js';
 
 export const SITE_NEWS = [
+  { version: '0.34.14', date: '2026-12-25', items: [
+    { text: N_('When you answer that something is wrong, you can write why, or what the record really says. A researcher looks into it.'), can: 'review', href: '#/review' },
+  ] },
   { version: '0.34.11', date: '2026-12-25', items: [
     { text: N_('The photographs the research found are now among the photos.'), href: '#/photos' },
     { text: N_('The start page shows four photos, and four others each time you open it.'), href: '#/' },
