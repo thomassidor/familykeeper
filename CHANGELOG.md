@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.12 (2026-12-25)
+
+- **A correction that adds a partner, a parent or a child shows that those in the tree stay**: the box says what is there after a yes, with who comes marked as added. It had the name in the tree beside the new one, as if one took the place of the other.
+
 ## 0.34.11 (2026-12-25)
 
 - **The photographs the research found are among the photos**, on the Photos page under the source *Found by the research*, and wherever else photos are shown. Their page names the finding they came with, and people can be marked in them like in any other photo. Scans of records stay with their findings. When a picture is taken for the wrong kind, contributors can take it off on its page, or put it there from the finding (*Show it among the photos*). A researcher now says of each picture whether it is a photograph.
