@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.30.4 (2026-12-25)
+
+- **A new husband or wife can come with the date and place of their death.** Researchers were only told to give a birth date, so the rest had to be typed in after approving. A suggestion under To review shows both dates.
+- **Translations drop an explanation nobody needs.** A Danish word explained in the English text is no longer explained in the Danish one.
+
 ## 0.30.3 (2026-12-25)
 
 - **Researchers are told when the site's own machine has no browser.** Pages that build themselves with JavaScript, such as Geneteka's results, cannot be rendered there. The instructions still recommended it, which cost requests; now they say to open such a page in Claude in Chrome.
