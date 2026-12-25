@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.0 (2026-12-25)
+
+- **Did you know?** The start page tells one thing about the family, another one each time it is opened, and *Another one* brings the next. Some facts are counted from the tree: who lived longest, the longest marriage, the most children, twins, a parent and child born on the same day of the year, the most common first name. Only exact dates count, and people hidden from the reader are left out.
+- **The best of the research is told there in one sentence.** A finding's title is a note for researchers, so when a round finds something interesting or surprising, good or bad, the planner may write a sentence for it, with the certainty and where it comes from beside it. Only findings that are at least probable, not marked as wrong, and about people who are not living.
+- For the findings you have already, ask Claude to *go through the findings for what is worth telling*: it starts the planner with `plan_round`, `facts: true`.
+
 ## 0.33.4 (2026-12-25)
 
 - **What comparing findings makes certain is put to you, also when a lead looks into the same person.** A correction was only noted on that lead before, however certain it was. One that is only probable still waits for what the lead finds.

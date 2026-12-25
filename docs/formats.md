@@ -198,6 +198,7 @@ Research results go in the database. These files are how they are written and re
   `excerpt` on a source is a copy of the lines the page showed around the match, for a page without a scan: `lines` (a table's cells with
   ` | ` between them), `hit` (which of them match) and `kept`, a date. `noPicture` on a finding says that its picture was looked for and not
   got: `tries`, `at`, `why`, and `final` when it is not looked for again. The program sets both. They are left out of the tree's JSON.
+  `tell` is the finding in one plain sentence for *Did you know?* on the start page, written by the planner.
   A finding that differs from the tree says how in `conflictsWith`, and may carry the correction the
   record supports in `change`; it becomes a tree fix in the research queue, and approving it makes
   the change in the tree kept in the database:

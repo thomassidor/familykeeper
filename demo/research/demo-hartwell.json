@@ -57,6 +57,7 @@
         {
           "id": "demo-hartwell-2",
           "title": "Baptism of Rose Hartwell",
+          "tell": "Rose Hartwell was forgotten by everybody until her baptism was found in a church book.",
           "kind": "event",
           "eventType": "event",
           "confidence": "confirmed",
@@ -119,6 +120,7 @@
         {
           "id": "demo-hartwell-4",
           "title": "\"Miss A. Hartwell, of Clifton\" among the marchers",
+          "tell": "Alice Hartwell marched for the women's vote in London in June 1911, with the teachers of the West of England.",
           "kind": "fact",
           "confidence": "probable",
           "date": {

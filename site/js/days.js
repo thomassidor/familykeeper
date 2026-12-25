@@ -1,5 +1,5 @@
 // Birthdays, wedding anniversaries and "on this day" in the family's history, from a tree document
-// (tree.json: people, families). No DOM and no imports: the home page, the calendar feed and the e-mail
+// (tree.json: people, families). No DOM and no imports: the home page (its facts.js too), the calendar feed and the e-mail
 // digest (server) all use it.
 //
 //   comingUp(tree, { from, days })   living people's birthdays and living couples' anniversaries in
@@ -9,11 +9,11 @@
 
 const QUALIFIED = /^(ABT|BEF|AFT|EST|CAL|BET|FROM|TO|INT)\b|^(about|before|after|between|circa|c\.)/i;
 /** A date with a day and a month that is not a guess. */
-const exactDay = (d) => Boolean(d && d.year && d.month && d.day && !QUALIFIED.test(d.raw || ''));
-const birthOf = (p) => p?.birth || (p?.events || []).find((e) => e?.type === 'birth') || null;
-const deathOf = (p) => p?.death || (p?.events || []).find((e) => e?.type === 'death') || null;
-const marriageOf = (f) => (f?.events || []).find((e) => e?.type === 'marriage') || f?.marriage || null;
-const divorced = (f) => (f?.events || []).some((e) => e?.type === 'divorce');
+export const exactDay = (d) => Boolean(d && d.year && d.month && d.day && !QUALIFIED.test(d.raw || ''));
+export const birthOf = (p) => p?.birth || (p?.events || []).find((e) => e?.type === 'birth') || null;
+export const deathOf = (p) => p?.death || (p?.events || []).find((e) => e?.type === 'death') || null;
+export const marriageOf = (f) => (f?.events || []).find((e) => e?.type === 'marriage') || f?.marriage || null;
+export const divorced = (f) => (f?.events || []).some((e) => e?.type === 'divorce');
 const MAX_AGE = 105;
 /** Living, as far as the tree knows: no death, not marked as dead, born less than 105 years ago. */
 function living(p, year = new Date().getFullYear()) {

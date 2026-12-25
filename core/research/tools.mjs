@@ -723,8 +723,15 @@ const driverTools = [
   {
     name: 'plan_round',
     description: "After a round, for planning in Claude Code (no Claude API needed): the planner's instructions and the round's material (its tasks' summaries, findings, open questions and searches without result; the plan's areas and leads; the leads already proposed). Decide from it, then answer with propose_plan. With tidy: true, the whole plan instead, to merge leads that ask the same, set priorities and sort out what is not research (also when the owner asks for that). Best run in a sub-agent of its own.",
-    input: { type: 'object', properties: { tidy: { type: 'boolean', description: 'Go through the whole plan rather than plan after a round.' }, round_id: { type: 'integer', description: 'The round (the latest finished if left out).' }, part: { type: 'integer', description: 'A long material comes in parts: the part to read (1 if left out).' } } },
-    async run(db, { round_id = null, part = 1, tidy = false }) {
+    input: { type: 'object', properties: { tidy: { type: 'boolean', description: 'Go through the whole plan rather than plan after a round.' }, facts: { type: 'boolean', description: 'Go through every finding for what is worth telling on the start page, under "Did you know?", rather than plan. Only when the owner asks for it.' }, round_id: { type: 'integer', description: 'The round (the latest finished if left out).' }, part: { type: 'integer', description: 'A long material comes in parts: the part to read (1 if left out).' } } },
+    async run(db, { round_id = null, part = 1, tidy = false, facts = false }) {
+      if (facts === true) {
+        const { planParts, PLAN_PART_CHARS } = await import('./review.mjs'), { tellBrief } = await import('./tell.mjs');
+        const b = tellBrief(db), parts = planParts(b.text, PLAN_PART_CHARS, PLAN_PART_CHARS - b.system.length), n = parts.length, i = Math.trunc(Number(part)) || 1;
+        if (!b.n) return { text: 'There is no finding left to go through.' };
+        if (i < 1 || i > n) throw new ToolError(`The findings come in ${n} part(s).`);
+        return { text: `${i === 1 ? `# What is worth telling\n\n${b.system}\n\nCall propose_plan once, after reading every part, with only facts (each { finding, text }), and neither a round nor tidy. If the tool shows you no facts, give them all the same. Do not fetch or research anything.\n\n` : ''}## The findings (part ${i} of ${n})\n\n${parts[i - 1]}${i < n ? `\n\n(Read part ${i + 1} with plan_round, facts: true, part ${i + 1}, before you answer.)` : ''}` };
+      }
       if (tidy === true) {
         const { tidyBrief, planParts, PLAN_PART_CHARS } = await import('./review.mjs');
         const b = tidyBrief(db), parts = planParts(b.text, PLAN_PART_CHARS, PLAN_PART_CHARS - b.system.length), n = parts.length, i = Math.trunc(Number(part)) || 1;
@@ -747,13 +754,18 @@ const driverTools = [
     name: 'propose_plan',
     description: "The planner's answer after a round (see plan_round): a state for leads the round worked on, new leads that follow from it, leads to merge, priorities, where leads look that name no archive, questions only the owner can answer, and which of those that wait ask the same. They go to the owner's queue (in autonomous mode, plan changes apply at once). What does not fit the plan is set aside, and the reply says why.",
     input: { type: 'object', properties: { round_id: { type: 'integer', description: 'The round you planned after (not with tidy).' }, tidy: { type: 'boolean', description: 'true: the answer to plan_round with tidy (merges, priorities and lead states).' }, ...PLAN_INPUT.properties } },
-    async run(db, { round_id = null, tidy = false, leadStates = [], newLeads = [], questions = [], merges = [], priorities = [], archives = [], sameQuestions = [], treeNotes = [], asks = [] }, ctx = {}) {
-      const input = { leadStates, newLeads, questions, merges, priorities, archives, sameQuestions, treeNotes, asks };
-      const did = (p) => `${p.merged.length ? `\n${p.merged.length} lead(s) merged into another: ${p.merged.join(', ')}.` : ''}${p.ranked.length ? `\nA new priority for ${p.ranked.length} lead(s).` : ''}${p.sameQuestions?.length ? `\n${p.sameQuestions.length} question(s) taken off the owner's list, as another asks the same.` : ''}${p.placed?.length ? `\nThe archive is noted on ${p.placed.length} lead(s).` : ''}${p.rejected.length ? `\nSet aside: ${p.rejected.join('; ')}. What only had the wrong form you may send once more, put right, and nothing else.` : ''}`;
+    async run(db, { round_id = null, tidy = false, leadStates = [], newLeads = [], questions = [], merges = [], priorities = [], archives = [], sameQuestions = [], treeNotes = [], asks = [], facts = [] }, ctx = {}) {
+      const input = { leadStates, newLeads, questions, merges, priorities, archives, sameQuestions, treeNotes, asks, facts };
+      const did = (p) => `${p.merged.length ? `\n${p.merged.length} lead(s) merged into another: ${p.merged.join(', ')}.` : ''}${p.ranked.length ? `\nA new priority for ${p.ranked.length} lead(s).` : ''}${p.sameQuestions?.length ? `\n${p.sameQuestions.length} question(s) taken off the owner's list, as another asks the same.` : ''}${p.placed?.length ? `\nThe archive is noted on ${p.placed.length} lead(s).` : ''}${p.told?.length ? `\n${p.told.length} fact(s) for the start page.` : ''}${p.rejected.length ? `\nSet aside: ${p.rejected.join('; ')}. What only had the wrong form you may send once more, put right, and nothing else.` : ''}`;
       if (tidy === true) {
         const { applyPlan } = await import('./review.mjs');
         const p = applyPlan(db, null, input, { by: actorOf(ctx), tidy: true });
         return { text: `${p.proposals.length} change(s) to the plan ${policy(db).mode === 'autonomous' ? 'made' : 'wait for the owner'}.${did(p)}`, stop: true };
+      }
+      if (round_id == null && facts.length) {
+        const { saveTold } = await import('./tell.mjs');
+        const p = saveTold(db, facts, { by: actorOf(ctx), most: Infinity });
+        return { text: `${p.told.length} fact(s) for the start page.${p.rejected.length ? `\nSet aside: ${p.rejected.join('; ')}. What only had the wrong form you may send once more, put right, and nothing else.` : ''}`, stop: true };
       }
       if (round_id == null) throw new ToolError('Give the round_id you planned after, or tidy: true.');
       const r = roundOf(db, round_id);

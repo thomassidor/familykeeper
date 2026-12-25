@@ -180,6 +180,9 @@ answer there, you are told.
 **Something wrong?** This button is on people and photos, for what you cannot put right yourself. What you write waits at the top of **To do** for contributors and admins, who put it
 right or leave it, and can send a few words back.
 
+**Did you know?** on the start page tells one thing about the family, another one each time. Press **Another one** for the next. When it comes
+from the research, it says how certain it is, and **Where it comes from** opens the finding.
+
 What is there for you is under **For you**, on the start page and on **What's new**. To get it by e-mail too, turn that on under
 **Your account**.
 
