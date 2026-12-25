@@ -134,6 +134,13 @@ test('over HTTP: the form gets events, sources and marriages and stores them in 
   assert.ok(again.events.some((e) => e.type === 'confirmation'));
   assert.equal(again.sources[0].title, 'Parish register');
   assert.equal(again.families.find((f) => f.id === fam).events.divorce.date, '1890');
+  // a divorce without a date is said to be there, and an empty one takes it away
+  const put = async (divorce) => assert.equal((await fetch(`${s.base}/api/people/I1`, { method: 'PUT', headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ families: { [fam]: { divorce } } }) })).status, 200);
+  const divorceNow = async () => (await get()).families.find((f) => f.id === fam).events.divorce;
+  await put({ date: '', place: 'Leeds' });
+  assert.deepEqual(await divorceNow(), { date: '', place: 'Leeds', there: true });
+  await put({ date: '', place: '', there: false });
+  assert.deepEqual(await divorceNow(), { date: '', place: '', there: false });
   // a bad event stores nothing of the request
   const bad = await fetch(`${s.base}/api/people/I1`, { method: 'PUT', headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({
     fields: { nickname: 'Not stored' }, events: [{ type: 'residence' }], eventsBase: again.eventsBase }) });

@@ -97,6 +97,8 @@ export default {
   'Married': 'Gift',
   'Engaged': 'Forlovet',
   'Divorced': 'Skilt',
+  'Were divorced (date not known)': 'Blev skilt (dato ukendt)',
+  'Were engaged (date not known)': 'Var forlovet (dato ukendt)',
   'Edit {name}': 'Rediger {name}',
   'Parents': 'Forældre',
   'Parents not named': 'Forældre uden navn',

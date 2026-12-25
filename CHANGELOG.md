@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.31.2 (2026-12-25)
+
+- **A divorce or engagement without a date can be taken away.** The edit form showed only an empty date field, as if there were none. It now has a tick to clear.
+- The place of a divorce or engagement is no longer lost when its date is changed in the form.
+
 ## 0.31.1 (2026-12-25)
 
 - **The planner makes a correction of a note about a wrong parent.** Its instructions still said that no change could take a parent away.

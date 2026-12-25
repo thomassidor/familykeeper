@@ -56,7 +56,7 @@ export function createPeopleApi({ svc, json, readJson, actorName = (a) => a }) {
         // the families the person is a partner in, with their marriage, engagement and divorce
         const families = p.spouseIn.map((fid) => ed.family(fid)).filter(Boolean).map((f) => {
           const other = ed.person(f.husband === id ? f.wife : f.husband);
-          const ev = (t) => { const e = (f.events || []).find((x) => x?.type === t); return { date: dateInput(e?.date), place: e?.placeLabel || e?.place || '' }; };
+          const ev = (t) => { const e = (f.events || []).find((x) => x?.type === t); return { date: dateInput(e?.date), place: e?.placeLabel || e?.place || '', there: Boolean(e) }; };
           return { id: f.id, partner: other ? nameOf(other) : null, events: Object.fromEntries(FAMILY_EVENTS.map((t) => [t, ev(t)])) };
         });
         return { id, fields: fieldsOf(p), added: p.addedBy || null, edited: p.edited || null, links: linksOf(ed, p), canDelete: Boolean(mayDelete(p, who)), labels: FIELD_LABEL,
