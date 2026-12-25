@@ -2,7 +2,7 @@
 export default {
   'Translated. Show what was written': 'Oversat. Vis originalteksten',
   // views/person-edit.js
-  'For example 1901-03-02, 2 March 1901, 1901 or about 1900': 'For eksempel 1901-03-02, 2. marts 1901, 1901 eller ca. 1900',
+  'For example 1901-03-02, 2 March 1901, 1901, about 1900 or before 1900': 'For eksempel 1901-03-02, 2. marts 1901, 1901, ca. 1900 eller før 1900',
   'By birth': 'Biologisk',
   'Adopted': 'Adoptiv',
   'Step': 'Stedfamilie',

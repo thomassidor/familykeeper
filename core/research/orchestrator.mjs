@@ -361,7 +361,7 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
    put the correction the record supports in \`change\`, so the owner can approve it in one step:
    \`{ fields: {birthDate, birthPlace, deathDate, deathPlace, given, surname, …}, spouse: <id in the tree> or
    {given, surname, sex, birthDate, birthPlace, deathDate, deathPlace}, marriage: {date, place}, family: "new" }\`, dates as
-   1871-03-02, 1871 or about 1870. With a new spouse, give all you know of them.
+   1871-03-02, 1871, about 1870, before 1871 or after 1869. With a new spouse, give all you know of them.
    Give \`family: "new"\` with a spouse who is not the parent of the person's children already in the tree
    (a later marriage, for example).
    Somebody the tree has as a parent who is not: \`{ notParents: ["<id>", …] }\`, alone in its change. Only the link goes;

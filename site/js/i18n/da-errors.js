@@ -50,7 +50,7 @@ export default {
   'The {a} date: {b}': 'Datoen ({a}): {b}',
   // dates and life events
   '"{a}": "{b}" is not a month': '"{a}": "{b}" er ikke en måned',
-  '"{a}" is not a date this form can read: write 1901-03-02, 2 March 1901, 1901 or about 1900': '"{a}" er ikke en dato, formularen kan læse. Skriv f.eks. 1901-03-02, 2. marts 1901, 1901 eller ca. 1900',
+  '"{a}" is not a date this form can read: write 1901-03-02, 2 March 1901, 1901, about 1900 or before 1900': '"{a}" er ikke en dato, formularen kan læse. Skriv f.eks. 1901-03-02, 2. marts 1901, 1901, ca. 1900 eller før 1900',
   '"{a}": it ends before it begins': '"{a}": Det slutter, før det begynder',
   '"{a}": the year {b} is out of range': '"{a}": Årstallet {b} kan ikke passe',
   '"{a}": there is no month {b}': '"{a}": Der er ingen måned {b}',
