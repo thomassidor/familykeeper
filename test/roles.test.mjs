@@ -130,7 +130,8 @@ test('Claude suggests from what is written, and a no is remembered', async () =>
 });
 
 test('on the web: a viewer sees what is shown, a contributor adds, and only an admin sees a hidden one', async () => {
-  const { file, db } = demo('roles-web');
+  const { file, db, tr } = demo('roles-web');
+  R.addRole(db, tr, 'I21', role(), { actor: 'test', suggested: true });
   const { createAuth } = await import('../server/auth.mjs');
   const auth = createAuth(db), code = {};
   for (const r of ['viewer', 'contributor', 'admin']) code[r] = (await auth.addUser({ name: r, role: r })).code;
@@ -149,6 +150,9 @@ test('on the web: a viewer sees what is shown, a contributor adds, and only an a
     const hidden = (await call('admin', '/api/roles')).body.roles.find((r) => r.hidden);
     for (const [m, b] of [['PUT', role()], ['DELETE', null]]) assert.equal((await call('contributor', `/api/roles/${hidden.id}`, m, b)).status, 404);
     assert.equal((await call('contributor', '/api/roles/suggested')).status, 403);
+    const waits = (await call('admin', '/api/roles/suggested')).body.roles;
+    assert.deepEqual((await call('admin', '/api/roles')).body.waiting, { [waits[0].event]: 1 });
+    for (const who of ['viewer', 'contributor']) assert.deepEqual((await call(who, '/api/roles')).body.waiting, {}, 'only told to those who may answer');
     assert.equal((await call('admin', `/api/roles/${hidden.id}`, 'PUT', role({ role: 'convicted', hidden: false }))).body.role.hidden, false);
     assert.equal(await seen('viewer'), 2);
     assert.equal((await call('contributor', `/api/roles/${made.body.role.id}`, 'DELETE')).status, 200);

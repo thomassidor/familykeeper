@@ -1,6 +1,7 @@
 // The roles people had in the great events of their time (core/roles.mjs), over the web:
 //
-//   GET    /api/roles?lang=da            { events, roles, may: { add, admin } }: everyone signed in; a hidden role only for an admin
+//   GET    /api/roles?lang=da            { events, roles, may: { add, admin }, waiting: { <event>: people } }: everyone signed in; a hidden role
+//                                        only for an admin; waiting: how many people have a suggested role there that this reader may answer
 //   POST   /api/roles                    { person, event, role, what, date, place, basis, sources, hidden? }: contributors and admins
 //   PUT    /api/roles/<id>               the same fields
 //   DELETE /api/roles/<id>
@@ -34,7 +35,12 @@ export function createRolesApi({ svc, json, readJson }) {
     const m = req.method, admin = who.role === 'admin', db = svc.db;
     const tr = () => { const t = svc.treeObject(); return { people: t.people, families: t.families, merged: t.merged || {} }; };
     const [, id, act] = parts, say = translator(db, languageCode(query.get('lang')) || 'en'), shown = (r) => form(inWords(r, say));
-    if (!id && m === 'GET') return json(res, 200, { events: R.roleEvents(db), roles: R.rolesFor(db, { admin, tree: tr() }).map(shown), may: { add: atLeast(who.role, 'contributor'), admin } });
+    if (!id && m === 'GET') {
+      const tree = tr(), people = {};
+      for (const r of rolesToReview(db, tree, who)) (people[r.event] ||= new Set()).add(r.person);
+      return json(res, 200, { events: R.roleEvents(db), roles: R.rolesFor(db, { admin, tree }).map(shown), may: { add: atLeast(who.role, 'contributor'), admin },
+        waiting: Object.fromEntries(Object.entries(people).map(([e, p]) => [e, p.size])) });
+    }
     if (id === 'suggested' && m === 'GET') {
       if (!mayReview(who)) return json(res, 403, { error: 'Reviewing the research is for those an admin has given it to.' });
       return json(res, 200, { events: R.roleEvents(db), roles: rolesToReview(db, tr(), who, { line: query.get('line') || null }).map(shown), admin });

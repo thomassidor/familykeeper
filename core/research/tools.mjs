@@ -21,7 +21,7 @@ import { ONLY_SCHEMA, STEPS_SCHEMA, SHOWS_SCHEMA, CHANGE_FORMS, checkQuestion, c
 import { recordReportedUsage } from './usage.mjs';
 import { KINDS, untranslated, saveTranslations } from './translate.mjs';
 import { siteLanguages, languageCode, languageName } from '../languages.mjs';
-import { roleMaterial, checkSuggested, saidIn } from './role-material.mjs';
+import { roleMaterial, suggestRoles, ROLE_ITEM } from './role-material.mjs';
 import { addRole, ROLE_KINDS } from '../roles.mjs';
 import { crosscheckMaterial, applyComparison, COMPARE_INPUT } from './compare.mjs';
 import { SET_STATES, AREA_KINDS, AREA_STATES, planText, leadText, saveLead, saveArea, whenTaken } from './leads.mjs';
@@ -754,9 +754,9 @@ const driverTools = [
     name: 'propose_plan',
     description: "The planner's answer after a round (see plan_round): a state for leads the round worked on, new leads that follow from it, leads to merge, priorities, where leads look that name no archive, questions only the owner can answer, and which of those that wait ask the same. They go to the owner's queue (in autonomous mode, plan changes apply at once). What does not fit the plan is set aside, and the reply says why.",
     input: { type: 'object', properties: { round_id: { type: 'integer', description: 'The round you planned after (not with tidy).' }, tidy: { type: 'boolean', description: 'true: the answer to plan_round with tidy (merges, priorities and lead states).' }, ...PLAN_INPUT.properties } },
-    async run(db, { round_id = null, tidy = false, leadStates = [], newLeads = [], questions = [], merges = [], priorities = [], archives = [], sameQuestions = [], treeNotes = [], asks = [], facts = [] }, ctx = {}) {
-      const input = { leadStates, newLeads, questions, merges, priorities, archives, sameQuestions, treeNotes, asks, facts };
-      const did = (p) => `${p.merged.length ? `\n${p.merged.length} lead(s) merged into another: ${p.merged.join(', ')}.` : ''}${p.ranked.length ? `\nA new priority for ${p.ranked.length} lead(s).` : ''}${p.sameQuestions?.length ? `\n${p.sameQuestions.length} question(s) taken off the owner's list, as another asks the same.` : ''}${p.placed?.length ? `\nThe archive is noted on ${p.placed.length} lead(s).` : ''}${p.told?.length ? `\n${p.told.length} fact(s) for the start page.` : ''}${p.rejected.length ? `\nSet aside: ${p.rejected.join('; ')}. What only had the wrong form you may send once more, put right, and nothing else.` : ''}`;
+    async run(db, { round_id = null, tidy = false, leadStates = [], newLeads = [], questions = [], merges = [], priorities = [], archives = [], sameQuestions = [], treeNotes = [], asks = [], facts = [], roles = [] }, ctx = {}) {
+      const input = { leadStates, newLeads, questions, merges, priorities, archives, sameQuestions, treeNotes, asks, facts, roles };
+      const did = (p) => `${p.roles?.length ? `\n${p.roles.length} role(s) wait under Research → To review.` : ''}${p.merged.length ? `\n${p.merged.length} lead(s) merged into another: ${p.merged.join(', ')}.` : ''}${p.ranked.length ? `\nA new priority for ${p.ranked.length} lead(s).` : ''}${p.sameQuestions?.length ? `\n${p.sameQuestions.length} question(s) taken off the owner's list, as another asks the same.` : ''}${p.placed?.length ? `\nThe archive is noted on ${p.placed.length} lead(s).` : ''}${p.told?.length ? `\n${p.told.length} fact(s) for the start page.` : ''}${p.rejected.length ? `\nSet aside: ${p.rejected.join('; ')}. What only had the wrong form you may send once more, put right, and nothing else.` : ''}`;
       if (tidy === true) {
         const { applyPlan } = await import('./review.mjs');
         const p = applyPlan(db, null, input, { by: actorOf(ctx), tidy: true });
@@ -954,23 +954,10 @@ const roleTools = [
     name: 'propose_roles',
     description: 'Suggest roles in world events that role_material\'s texts tell of. They wait for a yes or a no under Research → To review; nothing is shown before that. Only when the owner asked for it.',
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-    input: { type: 'object', properties: { roles: { type: 'array', maxItems: 50, items: { type: 'object', properties: {
-      person_id: { type: 'string' }, event: { type: 'string', description: 'The id of the event.' }, role: { type: 'string', enum: ROLE_KINDS }, what: { type: 'string' },
-      date: { type: 'string', description: 'For example 1943 or 9 April 1940.' }, place: { type: 'string' }, basis: { type: 'string', enum: ['record', 'told'] },
-      quote: { type: 'string', description: 'The exact words that say so.' }, finding: { type: 'string', description: 'The id of the finding they are from, if any.' } }, required: ['person_id', 'event', 'role', 'basis', 'quote'] } } }, required: ['roles'] },
+    input: { type: 'object', properties: { roles: { type: 'array', maxItems: 50, items: ROLE_ITEM } }, required: ['roles'] },
     run(db, { roles }, ctx = {}) {
       if (!Array.isArray(roles)) throw new ToolError('roles is a list.');
-      const tr = tree(db), wrong = [];
-      let n = 0;
-      roles.forEach((v, i) => {
-        const no = checkSuggested(db, tr, v);
-        if (no) { wrong.push(`${i + 1} (${v?.person_id}): ${no}`); return; }
-        const from = saidIn(db, tr.people[v.person_id], v);
-        try {
-          addRole(db, tr, v.person_id, { ...v, sources: [{ title: v.finding ? '' : from.source, finding: from.finding, quote: v.quote }] }, { actor: actorOf(ctx), suggested: true });
-          n++;
-        } catch (e) { wrong.push(`${i + 1} (${v.person_id}): ${e.message}`); }
-      });
+      const { ids: { length: n }, wrong } = suggestRoles(db, tree(db), roles, { actor: actorOf(ctx) });
       return { text: `${n} role(s) wait under Research → To review.${wrong.length ? `\nNot taken:\n${wrong.map((x) => `- ${x}`).join('\n')}` : ''}` };
     },
   },
