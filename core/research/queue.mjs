@@ -6,7 +6,7 @@
 //
 //   queueViews(db, { vfs, people, families, merged, proposals })
 //   fixRows(db, id)          what an approved tree fix wrote in the change log
-//     -> { views: { <proposal id>: { person, finding?, change?, changed?, certainty? } }, cards: { <person id>: {…} } }
+//     -> { views: { <proposal id>: { person, finding?, change?, changed?, certainty?, size? } }, cards: { <person id>: {…} } }
 //   certaintyOf(finding, payload, reading)   how sure an item is, and what that rests on
 //   stampOf(change)          what the page showed of a tree fix, as a short code: the same while the tree says the same
 
@@ -19,6 +19,7 @@ import { isStored, readTree } from '../tree-store.mjs';
 import { getLead, restsOnCopy, isConclusion } from './store.mjs';
 import { repeats } from './crosscheck.mjs';
 import { asksOfPicture } from './questions.mjs';
+import { sizeOf } from './change-size.mjs';
 
 const DATES = new Set(['birthDate', 'deathDate']);
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -222,7 +223,7 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
     const change = x.change && !applied ? changeOf(x.person, x.change) : null;
     // stamp: it can be approved with others, and what the page showed then (decideTogether in orchestrator.mjs)
     const ready = p.kind === 'tree-fix' && plainYes(change, certainty);
-    views[p.id] = { people: ids, finding, ...(certainty ? { certainty } : {}), ...(p.kind === 'question' && shownWith(x).length ? { shows: shownWith(x) } : {}), change, ...(ready ? { stamp: stampOf(change) } : {}), ...(p.kind === 'same-person' && !applied ? { pair: pairOf(x) } : {}), ...(applied ? { changed: changedBy(p) } : {}) };
+    views[p.id] = { people: ids, finding, ...(certainty ? { certainty } : {}), ...(p.kind === 'question' && shownWith(x).length ? { shows: shownWith(x) } : {}), change, ...(p.kind === 'tree-fix' && !applied ? { size: sizeOf(change) } : {}), ...(ready ? { stamp: stampOf(change) } : {}), ...(p.kind === 'same-person' && !applied ? { pair: pairOf(x) } : {}), ...(applied ? { changed: changedBy(p) } : {}) };
   }
   // several tree fixes about the same thing are one item on the page: the fullest, with the others in it
   for (const [first, ...others] of repeats(proposals.filter((p) => p.kind === 'tree-fix' && p.state === 'open'))) {

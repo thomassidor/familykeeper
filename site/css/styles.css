@@ -1358,7 +1358,19 @@ label.adm-pick { cursor: pointer; }
 .q-certain .is-for > span { color: var(--confirmed); } .q-certain .is-against > span { color: var(--bad); }
 .q-certain .q-notes { margin: .5rem 0 0; }
 .q-certain .q-notes ul { margin: .3rem 0; padding-left: 1.2rem; }
-.q-sub .conf { margin-right: .35rem; }
+.q-sub .conf, .q-sub .size { margin-right: .35rem; }
+/* how much a correction changes: without colour, stronger with each step, so it is not mistaken for how certain it is */
+.size { display: inline-flex; align-items: center; gap: .35rem; font: 600 .82rem/1.35 var(--sans); padding: .1rem .5rem; border-radius: var(--radius-sm); vertical-align: middle; border: 1px solid var(--border); color: var(--text); white-space: nowrap; }
+.size-2 { border-color: color-mix(in srgb, var(--text) 40%, var(--border)); }
+.size-3 { border-color: var(--text); background: color-mix(in srgb, var(--text) 16%, transparent); }
+.size-4 { border-color: var(--text); background: var(--text); color: var(--surface); }
+.size-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: .8rem; }
+.size-bars i { width: 3px; background: currentColor; opacity: .28; border-radius: 1px; }
+.size-bars i.on { opacity: 1; }
+.size-bars i:nth-child(1) { height: 35%; } .size-bars i:nth-child(2) { height: 55%; } .size-bars i:nth-child(3) { height: 78%; } .size-bars i:nth-child(4) { height: 100%; }
+.q-certain h4 .size { margin-left: .35rem; }
+.q-size > ul > li { grid-template-columns: 1.6rem 1fr; }
+.q-size > ul > li > .size-bars { color: var(--text); align-self: center; }
 /* tree fixes to tick: the box, what changes, and the picture of the record; the bar with the button stays in sight */
 .rv .adm-head { padding-left: 0; padding-right: 0; }
 .rv-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1.5rem; }

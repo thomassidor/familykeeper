@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.34.7 (2026-12-25)
+
+- **Each correction under *To review* shows how much a yes changes**, with small bars and a word: *Only adds*, *Small change*, *Big change* or *Changes the family*. An opened one says why, detail by detail. It is worked out from what the tree has now, and is not how certain the correction is, which keeps its own chip.
+- In each group the corrections that change the least come first. Before several are approved together, the page says how many of them are big changes.
+
 ## 0.34.6 (2026-12-25)
 
 - **Each entry in the life events has a small button that says where it comes from**: the imported tree, or who added it and when, with its sources. There it can be corrected or taken away too. For those who may change the tree.
