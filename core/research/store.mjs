@@ -214,6 +214,13 @@ const PLAIN = new Set(['archive', 'archives', 'library', 'museum', 'history', 'g
 /** The name in a site's address, as people write it: "wikitree" of www.wikitree.com; null when it is short or an ordinary word. */
 const siteWord = (domain) => { const w = String(domain).toLowerCase().split('.').at(-2) || ''; return /^[a-z][a-z0-9]{5,}$/.test(w) && !PLAIN.has(w) ? w : null; };
 
+/** Where a text has a name of a site that begins a word there, or -1: a short one must be a whole word ("Geni" is not in "Eugenius" or "genitive"). */
+function nameAt(t, name) {
+  const w = name.toLowerCase(), letter = (c) => c !== undefined && /[\p{L}\p{N}]/u.test(c);
+  const starts = letter(w[0]), ends = letter(w.at(-1)) && w.length <= 5;
+  for (let i = t.indexOf(w); i >= 0; i = t.indexOf(w, i + 1)) if (!(starts && letter(t[i - 1])) && !(ends && letter(t[i + w.length]))) return i;
+  return -1;
+}
 /** The registered sources a text names, with where in it: [{ id, at }]. */
 function mentions(db, text) {
   const t = String(text).toLowerCase();
@@ -224,7 +231,7 @@ function mentions(db, text) {
   // a site called after a place (the site of a town) is not meant when a text names the place
   const isPlace = (w) => R(db).prepare("SELECT name FROM places WHERE name LIKE '%' || ? || '%'").all(w).some((p) => p.name.toLowerCase().split(/[^\p{L}\p{N}]+/u).includes(w));
   return listSources(db).map((s) => {
-    const at = [s.name, ...s.domains, ...(KNOWN_SOURCES.find((k) => k.id === s.id)?.match || [])].filter(Boolean).map((w) => t.indexOf(w.toLowerCase()));
+    const at = [s.name, ...s.domains, ...(KNOWN_SOURCES.find((k) => k.id === s.id)?.match || [])].filter(Boolean).map((w) => nameAt(t, w));
     for (const w of new Set(s.domains.map(siteWord))) if (w && words.has(w) && !isPlace(w)) at.push(words.get(w));
     return { id: s.id, at: Math.min(...at.filter((n) => n >= 0)) };
   }).filter((x) => Number.isFinite(x.at));
