@@ -241,7 +241,11 @@ export default {
   'Oldest ancestors': 'Ældste aner',
   'All surnames →': 'Alle efternavne →',
   'Where they were born': 'Hvor de blev født',
-  'All {n} photos in the image cloud →': 'Alle {n} billeder i billedskyen →',
+  'All {n} photos →': 'Alle {n} billeder →',
+  'The image cloud': 'Billedskyen',
+  'Show others': 'Vis andre',
+  'about {year}': 'ca. {year}',
+  '{n} more': '{n} mere',
 
   // views/person.js
   'This is you.': 'Det er dig.',

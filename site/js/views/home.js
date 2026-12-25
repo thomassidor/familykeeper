@@ -1,8 +1,9 @@
 // Overview / start page.
-import { html, th, t, tidy, plural, fixMojibake } from '../util.js';
+import { html, th, t, tidy, plural, fixMojibake, placeName } from '../util.js';
 import { language, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
-import { personCard } from './person.js';
+import { personCard, photoDate, isEstimate } from './person.js';
+import { pickPhotos, textOf } from '../photo-picks.js';
 import { comingUp, onThisDay } from '../days.js';
 import { familyFacts, pickFact } from '../facts.js';
 import { confidenceBadge } from './research.js';
@@ -99,6 +100,26 @@ function factSection(app) {
     const by = e.target.closest('[data-fact-source]');
     if (by) (await import('./finding.js')).openFinding(by.dataset.factSource, by);
   });
+}
+
+const PICKS = 4;
+/** A few photos at random, each with what is written about it or who is in it; others at a press. */
+function photoSection(app) {
+  const box = app.querySelector('.home-photos'), ul = box.querySelector('ul');
+  const all = D.allPhotos().map((ph) => ({ ...ph, caption: ph.m.caption || ph.m.title,
+    people: [...new Set([...(ph.m.tagged || []), ...ph.on])].map((id) => D.person(id)).filter((p) => p && !D.isPrivate(p)).map((p) => ({ id: p.id, name: D.displayName(p), given: p.name?.given, p })) }));
+  const draw = () => {
+    ul.innerHTML = String(html`${pickPhotos(all, PICKS).map((x) => {
+      const d = photoDate(x.m, x.people[0]?.p), { text, names, year, place } = textOf({ ...x, year: d?.year, place: x.m.location });
+      const who = new Intl.ListFormat(dateLocale()).format(names.length > 3 ? [...names.slice(0, 3), t('{n} more', { n: names.length - 3 })] : names);
+      const under = [text ? who : '', year ? (isEstimate(d) ? t('about {year}', { year }) : year) : '', place ? placeName(place) : ''].filter(Boolean).join(' · ');
+      return html`<li><a href="${D.photoHref(x.key)}"><img src="${D.thumbUrl(x.m, 'md')}" alt="" loading="lazy" decoding="async"><span class="pk-text">${text || who}</span>${under ? html`<span class="pk-under muted">${under}</span>` : ''}</a></li>`;
+    })}`);
+    box.hidden = !ul.children.length;
+  };
+  draw();
+  box.querySelector('[data-photos-next]').hidden = all.length <= PICKS;
+  box.querySelector('[data-photos-next]').addEventListener('click', draw);
 }
 
 /** The newest things on the site (views/whats-new.js), filled in when the server has answered. */
@@ -205,9 +226,6 @@ export function renderHome(app) {
 
   const sn = D.surnames().filter((g) => g.key !== '_').sort((a, b) => b.count - a.count).slice(0, 24);
 
-  const withPhotos = visible.filter((p) => D.photos(p).length)
-    .sort((a, b) => String(b.changed || '').localeCompare(String(a.changed || ''))).slice(0, 12);
-
   const lastName = D.surname(root);
   document.body.dataset.siteTitle = siteName();
 
@@ -260,14 +278,14 @@ export function renderHome(app) {
     </section>` : ''}
   </div>
 
-  ${withPhotos.length ? html`<section class="panel" aria-labelledby="h-photos"><h2 id="h-photos">${t('Photos')}</h2>
-    <ul class="photo-strip">${withPhotos.map((p) => { const m = D.primaryPhoto(p); return html`<li><a href="#/person/${encodeURIComponent(p.id)}">
-      <img src="${D.portraitUrl(p, m)}" alt="" loading="lazy" decoding="async"><span>${D.displayName(p)}</span></a></li>`; })}</ul>
-    <p class="more-link"><a href="#/cloud">${t('All {n} photos in the image cloud →', { n: photoCount })}</a></p></section>` : ''}
+  <section class="panel home-photos" aria-labelledby="h-photos" hidden><div class="fact-top"><h2 id="h-photos">${t('Photos')}</h2><button type="button" class="btn-link" data-photos-next>${t('Show others')}</button></div>
+    <ul class="photo-picks" aria-live="polite"></ul>
+    <p class="more-link"><a href="#/photos">${t('All {n} photos →', { n: photoCount })}</a> · <a href="#/cloud">${t('The image cloud')}</a></p></section>
   `);
   document.title = document.body.dataset.siteTitle;
   setupList(app);
   factSection(app);
+  photoSection(app);
   const news = app.querySelector('.home-news');
   if (news) fillNews(news);
   const you = app.querySelector('.home-you');
