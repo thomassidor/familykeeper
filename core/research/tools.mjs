@@ -628,7 +628,7 @@ const driverTools = [
       // on a Claude subscription the dollars are no bill, only a measure to compare tasks by; the plan's limits pace it
       lines.push(`Model use recorded in the last 24 hours: $${sp.usd.toFixed(2)} at API list prices (${api ? `the API runner stops at $${o.budget.usdPerDay} a day` : 'on a Claude subscription a measure, not a bill'})${sp.unrecorded ? `; ${sp.unrecorded} task(s) of that time have none recorded (for Claude Code tasks: familykeeper research usage)` : ''}.`);
       const full = o.sources.filter((x) => x.access !== 'forbidden' && !x.requestsLeft);
-      if (full.length) lines.push(...full.map((x) => `${x.name}: its ${x.policy.dailyCap} requests a day are used up${x.freeAt ? ` until ${utc(x.freeAt)}` : ''}.`));
+      if (full.length) lines.push(...full.map((x) => `${x.name}: its ${x.policy.dailyCap} requests a day are used up${x.freeAt ? `; enough for a task (about ${x.needs}) are free at ${utc(x.freeAt)}` : ''}.`));
       const some = o.sources.filter((x) => x.access !== 'forbidden' && x.requestsToday && x.requestsLeft && x.state !== 'new');
       if (some.length) lines.push(`Requests left today: ${some.map((x) => `${x.name}: ${x.requestsLeft} of ${x.policy.dailyCap} left, a task needs about ${x.needs}`).join('; ')}.`);
       if (o.round) {

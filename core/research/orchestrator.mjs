@@ -106,7 +106,7 @@ export function sourceRoom(db, s, { browser = false } = {}) {
   if (s.state === 'blocked' && (!s.blocked_until || Date.parse(s.blocked_until) > Date.now() || s.canary)) return no(`blocked${s.blocked_until ? ` until ${s.blocked_until.slice(0, 10)}` : ''}${s.canary && !s.canary.url ? ' (needs a test query)' : ''}`, s.blocked_until && Date.parse(s.blocked_until) > Date.now() ? s.blocked_until : null);
   const rest = restUntil(db, s);
   if (rest) return no(`resting until ${rest.slice(11, 16)} UTC`, rest);
-  if (!day.left) return no(`its ${s.policy.dailyCap} requests a day are used up${day.freeAt(1) ? ` until ${utc(day.freeAt(1))}` : ''}`, day.freeAt(need));
+  if (!day.left) return no(`its ${s.policy.dailyCap} requests a day are used up${day.freeAt(need) ? `; enough for a task (about ${need}) are free at ${utc(day.freeAt(need))}` : ''}`, day.freeAt(need));
   if (day.left < need) return no(`${day.left} of its ${s.policy.dailyCap} requests a day are left, and a task needs about ${need}; enough are free at ${utc(day.freeAt(need))}`, day.freeAt(need));
   return { ...base, why: null, until: null, passes: true };
 }
@@ -367,7 +367,8 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
   **Wait for its answer before you open the page**: never send browser_visit and the step that opens the page
   together (in parallel, or in one batch). When it says no, a page sent along with it has opened all the same,
   past the archive's limit.
-  Clicking through a site's search counts too: claim each page it leads to.
+  Clicking through a site's search counts too: claim each page it leads to. So does turning to the next image in a
+  viewer: claim each image before you turn to it, also when the address stays the same.
 - Never sign in or out, type a password, create an account, accept terms, solve a CAPTCHA, or change any
   setting. If a page wants any of that, leave it.
 - If a site shows a CAPTCHA, "too many requests" or a block page, call **report_block** and stop using it.
@@ -1108,7 +1109,8 @@ export function overview(db) {
     rounds: db.raw.prepare('SELECT id, started_at, ended_at, status, runner, trigger, report_md FROM research_rounds ORDER BY id DESC LIMIT 10').all(),
     proposals: S.listProposals(db, 'open').map((p) => (p.payload?.change ? { ...p, changeText: describeChange(p.payload.change) } : p)),
     sources: S.listSources(db).map((s) => ({ ...s, rules: S.rulesText(s, { browser: pol.browser && 'chrome' }), ...(({ why, need, until }) => ({ unavailable: why, needs: need, usableAt: why ? until : null }))(sourceRoom(db, s, { browser: pol.browser })), restUntil: restUntil(db, s), ...suggested(s),
-      ...(({ used, left, freeAt }) => ({ requestsToday: used, requestsLeft: left, freeAt: left ? null : freeAt(1) }))(requestUse(db, { sourceId: s.id, limit: s.policy.dailyCap })) })),
+      // when enough for a task are free: they free up one by one, and the first of them starts nothing
+      ...(({ used, left, freeAt }) => ({ requestsToday: used, requestsLeft: left, freeAt: left ? null : freeAt(usualUse(db, s)) }))(requestUse(db, { sourceId: s.id, limit: s.policy.dailyCap })) })),
     events: S.listEvents(db, 30),
   };
 }
