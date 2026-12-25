@@ -199,11 +199,12 @@ const EVENT_TAGS = {
   // more GEDCOM events and attributes, kept under readable names
   ADOP: 'adoption', BARM: 'bar mitzvah', BASM: 'bat mitzvah', BLES: 'blessing', CENS: 'census', FCOM: 'first communion',
   ORDN: 'ordination', PROB: 'probate', WILL: 'will', RETI: 'retirement', TITL: 'title', NATI: 'nationality',
-  CAST: 'caste', DSCR: 'description', PROP: 'property', MARB: 'marriage banns', MARC: 'marriage contract',
+  FACT: 'event', CAST: 'caste', DSCR: 'description', PROP: 'property', MARB: 'marriage banns', MARC: 'marriage contract',
   MARL: 'marriage licence', MARS: 'marriage settlement', ANUL: 'annulment', DIVF: 'divorce filed',
 };
 const FAMILY_EVENTS = ['MARR', 'DIV', 'ENGA', 'MARB', 'MARC', 'MARL', 'MARS', 'ANUL', 'DIVF'];
-function parseEvent(n) {
+/** ctx: { notesById, source(node) }, for its notes and sources. */
+function parseEvent(n, ctx) {
   const date = parseDate(val(n, 'DATE'));
   const place = clean(val(n, 'PLAC'));
   const address = parseAddress(n);
@@ -217,6 +218,10 @@ function parseEvent(n) {
   if (label) ev.placeLabel = label;
   const t = clean(val(n, 'TYPE')); if (t) ev.subtype = t;
   if (n.value === 'Y' && !date && !place) ev.happened = true;
+  const note = [val(n, 'CAUS'), ...[...kids(n, 'NOTE'), ...kids(n, 'SNOTE')].map((x) => noteText(x, ctx.notesById))].map((x) => String(x || '').trim()).filter(Boolean).join('\n\n');
+  if (note) ev.note = note;
+  const sources = kids(n, 'SOUR').map(ctx.source).filter(Boolean);
+  if (sources.length) ev.sources = sources;
   return ev;
 }
 
@@ -331,7 +336,77 @@ function dialectOf(head, name) {
 }
 
 // ---------- main ----------
-export function gedcomToTree(input, { source = 'export.ged', now = new Date(), dialect: dialectName, livingYears = 105 } = {}) {
+// what is read from a record, and from an event in it; anything else is counted, so an import can say what it left out
+const words = (s) => new Set(s.split(' '));
+const READ = {
+  INDI: words('NAME SEX NOTE SNOTE SOUR OBJE FAMC FAMS CHAN CREA _CREA RIN RFN REFN _UID UID _FSFTID EXID WWW _URL _LINK URL EMAIL PHON ADDR RESN'),
+  FAM: words('HUSB WIFE CHIL NOTE SNOTE SOUR OBJE CHAN CREA _CREA RIN RFN REFN _UID UID RESN'),
+  event: words('DATE PLAC ADDR TYPE NOTE SNOTE SOUR CAUS EMAIL PHON WWW RESN _UID UID CHAN'),
+};
+
+/** Counts of what goes wrong or is left out, told once each with a few examples. */
+function notices() {
+  const all = new Map();
+  return {
+    add(kind, who) { const x = all.get(kind) || all.set(kind, { n: 0, who: new Set() }).get(kind); x.n++; if (who && x.who.size < 5) x.who.add(who); },
+    list: () => [...all].map(([kind, x]) => `${kind.replace('{n}', x.n)}${x.who.size ? `: ${[...x.who].join(', ')}${x.n > x.who.size ? ' …' : ''}` : ''}`),
+  };
+}
+
+/**
+ * Put the links between people and families in order (in place): each written on both sides, once, and none to somebody
+ * who is not in the file. Programs differ in how careful they are with that, and the database keeps only whole links.
+ */
+function mendLinks(people, families, partners, told) {
+  const called = (id) => people[id]?.name?.full || id;
+  for (const p of Object.values(people)) for (const k of ['childOf', 'spouseIn']) {
+    const list = [...new Set(p[k])];
+    if (list.length < p[k].length) told.add('{n} people name the same family twice; once is kept', called(p.id));
+    p[k] = list.filter((fid) => families[fid] || told.add('{n} links to a family that is not in the file are left out', called(p.id)));
+  }
+  for (const f of Object.values(families)) {
+    // two husbands or two wives: the second takes the other place when it is free
+    const [first, second, ...more] = [...new Set([f.husband, f.wife, ...partners[f.id]].filter((id) => id && people[id]))];
+    if (!f.husband || !f.wife || f.husband === f.wife || more.length) {
+      if (f.husband === f.wife) f.wife = null;
+      for (const id of [first, second]) if (id && f.husband !== id && f.wife !== id) { if (!f.husband) f.husband = id; else if (!f.wife) f.wife = id; }
+      for (const id of more) told.add('{n} families have more than two partners; two are kept', called(id));
+    }
+    const kids = [...new Set(f.children)];
+    if (kids.length < f.children.length) told.add('{n} families name a child twice; once is kept', called(f.husband || f.wife));
+    f.children = kids.filter((id) => id !== f.husband && id !== f.wife);
+  }
+  const half = '{n} links between a person and a family stood on one side only; they are kept on both';
+  for (const f of Object.values(families)) {
+    for (const [ids, k] of [[[f.husband, f.wife], 'spouseIn'], [f.children, 'childOf']]) {
+      for (const id of ids) if (id && !people[id][k].includes(f.id)) { people[id][k].push(f.id); told.add(half, called(id)); }
+    }
+  }
+  for (const p of Object.values(people)) {
+    p.childOf = p.childOf.filter((fid) => {
+      const f = families[fid];
+      if (f.children.includes(p.id)) return true;
+      if (f.husband === p.id || f.wife === p.id) { told.add('{n} people are both a partner and a child in one family; the partner is kept', called(p.id)); return false; }
+      f.children.push(p.id); told.add(half, called(p.id));
+      return true;
+    });
+    p.spouseIn = p.spouseIn.filter((fid) => {
+      const f = families[fid];
+      if (f.husband === p.id || f.wife === p.id) return true;
+      const place = [p.sex === 'F' ? 'wife' : 'husband', p.sex === 'F' ? 'husband' : 'wife'].find((r) => !f[r]);
+      if (!place || f.children.includes(p.id)) { told.add('{n} people call themselves a partner in a family that has two others; the link is left out', called(p.id)); return false; }
+      f[place] = p.id; told.add(half, called(p.id));
+      return true;
+    });
+    if (p.parentKinds) {
+      for (const fid of Object.keys(p.parentKinds)) if (!p.childOf.includes(fid)) delete p.parentKinds[fid];
+      if (!Object.keys(p.parentKinds).length) delete p.parentKinds;
+    }
+  }
+}
+
+/** warn: called with each thing the file had wrong, and was put right, or that was left out, as a sentence. */
+export function gedcomToTree(input, { source = 'export.ged', now = new Date(), dialect: dialectName, livingYears = 105, warn = () => {} } = {}) {
   let text = decodeGedcom(input);
   const firstHead = parseGedcom(text.slice(0, 8192)).find((r) => r.tag === 'HEAD');
   const dialect = dialectOf(firstHead, dialectName);
@@ -339,6 +414,8 @@ export function gedcomToTree(input, { source = 'export.ged', now = new Date(), d
   const roots = parseGedcom(text);
   const people = {};
   const families = {};
+  const partners = {};     // family id -> people on more HUSB and WIFE lines than the first
+  const member = (r, c) => { const id = c && indiXrefToId[c.value.trim().replace(/@/g, '')]; if (c?.value.trim() && !id) told.add('{n} links to a person who is not in the file are left out'); return id || null; };
   const childKinds = {};   // person id -> { family id: adopted|step|foster } from _FREL/_MREL
   const famXrefToId = (x) => x;               // "F1" kept as-is
   const indiXrefToId = {};
@@ -347,6 +424,34 @@ export function gedcomToTree(input, { source = 'export.ged', now = new Date(), d
   const objects = Object.fromEntries(roots.filter((r) => r.tag === 'OBJE' && r.xref).map((r) => [r.xref, r]));
   const notesById = Object.fromEntries(roots.filter((r) => (r.tag === 'NOTE' || r.tag === 'SNOTE') && r.xref).map((r) => [r.xref, r]));
   const sourcesById = Object.fromEntries(roots.filter((r) => r.tag === 'SOUR' && r.xref).map((r) => [r.xref, r]));
+
+  const told = notices();
+  /** What a SOUR line says: the title, the page, its text. "2 SOUR @S1@" points to a source record. */
+  const citation = (s) => {
+    const rec = sourcesById[ptr(s.value)];
+    const url = [val(s, 'WWW'), val(s, '_LINK'), ...kids(s, 'NOTE').map((x) => noteText(x, notesById))].map((x) => String(x || '').trim()).find((x) => /^https?:\/\/\S+$/i.test(x));
+    return {
+      title: clean(rec ? val(rec, 'TITL') || rec.value : ptr(s.value) ? null : s.value) || null,
+      date: parseDate(val(kid(s, 'DATA'), 'DATE')),
+      text: kid(s, 'DATA') ? kids(kid(s, 'DATA'), 'TEXT').map((t) => t.value.trim()).filter(Boolean) : [],
+      page: clean(val(s, 'PAGE')),
+      ...(url ? { url } : {}),
+    };
+  };
+  // an event's sources hold only what there is
+  const sourceOf = (s) => { const o = Object.fromEntries(Object.entries(citation(s)).filter(([, v]) => v && v.length !== 0)); return o.title || o.page || o.url || o.text ? o : null; };
+  const event = (n) => {
+    const ev = parseEvent(n, { notesById, source: sourceOf });
+    if (ev.date && !ev.date.year) told.add('{n} dates could not be read, and stand as they were written', `"${ev.date.raw}"`);
+    return ev;
+  };
+  // what the site has no place for, by its tag
+  const left = new Map();
+  const count = (nodes, read, events) => { for (const c of nodes) if (!read.has(c.tag) && !(events && EVENT_TAGS[c.tag])) left.set(c.tag, (left.get(c.tag) || 0) + 1); };
+  for (const r of roots) if (READ[r.tag] && r.tag !== 'event') {
+    count(r.children, READ[r.tag], true);
+    for (const c of r.children) if (EVENT_TAGS[c.tag]) count(c.children, READ.event, false);
+  }
 
   // first pass: ids
   for (const r of roots.filter((r) => r.tag === 'INDI')) indiXrefToId[r.xref] = dialect.personId(r);
@@ -364,22 +469,14 @@ export function gedcomToTree(input, { source = 'export.ged', now = new Date(), d
         const nick = clean(val(nm, 'NICK')); if (nick) o.nickname = nick;
         return Object.fromEntries(Object.entries(o).filter(([, v]) => v));
       });
-      const events = r.children.filter((c) => EVENT_TAGS[c.tag] && !FAMILY_EVENTS.includes(c.tag)).map(parseEvent);
+      const events = r.children.filter((c) => EVENT_TAGS[c.tag] && !FAMILY_EVENTS.includes(c.tag)).map(event);
       const { about, attributes, notes } = parseNotes(r, notesById, dialect);
       const contact = {
         emails: [...new Set(r.children.flatMap((c) => [c.tag === 'EMAIL' ? c.value : null, ...kids(c, 'EMAIL').map((e) => e.value)]).filter(Boolean).map((s) => s.trim()))],
         phones: [...new Set(r.children.flatMap((c) => [c.tag === 'PHON' ? c.value : null, ...kids(c, 'PHON').map((e) => e.value)]).filter(Boolean).map((s) => s.trim()))],
         addresses: r.children.filter((c) => c.tag === 'ADDR' && !kid(c, 'EMAIL') && !kid(c, 'PHON')).map((c) => parseAddress({ children: [c] })).filter(Boolean),
       };
-      const sources = kids(r, 'SOUR').map((s) => {
-        const rec = sourcesById[ptr(s.value)];        // "1 SOUR @S1@" points to a source record
-        return {
-          title: clean(rec ? val(rec, 'TITL') || rec.value : s.value) || null,
-          date: parseDate(val(kid(s, 'DATA'), 'DATE')),
-          text: kid(s, 'DATA') ? kids(kid(s, 'DATA'), 'TEXT').map((t) => t.value.trim()).filter(Boolean) : [],
-          page: clean(val(s, 'PAGE')),
-        };
-      }).filter((s) => s.title || s.text.length || s.page);
+      const sources = kids(r, 'SOUR').map(citation).filter((s) => s.title || s.text.length || s.page);
 
       const birth = events.find((e) => e.type === 'birth');
       const death = events.find((e) => e.type === 'death');
@@ -416,12 +513,22 @@ export function gedcomToTree(input, { source = 'export.ged', now = new Date(), d
       const id = famXrefToId(r.xref);
       families[id] = {
         id,
-        husband: val(r, 'HUSB') ? indiXrefToId[val(r, 'HUSB').replace(/@/g, '')] : null,
-        wife: val(r, 'WIFE') ? indiXrefToId[val(r, 'WIFE').replace(/@/g, '')] : null,
-        children: kids(r, 'CHIL').map((c) => indiXrefToId[c.value.replace(/@/g, '')]).filter(Boolean),
-        events: r.children.filter((c) => EVENT_TAGS[c.tag]).map(parseEvent),
+        husband: member(r, kid(r, 'HUSB')),
+        wife: member(r, kid(r, 'WIFE')),
+        children: kids(r, 'CHIL').map((c) => member(r, c)).filter(Boolean),
+        events: r.children.filter((c) => EVENT_TAGS[c.tag]).map(event),
         media: parseMedia(r, objects, dialect),
       };
+      partners[id] = [...kids(r, 'HUSB').slice(1), ...kids(r, 'WIFE').slice(1)].map((c) => member(r, c)).filter(Boolean);
+      // notes and sources of the family itself go with the marriage, or stand as an event of their own
+      const note = [...kids(r, 'NOTE'), ...kids(r, 'SNOTE')].map((x) => noteText(x, notesById).trim()).filter(Boolean).join('\n\n');
+      const cited = kids(r, 'SOUR').map(sourceOf).filter(Boolean);
+      if (note || cited.length) {
+        let ev = families[id].events.find((e) => e.type === 'marriage');
+        if (!ev) families[id].events.push(ev = { type: 'event' });
+        if (note) ev.note = [ev.note, note].filter(Boolean).join('\n\n');
+        if (cited.length) ev.sources = [...(ev.sources || []), ...cited];
+      }
       // the relation to the father and mother some programs write on CHIL (_FREL, _MREL): Adopted, Step, Foster
       for (const c of kids(r, 'CHIL')) {
         const rel = [val(c, '_FREL'), val(c, '_MREL')].map(parentKindOf).find((k) => k && k !== 'birth');
@@ -435,6 +542,10 @@ export function gedcomToTree(input, { source = 'export.ged', now = new Date(), d
     const p = people[pid];
     if (p) p.parentKinds = { ...kinds, ...(p.parentKinds || {}) };
   }
+
+  mendLinks(people, families, partners, told);
+  told.list().forEach(warn);
+  if (left.size) warn(`Left out, as the site has no place for it (the file itself is kept): ${[...left].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([t, n]) => `${n} × ${t}`).join(', ')}${left.size > 12 ? ' …' : ''}`);
 
   // derived: living flag heuristic (no death info and born less than livingYears ago)
   const thisYear = now.getFullYear();

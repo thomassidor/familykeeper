@@ -441,6 +441,20 @@ export function queueParts(data, { review = false, only = null } = {}) {
       <details class="q-card k-tree-fix" id="q-p${p.id}"><summary><span class="q-ask">${made.ask}</span><span class="q-sub">${badge(v.certainty)}</span>${glance}</summary><div class="q-body">${made.body}</div></details>
       ${im ? html`<button type="button" class="finding-image q-thumb" data-full="${D.mediaUrl(im)}" data-title="${im.caption || f.title || ''}" data-caption="${String(imageCaption(im, f))}"><img src="${D.thumbUrl(im, 'md')}" alt="${t('The picture of the record')}" loading="lazy" decoding="async"></button>` : ''}</li>`;
   };
+  /** What a tree fix that cannot be ticked needs from the reader: the groups below the ones to tick, in this order. */
+  const NEEDS = [
+    ['parent', N_('Who is the other parent?'), N_('A child is suggested, and the tree has to know who the other parent is. Open one and choose: a partner who is in the tree, or someone who is not.')],
+    ['alike', N_('Maybe in the tree already'), N_('Somebody who looks the same is in the tree. Open one and see whether it is the same person before you add them.')],
+    ['link', N_('A parent who may be wrong'), N_('The research says that somebody in the tree is not the parent. After a yes only the link goes: everyone stays in the tree.')],
+    ['text', N_('A text to read first'), N_('Read the text, and say yes if it can stand on the person’s page.')],
+    ['doubt', N_('Not certain'), N_('The research is in doubt itself. Read what speaks for and against.')],
+    ['self', N_('For you to correct yourself'), N_('Something may be wrong, but there is no ready correction. Read what it is, and correct the person’s page if you agree.')],
+    ['same', N_('The tree says this already'), N_('Nothing changes. Take them off the list.')],
+  ];
+  const needOf = (p) => {
+    const c = views[p.id]?.change;
+    return !c ? 'self' : c.same ? 'same' : c.relative?.alike?.length ? 'alike' : c.notParents ? 'link' : arr(c.families).length ? 'parent' : arr(c.fields).some((x) => ['story', 'about'].includes(x.field)) ? 'text' : 'doubt';
+  };
   /** The tree fixes: those to tick, the most certain first, then those that take a choice or a closer look. */
   const treeFixes = (ps) => {
     const ready = ps.filter((p) => views[p.id]?.stamp), rest = ps.filter((p) => !views[p.id]?.stamp);
@@ -451,7 +465,8 @@ export function queueParts(data, { review = false, only = null } = {}) {
       ${groups.map(([level, list]) => html`<section class="q-level"><div class="q-level-head"><h3>${t(SURE[level][0])} <span class="muted small">${list.length}</span></h3>${level !== 'unsure' && clear(list) > 1 ? html`<button type="button" class="btn btn-quiet" data-tick-all>${clear(list) === list.length ? t('Tick all {n}', { n: list.length }) : t('Tick the {n} with nothing against them', { n: clear(list) })}</button>` : ''}</div>
         <p class="muted small">${t(SURE[level][2])}</p><ul class="q-list">${list.map(tickItem)}</ul></section>`)}
       <div class="q-bar" role="group" aria-label="${t('The ticked corrections')}" hidden><button type="button" class="btn btn-primary" data-approve-ticked></button><button type="button" class="btn btn-quiet" data-untick>${t('Untick all')}</button></div>
-      ${rest.length ? html`<section class="q-level"><div class="q-level-head"><h3>${t('One at a time')} <span class="muted small">${rest.length}</span></h3></div><p class="muted small">${t('These need a choice from you, or a closer look.')}</p><ul class="q-list">${rest.map(item)}</ul></section>` : ''}`;
+      ${NEEDS.map(([need, title, what]) => [title, what, rest.filter((p) => needOf(p) === need)]).filter(([, , list]) => list.length).map(([title, what, list]) => html`<section class="q-level"><div class="q-level-head"><h3>${t(title)} <span class="muted small">${list.length}</span></h3></div>
+        <p class="muted small">${t(what)}</p><ul class="q-list">${list.map(item)}</ul></section>`)}`;
   };
 
   /** What the cross-check answered: what it was, why it needs no answer, and the way back. */
