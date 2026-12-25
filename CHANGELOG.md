@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.1 (2026-12-25)
+
+- **A yes, a no or a number that Claude sends as text is read as what it is.** A session that read the tools before an update sends new fields that way, so `plan_round` with `facts: true` planned a round instead of going through the findings.
+
 ## 0.34.0 (2026-12-25)
 
 - **Did you know?** The start page tells one thing about the family, another one each time it is opened, and *Another one* brings the next. Some facts are counted from the tree: who lived longest, the longest marriage, the most children, twins, a parent and child born on the same day of the year, the most common first name. Only exact dates count, and people hidden from the reader are left out.

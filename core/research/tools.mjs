@@ -1103,7 +1103,11 @@ export function plainLetters(v) {
 /** A client that read the tools before a field was added sends a list or object in it as text: read as what the tool asks for. */
 function readLists(args, props = {}) {
   return Object.fromEntries(Object.entries(args).map(([k, v]) => {
-    if (typeof v !== 'string' || !['array', 'object'].includes(props[k]?.type)) return [k, v];
+    if (typeof v !== 'string') return [k, v];
+    const type = props[k]?.type, s = v.trim();
+    if (type === 'boolean') return [k, s === 'true' ? true : s === 'false' ? false : v];
+    if (['integer', 'number'].includes(type)) return [k, s && Number.isFinite(Number(s)) ? Number(s) : v];
+    if (!['array', 'object'].includes(type)) return [k, v];
     try { const x = JSON.parse(v); return [k, x && typeof x === 'object' ? x : v]; } catch { return [k, v]; }
   }));
 }
