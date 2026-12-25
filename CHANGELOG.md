@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28.8 (2026-12-25)
+
+- **The planner sees what the second reader of a record saw**, so a remark the finding leaves out, or a year that can be read another way, can become the next lead.
+
 ## 0.28.7 (2026-12-25)
 
 - **An archive that has signed you out waits for you.** When a researcher finds that a site you are signed in to in Chrome asks for a sign-in, *To review* has one question about it, with what to do. Until you answer it, rounds take what needs other archives instead of starting tasks that cannot get anywhere.

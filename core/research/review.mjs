@@ -665,13 +665,28 @@ function archivesGiven(input) {
 
 const OPEN = new Set(['ready', 'waiting', 'blocked', 'needs-human']);
 
+/**
+ * What the second readers saw, by the finding each read for: the entry in their words and their notes. They know nothing of
+ * the finding, so they may name a remark it leaves out, or a figure that can be read another way.
+ */
+function seenBySecondReaders(db, groups) {
+  const out = new Map(), cut = (s, n) => { const x = String(s || '').replace(/\s+/g, ' ').trim(); return x.length > n ? `${x.slice(0, n)}…` : x; };
+  for (const g of groups) for (const r of db.raw.prepare("SELECT finding, reading, result FROM research_readings WHERE group_id = ? AND status = 'done' ORDER BY id").all(g)) {
+    const x = P(r.reading, {}) || {}, shared = P(r.result, {})?.shared;
+    const seen = { ...(x.transcription ? { entry: cut(x.transcription, 400) } : {}), ...(x.notes ? { notes: cut(x.notes, 500) } : {}) };
+    if (!shared && Object.keys(seen).length) out.set(r.finding, seen);
+  }
+  return out;
+}
+
 function roundMaterial(db, round, vfs, pol) {
   const r = db.raw.prepare('SELECT * FROM research_rounds WHERE id = ?').get(round);
   if (!r) throw new O.OrchestratorError(`There is no round ${round}.`);
+  const seen = seenBySecondReaders(db, O.roundTasks(db, round).map((t) => t.group_id).filter(Boolean));
   const tasks = O.roundTasks(db, round).map((t) => {
     const g = t.group_id && vfs.exists(`research/${t.group_id}.json`) ? vfs.json(`research/${t.group_id}.json`) : null;
     return { task: t.id, lead: t.lead_id, status: t.status, summary: g?.summary || null,
-      findings: g ? Object.entries(g.people || {}).flatMap(([p, x]) => (x.findings || []).map((f) => ({ person: p, title: f.title, confidence: f.confidence }))) : [],
+      findings: g ? Object.entries(g.people || {}).flatMap(([p, x]) => (x.findings || []).map((f) => ({ person: p, title: f.title, confidence: f.confidence, ...(seen.has(f.id) ? { secondReader: seen.get(f.id) } : {}) }))) : [],
       openQuestions: g?.openQuestions || [], searchedWithoutResult: g?.searchedWithoutResult || [] };
   });
   // the areas the round worked in in full; elsewhere a lead's id, title and state are enough to see
@@ -749,7 +764,7 @@ export function planBrief(db, round, { tool = 'propose' } = {}) {
   const J = (x) => JSON.stringify(x);
   const text = [`Write titles and reasons in ${pol.language}. Answer with the ${tool} tool.`, '',
     '### The round\'s report', m.report || '(none)', '',
-    '### Its tasks (one per line: summary, findings, open questions, searches without result)', ...m.tasks.map(J), '',
+    '### Its tasks (one per line: summary, findings, open questions, searches without result; secondReader: what somebody who read the same record without knowing the finding saw. A remark the finding leaves out, such as an estate settled, or a figure that can be read another way, may be the next step)', ...m.tasks.map(J), '',
     '### The plan (each area on a line, then its leads one per line; in the areas the round worked in, marked workedIn, the leads in full: where they look, or the archives their words name; only those listed further down as naming no archive need one from you)',
     ...m.plan.flatMap(({ leads, ...area }) => [J(area), ...leads.map((l) => `  ${J(l)}`)]), '',
     '### Leads already proposed to the owner (proposedLeads)', ...(m.proposedLeads.length ? m.proposedLeads.map(J) : ['(none)']), '',
