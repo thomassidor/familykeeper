@@ -28,7 +28,7 @@ import { policy, personBlocked, livingCutoff, runFor } from './policy.mjs';
 import { isStored, changeTree } from '../tree-store.mjs';
 import { mergePeople, dismissPair } from '../merge-people.mjs';
 import { applyChange, checkChange, describeChange } from '../tree-edit.mjs';
-import { runCanary, requestUse, requestsBack, requestHistory, utc } from './fetcher.mjs';
+import { canRender, runCanary, requestUse, requestsBack, requestHistory, utc } from './fetcher.mjs';
 import * as S from './store.mjs';
 import { focusRank } from './focus.mjs';
 import { daySpend } from './usage.mjs';
@@ -304,7 +304,8 @@ ${x.sources.join('\n') || '- none registered: any site you open gets cautious li
   and the addresses the scripts use, which are often the site's own JSON API (fetch those with fetch_page too).
   Use \`find\` to pick lines out of a long page and \`offset\` to read on: neither costs a request.
 - \`format: "source"\` shows a page as received; a site's script files can be read the same way, to see how it
-  builds its addresses. \`render: true\` runs the page's JavaScript in a headless browser first.
+  builds its addresses. ${x.render ? "\`render: true\` runs the page's JavaScript in a headless browser first." : `\`render: true\` does not work here (this machine has no browser of its own), also where a
+  note above suggests it: ${x.browser ? 'open a page that needs JavaScript in the browser' : 'leave a page that needs JavaScript as an open question'}.`}
 - fetch_image needs an image's own address; for known archives a viewer address works too (see the notes
   under each source above). When an address gives a web page instead, look for the image address in it.
 - Every image and page you read stays in your context, and the whole context is read again on every turn.
@@ -432,7 +433,7 @@ export function writeBrief(db, { taskId, lead, group, runner = 'claude-code' }) 
   const exceptions = pol.exceptions.length ? `\n   Exceptions, from historical records only (never present-day details): ${pol.exceptions.map((e) => `\`${e.person}\`${e.note ? ` (${e.note})` : ''}`).join(', ')}.` : '';
   const dropped = pol.droppedTopics.length ? `10. The owner asked not to pursue: ${pol.droppedTopics.join('; ')}.\n` : '';
   const usable = S.leadSources(db, lead.id).map((id) => S.getSource(db, id)).filter(Boolean);
-  return TEMPLATE({ task: taskId, lead, group, area, people, pages: pagesFor(db, lead, usable, { skip: lead.from || null }).map(pageLine), surnames: surnamesFor(db, lead, tree), read: alreadyRead(tree, lead.people || [], vfs, lead.from), sources, pol, browser, exceptions, dropped, familyNotes, told: ownerWords(db, lead) });
+  return TEMPLATE({ render: canRender(db), task: taskId, lead, group, area, people, pages: pagesFor(db, lead, usable, { skip: lead.from || null }).map(pageLine), surnames: surnamesFor(db, lead, tree), read: alreadyRead(tree, lead.people || [], vfs, lead.from), sources, pol, browser, exceptions, dropped, familyNotes, told: ownerWords(db, lead) });
 }
 
 // ---------- rounds ----------

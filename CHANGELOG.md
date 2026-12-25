@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.3 (2026-12-25)
+
+- **Researchers are told when the site's own machine has no browser.** Pages that build themselves with JavaScript, such as Geneteka's results, cannot be rendered there. The instructions still recommended it, which cost requests; now they say to open such a page in Claude in Chrome.
+
 ## 0.30.2 (2026-12-25)
 
 - **A round knows better what a task needs of an archive.** It counted every task that had opened a page there, so two tasks about the same archive could start with too few requests left for the day and stop halfway. Now the tasks that did most of their work there count.

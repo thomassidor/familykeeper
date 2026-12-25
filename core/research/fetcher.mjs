@@ -19,6 +19,7 @@ import net from 'node:net';
 import sharp from 'sharp';
 import { sourceForHost, signInQuestion, upsertSource, setSourceState, addProposal, setProposalPayload, logEvent, DEFAULT_POLICY, KNOWN_SOURCES } from './store.mjs';
 import { fold } from '../text.mjs';
+import fs from 'node:fs';
 import { policy } from './policy.mjs';
 import { mediaStore } from '../media-store.mjs';
 
@@ -393,6 +394,16 @@ async function renderer(db) {
   return rendererP;
 }
 
+const inBrowser = (db) => (policy(db).browser ? 'Open the page in the browser instead (browser_visit first).' : 'Read the page with fetch_page instead.');
+/** Whether a browser to render pages with seems to be on this machine: the one the setting names, or Chrome or Edge where they usually are. */
+export function canRender(db, { exists = fs.existsSync, env = process.env } = {}) {
+  const exe = db.setting('research.browserPath') || env.FAMILYKEEPER_BROWSER;
+  if (exe) return exists(exe);
+  const win = [env.PROGRAMFILES, env['PROGRAMFILES(X86)'], env.LOCALAPPDATA].filter(Boolean).flatMap((d) => [`${d}/Google/Chrome/Application/chrome.exe`, `${d}/Microsoft/Edge/Application/msedge.exe`]);
+  return [...win, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+    '/opt/google/chrome/chrome', '/opt/microsoft/msedge/msedge'].some((f) => exists(f));
+}
+
 async function launchRenderer(db) {
   let pw;
   try { pw = await import('playwright-core'); } catch {
@@ -403,7 +414,7 @@ async function launchRenderer(db) {
   for (const t of tries) {
     try { return await (pw.chromium || pw.default.chromium).launch({ headless: true, ...t }); } catch { /* next */ }
   }
-  throw new ToolError('Rendering is not available here: no Chrome or Edge was found (set research.browserPath). Read the page with fetch_page instead.');
+  throw new ToolError(`Rendering is not available here: no Chrome or Edge was found (the setting research.browserPath can name one). ${inBrowser(db)}`);
 }
 
 /** Close the headless browser (tests, shutdown). */

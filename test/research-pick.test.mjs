@@ -11,6 +11,7 @@ import { tidyBrief } from '../core/research/review.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import { callTool } from '../core/research/tools.mjs';
 import { tmpdir } from './helpers.mjs';
+import { canRender } from '../core/research/fetcher.mjs';
 
 const POLICY = { minIntervalSec: 0.1, maxPerTask: 60, maxParallelTasks: 2, cooldownSec: 0, dailyCap: 300 };
 function plan(leads, policies = {}) {
@@ -64,6 +65,21 @@ test('a lead waits while the archive its title is about is blocked, though anoth
   S.setSourceState(db, 'north', 'blocked', { blockedUntil: new Date(Date.now() + 36e5).toISOString() });
   assert.deepEqual(taken(db), ['other']);
   assert.match(why(db, 'about').reason, /^north archive: blocked until/);
+  db.close();
+});
+
+test('the brief says when pages cannot be rendered on this machine, and to use the browser for them', () => {
+  const db = plan([['a', 1, 'north.example']]);
+  const text = () => O.writeBrief(db, { taskId: 1, lead: S.getLead(db, 'a'), group: 'a' });
+  db.setSetting('research.browserPath', process.execPath);
+  assert.match(text(), /`render: true` runs the page's JavaScript/);
+  db.setSetting('research.browserPath', `${process.execPath}-not-there`);
+  assert.match(text(), /`render: true` does not work here[^.]*: leave a page/);
+  db.setSetting('research.browser', '1');
+  assert.match(text(), /`render: true` does not work here[^.]*: open a page that needs JavaScript in the browser/);
+  db.setSetting('research.browserPath', '');
+  const at = (f) => canRender(db, { env: {}, exists: (x) => x === f });
+  assert.deepEqual([at('/opt/google/chrome/chrome'), at(null)], [true, false]);
   db.close();
 });
 
