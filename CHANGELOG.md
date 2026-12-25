@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.33.4 (2026-12-25)
+
+- **What comparing findings makes certain is put to you, also when a lead looks into the same person.** A correction was only noted on that lead before, however certain it was. One that is only probable still waits for what the lead finds.
+
 ## 0.33.3 (2026-12-25)
 
 - **Comparing findings can suggest a link between two people who are both in the tree**, such as a brother found among people with no parents. It sees the ids of everyone's parents, partners and children now, and `familykeeper-crosschecker` can look a person up in the tree. Living people are left out, as before.

@@ -9,7 +9,7 @@
 //                   group compared-<area>, whose sources are those findings ({ finding, title, quote }). It is never more
 //                   certain than the least certain of them, and never counts as a record (opinion.mjs). With a change to
 //                   the tree, that waits for a yes as every other; when an open lead looks into it already, it is
-//                   noted there instead
+//                   noted there, and the family is asked only when it is confirmed
 //   contradictions  findings that cannot all be right: a lead to settle it (or a note on the one that looks into it), a
 //                   finding to look at under To review (one of them is wrong), or a question to the family
 //
@@ -80,7 +80,7 @@ const HOW = (language, area) => `You compare what this family's research has fou
 Read every part first. Then go through it person by person, and through each open question, and answer once with propose_crosscheck, area "${area}":
 
 1. answered: an open lead, a question that waits for the family, or a suggested lead (their ids are in square brackets) that findings answer, though they were made for something else. Only when somebody who reads the findings would say that nothing is left to ask. partly: true when they answer a part of a lead: then it stays open, and the next researcher sees what is known.
-2. together: what follows from two or more findings and none of them says alone: who somebody was, when or where something must have happened, that two people in the records are one. Not a summary, and not what is merely likely for the time. Search the findings on the person first: when one of them says it already, however certain it is, it is nothing new, and you leave it out. In says, write the steps from the findings to the conclusion. change, when the tree should be corrected or filled in because of it: ${CHANGE_FORMS} With a change, look through the open leads: when one looks into the same thing, give its id in lead, and the conclusion is noted there for the next researcher instead of asked of the family; when none does, lead is "none". Somebody who is in the tree goes in a change by their id, never by name, as that would add them twice: search_tree and get_person find the id of those who are not below.
+2. together: what follows from two or more findings and none of them says alone: who somebody was, when or where something must have happened, that two people in the records are one. Not a summary, and not what is merely likely for the time. Search the findings on the person first: when one of them says it already, however certain it is, it is nothing new, and you leave it out. In says, write the steps from the findings to the conclusion. change, when the tree should be corrected or filled in because of it: ${CHANGE_FORMS} With a change, look through the open leads: when one looks into the same thing, give its id in lead, and the conclusion is noted there for the next researcher; the family is then asked about the change only when the conclusion is confirmed. When none does, lead is "none". Somebody who is in the tree goes in a change by their id, never by name, as that would add them twice: search_tree and get_person find the id of those who are not below.
 3. contradictions: findings that cannot all be right (two births, a death before a child's birth, two people taken for one). Not a small difference in spelling, or an age that is a year or two off, as records often have. Say how it is settled: lead, when a record can settle it (the id of the open lead that looks into it already, or else a new one with where to look: search the open leads first); wrong, when the others show that one finding is mistaken (once: not when that mistake waits for the family already, in this finding or another that says the same); ask, only when somebody in the family may know.
 
 For each finding you rest on, give its id and the exact words that say so, copied from below. A few that hold are worth more than many that may: the family reads each one. An empty list is a good answer.`;
@@ -224,7 +224,7 @@ export function applyComparison(db, areaId, input, { by = 'agent:crosschecker' }
     if (same) throw new ToolError(`${same.f.rejected ? 'the family said that this is wrong' : 'it is recorded already'} (${same.f.id})`);
     const known = [...g.byId.values()].find((y) => earlier.has(y.f.id) && S.isConclusion(y.f) && y.f.sources.length === rows.length && rows.every((r) => y.f.sources.some((s) => s.finding === r.finding)));
     if (known) throw new ToolError(`${known.f.id} follows from the same findings already ("${short(known.f.title, 100)}")`);
-    // a lead that looks into it already settles it: the family is asked when the record is read, not before
+    // a lead that looks into it already settles what is not certain: the family is asked when the record is read, not before
     const looks = x.lead && x.lead !== 'none' ? openLead(x.lead) : null;
     if (x.change != null) {
       try { checkChange(x.change); } catch (e) { throw new ToolError(`change: ${e.message}`); }
@@ -244,8 +244,8 @@ export function applyComparison(db, areaId, input, { by = 'agent:crosschecker' }
     applyChanges(db, [{ path: file, bytes: JSON.stringify(j, null, 2) }], { actor: by, action: 'research.import' });
     g.byId.set(id, { f: { ...f, group }, person, may: true });
     out.recorded.push(id);
-    if (looks) { note(looks.id, `Findings together say: ${title}. ${says} (${id})`, [{ finding: id }]); return; }
-    if (x.change == null) return;
+    if (looks) note(looks.id, `Findings together say: ${title}. ${says} (${id})`, [{ finding: id }]);
+    if (x.change == null || (looks && f.confidence !== 'confirmed')) return;
     // the finding stands, whatever becomes of its change
     if (f.confidence === 'possible') { out.rejected.push(`the change of ${id}: what is only possible changes nothing in the tree`); return; }
     try { out.proposals.push(O.proposeChange(db, { person, change: x.change, why: says, finding: id, by }).id); } catch (e) {

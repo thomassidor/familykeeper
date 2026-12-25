@@ -201,6 +201,18 @@ test('nothing comes twice: a change goes to the lead that looks into it, and not
   db.close();
 });
 
+test('what is certain is asked of the family, though a lead looks into it', async () => {
+  const db = stored('cmp-certain');
+  const sure = (id, says) => ({ id, title: says, kind: 'fact', confidence: 'confirmed', description: `${says}.`, sources: src(id) });
+  applyChanges(db, [{ path: 'research/g2.json', bytes: JSON.stringify({ group: 'g2', people: { I9: { findings: [sure('g2-f1', 'The licence names the glazier'), sure('g2-f2', 'The licence is George Hartwell\'s')] } } }) }], { actor: 'agent:task-2', action: 'research.import' });
+  const r = (await ask(db, { together: [{ person_id: 'I9', title: 'George Hartwell was a licensed glazier', says: 'The licence of the glazier is his.', confidence: 'confirmed',
+    findings: [{ finding: 'g2-f1', quote: 'licence names the glazier' }, { finding: 'g2-f2', quote: 'licence is George Hartwell' }], change: { fields: { occupation: 'Licensed glazier' } }, lead: 'lead:work' }] })).text;
+  assert.match(r, /1 conclusion\(s\) recorded/);
+  assert.match(S.getLead(db, 'work').comparedNote, /George Hartwell was a licensed glazier/, 'the next researcher sees it');
+  assert.deepEqual(S.listProposals(db, 'open').filter((p) => p.kind === 'tree-fix').map((p) => p.payload.finding), ['compared-hartwells-f1'], 'and the family is asked');
+  db.close();
+});
+
 test('what is open about close relatives is shown, and a lead like an open one is not made again', async () => {
   const db = stored('cmp-relatives'), t = tree(db);
   const wife = Object.values(t.families).find((f) => f.husband === 'I9').wife;
