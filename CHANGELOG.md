@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.33.0 (2026-12-25)
+
+- **The findings of a family can be compared.** Research goes one task at a time, so a finding may answer what another task left open. Ask Claude to *compare the findings of a family*: a new agent, `familykeeper-crosschecker`, reads everything found about one area of the plan, with its open leads and waiting questions. It looks nothing up and changes nothing in the tree.
+  - What the findings answer leaves the list, with the answer and the findings, and can be put back at the bottom of Admin → Research runs. A finding that is only possible closes nothing.
+  - What follows from several findings together is recorded as a finding that names them. It is never more certain than the least certain of them, and does not count as a record of its own.
+  - Findings that contradict each other become a lead, a record to look at under To review, or a question to the family.
+- A finding pressed on a person's page opened twice, one on top of the other. It opens once.
+- Run `familykeeper research agents` again in the folder where you want to do this: there is one more agent. Rounds of a site online go on without it; rounds on the computer with the database wait for it.
+
 ## 0.32.3 (2026-12-25)
 
 - **Researchers with the research browser can do what they did in your own Chrome**: read PDFs that are too large for the fetch tool, search a whole book for a name, zoom in on small writing, and work the archives' viewers of scans. It needs the newest image of [buildbox's browser](https://github.com/thomassidor/buildbox/tree/main/browser#readme).

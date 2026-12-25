@@ -22,7 +22,7 @@ import { unasked } from './review.mjs';
 import * as S from './store.mjs';
 import { rolesFor, suggestedRoles } from '../roles.mjs';
 
-const FIELDS = { 'tree-fix': ['conflict', 'why', 'note', 'reason'], 'same-person': ['why'], question: ['question', 'why', 'where', 'steps'], 'check-finding': ['title'] };
+const FIELDS = { 'tree-fix': ['conflict', 'why', 'note', 'reason'], 'same-person': ['why'], question: ['question', 'why', 'where', 'steps'], 'check-finding': ['title', 'why'] };
 export const KINDS = [...Object.keys(FIELDS), 'help', 'role', 'finding', 'story', 'photo', 'word', 'open'];
 
 const idOf = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16);

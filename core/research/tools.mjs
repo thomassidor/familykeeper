@@ -23,6 +23,7 @@ import { KINDS, untranslated, saveTranslations } from './translate.mjs';
 import { siteLanguages, languageCode, languageName } from '../languages.mjs';
 import { roleMaterial, checkSuggested, saidIn } from './role-material.mjs';
 import { addRole, ROLE_KINDS } from '../roles.mjs';
+import { crosscheckMaterial, applyComparison, COMPARE_INPUT } from './compare.mjs';
 import { SET_STATES, AREA_KINDS, AREA_STATES, planText, leadText, saveLead, saveArea, whenTaken } from './leads.mjs';
 
 const now = () => new Date().toISOString();
@@ -963,6 +964,39 @@ const roleTools = [
   },
 ];
 
+// ---------- the findings of one family side by side (compare.mjs) ----------
+
+const compareTools = [
+  {
+    name: 'crosscheck_material',
+    description: "Everything the research found about the people of one area of the plan, with its open leads and the questions that wait, to see what the findings answer together, what follows from several of them, and where they contradict each other. Without area: the areas, with how much is new in each since it was last compared. A long material comes in parts. For the familykeeper-crosschecker sub-agent, and only when the owner asked for it. Answer with propose_crosscheck.",
+    annotations: { readOnlyHint: true },
+    input: { type: 'object', properties: { area: { type: 'string', description: 'The id of the area.' }, part: { type: 'integer', minimum: 1, description: 'The part to read (1 if left out).' } } },
+    async run(db, { area = null, part = 1 }) {
+      const m = crosscheckMaterial(db, { area });
+      if (!area) return { text: m.text };
+      const { planParts, PLAN_PART_CHARS } = await import('./review.mjs');
+      const parts = planParts(m.text, PLAN_PART_CHARS), n = parts.length, i = Math.trunc(Number(part)) || 1;
+      if (i < 1 || i > n) throw new ToolError(`The material has ${n} part(s).`);
+      return { text: `${n > 1 ? `(Part ${i} of ${n}.${i < n ? ` Read part ${i + 1} too, before you answer.` : ''})\n\n` : ''}${parts[i - 1]}` };
+    },
+  },
+  {
+    name: 'propose_crosscheck',
+    description: "The answer to crosscheck_material: what the findings answer (it leaves the list, and can be put back), what follows from several of them (recorded as a finding that names them), and what contradicts (a lead, a finding to look at, or a question). The tree does not change. What does not hold is set aside, and the reply says why. Only when the owner asked for it.",
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    input: COMPARE_INPUT(PLAN_INPUT.properties.questions.items),
+    run(db, { area, answered = [], together = [], contradictions = [] }, ctx = {}) {
+      const r = applyComparison(db, area, { answered, together, contradictions }, { by: actorOf(ctx) });
+      return { stop: true, text: [`${r.closed.length} open item(s) answered${r.closed.length ? `: ${r.closed.join(', ')}` : ''}.`,
+        `${r.recorded.length} conclusion(s) recorded${r.recorded.length ? `: ${r.recorded.join(', ')}` : ''}.`,
+        ...(r.noted.length ? [`Noted on ${r.noted.length} open lead(s): ${r.noted.join(', ')}.`] : []),
+        `${r.proposals.length} proposal(s) made${r.proposals.length ? `: ${r.proposals.map((id) => `#${id}`).join(', ')}` : ''}.`,
+        ...(r.rejected.length ? [`Set aside:\n${r.rejected.map((x) => `- ${x}`).join('\n')}\nWhat only had the wrong form you may send once more, put right, and nothing else.`] : [])].join('\n') };
+    },
+  },
+];
+
 // ---------- the site's languages (core/languages.mjs) ----------
 
 const TRANSLATE_PROMPT = 'Translate for familykeeper: call texts_to_translate, answer with save_translations, and go on until nothing is left, at most 12 times.';
@@ -1035,7 +1069,7 @@ const readerTools = [
   },
 ];
 
-export const allTools = [...driverTools, ...planTools, ...changeTools, ...storyTools, ...roleTools, ...translateTools, ...researcherTools, ...readerTools];
+export const allTools = [...driverTools, ...planTools, ...changeTools, ...storyTools, ...roleTools, ...compareTools, ...translateTools, ...researcherTools, ...readerTools];
 const toolByName = new Map(allTools.map((t) => [t.name, t]));
 
 /**

@@ -357,6 +357,7 @@ export default {
   '{n} roles in world events to look at': '{n} roller i verdensbegivenheder at se på',
   'See what the family took part in, and what hit them: the war, the resistance, emigration.': 'Se, hvad familien deltog i, og hvad der ramte dem: krigen, modstandsbevægelsen, udvandringen.',
   'Contributors can add a role in a world event on somebody’s page, under More.': 'Bidragydere kan tilføje en rolle i en verdensbegivenhed på en persons side under Mere.',
+  'The research can now read all it found about a family side by side. What it already answers leaves the lists.': 'Slægtsforskningen kan nu læse alt, hvad den har fundet om en familie, side om side. Det, der allerede er besvaret, forsvinder fra listerne.',
   'The research can have a browser of its own on a computer at home, so rounds no longer wait for yours.': 'Slægtsforskningen kan få sin egen browser på en computer derhjemme, så runderne ikke længere venter på din.',
   'A wrong father or mother can be taken out with one answer under To review. Everyone stays in the tree.': 'En forkert far eller mor kan fjernes med ét svar under Til gennemsyn. Alle bliver i træet.',
   'Roles Claude suggests wait under To review.': 'Roller, som Claude foreslår, venter under Til gennemsyn.',

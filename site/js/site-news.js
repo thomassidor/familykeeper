@@ -4,6 +4,9 @@
 import { N_ } from './i18n.js';
 
 export const SITE_NEWS = [
+  { version: '0.33.0', date: '2026-12-25', items: [
+    { text: N_('The research can now read all it found about a family side by side. What it already answers leaves the lists.'), can: 'research', href: '#/admin/research' },
+  ] },
   { version: '0.32.0', date: '2026-12-25', items: [
     { text: N_('The research can have a browser of its own on a computer at home, so rounds no longer wait for yours.'), can: 'research', href: '#/admin/research' },
   ] },
