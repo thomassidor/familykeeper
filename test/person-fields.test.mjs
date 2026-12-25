@@ -25,6 +25,9 @@ test('the form diff keeps only what changed, and refuses what is not valid', () 
   assert.equal(Object.keys(diffFields(cur, cur).changes).length, 0);
   const spaced = fieldsOf({ name: { given: 'Anna  Marie ' }, events: [{ type: 'birth', placeLabel: ' Oslo,  Norway' }] });
   assert.deepEqual(diffFields(spaced, { ...spaced, given: 'Anna Marie', birthPlace: 'Oslo, Norway' }).changes, {}, 'stray spaces in imported text are no change');
+  // a date in words is compared and logged as the tree keeps it
+  assert.deepEqual(diffFields(cur, { birthDate: '1. maj 1902' }).changes, { birthDate: { from: '1901', to: '1902-05-01' } });
+  assert.deepEqual(diffFields({ ...cur, birthDate: '1902-05-01' }, { birthDate: '1 May 1902' }).changes, {});
   assert.throws(() => diffFields(cur, { birthDate: 'soon' }), /birth date/);
   assert.throws(() => diffFields(cur, { sex: 'X' }), /Sex/);
   // a date the form cannot write is sent back as it was: not a change, not an error

@@ -4,6 +4,13 @@
 import { N_ } from './i18n.js';
 
 export const SITE_NEWS = [
+  { version: '0.30.0', date: '2026-12-25', items: [
+    { text: N_('A calmer page for each person: who they were in a few lines, then family, story, photos and life events.') },
+    { text: N_('Jobs and homes are among the life events, and each event is there once, also when a source has another date.') },
+    { text: N_('Press Sure match, Strong match or Unsure to read what it means.') },
+    { text: N_('What waits for your answer about somebody is at the top of their page.'), can: 'review' },
+    { text: N_('A form with something written in it asks before it closes.') },
+  ] },
   { version: '0.28.0', date: '2026-12-24', items: [
     { text: N_('Open a finding on somebody’s page to see its source large: the scan, or the lines that were read.') },
     { text: N_('Answer a finding right there, with the same buttons as under To review.'), can: 'review' },

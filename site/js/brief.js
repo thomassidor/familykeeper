@@ -77,3 +77,15 @@ export function lifeBrief(p) {
   }
   return out.length >= 2 ? out : [];
 }
+
+/** How a written story begins: its first whole sentences, up to `max` characters. */
+export function opening(text, max = 260) {
+  const first = String(text || '').trim().split(/\n{2,}/)[0].replace(/\s+/g, ' ');
+  let out = '';
+  // a sentence ends after a word of some length or a year, so "St. Mary's" and "b. 1842" do not end one
+  for (const s of first.split(/(?<=(?:[\p{L}\p{N}]{4}|[)”"»])[.!?])\s+(?=\p{Lu})/u)) {
+    if (out && out.length + s.length >= max) break;
+    out = out ? `${out} ${s}` : s;
+  }
+  return out.length <= max * 1.5 ? out : `${out.slice(0, max).replace(/\s+\S*$/, '')} …`;
+}

@@ -147,6 +147,7 @@ function route() {
 }
 
 function draw(pg, v, full) {
+  const at = window.scrollY;
   try {
     const done = pg.draw(v);
     if (done instanceof Promise) done.catch((e) => { console.error(e); failed(e); });
@@ -155,13 +156,14 @@ function draw(pg, v, full) {
     console.error(e);
     app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${t('Something went wrong')}</h1><pre>${e?.stack || e}</pre></section>`);
   }
-  // move focus to the new page heading for screen-reader and keyboard users (not on first load)
-  if (draw.ran) {
+  // move focus to the new page heading for screen-reader and keyboard users (not on first load); the same page
+  // drawn again, after a change made on it, stays where it was
+  if (draw.ran != null) {
     const h1 = app.querySelector('h1');
     if (h1) h1.focus({ preventScroll: true });
-    if (!full) window.scrollTo(0, 0);
+    if (!full) window.scrollTo(0, draw.ran === location.hash ? at : 0);
   }
-  draw.ran = true;
+  draw.ran = location.hash;
 }
 
 // ---------- admin pages (loaded only for who may see them) ----------

@@ -9,6 +9,7 @@
 //   POST   together   {items: [{id, stamp}]}
 //   GET    finding/<id>                        one finding, opened on a person's page: what its source showed, for everyone
 //                                              who sees the page; and for a reviewer what waits for an answer about it
+//   GET    person/<id>                         what about one person waits for the reader's answer: { findings: [id], others }
 //   POST   finding/<id>   {right, note?}       a reviewer looked at a finding that nothing waits for
 //
 // Photo dates (#/review/photos) are /api/admin/photos… and photo-dates, which a reviewer may use for the photos
@@ -100,6 +101,12 @@ export function createReviewApi({ svc, json, readJson, researchApi }) {
     }
     if (!mayReview(who)) return json(res, 403, { error: 'Reviewing the research is for those an admin has given it to.' });
     const m = req.method, [, a, b, c] = parts, tr = tree();
+    if (a === 'person' && b && !c && m === 'GET') {
+      refreshOpinions(db);
+      const r = reviewable(db, tr, who), mine = r.proposals.filter((p) => r.about(p).includes(b));
+      const findings = [...new Set(mine.map((p) => p.payload?.finding).filter((id) => id && findIt(id, tr.people)))];
+      return json(res, 200, { findings, others: mine.filter((p) => !findings.includes(p.payload?.finding)).length });
+    }
     if (!a && m === 'GET') {
       refreshOpinions(db);   // the tree may have been edited by hand since
       const r = reviewable(db, tr, who, { line: query.get('line') });

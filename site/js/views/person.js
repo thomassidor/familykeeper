@@ -1,15 +1,16 @@
 // Person profile page.
 
-import { html, raw, th, t, tn, tidy, placeName, asWritten, formatDate, dateKey, ageBetween, shortDay, humanize, cap } from '../util.js';
+import { html, raw, th, t, tn, tidy, placeName, asWritten, formatDate, ageBetween, shortDay, humanize, cap, whoDid } from '../util.js';
 import { N_, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
 import { openLightbox } from '../lightbox.js';
-import { researchPanel, researchTimelineEvents, confidenceBadge, recordNotes } from './research.js';
+import { researchPanel, confidenceBadge, recordNotes, bindFindingImages, addFound } from './research.js';
 import * as API from '../api.js';
-import { storyHtml } from '../story.js';
+import { storyHtml, storyPlain } from '../story.js';
 import { relationship, toYou } from '../relationship.js';
 import { couldBeYou } from '../life.js';
-import { lifeBrief } from '../brief.js';
+import { lifeBrief, opening } from '../brief.js';
+import { lifeRows, surest } from '../life-rows.js';
 
 /** How this person is related to you (when the site knows who you are), or "This is me". */
 function youLine(p) {
@@ -29,12 +30,12 @@ function youLine(p) {
 function editedLine(p) {
   const bits = [];
   if (p.addedBy) {
-    const v = { name: t(p.addedBy.by), date: shortDay(p.addedBy.at) };
+    const v = { name: whoDid(p.addedBy.by), date: shortDay(p.addedBy.at) };
     bits.push(p.addedBy.by ? (p.addedBy.at ? t('Added on the site by {name}, {date}', v) : t('Added on the site by {name}', v))
       : p.addedBy.at ? t('Added on the site, {date}', v) : t('Added on the site'));
   }
   if (p.edited) {
-    const v = { name: t(p.edited.by), date: shortDay(p.edited.at) };
+    const v = { name: whoDid(p.edited.by), date: shortDay(p.edited.at) };
     if (bits.length) bits.push(p.edited.by ? t('last changed by {name}, {date}', v) : t('last changed, {date}', v));
     else bits.push(p.edited.by ? t('Changed on the site by {name}, {date}', v) : t('Changed on the site, {date}', v));
   }
@@ -50,6 +51,7 @@ export const EVENT_LABEL = {
   confirmation: N_('Confirmation'), education: N_('Education'), occupation: N_('Occupation'), residence: N_('Lived in'), emigration: N_('Emigrated'),
   immigration: N_('Immigrated'), naturalization: N_('Naturalised'), religion: N_('Religion'), military: N_('Military service'),
   marriage: N_('Married'), divorce: N_('Divorced'), engagement: N_('Engaged'), event: N_('Event'),
+  census: N_('Census'), 'first communion': N_('First communion'), retirement: N_('Retirement'), title: N_('Title'), will: N_('Will'), probate: N_('Probate'),
 };
 export const EVENT_ICON = {
   birth: '✦', death: '✝', burial: '⚘', cremation: '⚘', baptism: '≈', christening: '≈', confirmation: '≈',
@@ -69,85 +71,68 @@ export function personCard(p, extra = '') {
 
 function relWord(p, m, f, n) { return p?.sex === 'M' ? m : p?.sex === 'F' ? f : n; }
 
-function eventRow(ev, birth, { who = null, family = false, label: forced = null } = {}) {
-  const type = ev.type || 'event';
+/** A link to a finding, which opens it where the reader is (finding.js). */
+const findingLink = (id, text, title = '') => html`<button type="button" class="linkish small-link" data-open-finding="${id}" aria-haspopup="dialog" ${title ? html`title="${title}"` : ''}>${text}</button>`;
+/** One finding by a text, several by their numbers after it. */
+const findingLinks = (found, one) => (found.length === 1 ? findingLink(found[0].id, one, found[0].title || '')
+  : html`${one}: ${found.map((f, i) => html`${i ? ' ' : ''}<button type="button" class="linkish small-link num" data-open-finding="${f.id}" aria-haspopup="dialog" title="${f.title || ''}" aria-label="${t('Source: {title}', { title: f.title || t('Finding') })}">${i + 1}</button>`)}`);
+
+function eventRow(row, birth, p) {
+  const { type, fact, child, partner } = row;
   let label = EVENT_LABEL[type] ? t(EVENT_LABEL[type]) : humanize(type);
-  if (ev.subtype && type === 'event') label = cap(ev.subtype);
-  if (forced) label = forced;
-  const what = [];
-  if (ev.value && !['birth', 'death'].includes(type)) {
+  if (row.subtype && type === 'event') label = cap(row.subtype);
+  // a kind of event with no name of its own is called what the finding is called
+  else if (row.fromResearch && !(EVENT_LABEL[type] && type !== 'event')) label = row.found[0].title || label;
+  if (child) label = relWord(child, t('Birth of a son'), t('Birth of a daughter'), t('Birth of a child'));
+  const what = [], under = [];
+  let place = row.place ? placeName(row.place) : '', when = row.date ? formatDate(row.date) : '';
+  if (fact) {
+    if (arr(fact.years).length > 1) when = yearsLabel(fact);
+    if (type === 'occupation') {
+      what.push(html`<span class="ev-value">${fact.former ? t('Former {title}', { title: fact.title }) : cap(fact.title)}</span>${arr(fact.originals).length ? html` <span class="muted">(${fact.originals.join(', ')})</span>` : ''}`);
+      place = arr(fact.places).map(placeName).join('; ');
+    } else {
+      what.push(html`<span class="ev-value">${place}</span>`);
+      place = arr(fact.addresses).join('; ');
+    }
+  } else if (row.value && !['birth', 'death'].includes(type)) {
     // a value that starts with the label ("Baptised 5 May 1905 in …") does not repeat it
-    let v = tidy(String(ev.value));
+    let v = tidy(String(row.value));
     const lead = v.slice(0, label.length);
     if (lead.toLowerCase() === label.toLowerCase() && /^[\s,:.–-]/.test(v.slice(label.length) || ' ')) v = v.slice(label.length).replace(/^[\s,:.–-]+/, '');
     if (v) what.push(html`<span class="ev-value">${v}</span>`);
+  } else if (type === 'residence' && place) { what.push(html`<span class="ev-value">${place}</span>`); place = ''; }
+  const who = child || partner;
+  if (who) what.push(html`${what.length ? ' ' : ''}<a class="small-link" href="#/person/${encodeURIComponent(who.id)}">${D.displayName(who)}</a>`);
+
+  if (place) under.push(html`<div class="ev-place">${place}</div>`);
+  if (row.recordPlace) under.push(html`<div class="ev-place">${t('In the record: {place}', { place: placeName(row.recordPlace) })}</div>`);
+  for (const n of row.notes) under.push(html`<div class="ev-note muted">${n}</div>`);
+  if (row.sources.length) {
+    under.push(html`<div class="ev-src muted small">${tn(row.sources.length, 'Source', 'Sources')}: ${row.sources.map((s, i) => html`${i ? '; ' : ''}${s.url ? html`<a class="small-link" href="${s.url}" target="_blank" rel="noopener noreferrer">${s.title || s.url}</a>` : s.title || ''}${s.page ? `, ${s.page}` : ''}`)}</div>`);
   }
-  if (who) what.push(who);
-  const place = ev.placeLabel || ev.place;
-  const age = birth && ev.date && type !== 'birth' && !family ? ageBetween(birth, ev.date) : null;
-  return html`<li class="ev ev-${type}${family ? ' ev-family' : ''}">
+  if (fact) under.push(lifeSources(fact, p));
+  if (row.found.length) under.push(html`<div class="ev-research">${findingLinks(row.found, row.fromResearch ? t('From research') : t('Checked in records'))} ${confidenceBadge(surest(row.found))}</div>`);
+  for (const s of row.says) {
+    const v = { n: s.found.length, date: formatDate(s.date) };
+    under.push(html`<div class="ev-research ev-says">${findingLinks(s.found, tn(s.found.length, 'A source says {date}', '{n} sources say {date}', v))} ${confidenceBadge(surest(s.found))}</div>`);
+  }
+  const age = birth && row.date && type !== 'birth' && !child ? ageBetween(birth, row.date) : null;
+  return html`<li class="ev ev-${type}${child ? ' ev-family' : ''}">
     <span class="ev-icon" aria-hidden="true">${EVENT_ICON[type] || '•'}</span>
-    <div class="ev-date">${ev.date ? formatDate(ev.date) : html`<span class="muted">${t('Undated')}</span>`}${age != null ? html`<span class="ev-age">${t('age {age}', { age })}</span>` : ''}</div>
-    <div class="ev-body"><strong>${label}</strong>${what.length ? html` ${what}` : ''}
-      ${place ? html`<div class="ev-place">${placeName(place)}</div>` : ''}
-      ${ev.researchPlace && ev.researchPlace !== place ? html`<div class="ev-place">${tidy(ev.researchPlace)}</div>` : ''}
-      ${ev.note ? html`<div class="ev-note muted">${ev.note}</div>` : ''}
-      ${arr(ev.sources).length ? html`<div class="ev-src muted small">${tn(ev.sources.length, 'Source', 'Sources')}: ${ev.sources.map((s, i) => html`${i ? '; ' : ''}${s.url ? html`<a href="${s.url}" target="_blank" rel="noopener noreferrer">${s.title || s.url}</a>` : s.title || ''}${s.page ? `, ${s.page}` : ''}`)}</div>` : ''}
-      ${ev.research ? html`<div class="ev-research"><a href="#finding-${ev.research.id}" data-finding="${ev.research.id}">${ev.researchPlace !== undefined ? t('Checked in records') : t('From research')}</a> ${confidenceBadge(ev.research.confidence)}</div>` : ''}</div></li>`;
+    <div class="ev-date">${when || html`<span class="muted">${t('Undated')}</span>`}${age != null ? html`<span class="ev-age">${t('age {age}', { age })}</span>` : ''}</div>
+    <div class="ev-body"><strong>${label}</strong>${what.length ? html` ${what}` : ''}${under}</div></li>`;
 }
 
+/** The heading of a card, with what can be added to it beside it. */
+const cardHead = (id, title, button = '') => html`<div class="panel-head"><h2 id="${id}">${title}</h2>${button}</div>`;
+
 function timeline(p) {
-  const birth = D.birthEvent(p)?.date;
-  const rows = [];
-  const seen = new Set();
-  for (const ev of arr(p.events)) {
-    if (!ev || typeof ev !== 'object') continue;
-    // an event with nothing in it (an occupation with no title, no date, no place) says nothing
-    if (!['birth', 'death', 'burial', 'cremation'].includes(ev.type) && dateKey(ev.date) == null && !ev.date?.raw && !(ev.value && String(ev.value).trim()) && !ev.place && !ev.placeLabel && !ev.subtype) continue;
-    const sig = JSON.stringify([ev.type, ev.date?.raw, ev.place, ev.value, ev.placeLabel]);
-    if (seen.has(sig)) continue; // the GEDCOM sometimes repeats events
-    seen.add(sig);
-    rows.push({ ev, own: true });
-  }
-  for (const f of D.spouseFamilies(p)) {
-    const sp = D.spouseIn(f, p);
-    for (const ev of arr(f.events)) rows.push({ ev, who: sp ? html`<a href="#/person/${encodeURIComponent(sp.id)}">${D.displayName(sp)}</a>` : '' });
-    for (const c of D.childrenOf(f)) {
-      const cb = D.birthEvent(c);
-      if (D.isPrivate(c) || !cb?.date?.year) continue;
-      rows.push({ ev: { type: 'birth', date: cb.date, place: cb.place, placeLabel: cb.placeLabel }, family: true,
-        label: relWord(c, t('Birth of a son'), t('Birth of a daughter'), t('Birth of a child')), who: html`<a href="#/person/${encodeURIComponent(c.id)}">${D.displayName(c)}</a>` });
-    }
-  }
-  // research events: when the tree already has the same event, mark that row as checked instead of adding a duplicate
-  const ONCE = new Set(['birth', 'baptism', 'christening', 'death', 'burial', 'cremation']);
-  for (const ev of researchTimelineEvents(p)) {
-    const k = dateKey(ev.date);
-    const same = rows.find((r) => !r.family && !r.ev.research && r.ev.type === ev.type &&
-      ((dateKey(r.ev.date) != null && dateKey(r.ev.date) === k) || (dateKey(r.ev.date) == null && (ONCE.has(ev.type) || ev.type === 'marriage'))));
-    if (same) same.ev = { ...same.ev, date: same.ev.date?.year ? same.ev.date : ev.date, research: ev.research, researchPlace: ev.placeLabel };
-    else rows.push({ ev, own: true });
-  }
-  const order = { birth: 0, baptism: 1, christening: 1, death: 8, cremation: 9, burial: 9 };
-  rows.sort((a, b) => {
-    const ka = dateKey(a.ev.date), kb = dateKey(b.ev.date);
-    if (ka != null && kb != null && ka !== kb) return ka - kb;
-    // undated events: birth first, death/burial last, others in between by date where known
-    const oa = order[a.ev.type] ?? (a.family ? 5 : 4), ob = order[b.ev.type] ?? (b.family ? 5 : 4);
-    if (ka == null || kb == null) {
-      if (a.own && a.ev.type === 'birth') return -1;
-      if (b.own && b.ev.type === 'birth') return 1;
-      if (oa >= 8 || ob >= 8) return oa - ob;
-      if (ka == null && kb == null) return oa - ob;
-      return ka == null ? 1 : -1;
-    }
-    return oa - ob;
-  });
-  if (!rows.length) return '';
-  return html`<section class="panel" aria-labelledby="h-timeline"><h2 id="h-timeline">${t('Life events')}</h2>
-    <ol class="timeline">${rows.map((r) => {
-      return eventRow(r.ev, birth, { who: r.who, family: r.family, label: r.label });
-    })}</ol></section>`;
+  const rows = lifeRows(p), add = API.canEdit() ? html`<button type="button" class="btn btn-small no-print" data-add-event aria-label="${t('Add a life event')}">${t('Add')}</button>` : '';
+  if (!rows.length && !add) return '';
+  const birth = D.birthEvent(p)?.date || rows.find((r) => r.own && r.type === 'birth')?.date;
+  return html`<section class="panel" aria-labelledby="h-timeline">${cardHead('h-timeline', t('Life events'), add)}
+    ${rows.length ? html`<ol class="timeline">${rows.map((r) => eventRow(r, birth, p))}</ol>` : html`<p class="muted">${t('Nothing noted yet.')}</p>`}</section>`;
 }
 
 function familySection(p) {
@@ -167,6 +152,14 @@ function familySection(p) {
     if (!list?.length) continue;
     const [head, father, mother, parent] = D.PARENT_WORDS[k].map((w) => t(w));
     groups.push(html`<div class="fam-group"><h3>${head}</h3><div class="cards">${list.map((x) => personCard(x, relWord(x, father, mother, parent)))}</div></div>`);
+  }
+  // a parent nobody has added yet
+  if (API.canEdit()) {
+    const fam = D.parentFamilies(p).find((f) => D.parentKind(p, f.id) === 'birth'), father = D.person(fam?.husband), mother = D.person(fam?.wife);
+    const ask = (rel, text) => html`<button type="button" class="btn btn-small" data-add-parent="${rel}">${text}</button>`;
+    const missing = html`${father ? '' : ask('father', t('Add father'))}${mother ? '' : ask('mother', t('Add mother'))}`;
+    if (!father && !mother) groups.unshift(html`<div class="fam-group"><h3>${t('Parents')}</h3><p class="fam-missing no-print"><span class="muted">${t('Not known')}</span> ${missing}</p></div>`);
+    else if (!father || !mother) groups.splice(1, 0, html`<p class="fam-missing no-print">${missing}</p>`);   // under the one there is
   }
   if (full.length || half.length || other.length) {
     const word = { step: [t('Stepbrother'), t('Stepsister'), t('Step-sibling')], foster: [t('Foster brother'), t('Foster sister'), t('Foster sibling')] };
@@ -262,9 +255,11 @@ const GALLERY_FIRST = 12;   // more than this (and a few): the rest behind "Show
 
 function gallery(p) {
   const ph = photosInOrder(p);
-  if (!ph.length) return '';
+  const add = API.canEdit() ? t('Add photos') : API.canSend() ? t('Send photos') : '';
+  const button = add ? html`<button type="button" class="btn btn-small no-print" data-add-media>${add}</button>` : '';
+  if (!ph.length) return add ? html`<section class="panel person-photos no-print" aria-labelledby="h-photos">${cardHead('h-photos', t('Photos'), button)}<p class="muted">${t('No photos yet.')}</p></section>` : '';
   const more = ph.length > GALLERY_FIRST + 3;
-  return html`<section class="panel person-photos" aria-labelledby="h-photos"><h2 id="h-photos">${t('Photos')} <span class="muted">(${ph.length})</span></h2>
+  return html`<section class="panel person-photos" aria-labelledby="h-photos">${cardHead('h-photos', html`${t('Photos')} <span class="muted">(${ph.length})</span>`, button)}
     <ul class="gallery${more ? ' gallery-cut' : ''}">${ph.map((m, i) => {
       const n = arr(m.tagged).length;
       const d = photoDate(m, p);
@@ -311,6 +306,7 @@ function yearsLabel(x) {
 }
 const shortDate = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(s.iso || '')
   ? new Date(s.iso + 'T12:00:00').toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) : s.date);
+/** What a job or home rests on, by year: a finding opens where the reader is, whoever's page it is on. */
 function lifeSources(x, p) {
   const yr = (s) => (String(s.date || '').match(/\b\d{4}\b/) || [null])[0];
   // a source the site does not name (site.hideSystems) is left out
@@ -321,28 +317,14 @@ function lifeSources(x, p) {
   const links = sources.map((s) => {
     // the year is enough, unless two records share it: then the full date
     const label = s.origin !== 'research' && D.meta()?.systems?.[s.origin] ? D.systemLabel(s.origin) : !yr(s) ? t('record') : count[yr(s)] > 1 ? shortDate(s) : yr(s);
-    if (s.origin === 'research' && s.foundOn === p.id) return html`<a href="#finding-${s.findingId}" data-finding="${s.findingId}" title="${s.title || ''}">${label}</a>`;
     if (s.origin === 'research') {
-      const on = D.person(s.foundOn);
-      return html`<a href="#/person/${encodeURIComponent(s.foundOn)}" title="${on ? t("{title} (on {name}'s page)", { title: s.title || '', name: D.displayName(on) }) : s.title || ''}">${label}</a>`;
+      const on = s.foundOn !== p.id && D.person(s.foundOn);
+      return findingLink(s.findingId, label, on ? t("{title} (on {name}'s page)", { title: s.title || '', name: D.displayName(on) }) : s.title || '');
     }
-    return s.url ? html`<a href="${s.url}" target="_blank" rel="noopener noreferrer" title="${s.title || t('From the profile')}">${label}</a>` : label;
+    return s.url ? html`<a class="small-link" href="${s.url}" target="_blank" rel="noopener noreferrer" title="${s.title || t('From the profile')}">${label}</a>` : label;
   });
   return html`<div class="lf-src">${tn(links.length, 'Source', 'Sources')}: ${links.map((l, i) => html`${i ? ', ' : ''}${l}`)}${x.confidence ? html` ${confidenceBadge(x.confidence)}` : ''}</div>`;
 }
-function workAndHomesSection(p) {
-  const occ = arr(p.occupations), res = arr(p.residences);
-  if (!occ.length && !res.length) return '';
-  const item = (years, main, sub, x) => html`<li><span class="lf-years">${years}</span><div class="lf-body">${main}${sub ? html`<div class="muted">${sub}</div>` : ''}${lifeSources(x, p)}</div></li>`;
-  return html`<section class="panel" aria-labelledby="h-work"><h2 id="h-work">${t('Work and homes')}</h2>
-    ${occ.length ? html`<h3>${t('Occupations')}</h3><ol class="lifefacts">${occ.map((x) => item(yearsLabel(x),
-      html`<strong>${x.former ? t('Former {title}', { title: x.title }) : cap(x.title)}</strong>${arr(x.originals).length ? html` <span class="muted">(${x.originals.join(', ')})</span>` : ''}`,
-      arr(x.places).map(placeName).join('; '), x))}</ol>` : ''}
-    ${res.length ? html`<h3>${t('Residences')}</h3><ol class="lifefacts">${res.map((x) => item(yearsLabel(x),
-      html`<strong>${placeName(x.place)}</strong>`, arr(x.addresses).join('; '), x))}</ol>` : ''}
-  </section>`;
-}
-
 // people added from the research (data/additions.json): which findings they rest on
 function addedFromSection(p) {
   if (p.source !== 'research') return '';
@@ -404,6 +386,7 @@ function moreMenu(p) {
   return html`<details class="more-menu"><summary class="btn">${t('More')}</summary><div class="more-items">
     ${API.canEdit() ? html`<button type="button" data-add-relative>${t('Add relative')}</button>
       ${(p.media || []).some((m) => m?.id) ? html`<button type="button" data-manage-media>${t('Change or remove files')}</button>` : ''}` : ''}
+    ${mayTalk() && API.canEdit() && !API.isAdmin() ? html`<button type="button" data-suggest>${t('Something wrong?')}</button>` : ''}
     ${mayTalk() ? html`<button type="button" data-ask>${t('Ask someone about them')}</button>` : ''}
     <button type="button" data-print>${t('Print this page')}</button>
     <a href="#/book/${id}">${t('Family book')}</a>
@@ -411,20 +394,31 @@ function moreMenu(p) {
   </div></details>`;
 }
 
-/** The life in a few sentences, for someone nobody has written about. */
+/** Who they were, in a few lines: what the tree says, or how the written story begins when that is little. */
 function briefSection(p) {
-  if (p.story || arr(p.about).length || (typeof p.about === 'string' && p.about.trim())) return '';
-  const lines = lifeBrief(p);
-  return lines.length ? html`<p class="person-brief">${lines.join(' ')}</p>` : '';
+  const text = lifeBrief(p).join(' ') || (p.story ? opening(storyPlain(p.story)) : '');
+  return text ? html`<p class="person-brief">${text}${p.story ? html` <button type="button" class="linkish" data-jump="h-story">${t('Read the life story')}</button>` : ''}</p>` : '';
 }
 
-/** Links to the parts of a page with many of them. */
+/** The parts of a long page, in one quiet line; not on a phone (styles.css), where the page starts at once. */
 function onThisPage(p) {
   const photos = D.photos(p).length, findings = arr(p.research?.findings).length;
   if (photos + findings < 6) return '';
-  const to = [photos ? ['h-photos', t('Photos')] : null, ['h-family', t('Family')], ['h-timeline', t('Life events')],
+  const to = [photos ? ['h-photos', t('Photos')] : null, ['h-timeline', t('Life events')],
     API.hasServer() ? ['h-mem', t('Memories')] : null, findings ? ['h-research', t('Research')] : null].filter(Boolean);
-  return html`<nav class="on-page no-print" aria-label="${t('On this page')}">${to.map(([h, label]) => html`<button type="button" class="chip" data-jump="${h}">${label}</button>`)}</nav>`;
+  return html`<nav class="on-page no-print" aria-label="${t('On this page')}">${to.map(([h, label]) => html`<button type="button" class="linkish" data-jump="${h}">${label}</button>`)}</nav>`;
+}
+
+/** For who reviews the research: what about this person waits for their answer, in one line that opens it. */
+async function showWaiting(app, p) {
+  const { findings, others } = await API.api(`/api/review/person/${encodeURIComponent(p.id)}`);
+  const el = app.querySelector('.person-waiting');
+  if (!el || (!findings.length && !others)) return;
+  el.innerHTML = String(findings.length
+    ? html`<span>${tn(findings.length, '{n} finding waits for your answer', '{n} findings wait for your answer')}</span> <button type="button" class="btn btn-small" data-open-finding="${findings[0]}" aria-haspopup="dialog">${findings.length > 1 ? t('Open the first') : t('Open it')}</button>`
+    : html`<span>${tn(others, '{n} question about them waits for your answer', '{n} questions about them wait for your answer')}</span> <a class="btn btn-small" href="#/review">${t('To review')}</a>`);
+  el.hidden = false;
+  for (const id of findings) app.querySelector(`.f-open[data-open-finding="${CSS.escape(id)}"] .f-marks`)?.insertAdjacentHTML('afterbegin', String(html`<span class="f-mark f-waits">${t('Waits for you')}</span>`));
 }
 
 export function renderPerson(app, id) {
@@ -448,7 +442,8 @@ export function renderPerson(app, id) {
   const nameLine = [];
   if (married) nameLine.push(th('Married name: {name}', { name: html`<strong>${D.givenName(p)} ${married}</strong>` }));
   if (married && D.surname(p)) nameLine.push(th('born {name}', { name: html`<strong>${D.surname(p)}</strong>` }));
-  // links to the person elsewhere (Geni, a family website …): a line under the buttons, not more buttons
+  const brief = priv ? '' : briefSection(p);
+  // links to the person elsewhere (Geni, a family website …): a line at the end, not more buttons
   const outLinks = priv ? [] : arr(p.links).filter((l) => /^https?:\/\//.test(l?.url || ''));
 
   app.innerHTML = String(html`
@@ -460,44 +455,45 @@ export function renderPerson(app, id) {
         <h1 tabindex="-1">${D.displayName(p)}</h1>
         ${nameLine.length ? html`<p class="name-line">${nameLine.map((x, i) => html`${i ? ' · ' : ''}${x}`)}</p>` : ''}
         <p class="life">${D.lifeYears(p)}${age != null ? html` <span class="muted">${t('(aged {age})', { age })}</span>` : ''}</p>
-        ${!priv && birth?.placeLabel ? html`<p class="muted">${t('Born in {place}', { place: placeName(birth.placeLabel) })}</p>` : ''}
-        ${!priv && occupation ? html`<p class="muted">${tidy(occupation)}</p>` : ''}
-        ${editedLine(p)}
         ${youLine(p)}
-        <div class="actions no-print">
-          <a class="btn" href="#/tree/${encodeURIComponent(p.id)}">${t('View in tree')}</a>
-          ${priv ? '' : html`<a class="btn" href="#/map?person=${encodeURIComponent(p.id)}">${t('Show on map')}</a>`}
-          ${API.canEdit() ? html`<button type="button" class="btn" data-edit>${t('Edit details')}</button>
-            <button type="button" class="btn" data-add-media>${t('Add photos or files')}</button>` : API.canSend() ? html`<button type="button" class="btn" data-add-media>${t('Send photos')}</button>` : ''}
-          ${mayTalk() && !API.isAdmin() ? html`<button type="button" class="btn" data-suggest>${t('Something wrong?')}</button>` : ''}
-          ${moreMenu(p)}
-        </div>
-        ${outLinks.length ? html`<p class="out-links muted small">${th('Also on {links}', { links: html`${outLinks.map((l, i) => html`${i ? (i === outLinks.length - 1 ? ` ${t('and')} ` : ', ') : ''}<a href="${l.url}" target="_blank" rel="noopener noreferrer">${l.label}<span aria-hidden="true"> ↗</span></a>`)}` })}</p>` : ''}
+      </div>
+      ${brief || (!priv && (birth?.placeLabel || occupation) ? html`<p class="person-brief muted">${[birth?.placeLabel ? t('Born in {place}', { place: placeName(birth.placeLabel) }) : '', occupation ? tidy(occupation) : ''].filter(Boolean).join(' · ')}</p>` : '')}
+      <div class="actions no-print">
+        <a class="btn" href="#/tree/${encodeURIComponent(p.id)}" aria-label="${t('View in tree')}">${t('Tree')}</a>
+        ${priv ? '' : html`<a class="btn" href="#/map?person=${encodeURIComponent(p.id)}" aria-label="${t('Show on map')}">${t('Map')}</a>`}
+        ${API.canEdit() ? html`<button type="button" class="btn" data-edit>${t('Edit')}</button>`
+          : mayTalk() && !API.isAdmin() ? html`<button type="button" class="btn" data-suggest>${t('Something wrong?')}</button>` : ''}
+        ${moreMenu(p)}
       </div>
     </header>
     ${priv ? html`<p class="notice">${t('This person is probably living. Their details are hidden in the public version of this site.')}</p>` : ''}
-    ${priv ? '' : briefSection(p)}
+    ${API.hasServer() && (API.may('review') || API.may('research')) ? html`<p class="person-waiting no-print" hidden></p>` : ''}
     ${priv ? '' : onThisPage(p)}
-    ${priv ? familySection(p) : html`${gallery(p)}<div class="person-grid">
+    ${priv ? familySection(p) : html`<div class="person-grid">
+      <div class="col-family">${familySection(p)}</div>
       <div class="col-main">
-        ${addedFromSection(p)}
         ${storySection(p)}
         ${aboutSection(p)}
+        ${gallery(p)}
         ${timeline(p)}
         ${API.hasServer() ? html`<section class="panel memories" aria-labelledby="h-mem"><h2 id="h-mem">${t('Memories')}</h2><div class="mem-body" data-person="${p.id}"><p class="muted">${t('Loading…')}</p></div></section>` : ''}
-        ${researchPanel(p)}
-        ${recordNotes(p)}
       </div>
       <div class="col-side">
-        ${familySection(p)}
-        ${workAndHomesSection(p)}
+        ${addedFromSection(p)}
         ${attributesSection(p)}
         ${filmsSection(p)}
         ${sourcesSection(p)}
         ${contactSection(p)}
       </div>
-    </div>`}
+    </div>
+    ${researchPanel(p)}
+    ${recordNotes(p)}`}
+    ${outLinks.length ? html`<p class="out-links muted small">${th('Also on {links}', { links: html`${outLinks.map((l, i) => html`${i ? (i === outLinks.length - 1 ? ` ${t('and')} ` : ', ') : ''}<a class="small-link" href="${l.url}" target="_blank" rel="noopener noreferrer">${l.label}<span aria-hidden="true"> ↗</span></a>`)}` })}</p>` : ''}
+    ${editedLine(p)}
   </article>`);
+  const page = app.querySelector('.person');
+  bindFindingImages(page);   // a finding opens where the reader is
+  if (page.querySelector('.person-waiting')) showWaiting(app, p).catch(() => {});   // the page stands without it
 
   const memEl = app.querySelector('.mem-body[data-person]');
   if (memEl) import('../memories.js').then((mm) => mm.mountMemories(memEl, { person: p.id }));
@@ -513,10 +509,13 @@ export function renderPerson(app, id) {
     e.currentTarget.closest('.gallery-more').remove();
     app.querySelector(`.gallery-item[data-index="${GALLERY_FIRST}"]`)?.focus();
   });
-  app.querySelectorAll('[data-finding]').forEach((a) => a.addEventListener('click', (e) => {
-    e.preventDefault();
-    const el = document.getElementById(`finding-${a.dataset.finding}`);
-    if (el) { el.closest('details')?.setAttribute('open', ''); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); }
+  // the numbers in the story
+  app.querySelectorAll('[data-finding]').forEach((a) => a.addEventListener('click', async (e) => { e.preventDefault(); (await import('./finding.js')).openFinding(a.dataset.finding, a); }));
+  app.querySelectorAll('[data-show-findings]').forEach((b) => b.addEventListener('click', () => {
+    const list = b.closest('.f-more').previousElementSibling;
+    list.classList.remove('f-cut');
+    b.closest('.f-more').remove();
+    list.querySelectorAll('.f-open')[8]?.focus();
   }));
   const menu = app.querySelector('.more-menu');
   // opened near the edge of the screen, the menu moves in from it
@@ -530,7 +529,7 @@ export function renderPerson(app, id) {
   menu?.addEventListener('click', (e) => { if (e.target.closest('.more-items a, .more-items button')) menu.open = false; });
   menu?.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.open) { menu.open = false; menu.querySelector('summary').focus(); } });
   menu?.addEventListener('focusout', (e) => { if (e.relatedTarget && !menu.contains(e.relatedTarget)) menu.open = false; });
-  app.querySelector('.person')?.addEventListener('click', (e) => { if (menu?.open && !menu.contains(e.target)) menu.open = false; });
+  page.addEventListener('click', (e) => { if (menu?.open && !menu.contains(e.target)) menu.open = false; });
   app.querySelectorAll('[data-jump]').forEach((b) => {
     const h = document.getElementById(b.dataset.jump);
     if (!h) { b.remove(); return; }
@@ -557,9 +556,13 @@ export function renderPerson(app, id) {
   app.querySelector('[data-history]')?.addEventListener('click', async (e) => { const b = e.currentTarget; (await load()).openHistory(p, b); });
   app.querySelector('[data-add-media]')?.addEventListener('click', async (e) => { const b = e.currentTarget; (await load()).openAddMedia(p, b); });
   if (API.canEdit()) {
-    app.querySelector('[data-edit]')?.addEventListener('click', async (e) => (await load()).openEditPerson(p, e.currentTarget));
-    app.querySelector('[data-add-relative]')?.addEventListener('click', async (e) => (await load()).openAddRelative(p, e.currentTarget));
-    app.querySelector('[data-manage-media]')?.addEventListener('click', async (e) => (await load()).openManageMedia(p, e.currentTarget));
+    const on = (what, open) => app.querySelectorAll(`[${what}]`).forEach((b) => b.addEventListener('click', async () => open(await load(), b)));
+    on('data-edit', (m, b) => m.openEditPerson(p, b));
+    on('data-add-event', (m, b) => m.openEditPerson(p, b, { addEvent: true }));
+    on('data-add-relative', (m, b) => m.openAddRelative(p, b));
+    on('data-add-parent', (m, b) => m.openAddRelative(p, b, { rel: b.dataset.addParent }));
+    on('data-manage-media', (m, b) => m.openManageMedia(p, b));
+    app.querySelectorAll('[data-add-found]').forEach((b) => b.addEventListener('click', () => addFound(p, arr(p.research?.findings).find((f) => f.id === b.dataset.addFound), b)));
   }
   document.title = `${D.displayName(p)} · ${document.body.dataset.siteTitle || t('Family tree')}`;
 }

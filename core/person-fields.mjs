@@ -175,9 +175,14 @@ export function diffFields(current, sent) {
       if (v.length > LIMIT[k]) throw bad(`The ${FIELD_LABEL[k]} can be at most ${LIMIT[k]} characters.`);
     }
     // what the person has now, tidied the same way: stray spaces in imported text are no change
-    if (v === (typeof current[k] === 'string' ? tidy(k, current[k]) : current[k])) continue;
-    // only a changed date is read: one the form cannot write (a range) stays as it was
-    if (k.endsWith('Date') && v) { try { parseDate(v); } catch (e) { throw bad(`The ${FIELD_LABEL[k]}: ${e.message}`); } }
+    const now = typeof current[k] === 'string' ? tidy(k, current[k]) : current[k];
+    if (v === now) continue;
+    // only a changed date is read: one the form cannot write (a range) stays as it was. It is compared and logged as the
+    // tree keeps it, so "23 February 1842" is the 1842-02-23 the tree has, and the change can be undone (revert.mjs)
+    if (k.endsWith('Date') && v) {
+      try { v = dateInput(parseDate(v)); } catch (e) { throw bad(`The ${FIELD_LABEL[k]}: ${e.message}`); }
+      if (v === now) continue;
+    }
     changes[k] = { from: current[k], to: v };
   }
   return { changes };

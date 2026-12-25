@@ -22,7 +22,6 @@ export function openSuggest(x, opener) {
       <div class="pe-out" aria-live="polite"></div>
       <div class="pe-actions"><button type="submit" class="btn btn-primary">${t('Send')}</button><button type="button" class="btn pe-cancel">${t('Cancel')}</button></div></form>`, opener, (dlg, close) => {
     const form = dlg.querySelector('form');
-    dlg.querySelector('.pe-cancel').addEventListener('click', close);
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const body = form.elements.body.value;
@@ -46,7 +45,6 @@ export async function openAsk(x, opener) {
       <div class="pe-out" aria-live="polite"></div>
       <div class="pe-actions">${people.length ? html`<button type="submit" class="btn btn-primary">${t('Ask')}</button>` : ''}<button type="button" class="btn" data-link>${t('Send the link yourself')}</button><button type="button" class="btn pe-cancel">${t('Cancel')}</button></div></form>`, opener, (dlg, close) => {
     const form = dlg.querySelector('form'), out = dlg.querySelector('.pe-out');
-    dlg.querySelector('.pe-cancel').addEventListener('click', close);
     dlg.querySelector('[data-link]').addEventListener('click', () => shareLink(hrefOf(x), form.elements.text?.value || x.name, out));
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
