@@ -1907,6 +1907,7 @@ label.adm-pick { cursor: pointer; }
 .role-hidden { color: var(--bad); }
 .role-error, .rr-err { color: var(--bad); }
 .role-form fieldset { border: 0; padding: 0; }
+.wev-wait { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; }
 .wev-lived summary { cursor: pointer; font-weight: 600; min-height: 1.75rem; }
 .wev-lived li { padding: .25rem 0; }
 .rr-list h3 { margin: 0; }

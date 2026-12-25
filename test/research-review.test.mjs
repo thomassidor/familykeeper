@@ -11,7 +11,7 @@ import * as S from '../core/research/store.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import { fetchForTask } from '../core/research/fetcher.mjs';
 import { callTool } from '../core/research/tools.mjs';
-import { verifyFindings, checkRound, planBrief, planAfterRound, missingIn, norm, planParts, PLAN_PART_CHARS } from '../core/research/review.mjs';
+import { verifyFindings, checkRound, planBrief, applyPlan, planAfterRound, missingIn, norm, planParts, PLAN_PART_CHARS } from '../core/research/review.mjs';
 import { installAgents } from '../core/research/agents.mjs';
 import { tmpdir, apiClient } from './helpers.mjs';
 
@@ -345,6 +345,33 @@ test('the planner sees the questions that wait for the owner, also those a resea
   assert.match(part, /"question":"Would you order a copy of the petition from the archive\?","thisRound":true/);
   assert.match(part, /old ledger\?","only":"[a-z]+"\}/);
   assert.doesNotMatch(part, /Aunt Example/);
+  db.close();
+});
+
+test('what a round found about somebody in a war is suggested as a role by the planner', async () => {
+  const db = demo();
+  const r = await O.startRound(db, { max: 1 });
+  const id = r.tasks[0].id;
+  await fetchForTask(db, { taskId: id, url: `${base}/record/12` });
+  const find = async (title, description) => { const f = await callTool(db, 'record_finding', { task_id: id, person_id: 'I3', title, description, kind: 'event', confidence: 'probable', quote: 'Carl, son of Bo Example and Anna', sources: [{ title: 'Record 12', url: `${base}/record/12` }] }); assert.ok(!f.isError, f.text); };
+  await find('Carl hid refugees', 'Carl hid refugees in his barn during the war in 1943.');
+  await find('Carl was a baker', 'He had a shop.');
+  await callTool(db, 'finish_task', { task_id: id, summary: 'Found something.' });
+  const g = O.getTask(db, id).group_id, ids = Object.values(dbVfs(db).json(`research/${g}.json`).people).flatMap((p) => p.findings.map((f) => f.id));
+  const part = planBrief(db, r.round).text.split('### What the round found that may tell what somebody did')[1]?.split('\n###')[0];
+  assert.match(part, /- ww2: /);
+  assert.ok(part.includes(`[${ids[0]}]`) && !part.includes(`[${ids[1]}]`), 'only what may tell of one');
+  const role = { person_id: 'I3', event: 'ww2', role: 'helper', what: 'Hid refugees in his barn', basis: 'record', quote: 'hid refugees in his barn', finding: ids[0] };
+  const waiting = () => db.raw.prepare("SELECT person_id, event, role, state FROM person_roles").all().map((x) => ({ ...x }));
+  const p = applyPlan(db, r.round, { roles: [role, { ...role, quote: 'He was a hero' }] });
+  assert.equal(p.roles.length, 1);
+  assert.match(p.rejected.join(), /role 2 \(I3\): the quote is not in/);
+  assert.deepEqual(waiting(), [{ person_id: 'I3', event: 'ww2', role: 'helper', state: 'suggested' }], 'it waits for a yes or a no');
+  // a client that read the tool before an update sends it as a lead state
+  const { person_id, ...rest } = role;
+  db.raw.prepare('DELETE FROM person_roles').run();
+  assert.equal(applyPlan(db, r.round, { leadStates: [{ lead: person_id, state: 'ready', why: `Role: ${JSON.stringify(rest)}` }] }).roles.length, 1);
+  assert.match((await callTool(db, 'propose_plan', { round_id: r.round, roles: [{ ...role, event: 'ww1' }] })).text, /1 role\(s\) wait/);
   db.close();
 });
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.34.4 (2026-12-25)
+
+- **World events says when roles are suggested for people there**, to those who may answer, with a button that opens them. The page said *Nobody has a role here yet*, while *Did you know?* told of them.
+- **What a research round finds about somebody in a war or another great event is suggested as a role right after the round.** Before, somebody had to ask for it. Nothing is shown before a yes.
+
 ## 0.34.3 (2026-12-25)
 
 A review of the whole program found 24 things to put right. All of them are in this version.

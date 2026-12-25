@@ -41,6 +41,7 @@ import { refreshOpinions } from './opinion.mjs';
 import { focusList } from './focus.mjs';
 import { treeNotes, sortNotes } from './tree-notes.mjs';
 import { saveTold, SAYS, TELL_RULES, TELL_ROUND } from './tell.mjs';
+import { roundRoles, suggestRoles, ROLE_ITEM } from './role-material.mjs';
 import { personFacts } from '../merge-people.mjs';
 import { DEFAULT_MODEL, createLlm } from 'keeperkit/llm';
 
@@ -642,6 +643,7 @@ const PLAN_TOOL = {
     questions: { type: 'array', items: { type: 'object', properties: { question: { type: 'string', description: 'The one thing you ask, in a plain sentence.' }, only: ONLY_SCHEMA, steps: STEPS_SCHEMA, why: { type: 'string' } }, required: ['question', 'only'] } },
     facts: { type: 'array', description: `Optional, most rounds have none: at most ${TELL_ROUND} findings of the round that are interesting or surprising. ${TELL_RULES}`, items: { type: 'object', properties: {
       finding: { type: 'string', description: 'The id of the finding.' }, text: { type: 'string', description: 'The sentence.' } }, required: ['finding', 'text'] } },
+    roles: { type: 'array', maxItems: 50, description: 'Only when the material has a part about roles: what somebody did in a great event of their time, as that part says. They wait for a yes or a no.', items: ROLE_ITEM },
   } },
 };
 
@@ -654,17 +656,18 @@ const tidyInstructions = (tool) => `You keep the plan of a family's genealogy re
 const PLAN_SYSTEM = planInstructions(null);
 export const PLAN_INPUT = PLAN_TOOL.input_schema;
 /** The fields of the answer in a line: a client that read the tool before an update still shows the old ones. */
-export const PLAN_FIELDS = `Its lists, each of objects: ${Object.entries(PLAN_INPUT.properties).map(([k, v]) => `${k} (${Object.entries(v.items.properties).map(([f, d]) => `${f}${v.items.required.includes(f) ? '' : '?'}${d.enum ? `: ${d.enum.join('|')}` : ''}`).join(', ')})`).join('; ')}. Every question needs only, also when the tool shows you no such field: knows, has, decides or pays; with has or pays it needs steps too. If the tool shows you no archives, this session read it before an update and would leave them out: give each as an item of leadStates instead, with the lead's state as it is and a why of only "Archive: " and the where. If it shows you no treeNotes, asks or facts, give each as an item of leadStates instead, with lead the id of the note, the lead or the finding, state ready, and a why of only "Note: ", "Ask: " or "Fact: " and the item as JSON. If it shows you no sameQuestions, give each as an item of merges instead: lead is the id of the question to take off the list, into the id of the one that stays.`;
+export const PLAN_FIELDS = `Its lists, each of objects: ${Object.entries(PLAN_INPUT.properties).map(([k, v]) => `${k} (${Object.entries(v.items.properties).map(([f, d]) => `${f}${v.items.required.includes(f) ? '' : '?'}${d.enum ? `: ${d.enum.join('|')}` : ''}`).join(', ')})`).join('; ')}. Every question needs only, also when the tool shows you no such field: knows, has, decides or pays; with has or pays it needs steps too. If the tool shows you no archives, this session read it before an update and would leave them out: give each as an item of leadStates instead, with the lead's state as it is and a why of only "Archive: " and the where. If it shows you no treeNotes, asks, facts or roles, give each as an item of leadStates instead, with lead the id of the note, the lead, the finding or the person, state ready, and a why of only "Note: ", "Ask: ", "Fact: " or "Role: " and the item as JSON. If it shows you no sameQuestions, give each as an item of merges instead: lead is the id of the question to take off the list, into the id of the one that stays.`;
 /** Archives and questions given that way: { archives, leadStates, merges, sameQuestions } with each where it belongs. */
 function archivesGiven(input) {
   const list = (x) => (Array.isArray(x) ? x : []), whereOf = (x) => String(x?.why || '').match(/^\s*Archive:\s*(\S[\s\S]*)/i)?.[1];
   const given = (x, word) => { const m = String(x?.why || '').match(new RegExp(`^\\s*${word}:\\s*(\\{[\\s\\S]*\\})\\s*$`)); if (!m) return null; try { return JSON.parse(m[1]); } catch { return null; } };
-  const notes = list(input.leadStates).filter((x) => given(x, 'Note')), asks = list(input.leadStates).filter((x) => given(x, 'Ask')), facts = list(input.leadStates).filter((x) => given(x, 'Fact'));
+  const notes = list(input.leadStates).filter((x) => given(x, 'Note')), asks = list(input.leadStates).filter((x) => given(x, 'Ask')), facts = list(input.leadStates).filter((x) => given(x, 'Fact')), roles = list(input.leadStates).filter((x) => given(x, 'Role'));
   const asked = (x) => /^#?\d+$/.test(String(x?.lead ?? '').trim()) && /^#?\d+$/.test(String(x?.into ?? '').trim()), num = (s) => Number(String(s).trim().replace('#', ''));
   return { treeNotes: [...list(input.treeNotes), ...notes.map((x) => ({ note: x.lead, ...given(x, 'Note') }))], asks: [...list(input.asks), ...asks.map((x) => ({ lead: x.lead, ...given(x, 'Ask') }))],
     facts: [...list(input.facts), ...facts.map((x) => ({ finding: x.lead, ...given(x, 'Fact') }))],
+    roles: [...list(input.roles), ...roles.map((x) => ({ person_id: x.lead, ...given(x, 'Role') }))],
     merges: list(input.merges).filter((x) => !asked(x)), sameQuestions: [...list(input.sameQuestions), ...list(input.merges).filter(asked).map((x) => ({ question: num(x.lead), as: num(x.into) }))],
-    archives: [...list(input.archives), ...list(input.leadStates).filter(whereOf).map((x) => ({ lead: x.lead, where: whereOf(x) }))], leadStates: list(input.leadStates).filter((x) => !whereOf(x) && !given(x, 'Note') && !given(x, 'Ask') && !given(x, 'Fact')) };
+    archives: [...list(input.archives), ...list(input.leadStates).filter(whereOf).map((x) => ({ lead: x.lead, where: whereOf(x) }))], leadStates: list(input.leadStates).filter((x) => !whereOf(x) && !given(x, 'Note') && !given(x, 'Ask') && !given(x, 'Fact') && !given(x, 'Role')) };
 }
 
 const OPEN = new Set(['ready', 'waiting', 'blocked', 'needs-human']);
@@ -776,6 +779,7 @@ export function planBrief(db, round, { tool = 'propose' } = {}) {
     ...putFirst(db),
     ...unnamedLeads(db),
     ...deadEnds(db),
+    ...roundRoles(db, JSON.parse(treeJson(db).json), m.tasks.flatMap((t) => t.findings.map((f) => f.id)), { language: pol.language }),
     ...(m.answers.length ? ['### What the owner answered to earlier questions (family knowledge, to check in the records)', ...m.answers.map(J), ''] : []),
     `### Dropped topics: ${m.droppedTopics.length ? m.droppedTopics.join(', ') : '(none)'}`].join('\n');
   return { system: planInstructions(tool), text };
@@ -959,6 +963,8 @@ export function applyPlan(db, round, input, { by = 'planner', model = null, usag
   ids.push(...notes.proposals); rejected.push(...notes.rejected);
   const told = saveTold(db, list(input.facts), { by });
   rejected.push(...told.rejected);
+  const roles = list(input.roles).length ? suggestRoles(db, JSON.parse(treeJson(db).json), list(input.roles), { actor: by }) : { ids: [], wrong: [] };
+  rejected.push(...roles.wrong.map((x) => `role ${x}`));
   const same = sameQuestions(db, list(input.sameQuestions), { roundId: round });
   rejected.push(...same.rejected);
   // a question asked before (open, answered or turned down) is not asked again
@@ -973,9 +979,9 @@ export function applyPlan(db, round, input, { by = 'planner', model = null, usag
     ids.push(S.addProposal(db, { kind: 'question', title: q.slice(0, 200), payload: { ...ask, from: 'planner', round } }));
   }
   S.logEvent(db, tidy ? 'tidy' : 'plan', `The planner proposed ${ids.length} change(s) after ${after}${merged.length ? `, ${merged.length} of them leads like another` : ''}${ranked.length ? `, and new priorities for ${ranked.length} lead(s)` : ''}${placed.length ? `, said where ${placed.length} lead(s) look` : ''}${noted.length ? `, noted what it learnt on ${noted.length} lead(s)` : ''}${rejected.length ? `; ${rejected.length} set aside (${rejected.slice(0, 3).join('; ')})` : ''}.`, { roundId: round });
-  db.audit(by, 'research.plan', 'research', tidy ? 'tidy' : `round-${round}`, { proposals: ids.length, noted, merged, sameQuestions: same.done, placed, told: told.told, order: ranked, rejected, model, usage });
+  db.audit(by, 'research.plan', 'research', tidy ? 'tidy' : `round-${round}`, { proposals: ids.length, noted, merged, sameQuestions: same.done, placed, told: told.told, roles: roles.ids, order: ranked, rejected, model, usage });
   afterRound(db, round);
-  return { proposals: ids, noted, merged, sameQuestions: same.done, ranked: ranked.map((o) => o.lead), placed, told: told.told, rejected, usage };
+  return { proposals: ids, noted, merged, sameQuestions: same.done, ranked: ranked.map((o) => o.lead), placed, told: told.told, roles: roles.ids, rejected, usage };
 }
 
 /** Verify a round's findings, then (with a client) plan from it. For runners and the command line. */
