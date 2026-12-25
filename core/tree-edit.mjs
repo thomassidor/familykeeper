@@ -320,11 +320,12 @@ export function setFamilyEvent(ed, familyId, type, e, { why = null, reverts = nu
  *     marriage: { date?, place? },                                                     the couple's marriage
  *     family:   'new' | '<family id>' }   where a spouse goes: a family of their own, or that family
  *                                         of the person's, as the other parent of its children
+ *     notParents: ['<id>', …] }   people the tree has as their parents by mistake: the link goes, everyone stays
  * Every part is optional. Throws (status 400) when a part cannot be used.
  */
 export function checkChange(change) {
-  if (!change || typeof change !== 'object' || Array.isArray(change)) throw bad('A change is an object: { fields, spouse, marriage, relative }.');
-  const known = ['fields', 'spouse', 'marriage', 'relative', 'family'];
+  if (!change || typeof change !== 'object' || Array.isArray(change)) throw bad('A change is an object: { fields, spouse, marriage, relative, notParents }.');
+  const known = ['fields', 'spouse', 'marriage', 'relative', 'notParents', 'family'];
   const other = Object.keys(change).filter((k) => !known.includes(k));
   if (other.length) throw bad(`A change has only ${known.join(', ')}; not ${other.join(', ')}.`);
   const fieldNames = Object.keys(FIELD_LABEL);
@@ -353,6 +354,11 @@ export function checkChange(change) {
     } else if (!r.person.trim()) throw bad('relative.person is the id of someone in the tree, or the fields of a new person.');
     if (change.spouse != null || change.marriage != null) throw bad('A parent or child is a change of its own, without a spouse or marriage.');
   }
+  if (change.notParents != null) {
+    const x = change.notParents;
+    if (!Array.isArray(x) || !x.length || x.length > 2 || x.some((id) => typeof id !== 'string' || !id.trim()) || new Set(x).size !== x.length) throw bad('notParents is a list of one or two ids: who in the tree is not a parent of the person.');
+    if (Object.keys(change).some((k) => k !== 'notParents' && change[k] != null)) throw bad('Taking parents out is a change of its own.');
+  }
   if (change.marriage != null) {
     const m = change.marriage;
     if (typeof m !== 'object' || Array.isArray(m)) throw bad('marriage is { date, place }.');
@@ -364,7 +370,7 @@ export function checkChange(change) {
     if (typeof change.family !== 'string' || !change.family.trim()) throw bad('family is "new" or the id of a family of the person.');
     if (change.spouse == null && change.relative == null) throw bad('family goes with a spouse or a relative: it says which family they join.');
   }
-  if (!change.fields && change.spouse == null && change.marriage == null && change.relative == null) throw bad('The change is empty.');
+  if (!change.fields && change.spouse == null && change.marriage == null && change.relative == null && change.notParents == null) throw bad('The change is empty.');
   return change;
 }
 
@@ -380,6 +386,7 @@ export function describeChange(change) {
     const { as, person } = change.relative;
     parts.push(typeof person === 'string' ? `${as}: ${person}` : `new ${as}: ${[person.given, person.surname].filter(Boolean).join(' ')}${lifeOf(person)}`);
   }
+  if (change.notParents) parts.push(`not the parents: ${change.notParents.join(', ')}`);
   if (change.marriage) parts.push(`married: ${[change.marriage.date, change.marriage.place].filter(Boolean).join(', ') || '(none)'}`);
   if (change.family) parts.push(change.family === 'new' ? 'in a family of their own' : `joining family ${change.family}`);
   return parts.join('; ');
@@ -404,6 +411,28 @@ export function sameName(a, b) {
   return !year(a) || !year(b) || Math.abs(year(a) - year(b)) <= 2;
 }
 
+/** The parts of a change that say who someone's family is; the rest are details of the person. */
+export const FAMILY_PARTS = ['spouse', 'marriage', 'relative', 'notParents'];
+
+/**
+ * `ids` are not the parents of p after all: p leaves the families they are parents in, and stays the child of the other
+ * parent there, if that one is right. Nobody is removed, and brothers and sisters keep their parents.
+ */
+function takeParentsOut(ed, p, ids, opts) {
+  const lines = [], wrong = new Set(ids), parents = (fid) => { const f = ed.family(fid); return [f?.husband, f?.wife].filter(Boolean); };
+  const families = p.childOf.filter((fid) => parents(fid).some((x) => wrong.has(x)));
+  const none = ids.find((id) => !families.some((fid) => parents(fid).includes(id)));
+  if (none) throw bad(`${nameOf(ed.person(none)) || none} is not a parent of ${nameOf(p)} in the tree.`);
+  for (const fid of families) {
+    const [right] = parents(fid).filter((x) => !wrong.has(x)), out = parents(fid).filter((x) => wrong.has(x)), kind = p.parentKinds?.[fid];
+    const names = out.map((x) => nameOf(ed.person(x))).join(' and ');
+    unlinkPerson(ed, p.id, fid, 'child', opts);
+    if (right && !ed.person(p.id).childOf.some((x) => parents(x).includes(right))) linkPerson(ed, p.id, { to: right, as: 'child', family: 'new', ...(kind ? { kind } : {}) }, opts);
+    lines.push(`${names} no longer ${out.length > 1 ? 'the parents' : 'a parent'} of ${nameOf(p)}`);
+  }
+  return lines;
+}
+
 /**
  * Make a change to one person (in the editor's transaction). The spouse is linked as a partner
  * unless they already are; the marriage goes on the couple's family (or, with no spouse given, on
@@ -420,6 +449,7 @@ export function applyChange(ed, personId, change, { livingCutoff = 1926, why = n
     const r = updatePerson(ed, personId, change.fields, opts);
     if (!r.unchanged) lines.push(`${nameOf(ed.person(personId))}: ${Object.entries(r.changes).map(([k, c]) => `${FIELD_LABEL[k]} ${c.from === '' || c.from == null ? '(none)' : c.from} → ${c.to === '' ? '(none)' : c.to}`).join(', ')}`);
   }
+  if (change.notParents) lines.push(...takeParentsOut(ed, p, change.notParents, opts));
   let spouse = null, family = null;
   // a spouse added to someone who is the only parent of children in the tree could be those children's
   // other parent or a later partner: the change has to say which (family: '<id>' or 'new')
@@ -493,12 +523,13 @@ export function changeFromPairs(pairs) {
     if (lk === 'marriagedate' || lk === 'marriageplace') (change.marriage ||= {})[lk === 'marriagedate' ? 'date' : 'place'] = v;
     else if (lk === 'spouse') change.spouse = v;
     else if (lk === 'family') change.family = v;
+    else if (lk === 'notparents') change.notParents = v.split(',').map((x) => x.trim()).filter(Boolean);
     else if (lk.startsWith('spouse') && fieldKey(k.slice(6))) {
       if (typeof change.spouse === 'string') throw bad('Give either spouse=<id> or the fields of a new spouse, not both.');
       const f = fieldKey(k.slice(6));
       (change.spouse ||= {})[f] = value(f, v);
     } else if (fieldKey(k)) { const f = fieldKey(k); (change.fields ||= {})[f] = value(f, v); }
-    else throw bad(`Unknown field "${k}". Person fields: ${fieldNames.join(', ')}; also marriageDate, marriagePlace, spouse=<id>, spouse<Field> for a new spouse, family=new|<family id> for where the spouse goes.`);
+    else throw bad(`Unknown field "${k}". Person fields: ${fieldNames.join(', ')}; also marriageDate, marriagePlace, spouse=<id>, spouse<Field> for a new spouse, family=new|<family id> for where the spouse goes, notParents=<id>[,<id>] for parents who are not theirs.`);
   }
   return checkChange(change);
 }

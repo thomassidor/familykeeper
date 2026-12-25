@@ -364,6 +364,8 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
    1871-03-02, 1871 or about 1870. With a new spouse, give all you know of them.
    Give \`family: "new"\` with a spouse who is not the parent of the person's children already in the tree
    (a later marriage, for example).
+   Somebody the tree has as a parent who is not: \`{ notParents: ["<id>", …] }\`, alone in its change. Only the link goes;
+   the right parent, when the tree lacks them, is a finding of their own (below).
    Only what this record shows; leave a field out when the record does not settle it.
    A parent or child the tree does not have: record them as a finding of kind \`relative\`, and when you are at
    least \`probable\` that they belong there, offer them in its \`change\` (no conflict is needed):

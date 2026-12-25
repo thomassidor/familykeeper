@@ -138,15 +138,19 @@ export function queueParts(data, { review = false, only = null } = {}) {
   /** What to ask about a relative to add: by what they are to the person. */
   const RELATIVE_ASK = { parent: { M: N_('Add {relative} as the father of {name}?'), F: N_('Add {relative} as the mother of {name}?'), U: N_('Add {relative} as a parent of {name}?') },
     child: { M: N_('Add {relative} as a son of {name}?'), F: N_('Add {relative} as a daughter of {name}?'), U: N_('Add {relative} as a child of {name}?') } };
+  /** The same for people the tree has as parents by mistake. */
+  const wrongAsk = (wrong, name) => (wrong.length > 1 ? t('Take {people} out as the parents of {name}?', { people: and(wrong.map((x) => x.name)), name })
+    : t({ M: N_('Take {relative} out as the father of {name}?'), F: N_('Take {relative} out as the mother of {name}?') }[wrong[0].sex] || N_('Take {relative} out as a parent of {name}?'), { relative: wrong[0].name, name }));
   /** A change without the parts the tree has already; one it has whole stays as it is, to say so. */
-  const news = (c) => (!c || c.same ? c : { ...c, fields: c.fields.filter((x) => !x.same), spouse: c.spouse?.same ? null : c.spouse, marriage: c.marriage?.same ? null : c.marriage, relative: c.relative?.same ? null : c.relative });
+  const news = (c) => (!c || c.same ? c : { ...c, fields: c.fields.filter((x) => !x.same), spouse: c.spouse?.same ? null : c.spouse, marriage: c.marriage?.same ? null : c.marriage, relative: c.relative?.same ? null : c.relative, notParents: c.notParents?.same ? null : c.notParents });
   const changeRows = (c, person) => {
-    const n = c.fields.length + (c.spouse ? 1 : 0) + (c.marriage ? 1 : 0) + (c.relative ? 1 : 0);
+    const n = c.fields.length + (c.spouse ? 1 : 0) + (c.marriage ? 1 : 0) + (c.relative ? 1 : 0) + (c.notParents ? 1 : 0);
     return [
       ...c.fields.map((x) => [n > 1 ? t(FIELD[x.field][1]) : '', value(x, 'from'), value(x, 'to')]),
       ...(c.spouse ? [[n > 1 ? t('Partner') : '', c.spouse.same ? c.spouse.name : and(arr(cards[person]?.partners).map((x) => x.name)) || t('no partner'), lifeText(c.spouse)]] : []),
       ...(c.marriage ? [[n > 1 ? t('Marriage') : '', marriageText(c.marriage.from), marriageText(c.marriage.to)]] : []),
       ...(c.relative ? [[t(c.relative.as === 'parent' ? N_('Parents') : N_('Children')), and(arr(c.relative.now)), lifeText(c.relative)]] : []),
+      ...(c.notParents ? [[t('Parents'), and(c.notParents.now), and(c.notParents.left) || t('no parents')]] : []),
     ];
   };
   /** The record: its picture, its words, and where it is. */
@@ -159,7 +163,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
   };
   const notes = (...parts) => { const ps = [...new Set(parts.filter(Boolean).map((x) => String(x).trim()))]; return ps.length ? html`<details class="q-notes"><summary>${t('The researcher’s own notes')}</summary>${ps.map((x) => html`<p>${rich(x)}</p>`)}</details>` : ''; };
   /** What the plain rules think of a tree fix, part by part. They decide nothing. */
-  const PART = { spouse: N_('Partner'), marriage: N_('Marriage'), relative: N_('Relative') };
+  const PART = { spouse: N_('Partner'), marriage: N_('Marriage'), relative: N_('Relative'), notParents: N_('Parents') };
   const opinion = (o) => (arr(o?.parts).some((x) => x.sure || arr(x.reasons).some((r) => r !== 'family')) ? html`<details class="q-notes"><summary>${o.sure ? t('The fixed rules are certain') : t('What keeps the fixed rules from being certain')}</summary>
     <ul>${o.parts.map((x) => html`<li>${t(PART[x.part] || FIELD[x.part]?.[1] || N_('Other'))}: ${x.sure ? t('certain. {n} separate records and a second reading of the picture say so, and nothing speaks against it.', { n: x.records }) : `${t('not certain')}: ${arr(x.reasons).filter((r) => DOUBT[r]).map((r) => t(DOUBT[r])).join('; ')}.`}</li>`)}</ul>
     <p class="muted small">${t('Fixed rules worked this out, not a person. It is only an opinion: you decide.')}</p></details>` : '');
@@ -212,9 +216,10 @@ export function queueParts(data, { review = false, only = null } = {}) {
           ${answers(button('approve', p.id, t('Yes, I’ll correct it myself'), x.person ? t('It leaves this list. Nothing changes until you edit the person’s page.') : t('It leaves this list. Nothing changes until you edit the people yourself.'), true), button('reject', p.id, t('No, keep the tree as it is'), t('Nothing in the tree changes.')))}` };
     }
     if (!c.same && c.fields.length === 1 && c.fields[0].field === 'story' && !c.spouse && !c.marriage && !c.relative) return story(p, v, c.fields[0], name, personPage);
+    const wrong = !c.same && c.notParents ? c.notParents.wrong : null;
     const n = c.fields.length, one = n === 1 && !c.spouse && !c.marriage && !c.relative ? c.fields[0] : null;
     const rows = changeRows(c, x.person), rel = c.relative && !c.relative.same ? c.relative : null;
-    const ask = rel ? t(RELATIVE_ASK[rel.as][rel.sex] || RELATIVE_ASK[rel.as].U, { relative: rel.name, name }) : c.spouse && !c.spouse.same
+    const ask = wrong ? wrongAsk(wrong, name) : rel ? t(RELATIVE_ASK[rel.as][rel.sex] || RELATIVE_ASK[rel.as].U, { relative: rel.name, name }) : c.spouse && !c.spouse.same
       ? t(c.spouse.sex === 'M' ? N_('Add {spouse} as the husband of {name}?') : c.spouse.sex === 'F' ? N_('Add {spouse} as the wife of {name}?') : N_('Add {spouse} as the partner of {name}?'), { spouse: c.spouse.name, name })
       : one ? t(value(one, 'from') ? N_('Correct {what} of {name}?') : N_('Add {what} of {name}?'), { what: t(FIELD[one.field][0]), name })
         : c.marriage && !n ? t(c.marriage.from ? N_('Correct the marriage of {name}?') : N_('Add the marriage of {name}?'), { name })
@@ -223,6 +228,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
     const undo = t('The tree is corrected now. You can undo it in the change log.');
     let yes;
     if (c.same) yes = [button('accept-only', p.id, t('OK, take it off the list'), t('The tree says this already, so nothing changes.'), true)];
+    else if (wrong) yes = [button('approve', p.id, wrong.length > 1 ? t('Yes, they are not the parents') : t('Yes, this is not a parent'), t('Only the link goes: everyone stays in the tree, and brothers and sisters keep their parents. You can undo it in the change log.'), true)];
     else if (rel && c.families.length) {
       // a child of someone with families: the answer says who the other parent is
       const join = (fam) => (main) => html`<button type="button" class="q-answer${main ? ' main' : ''}" data-act="approve" data-id="${p.id}" data-family="${fam.id}"><span>${fam.partner ? t('Yes, and {partner} is the other parent', { partner: fam.partner }) : t('Yes, with the children who have no other parent in the tree')}</span><small>${fam.children.length ? t('{relative} becomes a brother or sister of {children}.', { relative: rel.name, children: and(fam.children) }) : ''} ${undo}</small></button>`;
