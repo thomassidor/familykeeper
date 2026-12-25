@@ -1016,6 +1016,7 @@ export default {
   'Start the sign-in of {name} over? Their password and code stop working, they are signed out, and you get a setup code to give them.': 'Start log ind for {name} forfra? Deres adgangskode og kode holder op med at virke, de bliver logget ud, og du får en opsætningskode, som du giver dem.',
   'Which user name should {name} have?': 'Hvilket brugernavn skal {name} have?',
   'Turn off the account of {name}? They are signed out and can no longer sign in. Their changes stay in the log.': 'Slå kontoen for {name} fra? De bliver logget ud og kan ikke længere logge ind. Deres ændringer bliver i loggen.',
+  'From comparing the findings: {note}': 'Fra sammenligningen af fundene: {note}',
   'The planner, after round {round}: {note}': 'Planlæggeren, efter runde {round}: {note}',
   'chose a user name and password': 'valgte brugernavn og adgangskode',
   'started the sign-in of a user over': 'startede log ind forfra for en bruger',

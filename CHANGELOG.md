@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.33.1 (2026-12-25)
+
+- **Comparing the findings of a family no longer asks you what is being looked into already.** When an open lead looks into the same thing, what the findings say together is noted on that lead for the next researcher, and there is no correction to answer. The same findings give no second conclusion, for another area either.
+- What came of comparing findings is kept beside the planner's note on a lead. It replaced that note before, and was shown as the planner's, "after round undefined".
+
 ## 0.33.0 (2026-12-25)
 
 - **The findings of a family can be compared.** Research goes one task at a time, so a finding may answer what another task left open. Ask Claude to *compare the findings of a family*: a new agent, `familykeeper-crosschecker`, reads everything found about one area of the plan, with its open leads and waiting questions. It looks nothing up and changes nothing in the tree.

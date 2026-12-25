@@ -29,7 +29,7 @@ const idOf = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16);
 const each = (v, f) => (typeof v === 'string' ? (v.trim() ? f(v) : v) : Array.isArray(v) ? v.map((x) => each(x, f)) : v);
 const pick = (o, keys, f) => (o ? { ...o, ...Object.fromEntries(keys.filter((k) => o[k]).map((k) => [k, each(o[k], f)])) } : o);
 export const mapFinding = (x, f) => pick(x, ['title', 'description', 'conflictsWith'], f);
-export const mapLead = (x, f) => pick(x, ['title', 'how', 'where', 'why', 'stateNote', 'plannerNote'], f);
+export const mapLead = (x, f) => pick(x, ['title', 'how', 'where', 'why', 'stateNote', 'plannerNote', 'comparedNote'], f);
 export function mapProposal(p, f) {
   const x = p.payload;
   if (!x || !FIELDS[p.kind]) return p;

@@ -157,6 +157,11 @@ export function setLeadFields(db, id, fields) {
   R(db).prepare('UPDATE research_leads SET data = ? WHERE id = ?').run(J(data), id);
 }
 
+/** What is known about a lead so far: the planner's note, which each round replaces, and what came of comparing the
+ *  findings, which stays beside it. round is null for the second. */
+export const leadNotes = (l) => [l?.plannerNote && { round: l.plannerRound ?? null, note: l.plannerNote }, l?.comparedNote && { round: null, note: l.comparedNote }].filter(Boolean);
+export const notedBy = (n) => (n.round == null ? 'from comparing the findings' : `the planner, after round ${n.round}`);
+
 /** The same for an area. */
 export function setAreaFields(db, id, fields) {
   const data = P(R(db).prepare('SELECT data FROM research_areas WHERE id = ?').get(id)?.data, {});
