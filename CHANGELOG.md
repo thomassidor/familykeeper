@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.34.3 (2026-12-25)
+
+A review of the whole program found 24 things to put right. All of them are in this version.
+
+**Nothing is lost when something fails halfway**
+- A backup that fails, for lack of room for instance, leaves no file that looks like a good one, and pushes out none. A missing photo is told instead of stopping the backup.
+- `restore --force` keeps the database that is there until the new one is in place, and puts it back when anything fails. It says when the photos did not come along.
+- An upload when the disk is full gets an answer that says so. It stopped the server.
+
+**Editing**
+- **Two people can edit the same person at the same time.** Only what was changed is sent, so different details are both kept; when it is the same detail, the second one is told instead of undoing the first.
+- An undo puts back exactly what was there: titles in a name, a note, an address, a date range, the order of events. What was changed since stays.
+- Saving one life event leaves the sources and details of the others alone. A long text from an import no longer stops other changes.
+- Merging two people keeps an adopted child adopted, and is refused when somebody would become their own ancestor.
+- A changed or removed role in a world event can be undone.
+
+**What others see**
+- *What's new* and the weekly e-mail show a memory as it is now, and not at all once it is deleted; nor people, files and albums that were removed again. The e-mail is in each reader's own language.
+- **`build --public` leaves out sentences, captions and albums that name somebody who may be living**, in life stories, notes and events too, and says how many.
+- The files the tree was made from can be fetched by those who may download the tree.
+
+**Dates and the family book**
+- A date that spans a time says so: *between 1900 and 1905*, *1900–1905*. It was shown as its first year.
+- The family book prints the life story, and has everybody when an ancestor is reached by two lines.
+- Semicolons in the calendar are written as the format wants them.
+
+**GEDCOM files**
+- **A file with links on one side only, twice, or to nobody is put in order and comes in**, with a warning for each kind. It was refused.
+- Notes, sources and causes on events come along, and so do a family's own notes and sources, and `FACT`. What the site has no place for is told.
+- More ways of writing a date are read, such as `1900-05-03`, `25/3/1900` and `1850-1860`; one that cannot be read is told.
+
+**Research**
+- **To review says what each correction needs from you**: who the other parent is, whether somebody is in the tree already, a text to read. They stood together under *One at a time*.
+- Approving many corrections at once lets the site answer others meanwhile.
+- A download stops at its size limit, and never leads into the local network. Rounds through the Claude API keep one copy of each conversation, not one for every step.
+
 ## 0.34.2 (2026-12-25)
 
 - **A lead that follows from a researcher's question is about the people the question names**, such as a brother found on the way. It took the people of the lead the researcher worked on, so their pages and *in my line* missed it. A question that names nobody in the tree still does.

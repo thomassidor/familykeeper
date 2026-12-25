@@ -82,8 +82,10 @@ GEDCOM 5.5 and 5.5.1, in UTF-8, UTF-16, ANSEL, CP437 or Windows-1252 (read from 
 Supported beyond the basics:
 
 - dates with ranges and qualifiers: `ABT`, `BEF`, `AFT`, `EST`, `CAL`, `BET … AND …`,
-  `FROM … TO …`, `INT … (…)`, dual years (`1731/32`);
+  `FROM … TO …`, `INT … (…)`, dual years (`1731/32`), and dates outside the standard such as `1900-05-03`, `3.5.1900` and `1850-1860`;
 - ids from `_UID`, `REFN`, `RFN` and `_FSFTID`; web links from `WWW`, `_URL` and `_LINK`;
+- notes, sources and causes on events (`NOTE`, `SOUR`, `CAUS`), and `FACT`; a family's own notes and sources go with its marriage;
+- links between people and families that stand on one side only, twice, or point to nobody: they are put in order, and the import says so;
 - shared `OBJE`, `NOTE` and `SOUR` records; photos, documents, films and sound recordings;
 - *dialects* for exports from particular sites, picked from the header. Set `pipeline.gedcomDialect`
   to force one.
