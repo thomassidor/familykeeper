@@ -198,6 +198,8 @@ test('the research browser opens only what it has a pass for', { timeout: 120_00
   const pic = await call('look', { tab: 1 });
   assert.equal(pic.image.mimeType, 'image/jpeg');
   assert.equal(Buffer.from(pic.image.data, 'base64').readUInt16BE(0), 0xffd8);
+  const whole = await call('look', { tab: 1, full: true });
+  assert.ok(!whole.isError && Buffer.from(whole.image.data, 'base64').length > Buffer.from(pic.image.data, 'base64').length, whole.text);
   await call('close', { tab: 1 });
   assert.match((await call('read', { tab: 1 })).text, /no such tab/);
 });

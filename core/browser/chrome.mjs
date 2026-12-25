@@ -243,13 +243,13 @@ export class ResearchBrowser {
     });
   }
 
-  /** A JPEG of the page as the window shows it, of one part (ref), or of all of it (full). */
+  /** A JPEG of the page as the window shows it, of one part (ref), or of all of it (full: the first 5000 pixels). */
   look(id, { ref = null, full = false } = {}) {
     const t = this.tab(id);
     return this.#turn(t, async () => {
       const o = { type: 'jpeg', quality: 75, scale: 'css', timeout: 15_000 };
       if (ref) await this.#ref(t, ref).scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
-      try { return await (ref ? this.#ref(t, ref).screenshot(o) : t.page.screenshot({ ...o, fullPage: Boolean(full) })); } catch (e) {
+      try { return await (ref ? this.#ref(t, ref).screenshot(o) : t.page.screenshot({ ...o, ...(full ? { fullPage: true, clip: await t.page.evaluate(() => ({ x: 0, y: 0, width: innerWidth, height: Math.min(document.documentElement.scrollHeight, 5000) })) } : {}) })); } catch (e) {
         throw new BrowserError(`No picture: ${String(e.message).split('\n')[0]}`);
       }
     });
