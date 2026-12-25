@@ -31,7 +31,9 @@ export default {
   'What needs an admin, and every admin page': 'Hvad der venter på en administrator, og alle administrationssider',
   'Put the places on the map right': 'Ret stedernes placering på kortet',
   'People who may be in the tree twice': 'Personer, der måske står to gange i træet',
-  'Backups, imports, the data folder and settings': 'Sikkerhedskopier, import, datamappen og indstillinger',
+  'Backups, imports and the data folder': 'Sikkerhedskopier, import og datamappen',
+  'Settings': 'Indstillinger',
+  'The name of the site, e-mail, research and backups': 'Sidens navn, e-mail, forskning og sikkerhedskopier',
   'Every change made on the site, newest first': 'Alle ændringer på siden, nyeste først',
   'Main': 'Hovedmenu',
   'Search people and pages': 'Søg efter personer og sider',
@@ -430,6 +432,7 @@ export default {
   'Nobody has been added yet. Someone who may edit the tree adds the first person.': 'Der er ikke tilføjet nogen endnu. En, der må redigere træet, tilføjer den første person.',
   'Have a tree in another program already? Import it as a GEDCOM file on {link}, before anyone is added.': 'Har du allerede et træ i et andet program? Importér det som en GEDCOM-fil under {link}, før der tilføjes nogen.',
   'Admin → Data': 'Administration → Data',
+  'Admin → Settings': 'Administration → Indstillinger',
   // app.js: an empty tree
   'Nobody in the tree yet': 'Der er ingen i træet endnu',
   'This page shows the people in the tree. Start on the {home} by adding the first person.': 'Siden viser personerne i træet. Begynd på {home} ved at tilføje den første person.',

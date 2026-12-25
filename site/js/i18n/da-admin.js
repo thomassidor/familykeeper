@@ -12,7 +12,14 @@ export default {
   // admin-home.js
   'Every change made on the site, newest first: who made it and what it was.': 'Alle ændringer på siden, nyeste først: hvem der lavede dem, og hvad de var.',
   'Where the places named in the tree are on the map. Put any of them right by hand.': 'Hvor stederne i træet ligger på kortet. Ret dem selv, hvis de er forkerte.',
-  'The database at a glance: backups, GEDCOM import, the data folder and settings.': 'Databasen i overblik: sikkerhedskopier, GEDCOM-import, datamappen og indstillinger.',
+  'The database at a glance: backups, GEDCOM import and the data folder.': 'Databasen i overblik: sikkerhedskopier, GEDCOM-import og datamappen.',
+  'The name of the site, e-mail, research, backups and everything else that can be set.': 'Sidens navn, e-mail, forskning, sikkerhedskopier og alt andet, der kan indstilles.',
+  'The site and the tree': 'Siden og træet',
+  'Research and AI': 'Forskning og AI',
+  'Backups and files': 'Sikkerhedskopier og filer',
+  'Import': 'Import',
+  'Other settings': 'Andre indstillinger',
+  '{n} set': '{n} sat',
   'The research runs: pause it, its plan, the questions waiting for you, and its sources.': 'Forskningen: sæt den på pause, se planen, spørgsmålene der venter på dig, og kilderne.',
   'Backups on Admin → Data': 'Sikkerhedskopier under Administration → Data',
 
@@ -23,7 +30,6 @@ export default {
   'Photos': 'Billeder',
   'Files': 'Filer',
   'Sign-in and codes': 'Login og koder',
-  'Settings': 'Indstillinger',
   'Data folder': 'Datamappe',
   'Imports': 'Importer',
   'Backups': 'Sikkerhedskopier',
@@ -338,7 +344,7 @@ export default {
   'The last backup: {when}.': 'Seneste sikkerhedskopi: {when}.',
   'Every hour the server writes a backup to {dir} and keeps the newest {keep}.': 'Hver time skriver serveren en sikkerhedskopi til {dir} og beholder de {keep} nyeste.',
   'Every {n} hours the server writes a backup to {dir} and keeps the newest {keep}.': 'Hver {n}. time skriver serveren en sikkerhedskopi til {dir} og beholder de {keep} nyeste.',
-  'No backups are scheduled. Set {key} below to a folder on another disk (or a folder that syncs to the cloud), and the server writes one every day.': 'Der er ikke planlagt nogen sikkerhedskopier. Sæt {key} herunder til en mappe på en anden disk (eller en mappe, der synkroniseres til skyen), så skriver serveren en hver dag.',
+  'No backups are scheduled. Set {key} on {settings} to a folder on another disk (or a folder that syncs to the cloud), and the server writes one every day.': 'Der er ikke planlagt nogen sikkerhedskopier. Sæt {key} under {settings} til en mappe på en anden disk (eller en mappe, der synkroniseres til skyen), så skriver serveren en hver dag.',
   'Everything lives in one database file. Changes are checked and previewed before they are stored, and every change is logged.': 'Alt ligger i én databasefil. Ændringer bliver tjekket og vist, før de gemmes, og hver ændring bliver logget.',
   'Database': 'Database',
   'Backup': 'Sikkerhedskopi',
@@ -1058,8 +1064,8 @@ export default {
 
   // admin-users.js: connected apps
   'That app is not connected.': 'Den app er ikke forbundet.',
-  'Research from Claude is off. Turn it on with the setting research.remote = 1 on Admin → Data.': 'Forskning fra Claude er slået fra. Slå den til med indstillingen research.remote = 1 under Administration → Data.',
-  'Research from Claude is on, but site.url is not set: set it on Admin → Data to the address the site is opened at.': 'Forskning fra Claude er slået til, men site.url er ikke sat: sæt den under Administration → Data til den adresse, siden åbnes på.',
+  'Research from Claude is off. Turn it on with the setting research.remote = 1 on Admin → Settings.': 'Forskning fra Claude er slået fra. Slå den til med indstillingen research.remote = 1 under Administration → Indstillinger.',
+  'Research from Claude is on, but site.url is not set: set it on Admin → Settings to the address the site is opened at.': 'Forskning fra Claude er slået til, men site.url er ikke sat: sæt den under Administration → Indstillinger til den adresse, siden åbnes på.',
   'Research from Claude is on, but it needs the site at the root of its own domain, not under a path.': 'Forskning fra Claude er slået til, men den kræver, at siden ligger i roden af sit eget domæne og ikke under en sti.',
   'Research from Claude is on, but site.url is not an address.': 'Forskning fra Claude er slået til, men site.url er ikke en adresse.',
   'Research from Claude is on, but site.url does not start with https://.': 'Forskning fra Claude er slået til, men site.url begynder ikke med https://.',

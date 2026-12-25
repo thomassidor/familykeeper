@@ -43,7 +43,7 @@ const DEFAULTS = {
 
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
-/** What the settings do, for the settings list on Admin → Data. */
+/** What the settings do, for the list on Admin → Settings. */
 export const POLICY_HELP = {
   'research.mode': 'manual: an admin starts each round; supervised: rounds run, plan changes wait for approval; autonomous: rounds keep running until paused or out of budget.',
   'research.paused': '1 stops all research: no new rounds, and running tasks are told to finish.',

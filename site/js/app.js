@@ -207,6 +207,10 @@ async function renderAdmin(rest, params) {
     const { renderAdminPlaces } = await import('./views/admin-places.js');
     await renderAdminPlaces(app, params);
     titled(`${t('Places')} · ${t('Admin')}`);
+  } else if (page === 'settings') {
+    const { renderAdminSettings } = await import('./views/admin-settings.js');
+    await renderAdminSettings(app);
+    titled(`${t('Settings')} · ${t('Admin')}`);
   } else if (page === 'data') {
     const { renderAdminData } = await import('./views/admin-data.js');
     await renderAdminData(app, params);

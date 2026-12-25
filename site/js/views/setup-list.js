@@ -26,7 +26,7 @@ function items(s) {
   const b = s.backups;
   out.push({ done: b.configured && !b.problem, what: t('A daily backup'),
     how: b.problem ? b.problem : b.dir ? th('Off until you turn it on. {dir} is the folder {backups} next to {compose}; better still, one on another disk ({guide}).', { dir: html`<code>${b.dir}</code>`, backups: html`<code>backups</code>`, compose: html`<code>compose.yaml</code>`, guide: guide('8-turn-on-backups', t('how')) })
-      : th('Set {key} on {data} to a folder on another disk.', { key: html`<code>backup.dir</code>`, data: data() }),
+      : th('Set {key} on {data} to a folder on another disk.', { key: html`<code>backup.dir</code>`, data: html`<a href="#/admin/settings">${t('Admin → Settings')}</a>` }),
     button: b.dir && !b.configured && !b.problem ? [t('Back up every day'), () => api('/api/admin/data/settings/backup.dir', { method: 'PUT', body: { value: b.dir } })] : null });
   out.push({ done: s.users > 1, what: t('The family'), how: th('Add them on {users}: each gets a link to choose a password with.', { users: html`<a href="#/admin/users">${t('Admin → Users')}</a>` }) });
   return out;

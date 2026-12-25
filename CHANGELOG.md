@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.34.13 (2026-12-25)
+
+- **The settings have a page of their own, Admin → Settings**, with the name of the site at the top and the rest in groups that open and close: the site and the tree, e-mail, research and AI, backups and files, import, and others. *Admin → Data* is about the data only, and the name is no longer on the Admin overview.
+- **What each setting does is said in Danish too**, and four that had no words are explained: `site.locale`, `site.historyExtra`, `site.hideSystems` and `site.hideLinksTo`.
+
 ## 0.34.12 (2026-12-25)
 
 - **A correction that adds a partner, a parent or a child shows that those in the tree stay**: the box says what is there after a yes, with who comes marked as added. It had the name in the tree beside the new one, as if one took the place of the other.

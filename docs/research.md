@@ -252,7 +252,7 @@ Claude Code runs. You sign in to the archives in it yourself, from your phone.
 
 To set it up:
 
-1. **On the site**, under Admin → Data → Settings, set `research.ownBrowser` to `1`. Then ask Claude for the research status: it says the *key for
+1. **On the site**, under Admin → Settings, set `research.ownBrowser` to `1`. Then ask Claude for the research status: it says the *key for
    passes*.
 2. **On the box**, follow [the browser's own steps](https://github.com/thomassidor/buildbox/tree/main/browser#setting-it-up) in the folder where the rounds will run,
    with that key. They end with you signed in to the archives.
@@ -313,7 +313,7 @@ The server fetches the pages, so they are asked for from its address. A call can
 
 ## Settings
 
-With `familykeeper config set`, or on **Admin → Data → Settings**. How many leads a round takes, and how many requests a round and a day
+With `familykeeper config set`, or on **Admin → Settings**. How many leads a round takes, and how many requests a round and a day
 may use, can also be changed on **Admin → Research runs**, under **Change the limits**:
 
 | setting | default | what it does |

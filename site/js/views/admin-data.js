@@ -1,6 +1,6 @@
 // Admin → Data: the database at a glance, backups, GEDCOM import, the data folder (browse, download,
-// upload, remove), settings and the latest changes (the whole log is Admin → Change log; sign-in is
-// Admin → Users). Every change is checked and
+// upload, remove) and the latest changes (the whole log is Admin → Change log; sign-in is Admin → Users;
+// the settings are Admin → Settings). Every change is checked and
 // previewed first ("what it does to the tree"), then stored. Data: /api/admin/data/…
 import { html, raw, plural, dayAndTime, t, tn, th } from '../util.js';
 import { N_ } from '../i18n.js';
@@ -33,7 +33,7 @@ async function send(url, { method = 'PUT', body } = {}) {
 }
 
 /** What a change does (or did) to the tree. */
-function reportView(r, { dryRun }) {
+export function reportView(r, { dryRun }) {
   if (!r) return '';
   const rep = r.report || r;
   const d = (x) => (x.after === x.before ? `${x.after}` : html`${x.before} → <strong>${x.after}</strong>`);
@@ -65,23 +65,9 @@ function backupsHtml(b) {
       : b.last.action === 'backup.download' ? t('The last backup: {when} (downloaded).', { when: at }) : t('The last backup: {when}.', { when: at });
   return html`<p>${b.configured
     ? th(b.everyHours === 1 ? N_('Every hour the server writes a backup to {dir} and keeps the newest {keep}.') : N_('Every {n} hours the server writes a backup to {dir} and keeps the newest {keep}.'), { n: b.everyHours, dir: html`<code>${b.dir}</code>`, keep: b.keep })
-    : th('No backups are scheduled. Set {key} below to a folder on another disk (or a folder that syncs to the cloud), and the server writes one every day.', { key: html`<code>backup.dir</code>` })} ${last}</p>
+    : th('No backups are scheduled. Set {key} on {settings} to a folder on another disk (or a folder that syncs to the cloud), and the server writes one every day.', { key: html`<code>backup.dir</code>`, settings: html`<a href="#/admin/settings">${t('Admin → Settings')}</a>` })} ${last}</p>
     ${b.warning ? html`<p class="dt-bad">${b.warning}</p>` : ''}`;
 }
-
-const LINE = 60;   // a value longer than this gets a field of several lines
-/** A setting as the page shows it: a long list with each part on its own line. */
-export function settingText(v) {
-  if (v.length <= LINE || !/^\s*[[{]/.test(v)) return v;
-  try { return JSON.stringify(JSON.parse(v), null, 2); } catch { return v; }
-}
-/** The same to store: without the lines and spaces the page put in. What is no list goes as it is, for the server to judge. */
-export function settingValue(v) {
-  if (!v.includes('\n') || !/^\s*[[{]/.test(v)) return v;
-  try { return JSON.stringify(JSON.parse(v)); } catch { return v; }
-}
-/** About how many lines it takes in a field. */
-const linesOf = (v) => v.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 80)), 0);
 
 export async function renderAdminData(app, params = {}) {
   let dir = params.dir || '';
@@ -118,7 +104,6 @@ export async function renderAdminData(app, params = {}) {
         <div class="dt-ged-out" aria-live="polite"></div>
         ${status.stored ? '' : html`<p class="muted small">${th('To add and change people on the site, keep the tree in the database: {cmd}. {download}.', { cmd: html`<code>familykeeper tree store</code>`, download: html`<a href="api/admin/data/export.ged" download>${t('Download the tree as GEDCOM')}</a>` })}</p>`}
       </section>`}
-      <section class="panel dt-settings" aria-labelledby="dt-set"><h2 id="dt-set">${t('Settings')}</h2><div class="dt-settings-body"></div></section>
       <section class="panel" aria-labelledby="dt-c"><h2 id="dt-c">${t('Sign-in')}</h2>
         <p>${th('Who can sign in, and their roles, is on {users}.', { users: html`<a href="#/admin/users">${t('Users')}</a>` })}</p>
       </section>
@@ -146,7 +131,7 @@ export async function renderAdminData(app, params = {}) {
     ${s.imports?.length ? html`<details><summary>${t('Import history')}</summary><ul class="dt-log">${s.imports.map((i) => html`<li>${dayAndTime(i.imported_at)} · ${i.kind} · ${i.label || ''} · ${i.actor}${i.stats ? ` · ${Object.entries(i.stats).map(([k, v]) => `${v} ${k}`).join(', ')}` : ''}</li>`)}</ul></details>` : ''}`);
   }
   renderStatus(status);
-  const refresh = async () => { const s = await api('/api/admin/data'); renderStatus(s); renderSettings(s); loadLog(); };
+  const refresh = async () => { const s = await api('/api/admin/data'); renderStatus(s); loadLog(); };
 
   /**
    * Preview a change, show what it does, and store it on confirmation.
@@ -184,43 +169,6 @@ export async function renderAdminData(app, params = {}) {
       // a new site's first tree: the pages have the people from now on
       onDone: status.stored ? () => { import('../app.js').then((a) => a.reloadTree('#/')); return 'left'; } : undefined });
   });
-
-  // ---------- settings ----------
-  let saved = null;   // the setting just saved, with what to say about it: { key, said }
-  function renderSettings(s) {
-    // what is typed in other fields and not saved yet stays
-    const typed = new Map([...app.querySelectorAll('.dt-settings tr[data-k]')].map((tr) => [tr.dataset.k, tr.querySelector('.dt-value')]).filter(([, x]) => x.value !== x.defaultValue).map(([k, x]) => [k, x.value]));
-    const keys = [...new Set([...Object.keys(s.known), ...Object.keys(s.settings)])].sort();
-    const field = (k) => { const v = settingText(s.settings[k] ?? ''), lines = linesOf(v);
-      return lines > 1 ? html`<textarea class="dt-value" rows="${Math.min(lines, 24)}" aria-label="${k}" spellcheck="false">${v}</textarea>` : html`<input class="dt-value" value="${v}" aria-label="${k}" placeholder="${t('(not set)')}">`; };
-    $('.dt-settings-body').innerHTML = String(html`<table class="dt-table"><tbody>${keys.map((k) => html`<tr data-k="${k}">
-        <th scope="row"><code>${k}</code>${s.known[k] ? html`<div class="muted small">${s.known[k]}</div>` : ''}</th>
-        <td>${field(k)}<div class="dt-set-out" aria-live="polite">${saved?.key === k ? saved.said : ''}</div></td>
-        <td class="dt-actions"><button class="btn btn-small dt-save">${t('Save')}</button>${k in s.settings ? html` <button class="btn btn-small btn-quiet dt-unset">${t('Remove')}</button>` : ''}</td></tr>`)}
-      <tr class="dt-new"><th scope="row"><input placeholder="new.setting" aria-label="${t('New setting name')}"></th><td><textarea class="dt-value" rows="1" placeholder="${t('value')}" aria-label="${t('New setting value')}" spellcheck="false"></textarea><div class="dt-set-out" aria-live="polite"></div></td><td class="dt-actions"><button class="btn btn-small dt-add">${t('Add')}</button></td></tr>
-      </tbody></table>`);
-    saved = null;
-    const put = async (key, value, tr) => {
-      try {
-        const r = await api(`/api/admin/data/settings/${encodeURIComponent(key)}`, { method: 'PUT', body: { value: settingValue(value) } });
-        saved = { key, said: html`<p>${th('Saved {key}.', { key: html`<code>${key}</code>` })}</p>${reportView(r, { dryRun: false })}` };
-        tr.querySelectorAll('.dt-value').forEach((x) => { x.defaultValue = x.value; });
-        refresh();
-      } catch (e) { tr.querySelector('.dt-set-out').innerHTML = String(html`<p class="dt-bad">${e.message}</p>`); }
-    };
-    app.querySelectorAll('.dt-settings tr[data-k]').forEach((tr) => {
-      const box = tr.querySelector('.dt-value');
-      if (typed.has(tr.dataset.k)) box.value = typed.get(tr.dataset.k);
-      tr.querySelector('.dt-save').addEventListener('click', () => put(tr.dataset.k, box.value, tr));
-      tr.querySelector('.dt-unset')?.addEventListener('click', async () => {
-        if (!confirm(t('Remove the setting {key}?', { key: tr.dataset.k }))) return;
-        try { await api(`/api/admin/data/settings/${encodeURIComponent(tr.dataset.k)}`, { method: 'DELETE' }); box.defaultValue = box.value; refresh(); } catch (e) { tr.querySelector('.dt-set-out').innerHTML = String(html`<p class="dt-bad">${e.message}</p>`); }
-      });
-    });
-    const fresh = $('.dt-new');
-    $('.dt-add').addEventListener('click', () => { const k = fresh.querySelector('input').value.trim(); if (k) put(k, fresh.querySelector('.dt-value').value.trim(), fresh); });
-  }
-  renderSettings(status);
 
   // ---------- data folder ----------
   async function loadFiles() {

@@ -71,7 +71,7 @@ export async function renderAdminUsers(app) {
         <li><strong>${t('{name} opens it and chooses a password', { name })}</strong>
           <p>${th('After that they sign in with the user name {login} and that password.', { login: html`<strong>${login}</strong>` })}</p></li>
       </ol>
-      ${onlyHere ? html`<p class="dt-bad">${th('This link opens only on this computer, as the site has no address of its own yet. Set {key} on {data} once it has one, and make a new link with {reset}.', { key: html`<code>site.url</code>`, data: html`<a href="#/admin/data">${t('Admin → Data')}</a>`, reset: html`<em>${t('Reset sign-in')}</em>` })}</p>` : ''}
+      ${onlyHere ? html`<p class="dt-bad">${th('This link opens only on this computer, as the site has no address of its own yet. Set {key} on {data} once it has one, and make a new link with {reset}.', { key: html`<code>site.url</code>`, data: html`<a href="#/admin/settings">${t('Admin → Settings')}</a>`, reset: html`<em>${t('Reset sign-in')}</em>` })}</p>` : ''}
       <p>${th('The link works until {until}, and is shown only now. If it is lost or runs out, press {reset} next to their name to get a new one.', { until: until(expiresAt), reset: html`<em>${t('Reset sign-in')}</em>` })}</p>
       <details class="us-other"><summary>${t('If the link cannot be used')}</summary>
         <p>${th('Tell them this code instead, to type on the sign-in page under {haveCode}: {code}', { haveCode: html`<em>${t('I have a code')}</em>`, code: html`<code class="us-code-text">${code}</code>` })}</p></details>
@@ -249,8 +249,8 @@ export async function renderAdminUsers(app) {
   N_('That app is not connected.');
   N_("This is the site's owner. Only they can change how they sign in."); N_("Only the site's owner can do that."); N_('Choose a password first (Your account): your personal code would stop working too.'); N_('Only an admin who can sign in can be the owner.');
   const WHY_OFF = {
-    off: N_('Research from Claude is off. Turn it on with the setting research.remote = 1 on Admin → Data.'),
-    'no-url': N_('Research from Claude is on, but site.url is not set: set it on Admin → Data to the address the site is opened at.'),
+    off: N_('Research from Claude is off. Turn it on with the setting research.remote = 1 on Admin → Settings.'),
+    'no-url': N_('Research from Claude is on, but site.url is not set: set it on Admin → Settings to the address the site is opened at.'),
     'bad-url': N_('Research from Claude is on, but site.url is not an address.'),
     'under-path': N_('Research from Claude is on, but it needs the site at the root of its own domain, not under a path.'),
     'not-https': N_('Research from Claude is on, but site.url does not start with https://.'),
