@@ -488,6 +488,13 @@ switch (cmd) {
       console.log(JSON.stringify(U.usageReport(opt('transcripts') || U.claudeProjectDir(), { tasks })));
       break;
     }
+    if (sub === 'agents') {
+      // also for rounds on a computer that has no database, only the site's tools
+      const { installAgents, agentsDir } = await import('../core/research/agents.mjs');
+      const files = installAgents(agentsDir());
+      console.log(`${files.length} agent definition(s) written:\n${files.map((x) => `  ${x}`).join('\n')}\nClaude Code picks them up in a new session (or with /agents).`);
+      break;
+    }
     const d = await db();
     if (sub === 'list') {
       const { dbVfs } = await import('../core/vfs.mjs');
@@ -895,12 +902,6 @@ async function researchCommand(d, [sub, a, b, ...more]) {
     case 'schedule': {
       // the instructions to give a scheduled task of the Claude app, or: claude -p "$(familykeeper research schedule)"
       console.log(O.overview(d).schedulePrompt);
-      return;
-    }
-    case 'agents': {
-      const { installAgents, agentsDir } = await import('../core/research/agents.mjs');
-      const files = installAgents(agentsDir());
-      console.log(`${files.length} agent definition(s) written:\n${files.map((x) => `  ${x}`).join('\n')}\nClaude Code picks them up in a new session (or with /agents).`);
       return;
     }
     case 'readings': {
