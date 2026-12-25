@@ -124,5 +124,15 @@ export function decideRole(db, tree, id, { yes, show = null, actor, admin = fals
   log(db, yes ? 'role.add' : 'role.dismiss', actor, after, tree?.people[r.person]);
   return after;
 }
-/** Whether somebody has this role in this event already, or it was suggested before (a no counts). */
-export const hasRole = (db, person, event, role) => Boolean(db.raw.prepare('SELECT 1 FROM person_roles WHERE person_id = ? AND event = ? AND role = ?').get(person, event, role));
+/**
+ * Whether a suggested role is there already, or was answered with no. Somebody can have two roles of a kind in an event (a
+ * spy, later in a militia): a second one is new when it rests on a finding that none of the others does and says something
+ * else. A no to that kind of role counts for all of them, and beside a role without a finding nobody can tell.
+ */
+export function hasRole(db, person, { event, role, finding, what }) {
+  const plain = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+  return db.raw.prepare('SELECT * FROM person_roles WHERE person_id = ? AND event = ? AND role = ?').all(person, event, role).map(view).some((r) => {
+    const from = r.sources.map((s) => s.finding).filter(Boolean);
+    return r.state === 'dismissed' || !finding || !plain(what) || !from.length || from.includes(finding) || plain(r.what) === plain(what);
+  });
+}

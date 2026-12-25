@@ -2,7 +2,7 @@
 // (role_material and propose_roles in tools.mjs). Nothing is looked up; living people are left out.
 
 import { policy, personBlocked } from './policy.mjs';
-import { roleEvents, ROLE_KINDS, HARD, hasRole } from '../roles.mjs';
+import { roleEvents, rolesFor, suggestedRoles, ROLE_KINDS, HARD, hasRole } from '../roles.mjs';
 import { memoriesFor } from '../memories.mjs';
 import { lifeOf } from './orchestrator.mjs';
 
@@ -33,11 +33,11 @@ export function roleCandidates(db, tr) {
 }
 
 export function roleMaterial(db, tr, { from = 0, size = 30000, language = 'English' } = {}) {
-  const all = roleCandidates(db, tr), rows = [];
+  const all = roleCandidates(db, tr), rows = [], there = [...rolesFor(db, { tree: tr }), ...suggestedRoles(db, { tree: tr })];
   let i = Math.max(0, Math.floor(Number(from) || 0)), n = 0;
   for (; i < all.length && n < size; i++) {
     const { p, texts } = all[i];
-    const row = `### ${p.id}: ${p.name?.full || p.id} (${lifeOf(p)})\n${texts.map((x) => `- ${x.source}${x.finding ? ` [${x.finding}] (${x.confidence || 'not rated'})` : ''}: ${x.text.length > 900 ? `${x.text.slice(0, 900)}…` : x.text}`).join('\n')}`;
+    const row = `### ${p.id}: ${p.name?.full || p.id} (${lifeOf(p)})\n${texts.map((x) => `- ${x.source}${x.finding ? ` [${x.finding}] (${x.confidence || 'not rated'})` : ''}: ${x.text.length > 900 ? `${x.text.slice(0, 900)}…` : x.text}`).join('\n')}${there.filter((r) => r.person === p.id).map((r) => `\n- a role already: ${r.event}, ${r.role}${r.what ? `, ${r.what}` : ''}`).join('')}`;
     rows.push(row); n += row.length;
   }
   return { text: `## The events\n${roleEvents(db).map((e) => `- ${e.id}: ${e.title}, ${e.from}${e.to ? ` to ${e.to}` : ''}${e.text ? `. ${e.text}` : ''}`).join('\n')}
@@ -45,6 +45,7 @@ export function roleMaterial(db, tr, { from = 0, size = 30000, language = 'Engli
 ## How to do it
 - Suggest a role only when a text below says that somebody took part in one of these events, or was hit by it directly. Having lived at the time, or been of age, is not a role. Ordinary military service in peacetime is not one either.
 - role: one of ${ROLE_KINDS.join(', ')}. what: what they did, in one line in ${language}, no more than the text says. date and place only when it says them.
+- One role for each thing somebody did: two texts about the same thing make one role, and what is there already is not suggested again. Two different things of the same kind (a spy, later in a militia) are two roles, each from its own finding.
 - quote: the exact words that say so, copied from the text (5 to 300 characters). finding: the id in square brackets, when it is a finding.
 - basis: "record" only for a finding or a life event with a source; otherwise "told".
 - ${[...HARD].join(', ')}: these may hurt somebody. Only when the text says it outright, never as a guess; the owner alone sees them first.
@@ -65,7 +66,7 @@ export function checkSuggested(db, tr, v) {
   const said = textsAbout(db, p).filter((x) => x.text.toLowerCase().includes(quote) && (!v.finding || x.finding === v.finding));
   if (!said.length) return 'the quote is not in what the site has about them; copy it exactly';
   if (v.basis === 'record' && !said.some((x) => x.record)) return 'nothing with a source says so: basis is "told"';
-  if (hasRole(db, p.id, v.event, v.role)) return 'it is there already, or was answered with no';
+  if (hasRole(db, p.id, v)) return 'it is there already, or was answered with no';
   return null;
 }
 export const saidIn = (db, p, v) => textsAbout(db, p).find((x) => x.text.toLowerCase().includes(flat(v.quote).toLowerCase()) && (!v.finding || x.finding === v.finding) && (v.basis !== 'record' || x.record));

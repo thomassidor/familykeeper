@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.1 (2026-12-25)
+
+- **Two roles of the same kind in one world event.** Claude can suggest a second one when another finding tells of something else, such as somebody who first carried letters for the resistance and later joined its militia. What is there already, or was answered with no, is not suggested again.
+
 ## 0.30.0 (2026-12-25)
 
 - **A calmer page for each person.** It opens with a small photo beside the name, who they were in a few lines, and one row of buttons. Then come family, story, photos, life events, memories and research, in that order on a phone and for the keyboard too. *Add photos* is on the card with the photos, and cards are as wide as each other on phones and tablets.
