@@ -174,6 +174,9 @@ export function createResearchApi({ svc, json, readJson }) {
       }
       if (body.notes !== undefined) patch.notes = String(body.notes);
       const v = S.upsertSource(db, { ...s, ...patch });
+      // opened by hand: the question about its sign-in is answered with that
+      const asked = patch.state && patch.state !== 'blocked' && S.signInQuestion(db, b);
+      if (asked) S.decideProposal(db, asked, 'approved', actor, null);
       db.audit(actor, 'research.source.update', 'source', b, patch);
       return json(res, 200, v);
     }

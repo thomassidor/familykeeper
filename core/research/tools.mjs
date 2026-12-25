@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { treeJson } from '../materialize.mjs';
 import { dbVfs } from '../vfs.mjs';
 import { mediaStore } from '../media-store.mjs';
-import { fetchForTask, renderForTask, claimForBrowser, reportRefusal, imageAddress, htmlToText, scriptDataText, titleOf, storeImage, storeWholePage, ToolError, utc, AFTER_BLOCK } from './fetcher.mjs';
+import { fetchForTask, renderForTask, claimForBrowser, reportRefusal, reportSignedOut, imageAddress, htmlToText, scriptDataText, titleOf, storeImage, storeWholePage, ToolError, utc, AFTER_BLOCK } from './fetcher.mjs';
 import { policy, personBlocked, agentModel } from './policy.mjs';
 import { factPeople } from './fact-person.mjs';
 import * as O from './orchestrator.mjs';
@@ -254,15 +254,19 @@ export const researcherTools = [
     async run(db, { task_id, url }) {
       const t = activeTask(db, task_id);
       const { source } = await claimForBrowser(db, { taskId: t.id, url });
-      return { text: `Go ahead: open ${url} in the browser now (${source.name}: ${S.rulesText(source, { browser: true })}). If it shows a CAPTCHA, "too many requests" or a block page, call report_block and stop using the site.` };
+      return { text: `Go ahead: open ${url} in the browser now (${source.name}: ${S.rulesText(source, { browser: true })}). If it shows a CAPTCHA, "too many requests" or a block page, call report_block and stop using the site; if it wants a sign-in, call report_block with signed_out: true.` };
     },
   },
   {
     name: 'report_block',
-    description: 'Report that a site refused you in the browser (a CAPTCHA, "too many requests", an access-denied or block page). The site is blocked for research; your task goes on without it. Do not retry or work around it.',
-    input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, url: { type: 'string' }, what: { type: 'string', description: 'What the page showed.' } }, required: ['task_id', 'url', 'what'] },
-    run(db, { task_id, url, what }) {
+    description: 'Report that a site refused you in the browser (a CAPTCHA, "too many requests", an access-denied or block page). The site is blocked for research; your task goes on without it. Do not retry or work around it. Also when a site the owner is signed in to asks for a sign-in (signed_out: true): the owner is then asked to sign in again, once, so do not use ask_owner for it.',
+    input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, url: { type: 'string' }, what: { type: 'string', description: 'What the page showed.' }, signed_out: { type: 'boolean', description: 'true when it asks for a sign-in and refuses nothing else.' } }, required: ['task_id', 'url', 'what'] },
+    run(db, { task_id, url, what, signed_out = false }) {
       const t = activeTask(db, task_id);
+      if (signed_out) {
+        const r = reportSignedOut(db, { taskId: t.id, url });
+        return { text: `${r.source.name} waits until the owner has signed in again (question ${r.asked}). ${AFTER_BLOCK}` };
+      }
       const r = reportRefusal(db, { taskId: t.id, url, what });
       return { text: `${r.source.name} is blocked until ${utc(r.until)}. ${AFTER_BLOCK}` };
     },
