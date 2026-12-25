@@ -49,12 +49,12 @@ const DAY = String.raw`\d{4}-\d{2}(?:-\d{2})?|\d{1,2}\.?\s+\p{L}{3,}\.?,?\s+\d{4
 const read = (s) => { try { return parseDate(s); } catch { return null; } };
 const year = (v) => Number(v.iso.slice(0, 4));
 
-/** A date in a finding or a reading as { iso, loose }; loose: about, or not surely read. null: no date. */
+/** A date in a finding or a reading as { iso, loose, side }; loose: about, or not surely read; side: 'before' or 'after' it. null: no date. */
 export function dateValue(x) {
   if (x == null || x === '') return null;
   const texts = (typeof x === 'object' ? [x.iso, x.raw] : [x]).filter(Boolean).map((s) => String(s).trim());
   const loose = texts.some((s) => LOOSE.test(s));
-  for (const s of texts) { const d = read(s); if (d) return { iso: d.iso, loose: loose || Boolean(d.qualifier) }; }
+  for (const s of texts) { const d = read(s); if (d) return { iso: d.iso, loose: loose || Boolean(d.qualifier), ...(['before', 'after'].includes(d.qualifier) ? { side: d.qualifier } : {}) }; }
   // a date with more around it ("1875-04-20, Hillside parish")
   for (const s of texts) {
     const d = read(s.match(new RegExp(`(?<![\\p{L}\\d])(?:${DAY})(?!\\d)`, 'u'))?.[0]);
@@ -64,8 +64,16 @@ export function dateValue(x) {
 }
 
 const sameDate = (to, v) => (to.loose ? Math.abs(year(to) - year(v)) <= 1 : !v.loose && v.iso.startsWith(to.iso));
+/** Is a date on the wrong side of a "before" or "after"? Two on the same side never are. */
+function wrongSide(a, b) {
+  if (a.side === b.side) return false;
+  const [s, d] = a.side ? [a, b] : [b, a], sign = s.side === 'before' ? 1 : -1;
+  if (d.loose && !d.side) return sign * (year(d) - year(s)) > 2;
+  const n = Math.min(s.iso.length, d.iso.length), x = d.iso.slice(0, n), y = s.iso.slice(0, n);
+  return sign > 0 ? x > y : x < y;
+}
 /** A year next to a full date in it can both be right; an estimate may be two years off. */
-const otherDate = (to, v) => (to.loose || v.loose ? Math.abs(year(to) - year(v)) > 2 : !(v.iso.startsWith(to.iso) || to.iso.startsWith(v.iso)));
+const otherDate = (to, v) => (to.side || v.side ? wrongSide(to, v) : to.loose || v.loose ? Math.abs(year(to) - year(v)) > 2 : !(v.iso.startsWith(to.iso) || to.iso.startsWith(v.iso)));
 
 /** Does `b` name the place `a` starts with ("Mill Lane, Hillside parish": Mill Lane)? What only shares a county is another place. */
 const names = (a, b) => { const first = fold(String(a).split(/[,(;]/)[0].replace(PLACE_WORDS_RE, ' ')).replace(/\b(church|kirke|kirche)\b/g, '').trim(); return Boolean(first) && ` ${fold(b)} `.includes(` ${first} `); };

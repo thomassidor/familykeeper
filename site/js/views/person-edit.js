@@ -7,7 +7,7 @@ import { api, isLive, isAdmin, whoAmI, canEdit, mayRemoveFile } from '../api.js'
 import { reloadTree } from '../app.js';
 
 // the server reads English and Danish month names and words (core/person-fields.mjs parseDate)
-const DATE_HINT = N_('For example 1901-03-02, 2 March 1901, 1901 or about 1900');
+const DATE_HINT = N_('For example 1901-03-02, 2 March 1901, 1901, about 1900 or before 1900');
 
 // how a child belongs to a family (person.parentKinds)
 const KINDS = [['birth', N_('By birth')], ['adopted', N_('Adopted')], ['step', N_('Step')], ['foster', N_('Foster')]];
@@ -165,10 +165,14 @@ function eventRow(e = {}, types = []) {
 }
 
 function familyRow(fam) {
-  const ev = (k, label, place = true) => html`<label class="pe-field"><span>${label}</span><input name="fam-${k}-date" data-family="${fam.id}" value="${fam.events[k]?.date || ''}" placeholder="${t('Date')}" title="${t(DATE_HINT)}"></label>
+  const ev = (k, label, place = true) => html`<label class="pe-field"><span>${label}</span><input name="fam-${k}-date" data-family="${fam.id}" data-place="${fam.events[k]?.place || ''}" value="${fam.events[k]?.date || ''}" placeholder="${t('Date')}" title="${t(DATE_HINT)}"></label>
     ${place ? html`<label class="pe-field"><span>${t('{event}: place', { event: label })}</span><input name="fam-${k}-place" data-family="${fam.id}" value="${fam.events[k]?.place || ''}" placeholder="${t('Place')}"></label>` : ''}`;
+  // known to have happened, but not when: an empty date field would hide it, and nothing could take it away
+  const undated = (k, label) => fam.events[k]?.there && !fam.events[k].date
+    ? html`<label class="pe-check wide"><input type="checkbox" name="fam-${k}-there" checked> ${label}</label>` : '';
   return html`<div class="pe-fam" data-family="${fam.id}"><h4>${fam.partner ? t('With {name}', { name: fam.partner }) : t('With a partner not in the tree')}</h4>
-    <div class="pe-grid">${ev('marriage', t('Married'))}${ev('engagement', t('Engaged'), false)}${ev('divorce', t('Divorced'), false)}</div></div>`;
+    <div class="pe-grid">${ev('marriage', t('Married'))}${ev('engagement', t('Engaged'), false)}${ev('divorce', t('Divorced'), false)}
+      ${undated('engagement', t('Were engaged (date not known)'))}${undated('divorce', t('Were divorced (date not known)'))}</div></div>`;
 }
 
 function readEvents(form) {
@@ -189,7 +193,12 @@ function readFamilies(form) {
   const out = {};
   for (const div of form.querySelectorAll('.pe-fam')) {
     const v = (n) => div.querySelector(`[name=${n}]`)?.value ?? '';
-    out[div.dataset.family] = { marriage: { date: v('fam-marriage-date'), place: v('fam-marriage-place') }, engagement: { date: v('fam-engagement-date'), place: '' }, divorce: { date: v('fam-divorce-date'), place: '' } };
+    // the form has no field for the place of these two: it goes back with the date. Unticked, the empty event is taken away
+    const dated = (k) => {
+      const el = div.querySelector(`[name=fam-${k}-date]`), tick = div.querySelector(`[name=fam-${k}-there]`);
+      return { date: el?.value ?? '', place: el?.value.trim() ? el.dataset.place || '' : '', ...(tick ? { there: tick.checked } : {}) };
+    };
+    out[div.dataset.family] = { marriage: { date: v('fam-marriage-date'), place: v('fam-marriage-place') }, engagement: dated('engagement'), divorce: dated('divorce') };
   }
   return out;
 }

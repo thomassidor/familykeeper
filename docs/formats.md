@@ -212,7 +212,7 @@ Research results go in the database. These files are how they are written and re
 
   `fields` are the edit form's fields (`given`, `surname`, `marriedSurname`, `nickname`, `sex`,
   `birthDate`, `birthPlace`, `deathDate`, `deathPlace`, `deceased`, `occupation`, `about`), dates
-  written as the form reads them (`1871-03-02`, `1871`, `about 1870`, `2 March 1871`).
+  written as the form reads them (`1871-03-02`, `1871`, `about 1870`, `before 1871`, `after 1869`, `2 March 1871`).
   `spouse` is the id of someone in the tree, or the fields of a new person, who is then added as a
   partner. `marriage` goes on the couple's family. `family` says where the spouse goes: `"new"`, a
   family of their own, or the id of a family of the person's, as the other parent of its children.

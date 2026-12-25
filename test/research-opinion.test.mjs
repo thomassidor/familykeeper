@@ -10,7 +10,7 @@ import { treeJson } from '../core/materialize.mjs';
 import { storeTree, changeTree } from '../core/tree-store.mjs';
 import { updatePerson } from '../core/tree-edit.mjs';
 import { applyChanges } from '../core/imports.mjs';
-import { refreshOpinions, opinionReport, reportText, dateValue } from '../core/research/opinion.mjs';
+import { refreshOpinions, opinionReport, reportText, dateValue, datesApart } from '../core/research/opinion.mjs';
 import { compareReading, queueReadings, recordReading } from '../core/research/review.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import * as S from '../core/research/store.mjs';
@@ -238,4 +238,15 @@ test('findings that show the same entry share a reading; one it does not back up
   assert.deepEqual([row('one-f1').status, JSON.parse(row('one-f1').result).agree, JSON.parse(row('one-f1').result).shared], ['done', true, row('one-f2').id]);
   assert.equal(S.listProposals(db, 'open').filter((p) => p.kind === 'check-finding').length, 0, 'nobody is asked about the one that is still to be read');
   db.close();
+});
+
+test('before and after say on which side a date is, not that it is close', () => {
+  for (const [a, b, apart] of [
+    ['before 1712', '1699', false], ['before 1712', '1712', false], ['before 1712', '1719', true], ['before 1712', 'before 1699', false],
+    ['before 9 April 1712', '1712-03-20', false], ['before 9 April 1712', '1712-06-11', true], ['before 1712', 'about 1713', false],
+    ['after 1709', '1724', false], ['after 1709', '1699', true], ['after 1709', 'before 1712', false], ['after 1719', 'before 1712', true],
+  ]) {
+    assert.equal(datesApart(a, b), apart, `${a} / ${b}`);
+    assert.equal(datesApart(b, a), apart, `${b} / ${a}`);
+  }
 });

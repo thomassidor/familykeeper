@@ -112,7 +112,7 @@ Contributors and admins have these buttons on every person's page:
 
 Closing a form with something written in it asks first.
 
-Dates can be as rough as what you know: `1871-03-02`, `2 March 1871`, `1871` or `about 1870`.
+Dates can be as rough as what you know: `1871-03-02`, `2 March 1871`, `1871`, `about 1870`, `before 1871` or `after 1869`.
 
 **Several sets of parents.** A child belongs to a family by birth, or as adopted, step or foster child. Each set has its own heading
 on the person's page. The tree follows the parents by birth; its **Show** menu switches to another set.
