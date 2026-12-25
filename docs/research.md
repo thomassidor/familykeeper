@@ -197,7 +197,7 @@ applies at once and is in the change log. What researchers and the planner come 
 - **Compare the findings of a family** when much has been found: ask Claude to. One sub-agent reads all that is known about the
   people of one area side by side, and says which open leads and questions that answers (they leave the list; you find them, with the
   answer, at the bottom of **Research runs** and can put them back), what follows from several findings together (recorded as a finding
-  that names them, never more certain than the weakest), and where findings contradict each other. When an open lead looks into the same thing, it is noted there instead of asked of you. It opens no archives. Claude first
+  that names them, never more certain than the weakest), and where findings contradict each other. When an open lead looks into the same thing, it is noted there, and you are asked only when it is certain. It opens no archives. Claude first
   lists the areas, with how much is new in each since the last time.
 - A lead can have its own model or effort: `familykeeper research lead <id> model <model>` or `effort <level>`.
 
