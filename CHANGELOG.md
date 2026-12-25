@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.15 (2026-12-25)
+
+- **An archive is only read out of a lead when its name stands there as a word.** A name inside another word counted too: a first name with *geni* in it tied a lead to Geni, which is never opened, and every lead that named Danish Family Search also needed FamilySearch, so it waited when that one was signed out. The leads in the plan are matched again when the next round starts.
+
 ## 0.34.14 (2026-12-25)
 
 - **A no can say why.** After *No, it is wrong* (and a no to a correction, or to two people being one), under To review and on a finding opened from a person's page, there is a field for what is wrong or what the record really says. It can be left empty. The words are kept with the answer and shown on the finding, and become a lead at the top of the plan: a researcher opens the source again and records what it shows.

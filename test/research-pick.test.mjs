@@ -48,6 +48,14 @@ test('a site met on the way is known by the name in its address, an ordinary wor
   db.close();
 });
 
+test('a site\'s name inside another word names no site', () => {
+  const db = plan([['inside', 1, 'Was Eugenius named, in the genitive too?', { why: 'Search north.example for him.' }], ['named', 1, 'his page on Geni'], ['mark', 1, 'Geni: his page']]);
+  S.upsertSource(db, { id: 'geni', name: 'Geni', domains: ['geni.example'], state: 'ok' });
+  S.linkLeads(db);
+  assert.deepEqual(['inside', 'named', 'mark'].map((id) => S.leadNeeds(db, id)), [{ ids: ['north'], by: 'why' }, { ids: ['geni'], by: 'named' }, { ids: ['geni'], by: 'named' }]);
+  db.close();
+});
+
 test('a word that is a place names no site of that name', () => {
   const db = plan([['town', 1, 'the address books of Harbourton'], ['site', 1, 'harbourton.example, the address books']]);
   S.upsertSource(db, { id: 'harbourton', name: 'harbourton.example', domains: ['www.harbourton.example'], state: 'new' });
