@@ -243,9 +243,10 @@ What holds there:
 - **It opens only pages that were counted.** `browser_visit` gives a signed pass for one page, good once and for three minutes. Without one
   the browser opens nothing: a link, a form or a script that leads elsewhere is stopped. It never reaches your home network.
 - **You sign in, nobody else.** The sign-in page is open only for the minutes you ask for, on your home network, with a code that works
-  once. Agents cannot open it, and the browser refuses to fill in a form with a password.
+  once. The research agents have no tool to open it, and the browser refuses to fill in a form with a password.
 - **Only sites you name are read with a sign-in.** Others that need one are left out of its rounds.
-- **Whoever runs that computer can reach the sign-ins.** Treat it like a computer where you stay signed in.
+- **The token is the key to your sign-ins.** A session that has it can open the sign-in page, and there use every site you are signed in to,
+  without a pass. So can whoever runs that computer. Give the token only to a computer and sessions you would trust to stay signed in.
 
 To set it up:
 
