@@ -131,7 +131,7 @@ test('a task that only looked something up in an archive says nothing of what a 
   const db = plan([['a', 1, 'north.example'], ['b', 1, 'north.example']]);
   for (let i = 0; i < 12; i++) { ask(db, 'north', 2, 100, 900 + i); ask(db, 'south', 30, 100, 900 + i); }
   for (let i = 0; i < 4; i++) ask(db, 'north', 40, 100, 920 + i);
-  assert.equal(O.usualUse(db, S.getSource(db, 'north')), 2, 'too few to tell: all count');
+  assert.equal(O.usualUse(db, S.getSource(db, 'north')), 40, 'too few to tell: all count, and most only looked something up');
   ask(db, 'north', 40, 100, 924);
   assert.equal(O.usualUse(db, S.getSource(db, 'north')), 40);
   ask(db, 'north', 240);

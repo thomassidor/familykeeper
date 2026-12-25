@@ -3,6 +3,7 @@
 ## 0.34.5 (2026-12-25)
 
 - **The historical background and the places of the research are translated too**, and so are notes on life events and marriages. They stayed in the language they were written in. What was written can be opened under each.
+- A round no longer starts a task at an archive with only a handful of requests left for the day, when most tasks before only looked something up there.
 
 ## 0.34.4 (2026-12-25)
 
