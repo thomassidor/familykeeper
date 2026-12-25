@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.4 (2026-12-25)
+
+- **A question about a picture shows the picture.** The researchers could ask who is in a photograph they had found, but whoever got the question could not see it. The pictures now stand above the answer, and tapping one enlarges it. Questions asked earlier show them too, when their research found a photograph.
+
 ## 0.31.3 (2026-12-25)
 
 - **Corrections can say "before 1901" or "after 1899".** The researchers' instructions named only exact and rough dates, so a death known only from a widower's new marriage was never suggested.

@@ -664,6 +664,8 @@ export default {
   'no partner': 'ingen partner',
   'Marriage': 'Vielse',
   'Tap to enlarge': 'Tryk for at forstørre',
+  'Look at the picture first:': 'Se først på billedet:',
+  'Look at the pictures first:': 'Se først på billederne:',
   'It rests only on other people’s family trees, not on a record.': 'Det bygger kun på andres stamtræer, ikke på en kilde fra dengang.',
   'The research did not open every page it names here, so check the link.': 'Forskningen åbnede ikke alle de sider, den nævner her, så tjek linket.',
   'The researcher’s own notes': 'Forskerens egne noter',

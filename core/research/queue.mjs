@@ -18,6 +18,7 @@ import { personFacts, comparePeople } from '../merge-people.mjs';
 import { isStored, readTree } from '../tree-store.mjs';
 import { getLead, restsOnCopy } from './store.mjs';
 import { repeats } from './crosscheck.mjs';
+import { asksOfPicture } from './questions.mjs';
 
 const DATES = new Set(['birthDate', 'deathDate']);
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -120,6 +121,12 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
       images: images.map(({ local, page, caption, kind, sourceUrl, rights }) => ({ local, ...(page && vfs.exists(`research/${page}`) ? { pageLocal: `research/${page}` } : {}), caption, kind, sourceUrl, rights })) };
   };
 
+  /** What a question asks them to look at. One from before questions could say so: the findings of its group about a photograph. */
+  const shownWith = (x) => {
+    const ids = x.shows || (x.only === 'knows' && asksOfPicture(x.question) ? Object.values(groupDoc(x.group)?.people || {}).flatMap((p) => arr(p.findings)).filter((f) => arr(f.images).length && asksOfPicture(f.title)).map((f) => f.id) : []);
+    return arr(ids).map((finding) => findingOf({ group: x.group, finding })).filter((f) => f?.images.length).map(({ id, title, images, sources }) => ({ id, title, images, sources }));
+  };
+
   /** What a proposed change would do: each value in the tree next to the record's. */
   const changeOf = (personId, change) => {
     const id = alias(personId), p = people[id];
@@ -212,7 +219,7 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
     const change = x.change && !applied ? changeOf(x.person, x.change) : null;
     // stamp: it can be approved with others, and what the page showed then (decideTogether in orchestrator.mjs)
     const ready = p.kind === 'tree-fix' && plainYes(change, certainty);
-    views[p.id] = { people: ids, finding, ...(certainty ? { certainty } : {}), change, ...(ready ? { stamp: stampOf(change) } : {}), ...(p.kind === 'same-person' && !applied ? { pair: pairOf(x) } : {}), ...(applied ? { changed: changedBy(p) } : {}) };
+    views[p.id] = { people: ids, finding, ...(certainty ? { certainty } : {}), ...(p.kind === 'question' && shownWith(x).length ? { shows: shownWith(x) } : {}), change, ...(ready ? { stamp: stampOf(change) } : {}), ...(p.kind === 'same-person' && !applied ? { pair: pairOf(x) } : {}), ...(applied ? { changed: changedBy(p) } : {}) };
   }
   // several tree fixes about the same thing are one item on the page: the fullest, with the others in it
   for (const [first, ...others] of repeats(proposals.filter((p) => p.kind === 'tree-fix' && p.state === 'open'))) {
