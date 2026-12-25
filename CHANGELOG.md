@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28.6 (2026-12-25)
+
+- **A round no longer starts a task whose archive is used up for the day because of a name.** When the research a lead came from had an archive's name in its own, the lead was taken to need that archive too.
+
 ## 0.28.5 (2026-12-25)
 
 - **One second reading covers a whole household.** Findings about several people in one census entry, or another record of the same day on the same image, share a reader. It counts for everybody the reading names with a given name and a surname; anybody else gets a reading of their own.

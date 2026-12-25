@@ -97,11 +97,14 @@ export const listLeads = (db, areaId = null) => (areaId
 export const getLead = (db, id) => rowToLead(R(db).prepare('SELECT * FROM research_leads WHERE id = ?').get(id));
 export const getArea = (db, id) => rowToArea(R(db).prepare('SELECT * FROM research_areas WHERE id = ?').get(id));
 
+// how a lead made from an open question says which research it came from: a group's id, which may hold an archive's name
+const OPENED_FROM = /\bopen question from [^\s)]+/gi;
+
 /**
  * The registered sources a lead needs, as far as it says: { ids, by }. by 'named': its title, where or how names them
  * (kept in lead_sources); else 'elsewhere': it gives the address of a site that is not registered (no ids); else 'why':
- * its reason does (a title cut short leaves the archive there); else 'earlier': those the research it follows from
- * used most, a guess; else null.
+ * its reason does (a title cut short leaves the archive there; the name of the research it came from does not count);
+ * else 'earlier': those the research it follows from used most, a guess; else null.
  */
 export function leadNeeds(db, leadId) {
   const named = R(db).prepare('SELECT source_id FROM lead_sources WHERE lead_id = ?').all(leadId).map((r) => r.source_id);
@@ -109,7 +112,7 @@ export function leadNeeds(db, leadId) {
   const lead = getLead(db, leadId);
   if (!lead) return { ids: [], by: null };
   if (givesAddress(lead.where)) return { ids: [], by: 'elsewhere' };
-  const why = sourcesNamed(db, lead.why || '');
+  const why = sourcesNamed(db, String(lead.why || '').replace(OPENED_FROM, ' '));
   if (why.length) return { ids: why, by: 'why' };
   const used = lead.from ? R(db).prepare(`SELECT r.source_id id, COUNT(*) n FROM source_requests r JOIN research_tasks t ON t.id = r.task_id JOIN sources s ON s.id = r.source_id
     WHERE t.group_id = ? AND s.state != 'new' AND s.access != 'forbidden' GROUP BY r.source_id ORDER BY n DESC`).all(lead.from) : [];
