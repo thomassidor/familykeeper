@@ -2,6 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import * as S from '../core/research/store.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import { ownBrowserKey } from '../core/research/fetcher.mjs';
@@ -80,4 +84,13 @@ test('a round without a browser says so; the key for passes is a secret', async 
   const own = AGENTS['familykeeper-researcher-own-browser'].tools;
   assert.ok(own.includes('mcp__buildbox-browser__open') && !own.some((t) => /sign_in_page|forget|claude-in-chrome|Bash|WebFetch/.test(t)));
   db.close();
+});
+
+test('the agents are installed on a computer without a database, such as a box', () => {
+  const dir = tmpdir('box'), env = { ...process.env };
+  delete env.FAMILYKEEPER_AGENTS_DIR;
+  const out = execFileSync(process.execPath, [fileURLToPath(new URL('../bin/familykeeper.mjs', import.meta.url)), 'research', 'agents'], { cwd: dir, env, encoding: 'utf8' });
+  assert.match(out, /6 agent definition/);
+  assert.deepEqual(fs.readdirSync(path.join(dir, '.claude', 'agents')).sort(), Object.keys(AGENTS).map((n) => `${n}.md`).sort());
+  assert.deepEqual(fs.readdirSync(dir), ['.claude'], 'and no database was made');
 });

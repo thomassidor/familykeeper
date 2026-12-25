@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.2 (2026-12-25)
+
+- `familykeeper research agents` works on a computer without a database, such as a box that runs the rounds of a site online. It asked for one before.
+
 ## 0.32.1 (2026-12-25)
 
 - When an archive's requests for the day are used up, Admin → Research runs and the research status say when enough of them for a task are free again. They named the time of the first one, which can be a good while earlier.
