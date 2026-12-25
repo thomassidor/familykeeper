@@ -588,7 +588,7 @@ const earlierText = (readings) => { const n = readings.filter((x) => x.earlier).
 const researcherAgent = (browser) => ({ chrome: 'familykeeper-researcher-browser', own: 'familykeeper-researcher-own-browser' }[browser] || 'familykeeper-researcher');
 const roundOf = (db, id) => (id ? db.raw.prepare('SELECT * FROM research_rounds WHERE id = ?').get(id) : db.raw.prepare("SELECT * FROM research_rounds WHERE status = 'done' ORDER BY id DESC LIMIT 1").get());
 
-const RUNNER_PROMPT = (id, browser) => `You are a research agent. Call the familykeeper tool get_task with task_id ${id} and follow that brief exactly. Use the familykeeper tools, web search to find pages (open them with fetch_page)${browser === 'own' ? ', and the research browser (the familykeeper-browser tools) where the brief says so: browser_visit gives a pass for each page you open in it' : browser === 'chrome' ? ', and a browser (Claude in Chrome, in a tab of your own) where the brief says so: call browser_visit before every page you open in it' : ''}. End with finish_task.`;
+const RUNNER_PROMPT = (id, browser) => `You are a research agent. Call the familykeeper tool get_task with task_id ${id} and follow that brief exactly. Use the familykeeper tools, web search to find pages (open them with fetch_page)${browser === 'own' ? ', and the research browser (the buildbox-browser tools) where the brief says so: browser_visit gives a pass for each page you open in it' : browser === 'chrome' ? ', and a browser (Claude in Chrome, in a tab of your own) where the brief says so: call browser_visit before every page you open in it' : ''}. End with finish_task.`;
 
 // Who runs the round, from ctx: the stdio server (Claude Code on this machine) gives nothing, and the
 // defaults are that. The remote endpoint (server/connect.mjs) says which client it is: { actor, runner,
@@ -618,7 +618,7 @@ const driverTools = [
       const lines = [`Research is ${o.paused ? 'PAUSED' : 'active'} (${o.mode} mode, browser ${pol.browser ? 'on: researchers may also use Claude in Chrome' : 'off'}). Leads: ${Object.entries(o.leads).map(([k, v]) => `${v} ${k}`).join(', ')}.`,
         `Researchers run on ${pol.model} at ${pol.effort} effort, unless a lead names its own.${pol.planLimitPercent ? ` Claude Code rounds stop once a plan usage limit reaches ${pol.planLimitPercent}%.` : ''}`];
       if (pol.ownBrowser) {
-        lines.push(`The research browser is on: a session with the familykeeper-browser tools starts its rounds with browser: "own". Signed in there: ${pol.ownBrowserSites.join(', ') || 'no site yet (the setting research.ownBrowserSites)'}. Its key for passes (FAMILYKEEPER_BROWSER_KEY): ${ownBrowserKey(db)}`);
+        lines.push(`The research browser is on: a session with the buildbox-browser tools starts its rounds with browser: "own". Signed in there: ${pol.ownBrowserSites.join(', ') || 'no site yet (the setting research.ownBrowserSites)'}. Its key for passes (BROWSER_KEYS): ${ownBrowserKey(db)}`);
       }
       const b = o.requests;
       lines.push(`Requests in the last 24 hours: ${b.used} of the daily budget of ${b.limit} (${b.left} left; a round needs ${b.need}).${b.enoughAt ? ` Enough are free for a round at ${utc(b.enoughAt)}.` : ''}`);
@@ -651,7 +651,7 @@ const driverTools = [
     description: 'Start a research round: the orchestrator picks the ready leads (by priority, within the archive limits and the budget) and creates a task for each. In Claude Code, start one sub-agent per task with the prompt it returns, all at once, and wait for them. Where there are no sub-agents (claude.ai), a round is one task, which you do yourself in the conversation, as the answer says.',
     input: { type: 'object', properties: { max_tasks: { type: 'integer', description: 'At most this many tasks (default: the budget; always 1 without sub-agents).' },
       scheduled: { type: 'boolean', description: 'true when a schedule started this session and nobody asked for the round just now.' },
-      browser: { type: 'string', enum: ['chrome', 'own', 'none'], description: 'The browser of the round\'s researchers. own: the research browser; choose it when this session has the familykeeper-browser tools. chrome: Claude in Chrome. none: only what needs no browser, for when the computer with the browser is off. Left out: chrome when that is on, else none.' },
+      browser: { type: 'string', enum: ['chrome', 'own', 'none'], description: 'The browser of the round\'s researchers. own: the research browser; choose it when this session has the buildbox-browser tools. chrome: Claude in Chrome. none: only what needs no browser, for when the computer with the browser is off. Left out: chrome when that is on, else none.' },
       plan_used_percent: { type: 'number', description: "The highest percentage used of the Claude plan's usage limits, when you can see it." } } },
     async run(db, { max_tasks = null, scheduled = false, browser = null, plan_used_percent = null }, ctx = {}) {
       agentsReady(ctx);

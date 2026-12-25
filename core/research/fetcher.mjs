@@ -19,12 +19,9 @@ import net from 'node:net';
 import sharp from 'sharp';
 import { sourceForHost, signInQuestion, upsertSource, setSourceState, addProposal, setProposalPayload, logEvent, DEFAULT_POLICY, KNOWN_SOURCES } from './store.mjs';
 import { fold } from '../text.mjs';
-import { privateIp } from '../private-ip.mjs';
-
-export { privateIp };
 import fs from 'node:fs';
 import { policy, browserOpens } from './policy.mjs';
-import { newKey, publicOf, signPass } from '../browser/pass.mjs';
+import { newKey, publicOf, signPass } from './pass.mjs';
 import { mediaStore } from '../media-store.mjs';
 
 const USER_AGENT = 'familykeeper-research/0.1 (family history research; paced requests)';
@@ -58,6 +55,26 @@ const REFUSAL_TEXT = /too many requests|rate[- ]limit(ed)?|unusual traffic|are y
 const PASSWORD = /<input[^>]+type\s*=\s*["']?password/i;
 
 // ---------- addresses ----------
+
+// Addresses that are not the public internet. A BlockList also matches IPv4-mapped IPv6 addresses in
+// either spelling ("::ffff:127.0.0.1" and "::ffff:7f00:1", which is how URL writes them) against the
+// IPv4 ranges.
+const PRIVATE = (() => {
+  const b = new net.BlockList();
+  for (const [a, n] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
+    ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3]]) b.addSubnet(a, n, 'ipv4');
+  // unspecified, loopback and IPv4-compatible (::/96); NAT64 and 6to4, which carry an IPv4 address;
+  // unique local, link-local and multicast
+  for (const [a, n] of [['::', 96], ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['2002::', 16], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]]) b.addSubnet(a, n, 'ipv6');
+  return b;
+})();
+
+export function privateIp(ip) {
+  const v = String(ip).replace(/^\[|\]$/g, '').replace(/%.*$/, '');
+  const family = net.isIP(v);
+  if (!family) return true;   // not an address at all: refuse rather than guess
+  return PRIVATE.check(v, family === 4 ? 'ipv4' : 'ipv6');
+}
 
 async function checkHost(pol, url) {
   if (!/^https?:$/.test(url.protocol)) throw new ToolError(`Only http and https addresses can be fetched (${url.protocol}).`);
@@ -482,7 +499,7 @@ const OWN_KEY = 'research.ownBrowserKey';
 /** The public key that the research browser checks passes with; the pair is made the first time. */
 export function ownBrowserKey(db) {
   let key = db.setting(OWN_KEY);
-  if (!key) { key = newKey().key; db.setSetting(OWN_KEY, key); }
+  if (!key) { key = newKey(); db.setSetting(OWN_KEY, key); }
   return publicOf(key);
 }
 
@@ -491,7 +508,7 @@ export function ownBrowserKey(db) {
  * limits hold (this waits for the next free slot), forbidden and local addresses are refused, and the
  * visit is logged, so findings may cite it. Sources that need the owner's sign-in are allowed here,
  * in a session the owner already has. Returns { source, pass }: pass, for the research browser, which opens nothing
- * without one (core/browser/pass.mjs).
+ * without one (pass.mjs).
  */
 export async function claimForBrowser(db, { taskId, url }) {
   const pol = policyNow(db);
@@ -509,7 +526,7 @@ export async function claimForBrowser(db, { taskId, url }) {
   if (task) db.raw.prepare('UPDATE research_tasks SET last_tool = ?, last_tool_at = ? WHERE id = ?').run(`browser ${u.href}`.slice(0, 300), now(), task.id);
   if (browser !== 'own') return { source, pass: null };
   ownBrowserKey(db);
-  return { source, pass: signPass(db.setting(OWN_KEY), { task: task?.id ?? null, url: u.href, domains: source.domains }) };
+  return { source, pass: signPass(db.setting(OWN_KEY), { url: u.href, domains: source.domains }) };
 }
 
 /** The researcher saw a refusal in the browser (a CAPTCHA, "too many requests", a block page). */
@@ -538,7 +555,7 @@ export function reportSignedOut(db, { taskId, url }) {
     question: `Can you sign in to ${source.name} again? The research reads it in ${own ? 'the research browser' : 'your Chrome'}, and it is signed out there.`, only: 'pays',
     why: 'What needs this site waits until then.',
     steps: own
-      ? ['Ask Claude, in a session on the computer with the research browser, to open its sign-in page', `Open the address it gives, write the code, and sign in to ${site} there`, 'Press Done, and answer here that you have signed in.']
+      ? ['Ask Claude, in a session that has the research browser, to open its sign-in page', `Open the address it gives, write the code from the log of the browser's container, and sign in to ${site} there`, 'Press Done, and answer here that you have signed in.']
       : [`Open Chrome on the computer the research runs on, and go to ${site}`, 'Sign in as you usually do. You can close the page afterwards.', 'Answer here that you have signed in.'],
     signIn: source.id, ...(task ? { lead: task.lead_id, group: task.group_id } : {}) } });
   return { source, asked };

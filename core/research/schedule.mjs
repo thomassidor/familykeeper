@@ -9,7 +9,7 @@ export function schedulePrompt({ site = null } = {}) {
 1. Use the tools of the MCP server "familykeeper"${site ? `, which must be the one at ${site}/mcp` : ''}. If they are not there, say so and stop.
 2. Call research_status. If research is paused, a round is running, or the next round would take nothing, say which in one line and stop.
 3. If a tool here shows how much of the Claude plan's usage limits is used, note the highest percentage.
-4. Call start_round with scheduled: true, plan_used_percent when you have it, and browser: "own" when you have the familykeeper-browser tools and research_status says that the research browser is on. If it starts no round, say why in one line and stop.
+4. Call start_round with scheduled: true, plan_used_percent when you have it, and browser: "own" when you have the buildbox-browser tools and research_status says that the research browser is on. If it starts no round, say why in one line and stop.
 5. Do exactly what start_round says, to the end: the sub-agents, verify_round, the second readings, the planner, the usage. Start no second round.
 6. End with a short report: what was found, what now waits for the owner, and anything that failed.
 

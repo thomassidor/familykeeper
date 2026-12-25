@@ -282,7 +282,7 @@ function alreadyRead(tree, people, vfs, fromGroup) {
 const OWN_BROWSER = `
 ## The browser
 
-You have the research browser: a Chrome of its own, with the familykeeper-browser tools. It is for sites that need the
+You have the research browser: a Chrome of its own, with the buildbox-browser tools. It is for sites that need the
 owner's sign-in (the owner is signed in there) or that the fetch tools cannot read.
 - Call **browser_visit** with the address of every page. It waits for the archive's limit, records the visit and
   returns a **pass**, good for that one page, once, for three minutes. Then call **open** with the pass.
@@ -294,7 +294,8 @@ owner's sign-in (the owner is signed in there) or that the fetch tools cannot re
 - Never sign in or out, create an account, accept terms, solve a CAPTCHA, or change any setting. If a page wants any
   of that, leave it.
 - If a site shows a CAPTCHA, "too many requests" or a block page, call **report_block** and stop using it. If it asks for
-  a sign-in, call **report_block** with signed_out: true: the owner is asked to sign in again.
+  a sign-in, or the browser says the owner is signed out, call **report_block** with signed_out: true: the owner is
+  asked to sign in again.
 - Prefer fetch_page and fetch_image where they work: they are quicker and keep the images. For a record
   seen only in the browser, quote it in the finding and cite the visited page.
 - What you see in the browser is not kept, so nobody can check it. When the page shows a scan that has an

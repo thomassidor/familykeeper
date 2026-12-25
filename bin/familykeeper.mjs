@@ -100,9 +100,6 @@
 //   familykeeper research browser on|off         let researchers (Claude Code) also use Claude in Chrome
 //   familykeeper research requests [--limit N]   the request log (what every task fetched, when)
 //   familykeeper mcp                             the research tools as an MCP server (stdio) for Claude Code
-//   familykeeper browser                         the research browser as a service, on a computer that is always on
-//                                                (docs/research.md): it needs no database
-//   familykeeper browser token                   a new token for the session that uses it, and the hash the service takes
 //
 //   familykeeper places [list] [--missing]       the place names of the tree and where they are on the map
 //   familykeeper places geocode [--scope new|missing|all] [--limit N]   find them: Claude reads the names, then
@@ -556,17 +553,6 @@ switch (cmd) {
     break;
   }
 
-  case 'browser': {
-    const B = await import('../core/browser/service.mjs');
-    if (rest[0] === 'token') {
-      const t = B.newToken();
-      console.log(`Token, for the Claude Code session: ${t.token}\nHash, for the service (FAMILYKEEPER_BROWSER_TOKEN): ${t.hash}`);
-      break;
-    }
-    if (rest[0]) throw new Error('usage: familykeeper browser [token]');
-    await B.serve(process.env, JSON.parse(fs.readFileSync(path.join(config.appRoot, 'package.json'), 'utf8')).version);
-    break;
-  }
   case 'mcp': {
     const live = liveSiteOf(config.db);
     if (live) throw new Error(`${config.db} is a copy of the database at ${live} ("liveSite" in familykeeper.json), so the research tools do not run on it. Connect to ${live}/mcp instead.`);

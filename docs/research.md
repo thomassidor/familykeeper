@@ -236,44 +236,31 @@ Your own archives go in a pack: [formats.md](formats.md#packs-packs).
 ## A browser of its own
 
 Rounds that need a sign-in can run on a computer at home that is always on, such as a NAS, without your own Chrome. The research browser is
-a container with a Chrome of its own. You sign in to the archives in it once, from your phone.
-
-What holds there:
+[the browser of buildbox](https://github.com/thomassidor/buildbox/tree/main/browser#readme): a container with a Chrome of its own, beside the box where
+Claude Code runs. You sign in to the archives in it yourself, from your phone.
 
 - **It opens only pages that were counted.** `browser_visit` gives a signed pass for one page, good once and for three minutes. Without one
-  the browser opens nothing: a link, a form or a script that leads elsewhere is stopped. It never reaches your home network.
-- **You sign in, nobody else.** The sign-in page is open only for the minutes you ask for, on your home network, with a code that works
-  once. The research agents have no tool to open it, and the browser refuses to fill in a form with a password.
+  the browser opens nothing: a link, a form or a script that leads elsewhere is stopped.
 - **Only sites you name are read with a sign-in.** Others that need one are left out of its rounds.
-- **The token is the key to your sign-ins.** A session that has it can open the sign-in page, and there use every site you are signed in to,
-  without a pass. So can whoever runs that computer. Give the token only to a computer and sessions you would trust to stay signed in.
 
 To set it up:
 
 1. **On the site**, under Admin → Data → Settings, set `research.ownBrowser` to `1`. Then ask Claude for the research status: it says the *key for
    passes*.
-2. **Make a token** for the Claude Code session that will run the rounds: `familykeeper browser token` prints it and its hash. Only the hash
-   goes in the next step.
-3. **Start the container** with [compose.browser.yaml](../compose.browser.yaml), after filling in the key, the hash and the computer's address.
-4. **In the folder where the rounds run**, install the agents and add both servers:
+2. **On the box**, follow [the browser's own steps](https://github.com/thomassidor/buildbox/tree/main/browser#setting-it-up) in the folder where the rounds will run,
+   with that key. They end with you signed in to the archives.
+3. **In the same folder**, install the agents and add the site:
 
    ```sh
    familykeeper research agents
    claude mcp add --transport http familykeeper https://family.example.org/mcp
-   claude mcp add --transport http familykeeper-browser http://192.168.1.10:4451/mcp --header "Authorization: Bearer <the token>"
    ```
 
-   Use `/mcp` in Claude Code to sign in to the first. Keep both names: the agents' tools are named after them.
-5. **Sign in to the archives.** Ask Claude: *open the sign-in page for danishfamilysearch.com*. Open the address it gives on your phone, accept the
-   warning about the certificate (it was made on your own computer), write the code, sign in, and press **Done**.
-6. **Name those sites** in the setting `research.ownBrowserSites`, with commas.
+   Use `/mcp` in Claude Code to sign in to it. Keep the names `familykeeper` and `buildbox-browser`: the agents' tools are named after them.
+4. **Name the archives** you signed in to in the setting `research.ownBrowserSites`, with commas.
 
 Then ask Claude there to run a round. It starts it with the research browser; a session with your own Chrome goes on as before. When an archive
-signs you out, *To review* asks you to do step 5 again. To be signed out everywhere, ask Claude to *forget the sign-ins of the research
-browser*.
-
-Chrome runs only while it is used, and takes about 1 GB with a few pages open. It has a protection of its own against bad pages (its sandbox), which many NAS
-systems do not allow; the log says so, and then the container alone holds it.
+signs you out, *To review* asks you to sign in again.
 
 ## Rounds on a schedule
 
