@@ -131,11 +131,24 @@ const partText = {
   about: (p) => aboutText(p),
 };
 
+/** The ids of everybody a person descends from. */
+function ancestors(ed, p) {
+  const seen = new Set(), left = [p];
+  while (left.length) for (const fid of left.pop()?.childOf || []) {
+    const f = ed.family(fid);
+    for (const id of [f?.husband, f?.wife]) if (id && !seen.has(id)) { seen.add(id); left.push(ed.person(id)); }
+  }
+  return seen;
+}
+
 /** How two people relate in the tree, when they do: a merge of them is refused. */
 function closeRelation(ed, a, b) {
   for (const fid of a.childOf) { const f = ed.family(fid); if (f && (f.husband === b.id || f.wife === b.id)) return `${nameOf(b)} is a parent of ${nameOf(a)}`; }
   for (const fid of b.childOf) { const f = ed.family(fid); if (f && (f.husband === a.id || f.wife === a.id)) return `${nameOf(a)} is a parent of ${nameOf(b)}`; }
   for (const fid of a.spouseIn) { const f = ed.family(fid); if (f && (f.husband === b.id || f.wife === b.id)) return `${nameOf(a)} and ${nameOf(b)} are partners`; }
+  // a grandparent and a grandchild often share a name: merged, somebody would be their own ancestor
+  if (ancestors(ed, a).has(b.id)) return `${nameOf(b)} is an ancestor of ${nameOf(a)}`;
+  if (ancestors(ed, b).has(a.id)) return `${nameOf(a)} is an ancestor of ${nameOf(b)}`;
   return null;
 }
 
@@ -228,8 +241,14 @@ function mergeFamilies(ed, intoId, dupId) {
   const into = ed.family(intoId), dup = ed.family(dupId);
   if (!into || !dup) return;
   for (const c of dup.children) {
+    // an adopted child stays adopted: the kind is kept by family
+    const p = ed.person(c), kind = p?.parentKinds?.[dupId];
     ed.unlink(dupId, c, 'child');
     if (!into.children.includes(c)) ed.link(intoId, c, 'child');
+    if (!kind) continue;
+    const q = ed.person(c), { [dupId]: _gone, ...kinds } = { ...p.parentKinds, ...(q.parentKinds || {}) };
+    q.parentKinds = { [intoId]: kind, ...kinds };
+    ed.putPerson(q);
   }
   const events = [...(into.events || [])];
   for (const e of dup.events || []) if (!events.some((x) => x.type === e.type)) events.push(e);
@@ -326,8 +345,9 @@ export function undoMerge(ed, d, { reverts = null } = {}) {
   ed.audit('person.unmerge', 'person', d.touched.people[0], { name: d.name, merged: d.merged, ...(reverts ? { reverts } : {}) });
 }
 
-/** A log entry's detail as the site gets it: a merge without the rows it keeps for an undo. */
-export const shownDetail = (row) => (row?.action === 'person.merge' && row.detail ? { ...row, detail: { ...row.detail, before: undefined, after: undefined, touched: undefined } } : row);
+/** A log entry's detail as the site gets it: without what a merge, a changed person or a role keeps only for an undo. */
+export const shownDetail = (row) => (row?.action === 'person.update' && row.detail?.was ? { ...row, detail: { ...row.detail, was: undefined } }
+  : (row?.action === 'person.merge' || row?.action?.startsWith('role.')) && row.detail ? { ...row, detail: { ...row.detail, before: undefined, after: undefined, touched: undefined } } : row);
 
 /** Pairs someone said are not the same person (tree_meta). */
 export const dismissedPairs = (db) => {

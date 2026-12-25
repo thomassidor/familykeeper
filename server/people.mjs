@@ -72,15 +72,15 @@ export function createPeopleApi({ svc, json, readJson, actorName = (a) => a }) {
       const body = await readJson(req);
       const r = change(who, (ed) => {
         const parts = [];
-        if (body.fields) parts.push(updatePerson(ed, id, body.fields, { livingCutoff: livingCutoff(db) }));
+        if (body.fields) parts.push(updatePerson(ed, id, body.fields, { livingCutoff: livingCutoff(db), base: body.fieldsBase || null }));
         if (body.events) parts.push(setEvents(ed, id, body.events, { base: body.eventsBase || null }));
         if (body.sources) parts.push(setSources(ed, id, body.sources, { base: body.sourcesBase || null }));
-        if (body.parentKinds) parts.push(setParentKinds(ed, id, body.parentKinds));
+        if (body.parentKinds) parts.push(setParentKinds(ed, id, body.parentKinds, { base: body.parentKindsBase || null }));
         for (const [fid, evs] of Object.entries(body.families || {})) {
           if (!ed.person(id)?.spouseIn.includes(fid)) throw bad('That family is not one of this person\'s.');
           for (const [type, e] of Object.entries(evs || {})) {
             if (!FAMILY_EVENTS.includes(type)) throw bad(`A family event is one of ${FAMILY_EVENTS.join(', ')}.`);
-            parts.push(setFamilyEvent(ed, fid, type, { date: String(e?.date ?? ''), place: String(e?.place ?? '') }));
+            parts.push(setFamilyEvent(ed, fid, type, { date: String(e?.date ?? ''), place: String(e?.place ?? '') }, { base: body.familiesBase?.[fid]?.[type] || null }));
           }
         }
         // changes: what the details part changed (field -> { from, to }), as before life events were here

@@ -89,12 +89,16 @@ export function addRole(db, tree, personId, v, { actor, admin = false, suggested
   const id = Number(db.raw.prepare(`INSERT INTO person_roles (person_id, event, role, what, date, place, basis, sources, hidden, state, why, by, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(personId, c.event, c.role, c.what || null, c.date ? JSON.stringify(c.date) : null, c.place || null, c.basis,
     JSON.stringify(c.sources), hidden ? 1 : 0, suggested ? 'suggested' : 'confirmed', why ? String(why).slice(0, LIMIT.why) : null, actor, at, at).lastInsertRowid);
-  if (!suggested) log(db, 'role.add', actor, getRole(db, id), person);
+  if (!suggested) log(db, 'role.add', actor, getRole(db, id), person, { before: null, after: rowOf(db, id) });
   return getRole(db, id);
 }
-/** The change log says that a hidden role changed, not what it is. */
-function log(db, action, actor, r, person) {
-  db.audit(actor, action, 'person', r.person, { name: person ? nameOf(person) : r.person, role: r.id, ...(r.hidden ? { hidden: true } : { event: r.event, kind: r.role, ...(r.what ? { what: r.what } : {}) }) });
+const rowOf = (db, id) => { const r = db.raw.prepare('SELECT * FROM person_roles WHERE id = ?').get(Number(id)); return r ? { ...r } : null; };
+/**
+ * The change log says that a hidden role changed, not what it is. extra: { before, after }, the whole rows, for an undo only:
+ * shownDetail (core/merge-people.mjs) keeps them from the site.
+ */
+function log(db, action, actor, r, person, extra = {}) {
+  db.audit(actor, action, 'person', r.person, { name: person ? nameOf(person) : r.person, role: r.id, ...(r.hidden ? { hidden: true } : { event: r.event, kind: r.role, ...(r.what ? { what: r.what } : {}) }), ...extra });
 }
 const mine = (db, id, admin) => { const r = getRole(db, id); if (!r || r.state === 'dismissed' || (r.hidden && !admin)) throw bad('There is no such role.', 404); return r; };
 
@@ -102,27 +106,40 @@ export function changeRole(db, tree, id, v, { actor, admin = false }) {
   const r = mine(db, id, admin), person = placed([r], tree)[0] ? tree.people[placed([r], tree)[0].person] : null;
   const c = clean(db, v);
   // somebody who is no admin cannot turn a role into a hard one that all can see
-  const hidden = admin && typeof v.hidden === 'boolean' ? v.hidden : r.hidden || (c.role !== r.role && HARD.has(c.role));
+  const before = rowOf(db, r.id), hidden = admin && typeof v.hidden === 'boolean' ? v.hidden : r.hidden || (c.role !== r.role && HARD.has(c.role));
   db.raw.prepare('UPDATE person_roles SET event = ?, role = ?, what = ?, date = ?, place = ?, basis = ?, sources = ?, hidden = ?, updated_at = ? WHERE id = ?')
     .run(c.event, c.role, c.what || null, c.date ? JSON.stringify(c.date) : null, c.place || null, c.basis, JSON.stringify(c.sources), hidden ? 1 : 0, now(), r.id);
-  log(db, 'role.update', actor, getRole(db, r.id), person);
+  log(db, 'role.update', actor, getRole(db, r.id), person, { before, after: rowOf(db, r.id) });
   return getRole(db, r.id);
 }
 export function removeRole(db, tree, id, { actor, admin = false }) {
-  const r = mine(db, id, admin);
+  const r = mine(db, id, admin), before = rowOf(db, r.id);
   db.raw.prepare('DELETE FROM person_roles WHERE id = ?').run(r.id);
-  log(db, 'role.remove', actor, r, tree?.people[r.person]);
+  log(db, 'role.remove', actor, r, tree?.people[r.person], { before, after: null });
   return r;
 }
 /** Yes or no to a suggested role; a no is remembered, so it is not suggested again. show: an admin lets the family see a hidden one. */
 export function decideRole(db, tree, id, { yes, show = null, actor, admin = false }) {
   const r = mine(db, id, admin);
   if (r.state !== 'suggested') throw bad('Somebody answered this meanwhile.', 409);
-  const hidden = admin && typeof show === 'boolean' ? !show : r.hidden;
+  const before = rowOf(db, r.id), hidden = admin && typeof show === 'boolean' ? !show : r.hidden;
   db.raw.prepare('UPDATE person_roles SET state = ?, hidden = ?, updated_at = ? WHERE id = ?').run(yes ? 'confirmed' : 'dismissed', hidden ? 1 : 0, now(), r.id);
   const after = getRole(db, r.id);
-  log(db, yes ? 'role.add' : 'role.dismiss', actor, after, tree?.people[r.person]);
+  log(db, yes ? 'role.add' : 'role.dismiss', actor, after, tree?.people[r.person], { before, after: rowOf(db, r.id) });
   return after;
+}
+/** Undo a logged change of a role (core/revert.mjs): the row becomes what it was, unless it changed again since. */
+export function undoRole(db, row, actor, opts, lines) {
+  const d = row.detail || {}, id = Number(d.role), cur = rowOf(db, id), same = (r) => JSON.stringify(r && { ...r, updated_at: null });
+  if (same(cur) !== same(d.after)) throw bad('That role was changed again after this change. Undo the later change first.', 409);
+  if (cur) db.raw.prepare('DELETE FROM person_roles WHERE id = ?').run(id);
+  if (d.before) {
+    const b = { ...d.before, updated_at: now() }, cols = Object.keys(b);
+    db.raw.prepare(`INSERT INTO person_roles (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).run(...cols.map((c) => b[c]));
+  }
+  const action = !d.before ? 'role.remove' : d.before.state === 'confirmed' && d.after?.state !== 'confirmed' ? 'role.add' : 'role.update';
+  log(db, action, actor, view(d.before || cur), { name: { full: d.name } }, { before: cur, after: rowOf(db, id), ...opts });
+  lines.push(!d.before ? 'took the role away again' : 'the role is back as it was');
 }
 /**
  * Whether a suggested role is there already, or was answered with no. Somebody can have two roles of a kind in an event (a

@@ -61,6 +61,9 @@ export default {
   'A person can have at most {a} events here.': 'En person kan højst have {a} begivenheder her.',
   'Too many sources.': 'Der er for mange kilder.',
   'Someone changed these life events meanwhile. Close the form and open it again.': 'Nogen har ændret begivenhederne imens. Luk formularen, og åbn den igen.',
+  'That role was changed again after this change. Undo the later change first.': 'Rollen er blevet ændret igen siden. Fortryd først den senere ændring.',
+  'Only an admin can undo this change.': 'Kun en administrator kan fortryde denne ændring.',
+  'Someone changed these details meanwhile. Close the form and open it again.': 'Nogen har ændret oplysningerne imens. Luk formularen, og åbn den igen.',
   'Someone changed these sources meanwhile. Close the form and open it again.': 'Nogen har ændret kilderne imens. Luk formularen, og åbn den igen.',
   // photos, files and albums
   '"{a}" is not a photo (jpg, png, gif or webp).': '"{a}" er ikke et billede (jpg, png, gif eller webp).',

@@ -278,21 +278,22 @@ export async function openEditPerson(p, opener, { addEvent = false } = {}) {
     if (addEvent) form.querySelector('.pe-ev-add').click(); else form.querySelector('[name=given]').focus();
     // what the form showed, to send only what was changed
     const readKinds = () => Object.fromEntries([...form.querySelectorAll('[name=parentkind]')].map((x) => [x.dataset.family, x.value]));
-    const start = { events: JSON.stringify(readEvents(form, info)), sources: JSON.stringify(readSources(form)), families: readFamilies(form), kinds: JSON.stringify(readKinds()) };
+    const start = { fields: readFields(form), events: JSON.stringify(readEvents(form, info)), sources: JSON.stringify(readSources(form)), families: readFamilies(form), kinds: JSON.stringify(readKinds()) };
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const fields = readFields(form);   // before the form is disabled: disabled fields are not read
-      for (const k of ['birthPlace', 'deathPlace']) if (shown[k] !== f[k] && fields[k].trim() === shown[k]) fields[k] = f[k];
-      const body = { fields };
+      // before the form is disabled: disabled fields are not read. Only what was changed is sent, with what it was, so two
+      // people can change different things about somebody, and the server notices when it is the same thing
+      const now = readFields(form), fields = Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== start.fields[k]));
+      const body = { fields, fieldsBase: Object.fromEntries(Object.keys(fields).map((k) => [k, f[k]])) };
       const events = readEvents(form, info), sources = readSources(form), families = readFamilies(form);
       if (JSON.stringify(events) !== start.events) Object.assign(body, { events, eventsBase: info.eventsBase });
       if (JSON.stringify(sources) !== start.sources) Object.assign(body, { sources, sourcesBase: info.sourcesBase });
-      if (JSON.stringify(readKinds()) !== start.kinds) body.parentKinds = readKinds();
+      if (JSON.stringify(readKinds()) !== start.kinds) Object.assign(body, { parentKinds: readKinds(), parentKindsBase: JSON.parse(start.kinds) });
       const famChanges = {};
       for (const [fid, evs] of Object.entries(families)) for (const [k, v] of Object.entries(evs)) {
         if (JSON.stringify(v) !== JSON.stringify(start.families[fid]?.[k])) (famChanges[fid] ||= {})[k] = v;
       }
-      if (Object.keys(famChanges).length) body.families = famChanges;
+      if (Object.keys(famChanges).length) Object.assign(body, { families: famChanges, familiesBase: Object.fromEntries(info.families.map((x) => [x.id, x.events])) });
       busy(form, true); out.innerHTML = '';
       try {
         const r = await api(`/api/people/${encodeURIComponent(p.id)}`, { method: 'PUT', body });

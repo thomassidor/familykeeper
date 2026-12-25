@@ -9,7 +9,7 @@ import { openDb } from '../core/db.mjs';
 import { loadDemo } from '../core/demo.mjs';
 import { treeJson } from '../core/materialize.mjs';
 import { storeTree, changeTree, readTree } from '../core/tree-store.mjs';
-import { addPerson, updatePerson } from '../core/tree-edit.mjs';
+import { addPerson, updatePerson, setParentKinds } from '../core/tree-edit.mjs';
 import { setEvents } from '../core/person-events.mjs';
 import { findDuplicates, comparePeople, mergePeople, dismissPair, dismissedPairs } from '../core/merge-people.mjs';
 import { revert } from '../core/revert.mjs';
@@ -137,4 +137,21 @@ test('over HTTP: admins list, compare, merge and dismiss; others may not', async
   assert.ok((await (await call('/data/tree.json', admin)).json()).people[dup], 'the second record is back');
   assert.equal((await call('/api/admin/duplicates/dismiss', admin, { method: 'POST', body: JSON.stringify({ a: 'I1', b: dup }) })).status, 200);
   assert.ok(!(await (await call('/api/admin/duplicates', admin)).json()).pairs.some((x) => [x.a.id, x.b.id].includes(dup)));
+});
+
+test('a merge keeps an adopted child adopted, and never makes somebody their own ancestor', () => {
+  const { db, dup } = withDuplicate('mp-kinds');
+  const fid = readTree(db, (ed) => ed.person(dup).spouseIn[0]);
+  const kid = readTree(db, (ed) => ed.family(fid).children[0]);
+  changeTree(db, 'cli', (ed) => setParentKinds(ed, kid, { [fid]: 'adopted' }));
+  changeTree(db, 'cli', (ed) => mergePeople(ed, 'I1', dup, {}));
+  const p = readTree(db, (ed) => ed.person(kid));
+  assert.deepEqual(p.parentKinds, { [p.childOf.find((f) => readTree(db, (ed) => ed.family(f).husband === 'I1'))]: 'adopted' });
+  // a child of a child of I1
+  const child = Object.values(tree(db).people).find((x) => x.childOf.some((f) => tree(db).families[f].husband === 'I1'));
+  const { id: far } = changeTree(db, 'cli', (ed) => addPerson(ed, { given: 'Late', sex: 'M' }, { to: child.id, as: 'child' }));
+  const { id: farther } = changeTree(db, 'cli', (ed) => addPerson(ed, { given: 'Later', sex: 'M' }, { to: far, as: 'child' }));
+  assert.throws(() => changeTree(db, 'cli', (ed) => mergePeople(ed, 'I1', farther, {})), /ancestor of/);
+  assert.match(readTree(db, (ed) => comparePeople(ed, farther, 'I1')).refused, /ancestor of/);
+  db.close();
 });

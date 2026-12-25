@@ -15,7 +15,7 @@
 //   linksOf(ed, p)                          the person's family links as the edit form lists them
 
 import crypto from 'node:crypto';
-import { fieldsOf, diffFields, applyFields, setEvent, parseDate, FIELD_LABEL } from './person-fields.mjs';
+import { fieldsOf, diffFields, applyFields, partsOf, putBack, sameField, dateInput, setEvent, parseDate, FIELD_LABEL } from './person-fields.mjs';
 import { fold, shortTitle } from './text.mjs';
 
 export const RELATIONS = ['parent', 'partner', 'child', 'sibling'];
@@ -177,17 +177,32 @@ function linkFamily(ed, { to, as, family = null }, pid, sex) {
  * core/person-fields.mjs). Returns { id, changes } or { id, unchanged: true }.
  * opts: { livingCutoff, why } (why goes into the audit row).
  */
-export function updatePerson(ed, id, fields, { livingCutoff = 1926, why = null, reverts = null } = {}) {
+/**
+ * Change a person's fields. base: what the form showed of them; when somebody else changed one of these fields meanwhile,
+ * refused (409). undo: { changes, was } of an earlier change (partsOf), put back exactly instead of `fields`.
+ */
+export function updatePerson(ed, id, fields, { livingCutoff = 1926, why = null, reverts = null, base = null, undo = null } = {}) {
   const p = ed.person(id);
   if (!p) throw bad('No such person.', 404);
   const cur = fieldsOf(p);
+  if (base && Object.keys(fields || {}).some((k) => k in base && !sameField(k, base[k], cur[k]) && !sameField(k, fields[k], cur[k]))) throw bad('Someone changed these details meanwhile. Close the form and open it again.', 409);
+  if (undo) {
+    const was = partsOf(p, undo.changes);
+    putBack(p, undo.changes, undo.was);
+    if (JSON.stringify(was) === JSON.stringify(partsOf(p, undo.changes))) return { id, unchanged: true };
+    ed.putPerson(p);
+    const now = fieldsOf(ed.person(id)), changes = Object.fromEntries(Object.keys(undo.changes).filter((k) => k in cur).map((k) => [k, { from: cur[k], to: now[k] }]));
+    ed.audit('person.update', 'person', id, { name: nameOf(p), changes, was, ...because({ why, reverts }) });
+    return { id, changes };
+  }
   const { changes } = diffFields(cur, fields || {});
   if (!Object.keys(changes).length) return { id, unchanged: true };
+  const was = partsOf(p, changes);
   const after = (k) => (k in changes ? changes[k].to : cur[k]);
   if (!after('given') && !after('surname')) throw bad('A person needs a name: a given name or a surname.');
   applyFields(p, changes, { livingCutoff });
   ed.putPerson(p);
-  ed.audit('person.update', 'person', id, { name: nameOf(p), changes, ...because({ why, reverts }) });
+  ed.audit('person.update', 'person', id, { name: nameOf(p), changes, was, ...because({ why, reverts }) });
   return { id, changes };
 }
 
@@ -262,10 +277,11 @@ export function deletePerson(ed, id, { why = null, reverts = null } = {}) {
  * How a person is a child of each of their families: kinds { familyId: birth|adopted|step|foster }
  * (families not named keep theirs). Returns { id, changes } or { id, unchanged: true }.
  */
-export function setParentKinds(ed, id, kinds, { why = null, reverts = null, exact = false } = {}) {
+export function setParentKinds(ed, id, kinds, { why = null, reverts = null, exact = false, base = null } = {}) {
   const p = ed.person(id);
   if (!p) throw bad('No such person.', 404);
   const before = { ...(p.parentKinds || {}) };
+  if (base && Object.entries(kinds || {}).some(([fid, k]) => fid in base && (before[fid] || 'birth') !== base[fid] && (before[fid] || 'birth') !== k)) throw bad('Someone changed these details meanwhile. Close the form and open it again.', 409);
   const next = exact ? {} : { ...before };
   for (const [fid, k] of Object.entries(kinds || {})) {
     if (!p.childOf.includes(fid)) throw bad('That family is not one this person is a child in.');
@@ -290,12 +306,16 @@ const eventInput = (e) => (e ? [e.date?.raw, e.placeLabel || e.place].filter(Boo
  * Set the date and/or place of the first `type` event of a family (e: { date?, place? }, as typed;
  * an empty string takes it away). Returns { family, changes } or { family, unchanged: true }.
  */
-export function setFamilyEvent(ed, familyId, type, e, { why = null, reverts = null, event = undefined } = {}) {
+export function setFamilyEvent(ed, familyId, type, e, { why = null, reverts = null, event = undefined, base = null } = {}) {
   if (!FAMILY_EVENTS.includes(type)) throw bad(`A family event is one of ${FAMILY_EVENTS.join(', ')}.`);
   const f = ed.family(familyId);
   if (!f) throw bad('No such family.', 404);
   if (e.date) { try { parseDate(e.date); } catch (err) { throw bad(`The ${type} date: ${err.message}`); } }
   const before = (f.events || []).find((x) => x?.type === type) || null;
+  if (base) {
+    const is = { date: dateInput(before?.date), place: before?.placeLabel || before?.place || '' };
+    if (['date', 'place'].some((k) => String(base[k] ?? '') !== is[k] && String(e[k] ?? '') !== is[k])) throw bad('Someone changed these details meanwhile. Close the form and open it again.', 409);
+  }
   if (event !== undefined) {
     // the whole event as it was (an undo): put back exactly, or take away when it was not there
     f.events ||= [];

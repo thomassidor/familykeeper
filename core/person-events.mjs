@@ -68,9 +68,19 @@ export function eventLine(e) {
   return [label, what, where].filter(Boolean).join(' ');
 }
 
+const sameSource = (a, b) => ['title', 'page', 'url'].every((k) => text(a?.[k], 'note').replace(/\s+/g, ' ') === text(b?.[k], 'note').replace(/\s+/g, ' '));
+/** Whether the form sent an event back as it showed it. */
+function sameForm(orig, f) {
+  const [was] = editableEvents({ events: [orig] }), one = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+  const list = (Array.isArray(f.sources) ? f.sources : []).filter((s) => s && (one(s.title) || one(s.page) || one(s.url)));
+  return ['type', 'date', 'place', 'value', 'note'].every((k) => one(f[k]) === one(was[k])) && (orig.type !== 'event' || one(f.subtype) === one(was.subtype))
+    && list.length === was.sources.length && list.every((s, i) => sameSource(s, was.sources[i]));
+}
+
 /** The event `orig` (or a new one) with the form's values for it. */
 function merged(orig, f) {
   const type = String(f.type || '').trim().toLowerCase();
+  if (orig && sameForm(orig, f)) return orig;   // nothing in it was changed: it keeps all it has
   if (!TYPES.has(type) && !(orig && orig.type === type)) throw bad(`"${f.type}" is not a kind of event the form knows.`);
   const e = { ...(orig || {}), type };
   const dateText = text(f.date, 'place');
@@ -86,8 +96,11 @@ function merged(orig, f) {
     const v = text(f[k], k);
     if (v) e[k] = v; else delete e[k];
   }
-  if (type !== 'event') delete e.subtype;
-  const sources = (Array.isArray(f.sources) ? f.sources : []).map(cleanSource).filter(Boolean);
+  // the form shows the subtype of an "other event" only: another kind keeps its own (an urn burial) while it stays that kind
+  if (type !== 'event') { if (orig?.type === type && orig.subtype) e.subtype = orig.subtype; else delete e.subtype; }
+  const had = [...(orig?.sources || [])], given = (Array.isArray(f.sources) ? f.sources : []).map(cleanSource).filter(Boolean);
+  // a source the form sent back as it was keeps what the form does not show
+  const sources = given.map((s) => { const i = had.findIndex((x) => sameSource(x, s)); return i >= 0 ? had.splice(i, 1)[0] : s; });
   if (sources.length > MAX_SOURCES) throw bad(`An event can have at most ${MAX_SOURCES} sources.`);
   if (sources.length) e.sources = sources; else delete e.sources;
   if (!e.date && !e.place && !e.value && !e.note && !e.subtype && !e.address && !['burial', 'cremation', 'emigration', 'immigration', 'military', 'retirement', 'will', 'probate'].includes(type)) {

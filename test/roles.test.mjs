@@ -8,6 +8,8 @@ import { loadDemo } from '../core/demo.mjs';
 import { storeTree } from '../core/tree-store.mjs';
 import { treeJson } from '../core/materialize.mjs';
 import * as R from '../core/roles.mjs';
+import { revert } from '../core/revert.mjs';
+import { shownDetail } from '../core/merge-people.mjs';
 import { inbox } from '../core/inbox.mjs';
 import { rolesToReview } from '../server/roles-api.mjs';
 import { livedThen } from '../site/js/views/events.js';
@@ -44,7 +46,7 @@ test('a role: what it needs, who sees it, and what the log says', () => {
   assert.deepEqual(['1943–1945', 'fra 1943 til 1945', '9 April 1940'].map((d) => { const x = R.roleDate(d); return [x.year, x.to || null]; }), [[1943, 1945], [1943, 1945], [1940, null]]);
   assert.throws(() => add('I28', { date: '1945-1943' }), /ends before it begins/);
 
-  const log = db.raw.prepare("SELECT detail FROM audit_log WHERE action = 'role.add'").all().map((r) => r.detail);
+  const log = db.raw.prepare("SELECT detail FROM audit_log WHERE action = 'role.add'").all().map((r) => JSON.stringify(shownDetail({ action: 'role.add', detail: JSON.parse(r.detail) })));
   assert.ok(log.length >= 4);
   assert.ok(!log.some((d) => /convicted/.test(d)), 'the log does not say what a hidden role is');
   assert.ok(!treeJson(db).json.includes('Drove a lorry'), 'roles are not in the tree everybody gets');
@@ -152,4 +154,29 @@ test('on the web: a viewer sees what is shown, a contributor adds, and only an a
     assert.equal((await call('contributor', `/api/roles/${made.body.role.id}`, 'DELETE')).status, 200);
     assert.equal(await seen('viewer'), 1);
   } finally { await srv.stop(); }
+});
+
+test('a role that was changed, removed or answered is put back exactly; a hidden one only by an admin, and the log shows no rows', () => {
+  const { db, tr } = demo('roles-undo'), last = () => db.raw.prepare("SELECT * FROM audit_log WHERE action LIKE 'role.%' ORDER BY id DESC LIMIT 1").get();
+  const row = (id) => { const r = db.raw.prepare('SELECT * FROM person_roles WHERE id = ?').get(id); return r && { ...r, updated_at: null }; };
+  const me = { actor: 'user:2', role: 'contributor' }, admin = { actor: 'user:1', role: 'admin' };
+  const r = R.addRole(db, tr, 'I1', role({ sources: [{ title: 'A letter', quote: 'he drove' }] }), { actor: 'user:2' }), was = row(r.id);
+  R.changeRole(db, tr, r.id, role({ what: 'Cook' }), { actor: 'user:2' });
+  revert(db, last().id, me);
+  assert.deepEqual(row(r.id), was);
+  R.removeRole(db, tr, r.id, { actor: 'user:2' });
+  const gone = last();
+  assert.equal(shownDetail({ ...gone, detail: JSON.parse(gone.detail) }).detail.before, undefined);
+  revert(db, gone.id, me);
+  assert.deepEqual(row(r.id), was);
+  R.changeRole(db, tr, r.id, role({ what: 'Baker' }), { actor: 'user:2' });
+  const early = last().id;
+  R.changeRole(db, tr, r.id, role({ what: 'Smith' }), { actor: 'user:2' });
+  assert.throws(() => revert(db, early, me), (e) => e.status === 409);
+  const s = R.addRole(db, tr, 'I1', role({ role: 'convicted', what: 'Fined' }), { actor: 'research', suggested: true });
+  R.decideRole(db, tr, s.id, { yes: false, actor: 'user:1', admin: true });
+  assert.throws(() => revert(db, last().id, { ...me, actor: 'user:1' }), (e) => e.status === 403);
+  revert(db, last().id, admin);
+  assert.equal(R.getRole(db, s.id).state, 'suggested');
+  db.close();
 });
