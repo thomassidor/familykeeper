@@ -32,6 +32,7 @@ test('what waits is translated beside what was written, and the review page show
   const waiting = async () => (await Promise.all(['tree-fix', 'question', 'check-finding', 'help'].map((kind) => callTool(db, 'texts_to_translate', { kind, language: 'da' })))).map((x) => x.text).join('\n');
   const first = { text: await waiting() };
   assert.match(first.text, /da: Danish/);
+  assert.match(first.text, /An explanation of a word of the language you translate into is not needed there/);
   const texts = Object.assign({}, ...read(first.text).map((x) => x.texts)), id = (s) => Object.keys(texts).find((k) => texts[k] === s);
   assert.deepEqual(Object.values(texts).sort(), ['A census of 1901: born 6 February 1861', 'He was a baker [made-up-f1].', 'It names his parents.', 'Look in the album.', 'Order a copy', 'The name of the shop', 'The tree says 1862.', 'What was the shop called?', 'Write the name.'],
     'every text once; not the quote, and not what waits on another page');
