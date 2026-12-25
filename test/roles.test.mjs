@@ -13,6 +13,7 @@ import { rolesToReview } from '../server/roles-api.mjs';
 import { livedThen } from '../site/js/views/events.js';
 import { untranslated } from '../core/research/translate.mjs';
 import { callTool } from '../core/research/tools.mjs';
+import { checkSuggested, roleMaterial } from '../core/research/role-material.mjs';
 import { tmpdir, startServer, signIn } from './helpers.mjs';
 
 function demo(name) {
@@ -66,6 +67,29 @@ test('who lived then: by their dates, without those who have a role', () => {
   const p = (id, born, died) => ({ id, name: { full: id }, birth: { date: { year: born } }, ...(died ? { death: { date: { year: died } } } : {}) });
   const people = [p('A', 1900, 1938), p('B', 1920, 1990), p('C', 1946, 2000), p('D', 1830), p('E', 1930, 1980), { id: 'F', name: {} }];
   assert.deepEqual(livedThen(people, { from: 1939, to: 1945 }, new Set(['E'])).map((x) => [x.p.id, x.age]), [['B', 19]]);
+});
+
+test('two roles of a kind in an event: each from a finding of its own, about something else', () => {
+  const { db } = demo('roles-two');
+  const finding = (id, description) => ({ id, title: 'In the war', description, confidence: 'confirmed', sources: [{ title: 'A list' }] });
+  const X = { id: 'X', name: { full: 'Ann Example' }, birth: { date: { year: 1900 } }, death: { date: { year: 1970 } },
+    research: { findings: [finding('f1', 'She carried letters for the resistance.'), finding('f2', 'She joined the militia in the last winter.'), finding('f3', 'She carried letters, says a book.')] } };
+  const tr = { people: { X } };
+  const letters = { person_id: 'X', event: 'ww2', role: 'resistance', what: 'Carried letters', basis: 'record', finding: 'f1', quote: 'She carried letters' };
+  const militia = { ...letters, what: 'Joined the militia', finding: 'f2', quote: 'She joined the militia' };
+  const add = (v, more = {}) => R.addRole(db, tr, 'X', { ...v, sources: v.finding ? [{ finding: v.finding }] : [] }, { actor: 'user:1', suggested: true, ...more });
+  assert.equal(checkSuggested(db, tr, letters), null);
+  const first = add(letters);
+  assert.match(checkSuggested(db, tr, { ...letters, what: 'Was a courier' }), /there already/, 'the same finding');
+  assert.match(checkSuggested(db, tr, { ...letters, finding: 'f3', what: 'carried  letters' }), /there already/, 'the same thing from another finding');
+  assert.equal(checkSuggested(db, tr, militia), null);
+  assert.match(roleMaterial(db, tr).text, /- a role already: ww2, resistance, Carried letters/);
+  R.decideRole(db, tr, first.id, { yes: false, actor: 'user:1', admin: true });
+  assert.match(checkSuggested(db, tr, militia), /answered with no/, 'a no counts for that kind of role');
+  db.raw.prepare('DELETE FROM person_roles').run();
+  add({ ...letters, finding: null, basis: 'told' }, { suggested: false });
+  assert.match(checkSuggested(db, tr, militia), /there already/, 'beside one typed by hand nobody can tell');
+  db.close();
 });
 
 test('Claude suggests from what is written, and a no is remembered', async () => {
