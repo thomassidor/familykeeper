@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.6 (2026-12-25)
+
+- When an archive's requests for the day are used up, Admin → Research runs and the research status say when enough of them for a task are free again. They named the time of the first one, which can be a good while earlier.
+
 ## 0.31.5 (2026-12-25)
 
 - A question about a picture is also taken when a researcher names the finding without putting it in a list, as a session does that has not read the tools again since the update.

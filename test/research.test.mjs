@@ -632,12 +632,24 @@ function pastRequests(db, hours, source = 'demo-archive') {
   for (const h of hours) db.raw.prepare('INSERT INTO source_requests (task_id, source_id, kind, url, at, status) VALUES (NULL, ?, ?, ?, ?, 200)').run(source, 'page', `${base}/old`, new Date(Date.now() - h * 3600e3).toISOString());
 }
 
+test('a used-up archive names the time when enough for a task are free, not when the first request is', () => {
+  const { db } = demo();
+  pastRequests(db, [23, 20, ...Array(28).fill(1)]);   // of 30 a day; a task needs 2, so not before the second is a day old
+  S.upsertSource(db, { ...S.getSource(db, 'demo-archive'), policy: { ...S.getSource(db, 'demo-archive').policy, dailyCap: 30 } });
+  const s = O.overview(db).sources.find((x) => x.id === 'demo-archive'), inHours = (at) => Math.round((Date.parse(at) - Date.now()) / 3600e3);
+  assert.deepEqual([s.requestsLeft, s.needs, inHours(s.freeAt)], [0, 2, 4]);
+  const { reason, until } = O.selectLeads(db).skipped.find((x) => x.lead.id === 'carl-baptism');
+  assert.match(reason, /used up; enough for a task \(about 2\) are free at/);
+  if (until) assert.equal(inHours(until), 4);
+  db.close();
+});
+
 test('the daily request budget: status shows what is used and when a round can start; no round starts that would stop at once', async () => {
   const { db } = demo();
   pastRequests(db, [23, 23, 22, ...Array(12).fill(1)]);   // 15 requests in the last 24 hours
   // a source whose own daily cap is used up waits, and says until when
   S.upsertSource(db, { ...S.getSource(db, 'demo-archive'), policy: { ...S.getSource(db, 'demo-archive').policy, dailyCap: 15 } });
-  assert.match(O.selectLeads(db).skipped.find((x) => x.lead.id === 'carl-baptism').reason, /its 15 requests a day are used up until \d{4}-\d\d-\d\d \d\d:\d\d UTC/);
+  assert.match(O.selectLeads(db).skipped.find((x) => x.lead.id === 'carl-baptism').reason, /its 15 requests a day are used up; enough for a task \(about 1\) are free at \d{4}-\d\d-\d\d \d\d:\d\d UTC/);
   S.upsertSource(db, { ...S.getSource(db, 'demo-archive'), policy: { ...S.getSource(db, 'demo-archive').policy, dailyCap: 100 } });
 
   // a budget of 16: one left, and a round needs 2 (an eighth of the budget); the first old request frees in about an hour

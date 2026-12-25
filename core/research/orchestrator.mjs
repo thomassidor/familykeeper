@@ -92,7 +92,7 @@ export function sourceRoom(db, s, { browser = false } = {}) {
   if (s.state === 'blocked' && (!s.blocked_until || Date.parse(s.blocked_until) > Date.now() || s.canary)) return no(`blocked${s.blocked_until ? ` until ${s.blocked_until.slice(0, 10)}` : ''}${s.canary && !s.canary.url ? ' (needs a test query)' : ''}`, s.blocked_until && Date.parse(s.blocked_until) > Date.now() ? s.blocked_until : null);
   const rest = restUntil(db, s);
   if (rest) return no(`resting until ${rest.slice(11, 16)} UTC`, rest);
-  if (!day.left) return no(`its ${s.policy.dailyCap} requests a day are used up${day.freeAt(1) ? ` until ${utc(day.freeAt(1))}` : ''}`, day.freeAt(need));
+  if (!day.left) return no(`its ${s.policy.dailyCap} requests a day are used up${day.freeAt(need) ? `; enough for a task (about ${need}) are free at ${utc(day.freeAt(need))}` : ''}`, day.freeAt(need));
   if (day.left < need) return no(`${day.left} of its ${s.policy.dailyCap} requests a day are left, and a task needs about ${need}; enough are free at ${utc(day.freeAt(need))}`, day.freeAt(need));
   return { ...base, why: null, until: null, passes: true };
 }
@@ -1068,7 +1068,8 @@ export function overview(db) {
     rounds: db.raw.prepare('SELECT id, started_at, ended_at, status, runner, trigger, report_md FROM research_rounds ORDER BY id DESC LIMIT 10').all(),
     proposals: S.listProposals(db, 'open').map((p) => (p.payload?.change ? { ...p, changeText: describeChange(p.payload.change) } : p)),
     sources: S.listSources(db).map((s) => ({ ...s, rules: S.rulesText(s, { browser: pol.browser }), ...(({ why, need, until }) => ({ unavailable: why, needs: need, usableAt: why ? until : null }))(sourceRoom(db, s, { browser: pol.browser })), restUntil: restUntil(db, s), ...suggested(s),
-      ...(({ used, left, freeAt }) => ({ requestsToday: used, requestsLeft: left, freeAt: left ? null : freeAt(1) }))(requestUse(db, { sourceId: s.id, limit: s.policy.dailyCap })) })),
+      // when enough for a task are free: they free up one by one, and the first of them starts nothing
+      ...(({ used, left, freeAt }) => ({ requestsToday: used, requestsLeft: left, freeAt: left ? null : freeAt(usualUse(db, s)) }))(requestUse(db, { sourceId: s.id, limit: s.policy.dailyCap })) })),
     events: S.listEvents(db, 30),
   };
 }
