@@ -68,6 +68,16 @@ test('the addresses one service has in many countries are one site, with one blo
   db.close();
 });
 
+test('an address names the site it belongs to, not also the one it ends with', () => {
+  const db = plan([['deep', 1, 'the paper at https://papers.town-hall.example/7.'], ['both', 1, 'town-hall.example, then papers.town-hall.example'], ['sub', 1, 'www.old.town-hall.example']]);
+  for (const h of ['town-hall.example', 'papers.town-hall.example']) S.upsertSource(db, { id: h, name: h, domains: [h], state: 'ok' });
+  S.linkLeads(db);
+  assert.deepEqual(['deep', 'both', 'sub'].map((id) => S.leadNeeds(db, id).ids.sort()), [['papers.town-hall.example'], ['papers.town-hall.example', 'town-hall.example'], ['town-hall.example']]);
+  S.setSourceState(db, 'papers.town-hall.example', 'blocked', { blockedUntil: new Date(Date.now() + 36e5).toISOString() });
+  assert.match(why(db, 'deep').reason, /blocked until/);
+  db.close();
+});
+
 test('a word that is a place names no site of that name', () => {
   const db = plan([['town', 1, 'the address books of Harbourton'], ['site', 1, 'harbourton.example, the address books']]);
   S.upsertSource(db, { id: 'harbourton', name: 'harbourton.example', domains: ['www.harbourton.example'], state: 'new' });
