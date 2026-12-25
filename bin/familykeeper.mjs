@@ -281,6 +281,7 @@ switch (cmd) {
       const r = backupToDir(d, { dir: opt('to-dir'), keep: opt('keep') ? Number(opt('keep')) : null, actor: flags.has('--scheduled') && !opt('by') ? 'server' : cliActor() });
       console.log(`backup written: ${r.file} (${mb(r.bytes)}), integrity ${r.integrity}${r.pruned.length ? `; removed the oldest: ${r.pruned.join(', ')}` : ''}`);
       if (r.media.withMedia) console.log(`media folder: copied ${r.media.copied} new file(s) to ${r.media.withMedia}`);
+      if (r.media.missing) console.warn(`WARNING: ${r.media.missing.length} media file(s) are missing in the media folder and are not in the backup: familykeeper check --media names them`);
       break;
     }
     if (!rest[0]) throw new Error('usage: familykeeper backup <file> [--no-secrets] [--force] [--with-media <dir>]\n       familykeeper backup --to-dir <dir> [--keep N]   a dated backup in a folder, the oldest removed\n       familykeeper backup --scheduled               the same into backup.dir (what the server runs)');
@@ -293,6 +294,7 @@ switch (cmd) {
     if (r.media.manifest) {
       console.log(`media folder: ${r.media.folderFiles} files listed in ${r.media.manifest}`);
       if (r.media.withMedia) console.log(`  copied ${r.media.copied} new file(s) (${mb(r.media.bytes)}) to ${r.media.withMedia}; ${r.media.kept} were there already`);
+      if (r.media.missing) console.warn(`  WARNING: ${r.media.missing.length} media file(s) are missing in the media folder and are not in the backup: familykeeper check --media names them`);
       else console.log('  the media folder is NOT in this backup: copy it too (robocopy/rsync), or add --with-media <dir>');
     }
     break;
@@ -312,6 +314,7 @@ switch (cmd) {
     const d = await db();
     d.audit('cli', 'restore', 'file', path.resolve(rest[0]), { bytes: r.bytes, version: r.version });
     console.log(`restored to ${r.file} (${mb(r.bytes)}), integrity ${r.integrity}, schema ${r.version}`);
+    for (const w of r.warnings) console.warn(`WARNING: ${w}`);
     break;
   }
   case 'check': {

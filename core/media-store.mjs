@@ -198,15 +198,19 @@ function createStore(db) {
       fs.mkdirSync(tmpDir, { recursive: true });
       const tmp = path.join(tmpDir, `${process.pid}-${crypto.randomUUID()}`);
       const out = fs.createWriteStream(tmp);
+      // a full disk or a missing right comes as an event: without a listener it would end the process
+      const failed = new Promise((_, no) => out.once('error', (e) => no(['ENOSPC', 'EDQUOT'].includes(e.code) ? Object.assign(new Error('There is no room left on the server for this file.'), { status: 507 }) : e)));
+      failed.catch(() => {});
       let size = 0;
       try {
         for await (const chunk of input) {
           size += chunk.length;
           if (size > maxBytes) throw Object.assign(new Error(`larger than ${Math.round(maxBytes / 1048576)} MB`), { status: 413 });
           hash.update(chunk);
-          if (!out.write(chunk)) await new Promise((r) => out.once('drain', r));
+          if (out.errored) await failed;
+          if (!out.write(chunk)) await Promise.race([failed, new Promise((r) => out.once('drain', r))]);
         }
-        await new Promise((resolve, reject) => out.end((e) => (e ? reject(e) : resolve())));
+        await Promise.race([failed, new Promise((r) => out.end((e) => { if (!e) r(); }))]);
         const sha = hash.digest('hex');
         if (!st.info.get(sha)) {
           const m = mode();

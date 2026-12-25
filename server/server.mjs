@@ -991,6 +991,7 @@ function backupWhenDue() {
   let out = '';
   child.stdout.on('data', (d) => { out += d; });
   child.stderr.on('data', (d) => { out += d; });
+  child.on('error', (e) => { backingUp = false; console.warn(`scheduled backup could not start: ${e.message}`); });
   child.on('exit', (code) => {
     backingUp = false;
     console.log(code === 0 ? out.trim() : `scheduled backup failed (${code}): ${out.trim()}`);

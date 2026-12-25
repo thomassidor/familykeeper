@@ -141,3 +141,15 @@ test('removing a file drops its row at once; the bytes in a folder wait for gc',
   assert.ok(v.read('media/video/home.mp4').equals(big));
   db.close();
 });
+
+test('a full disk refuses the upload and leaves the program running', async (t) => {
+  const dir = tmpdir('full-disk'), db = openDb(path.join(dir, 'f.fkdb')), store = mediaStore(db), make = fs.createWriteStream;
+  t.mock.method(fs, 'createWriteStream', (f) => { const s = make(f); s._write = (c, e, cb) => cb(Object.assign(new Error('no space left on device'), { code: 'ENOSPC' })); s._writev = null; return s; });
+  const parts = async function* () { for (let i = 0; i < 20; i++) { yield Buffer.alloc(70000, i); await new Promise((r) => setImmediate(r)); } };
+  await assert.rejects(store.putStream(parts()), (e) => e.status === 507 && /no room left/.test(e.message));
+  await assert.rejects(store.putStream([Buffer.from('small')]), (e) => e.status === 507);
+  t.mock.restoreAll();
+  assert.equal((await store.putStream(parts())).size, 1400000);
+  assert.deepEqual(fs.readdirSync(path.join(dir, '.familykeeper-upload')), []);
+  db.close();
+});

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { openDb, SCHEMA_VERSION } from '../core/db.mjs';
 import { dbVfs } from '../core/vfs.mjs';
 import { backup, restore, check } from '../core/backup.mjs';
+import { mediaStore } from '../core/media-store.mjs';
 import { createAuth } from '../server/auth.mjs';
 import { tmpdir } from './helpers.mjs';
 
@@ -79,3 +80,33 @@ test('a database from an older schema is migrated on restore', () => {
 
 import { createRequire } from 'node:module';
 function await_sqlite() { return createRequire(import.meta.url)('node:sqlite'); }
+
+test('a restore that fails puts back what was there', async (t) => {
+  const { dir, db } = await sample();
+  backup(db, path.join(dir, 'b.fkdb'));
+  dbVfs(db).write('after-backup.json', '{}');
+  db.close();
+  const live = path.join(dir, 'live.fkdb'), has = () => { const d = openDb(live); try { return dbVfs(d).exists('after-backup.json'); } finally { d.close(); } };
+  t.mock.method(fs, 'copyFileSync', () => { throw new Error('no space left on device'); });
+  assert.throws(() => restore(path.join(dir, 'b.fkdb'), live, { force: true }), /no space/);
+  t.mock.restoreAll();
+  assert.equal(has(), true);
+  // fails once the copy is in place
+  const rename = fs.renameSync;
+  t.mock.method(fs, 'renameSync', (a, b) => { if (String(a).endsWith('.part')) throw new Error('cannot rename'); return rename(a, b); });
+  assert.throws(() => restore(path.join(dir, 'b.fkdb'), live, { force: true }), /cannot rename/);
+  t.mock.restoreAll();
+  assert.equal(has(), true);
+  assert.deepEqual(restore(path.join(dir, 'b.fkdb'), live, { force: true }).warnings, []);
+  assert.equal(has(), false);
+  assert.deepEqual(fs.readdirSync(dir).filter((n) => /\.(part|old)/.test(n)), []);
+});
+
+test('a restore says when the media did not come with it', async () => {
+  const { dir, db } = await sample();
+  mediaStore(db).move('sidecar');
+  const b = path.join(dir, 'b.fkdb'), info = backup(db, b);
+  fs.rmSync(info.media.sidecar);
+  assert.match(restore(b, path.join(dir, 'sub', 'r.fkdb')).warnings.join(), /2 photo/);
+  db.close();
+});
