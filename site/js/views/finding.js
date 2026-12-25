@@ -15,6 +15,7 @@ import { stillDiffers } from '../life-rows.js';
 const arr = (x) => (Array.isArray(x) ? x : []);
 const ownerOf = (id) => Object.values(D.treeDoc()?.people || {}).find((p) => arr(p.research?.findings).some((x) => x.id === id)) || null;
 const find = (id) => arr(ownerOf(id)?.research?.findings).find((x) => x.id === id) || null;
+const isConclusion = (f) => arr(f.sources).length > 0 && f.sources.every((s) => s?.finding);
 const dayOf = (iso) => formatDate(findingDate({ iso: String(iso || '').slice(0, 10) })) || '';
 
 /** Why a finding has no picture (core/research/source-images.mjs STATES), for the reader. */
@@ -48,6 +49,7 @@ function sourceHtml(f, more) {
       <figcaption class="muted small">${[im.caption || im.description, im.pageLocal && isLive() ? html`<a href="${D.mediaUrl({ local: im.pageLocal })}" target="_blank" rel="noopener">${t('The whole page')}</a>` : ''].filter(Boolean).map((x, i) => html`${i ? ' · ' : ''}${x}`)}</figcaption></figure>`)}`;
   }
   if (more === undefined && isLive()) return html`<div class="fi-none" role="status"><span class="spinner" aria-hidden="true"></span> ${t('Loading…')}</div>`;
+  if (isConclusion(f)) return html`<div class="fi-none"><strong>${t('No single record says this')}</strong><p>${t('It follows from several findings together. Open them to see the records.')}</p></div>`;
   const p = more?.picture;
   if (p?.state === 'copy') return copyHtml(p);
   return html`<div class="fi-none"><strong>${t('No picture of this source')}</strong>${NONE[p?.state] ? html`<p>${t(NONE[p.state])}</p>` : ''}</div>`;
@@ -60,7 +62,7 @@ const textHtml = (f) => html`
   ${f.relative ? relativeLine(f.relative) : ''}
   ${f.conflictResolved ? html`<p class="finding-conflict resolved"><strong>${t('Corrected in the tree:')}</strong> ${f.conflictResolved}. <span class="muted">${th('Before: {text}', { text: linkIds(f.conflictsWith) })}</span></p>`
     : stillDiffers(ownerOf(f.id), f) ? html`<p class="finding-conflict"><strong>${t('Differs from the tree:')}</strong> ${linkIds(f.conflictsWith)}</p>` : ''}
-  <h3 class="fi-h">${tn(arr(f.sources).length, 'Source', 'Sources')}</h3>${sourcesList(f.sources)}
+  <h3 class="fi-h">${isConclusion(f) ? t('What it follows from') : tn(arr(f.sources).length, 'Source', 'Sources')}</h3>${sourcesList(f.sources)}
   ${asWritten([f.written?.title, f.written?.description, f.written?.conflictsWith])}`;
 
 /** What waits for an answer; or, when nothing does, whether the finding is right. */

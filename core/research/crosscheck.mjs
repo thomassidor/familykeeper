@@ -23,6 +23,7 @@
 //   applied         in autonomous mode, a new-lead or lead-state from before it was on: applied, as that
 //                   mode does with new ones
 //   same-question   a question another one that waits asks too (the planner says which); the answer counts for both
+//   findings-answer a lead, a question or a suggested lead that findings answer (compare.mjs: Claude reads, code checks)
 //   overtaken       such a lead-state when the lead's state was decided again after it was proposed
 // An answered item is 'withdrawn' (nobody has to decide it), one that was applied 'approved'.
 
@@ -40,12 +41,12 @@ import { compareReading, subjectOf, norm } from './review.mjs';
 import { finer, datesApart } from './opinion.mjs';
 import { planOriginals } from './originals.mjs';
 
-const ACTOR = 'crosscheck';
+export const ACTOR = 'crosscheck';
 const now = () => new Date().toISOString();
 const P = (s) => { try { return JSON.parse(s); } catch { return null; } };
 const arr = (x) => (Array.isArray(x) ? x : []);
 
-const REASON = {
+export const REASON = {
   'state-already': (x) => `the lead is ${x.leadState} already`,
   'tree-has-it': () => 'the tree says this already',
   'finding-gone': () => 'the finding is no longer stored',
@@ -53,6 +54,7 @@ const REASON = {
   'no-name-needed': () => 'it is about the place or the time, so its page need not name the person',
   'like-lead': (x) => `like the lead "${x.like.title}" (${x.like.id})`,
   'like-item': (x) => `like #${x.like.id}, which waits already: "${x.like.title}"`,
+  'findings-answer': (x) => `answered by ${x.basis.map((b) => b.finding).join(', ')}`,
   'same-question': (x) => `#${x.like.id} asks the same: "${x.like.title}"`,
   applied: () => 'plan changes apply at once in autonomous mode',
   overtaken: () => "the lead's state was decided again later",
@@ -232,6 +234,7 @@ function answers(db) {
     if (!doc) continue;   // a file that cannot be read says nothing about its findings
     const [person, f] = Object.entries(doc.people || {}).flatMap(([id, y]) => arr(y.findings).map((g) => [id, g])).find(([, g]) => g.id === x.finding) || [];
     if (!f) { answer(p, 'finding-gone', { finding: x.finding }); continue; }
+    if (arr(x.basis).length) continue;   // other findings speak against it: no second reading of its own picture settles that
     if (f.kind === 'context' && (f.quote || f.date) && !x.secondReading && arr(x.missing).join() === 'name') { answer(p, 'no-name-needed'); continue; }
     // compared again with the finding as it is now; the reader is told the name, so a name alone backs up nothing
     const r = db.raw.prepare("SELECT id, reading FROM research_readings WHERE finding = ? AND group_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1").get(x.finding, x.group);

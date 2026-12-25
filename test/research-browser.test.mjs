@@ -91,7 +91,7 @@ test('the agents are installed on a computer without a database, such as a box',
   const dir = tmpdir('box'), env = { ...process.env };
   delete env.FAMILYKEEPER_AGENTS_DIR;
   const out = execFileSync(process.execPath, [fileURLToPath(new URL('../bin/familykeeper.mjs', import.meta.url)), 'research', 'agents'], { cwd: dir, env, encoding: 'utf8' });
-  assert.match(out, /6 agent definition/);
+  assert.match(out, /7 agent definition/);
   assert.deepEqual(fs.readdirSync(path.join(dir, '.claude', 'agents')).sort(), Object.keys(AGENTS).map((n) => `${n}.md`).sort());
   assert.deepEqual(fs.readdirSync(dir), ['.claude'], 'and no database was made');
 });

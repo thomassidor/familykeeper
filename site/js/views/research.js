@@ -77,6 +77,11 @@ globalThis.document?.addEventListener('scroll', closeNote, { capture: true, pass
 
 function sourceItem(s) {
   if (!s || typeof s !== 'object') return '';
+  // what follows from other findings has those as its sources (core/research/compare.mjs)
+  if (s.finding) {
+    const f = Object.values(D.treeDoc()?.people || {}).flatMap((p) => arr(p.research?.findings)).find((x) => x.id === s.finding), name = f?.title || s.title || s.finding;
+    return html`<li>${f ? html`<button type="button" class="linkish" data-open-finding="${s.finding}" aria-haspopup="dialog">${name}</button>` : html`<span>${name}</span>`}${f?.rejected ? html` <span class="f-mark f-wrong">${t('Marked as wrong')}</span>` : ''}${s.quote ? html` <q class="muted" lang="und">${s.quote}</q>` : ''}</li>`;
+  }
   const title = s.title || s.repository || s.url || t('Source');
   const bits = [s.repository && s.repository !== title ? s.repository : null, s.citation, s.accessed ? t('accessed {date}', { date: s.accessed }) : null].filter(Boolean);
   return html`<li>${s.url ? html`<a href="${s.url}" target="_blank" rel="noopener noreferrer">${title}</a>` : html`<span>${title}</span>`}${bits.length ? html` <span class="muted">— ${bits.join(' · ')}</span>` : ''}</li>`;
@@ -106,10 +111,14 @@ export function imageCaption(im, f) {
     <span class="lb-meta">${[d ? formatDate(d) : null, f?.title && f.title !== im.caption ? t('Research: {title}', { title: f.title }) : null].filter(Boolean).join(' · ')}</span>
     <span class="lb-credit muted">${im.sourceUrl ? html`<a href="${im.sourceUrl}" target="_blank" rel="noopener noreferrer">${t('View at the source')}</a>` : ''}${im.pageLocal && API.isLive() ? html`${im.sourceUrl ? ' · ' : ''}<a href="${D.mediaUrl({ local: im.pageLocal })}" target="_blank" rel="noopener">${t('The whole page')}</a>` : ''}${im.rights ? ` · ${im.rights}` : ''}</span>`;
 }
+// one press opens one thing: the whole site listens, and so does a page or a dialog in it
+const answered = new WeakSet();
 /** Open finding images in the photo viewer, and a finding in its dialog (call once per rendered page). */
 export function bindFindingImages(root) {
   root.addEventListener('click', (e) => {
+    if (answered.has(e)) return;
     const open = e.target.closest('[data-open-finding]');
+    if (open || e.target.closest('.finding-image')) answered.add(e);
     if (open) { import('./finding.js').then((m) => m.openFinding(open.dataset.openFinding, open)); return; }
     const b = e.target.closest('.finding-image');
     if (!b) return;

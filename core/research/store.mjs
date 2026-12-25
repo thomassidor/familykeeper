@@ -157,6 +157,13 @@ export function setLeadFields(db, id, fields) {
   R(db).prepare('UPDATE research_leads SET data = ? WHERE id = ?').run(J(data), id);
 }
 
+/** The same for an area. */
+export function setAreaFields(db, id, fields) {
+  const data = P(R(db).prepare('SELECT data FROM research_areas WHERE id = ?').get(id)?.data, {});
+  for (const [k, v] of Object.entries(fields)) { if (v == null || v === '') delete data[k]; else data[k] = v; }
+  R(db).prepare('UPDATE research_areas SET data = ? WHERE id = ?').run(J(data), id);
+}
+
 /** Say where a lead looks (added to what it says already), and tie it to the sources that names. */
 export function addLeadWhere(db, id, where) {
   const data = leadData(db, id);
@@ -430,6 +437,9 @@ function inPack(s, key, url) {
   if (!Array.isArray(v)) return false;
   return v.some((re) => { try { return new RegExp(re, 'i').test(String(url)); } catch { return false; } });
 }
+
+/** Does finding `f` follow from other findings (compare.mjs), so that no record says it itself? */
+export const isConclusion = (f) => Array.isArray(f?.sources) && f.sources.length > 0 && f.sources.every((s) => s?.finding);
 
 /** Does finding `f` rest only on typed copies: no picture of the record, and no page among its sources that is anything else? (Other people's trees do not count.) */
 export function restsOnCopy(db, f) {

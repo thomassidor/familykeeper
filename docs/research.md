@@ -194,6 +194,11 @@ applies at once and is in the change log. What researchers and the planner come 
 - Leads have a priority: 1 is taken first. Of two alike, the one about the root person's direct ancestors goes first.
 - After every `research.tidyEveryRounds` (5) rounds the planner goes through the whole plan: it sets priorities, merges leads that ask
   the same, and moves what only you can decide to *Needs you*.
+- **Compare the findings of a family** when much has been found: ask Claude to. One sub-agent reads all that is known about the
+  people of one area side by side, and says which open leads and questions that answers (they leave the list; you find them, with the
+  answer, at the bottom of **Research runs** and can put them back), what follows from several findings together (recorded as a finding
+  that names them, never more certain than the weakest), and where findings contradict each other. It opens no archives. Claude first
+  lists the areas, with how much is new in each since the last time.
 - A lead can have its own model or effort: `familykeeper research lead <id> model <model>` or `effort <level>`.
 
 **How much runs by itself** is the mode, on Admin → Research runs or with `familykeeper research mode`:

@@ -18,7 +18,7 @@
 //   no-record, one-record   two independent records must say it. Findings about the same event (a scan and an
 //                    index of one baptism, a census year) are one record, and so are two of which one cites the
 //                    page the other rests on (the first source a finding names is its record). Other people's
-//                    trees, "possible" findings, pages nobody opened and findings that wait for a check are not counted
+//                    trees, what only follows from other findings, "possible" findings, pages nobody opened and findings that wait for a check are not counted
 //   conflict         no finding about the person may say otherwise, however weak it is
 //   no-reading, reading-silent, reading-differs   a second reading of an image behind it must give the value too
 
@@ -201,7 +201,7 @@ function evidence(db, tree, at = null) {
   const opened = (f) => arr(f.sources).some((s) => !arr(f.unverifiedSources).includes(s.url));
   return { tree, alias, readings,
     about: (id) => all.filter((f) => !f.rejected && (f.person === id || alias(f.relative?.inTreeId) === id)),
-    counts: (f) => ['confirmed', 'probable'].includes(f.confidence) && !doubted.has(f.id) && !secondary(f) && opened(f) };
+    counts: (f) => ['confirmed', 'probable'].includes(f.confidence) && !doubted.has(f.id) && !S.isConclusion(f) && !secondary(f) && opened(f) };
 }
 
 function judgeField(ev, { id, person, finding, dead, from }, field, raw) {

@@ -75,6 +75,7 @@ const CLOSED = {
   'no-name-needed': N_('It is about the place or the time, so the page need not name anybody.'),
   'reading-agrees': N_('A second reading of the picture says the same.'), 'like-lead': N_('The plan has one like it: “{title}”.'), 'like-item': N_('One like it waits already: “{title}”.'),
   'same-question': N_('Another question asks the same, and its answer counts for both: “{title}”.'),
+  'findings-answer': N_('What the research has found already answers it.'),
   applied: N_('It is in the plan now. It waited from before plan changes applied at once.'), overtaken: N_('The plan was changed again later.'),
 };
 
@@ -162,6 +163,10 @@ export function queueParts(data, { review = false, only = null } = {}) {
       ${f?.quote ? html`<blockquote class="finding-quote" lang="und">${f.quote}</blockquote>` : ''}
       ${links}</div>`;
   };
+  /** What follows from other findings says how, in the open: no record can. */
+  const isConclusion = (f) => arr(f?.sources).length > 0 && f.sources.every((s) => s?.finding);
+  /** The findings something rests on, each with its words (compare.mjs). */
+  const basis = (label, list) => (arr(list).length ? html`<p class="q-line"><strong>${label}</strong></p>${sourcesList(list)}` : '');
   const notes = (...parts) => { const ps = [...new Set(parts.filter(Boolean).map((x) => String(x).trim()))]; return ps.length ? html`<details class="q-notes"><summary>${t('The researcher’s own notes')}</summary>${ps.map((x) => html`<p>${rich(x)}</p>`)}</details>` : ''; };
   /** What the plain rules think of a tree fix, part by part. They decide nothing. */
   const PART = { spouse: N_('Partner'), marriage: N_('Marriage'), relative: N_('Relative'), notParents: N_('Parents') };
@@ -181,6 +186,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
     'copy-only': (c) => (c.planned ? t('It rests on a typed copy of the record. Nobody has seen the original yet; the research has it in its plan.') : t('It rests on a typed copy of the record. Nobody has seen the original.')),
     'not-opened': () => t('The research did not open every page it names here, so check the link.'),
     'trees-only': () => t('It rests only on other people’s family trees, not on a record.'),
+    follows: (c) => tn(c.n, 'It follows from one finding.', 'It follows from {n} findings together. No single record says it.'),
     conflict: () => t('Another finding about the same person says something else.'),
     records: (c) => (c.n ? tn(c.n, 'Only one record says so.', '{n} separate records say so.') : t('No record that counts gives this itself.')),
     sources: (c) => tn(c.n, 'It names one source.', 'It names {n} sources, which may go back to the same record.'),
@@ -205,7 +211,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
       <p class="q-line"><a href="${personPage}">${t('Open {name}’s page', { name })}</a></p>`,
   });
   const treeFix = (p, v) => {
-    const x = p.payload || {}, c = news(v.change), f = v.finding, name = nameOf(x.person);
+    const x = p.payload || {}, c = news(v.change), f = v.finding, name = nameOf(x.person), conclusion = isConclusion(f);
     // a marriage to a partner the tree has: say which one
     const about = v.change?.spouse?.same ? [...v.people, x.change.spouse] : v.people;
     const conflict = x.conflict || f?.conflictsWith;
@@ -243,10 +249,10 @@ export function queueParts(data, { review = false, only = null } = {}) {
         html`<button type="button" class="q-answer" data-act="approve" data-id="${p.id}" data-family="new"><span>${t('Yes, but not the parent of these children')}</span><small>${t('{spouse} is added as a partner, in a family of their own.', { spouse: c.spouse.name })} ${undo}</small></button>`];
     } else yes = [button('approve', p.id, one && value(one, 'to') && !['deceased', 'about'].includes(one.field) ? t(value(one, 'from') ? N_('Yes, change it to {value}') : N_('Yes, add {value}'), { value: value(one, 'to') }) : rel ? t('Yes, add {spouse}', { spouse: rel.name }) : c.spouse && !c.spouse.same ? t('Yes, add {spouse}', { spouse: c.spouse.name }) : t('Yes, correct the tree'), undo, true)];
     const from = one ? value(one, 'from') : '';
-    return { ask, rows, sub: subLine, body: html`${who(about)}${compare(rows, [t('In the tree now'), wrong ? t('After a yes') : t('The record says')])}
+    return { ask, rows, sub: subLine, body: html`${who(about)}${compare(rows, [t('In the tree now'), wrong || conclusion ? t('After a yes') : t('The record says')])}${conclusion && f.description ? html`<p>${rich(f.description)}</p>` : ''}
       ${rel?.alike.length ? html`<p class="rs-warn">${t('The tree has someone like this already:')} ${rel.alike.map((a, i) => html`${i ? ', ' : ''}<a href="#/person/${encodeURIComponent(a.id)}">${a.name}${a.born || a.died ? ` (${a.born || '?'}–${a.died || ''})` : ''}</a>`)}. ${t('If it is the same person, choose “Yes, but I’ll correct it myself” and link them on {name}’s page.', { name })}</p>` : ''}
       ${rel && c.families.length ? html`<p>${t('Say who the other parent of {relative} is.', { relative: rel.name })}</p>` : c.families.length ? html`<p>${t('{name} is the only parent of {children} in the tree. Say whether {spouse} is their other parent.', { name, children: and(c.families.flatMap((fam) => fam.children)), spouse: c.spouse.name })}</p>` : ''}
-      ${certainty(v.certainty, c.same ? null : x.opinion)}${evidence(f, x)}${notes(conflict, f?.description, x.why)}
+      ${certainty(v.certainty, c.same ? null : x.opinion)}${evidence(f, x)}${notes(conflict, ...(conclusion ? [] : [f?.description, x.why]))}
       ${answers(yes, c.same ? '' : button('reject', p.id, from && !['deceased', 'about'].includes(one.field) ? t('No, keep {value}', { value: from }) : t('No, keep the tree as it is'), t('Nothing in the tree changes.')), c.same ? '' : button('accept-only', p.id, t('Yes, but I’ll correct it myself'), t('It leaves this list. Nothing changes until you edit the person’s page.')))}
       <p class="q-line"><a href="${personPage}">${t('Open {name}’s page', { name })}</a></p>` };
   };
@@ -288,8 +294,9 @@ export function queueParts(data, { review = false, only = null } = {}) {
     }
     const oneDate = rows.length === 1 && rows[0][0] === t('Date');
     const said2 = [r?.name, r?.date?.raw || r?.date?.iso, r?.place].filter(Boolean).join(', ');
-    return { ask, sub: differs ? (found ? t('Two readings of the record disagree') : t('A second reading did not find it in the picture')) : missing.length ? t('Not on the web page: {what}', { what: and(missing) }) : '',
+    return { ask, sub: differs ? (found ? t('Two readings of the record disagree') : t('A second reading did not find it in the picture')) : missing.length ? t('Not on the web page: {what}', { what: and(missing) }) : arr(x.basis).length ? t('Other findings say something else') : '',
       body: html`${who(x.person ? [x.person] : [])}
+        ${arr(x.basis).length ? html`${x.why ? html`<p>${rich(x.why)}</p>` : ''}${basis(t('What the others say:'), x.basis)}` : ''}
         ${missing.length ? html`<p>${t('The research opened the web page again and did not find {what} on it. The page may only show a picture, or it may be the wrong page.', { what: and(missing) })}</p>` : ''}
         ${differs ? html`<p>${found ? t('Claude read the picture twice, the second time without knowing the first answer, and the two disagree. Look at the picture and say if the first is right.') : t('Claude looked at the picture a second time, without knowing the first answer, and did not find this person in it.')}</p>` : ''}
         ${r && x.readingAgrees ? html`<p>${t('A second reading of the picture says the same: {text}.', { text: said2 })}</p>` : ''}
@@ -308,7 +315,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
     const give = theirs ? button('research', p.id, t('Let a researcher do it'), t('It becomes a lead in the plan, and a later round takes it.'), web) : '';
     const cannot = button('reject', p.id, t('I can’t help with this'), t('It leaves this list and is not asked again.'));
     const about = html`${ONLY[x.only] ? html`<p class="muted">${t(ONLY[x.only])}</p>` : ''}${x.why ? line(t('Why it matters:'), rich(x.why)) : ''}${x.where ? line(t('Where:'), rich(x.where)) : ''}${arr(x.also).map((y) => line(t('Your answer also counts for:'), plainNames(y.question)))}
-        ${arr(x.steps).length ? html`<p class="q-line"><strong>${t('What to do:')}</strong></p><ol class="q-steps">${x.steps.map((s) => html`<li>${rich(s)}</li>`)}</ol>` : ''}${l ? who(l.people) : ''}`;
+        ${arr(x.steps).length ? html`<p class="q-line"><strong>${t('What to do:')}</strong></p><ol class="q-steps">${x.steps.map((s) => html`<li>${rich(s)}</li>`)}</ol>` : ''}${basis(t('What the research has found:'), x.basis)}${who(l ? l.people : v.people)}`;
     const reply = html`${textBox(p.id, t('Your answer'))}
         <label class="q-text">${t('Photos, if you have any')}<input type="file" class="q-files" accept=".jpg,.jpeg,.png,.gif,.webp" multiple><small class="muted">${t('A letter, a certificate, the back of a picture: photograph it with your phone. It is used for the research, and not put on the tree.')}</small></label>`;
     const seen = arr(v.shows).flatMap((f) => pictures(f));
@@ -340,7 +347,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
     const summary = groupById[x.group]?.summary;
     const why = x.why ? rich(x.why) : OUTCOME[x.outcome] ? t(OUTCOME[x.outcome]) : '';
     return { ask: to === 'waiting' && until ? t('Let “{lead}” wait until {date}?', { lead: title, date: until }) : to ? t(LEAD_ASK[to], { lead: title }) : plainNames(p.title), sub: l?.area?.title || '',
-      body: html`${why ? html`<p>${why}</p>` : ''}${summary ? line(t('What was found:'), rich(summary)) : ''}${l?.why ? line(t('Why it was looked into:'), rich(l.why)) : ''}${l ? who(l.people) : ''}
+      body: html`${why ? html`<p>${why}</p>` : ''}${basis(t('What the research has found:'), x.basis)}${summary ? line(t('What was found:'), rich(summary)) : ''}${l?.why ? line(t('Why it was looked into:'), rich(l.why)) : ''}${l ? who(l.people) : ''}
         ${answers(button('approve', p.id, to ? t(LEAD_YES[to][0]) : t('Yes'), to ? t(LEAD_YES[to][1]) : t('The plan is changed.'), true), button('reject', p.id, t('No, leave it as it is'), LEAD_NO[l?.state] ? t(LEAD_NO[l.state]) : t('The plan does not change.')))}` };
   };
 
@@ -451,7 +458,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
   const closedItem = (p) => {
     const c = p.payload?.crosscheck || {}, was = (MAKE[p.kind] || other)(p, views[p.id] || none);
     const why = CLOSED[c.rule] ? t(CLOSED[c.rule], { title: plainNames(c.like?.title || '') }) : '';
-    return row(`q-p${p.id}`, p.kind, { ask: was.ask, sub: why, body: html`${who((views[p.id] || none).people)}<p class="q-line muted">${t('Taken off the list {when}.', { when: when(p.decided_at) })}</p>
+    return row(`q-p${p.id}`, p.kind, { ask: was.ask, sub: why, body: html`${who((views[p.id] || none).people)}${c.answer ? html`<p>${rich(c.answer)}</p>` : ''}${basis(t('What the research has found:'), c.basis)}<p class="q-line muted">${t('Taken off the list {when}.', { when: when(p.decided_at) })}</p>
       ${answers(button('reopen', p.id, t('Put it back on the list'), p.state === 'approved' ? t('The plan goes back to what it was, and you answer it yourself.') : t('It stays there until you answer it.')))}` });
   };
 
