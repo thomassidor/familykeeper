@@ -12,12 +12,15 @@
 //   DELETE /api/people/:id/links/:family/:role   take the person out of a family (role: husband, wife, child)
 //   DELETE /api/people/:id                       remove a person: an admin, or a contributor who added them
 //   GET    /api/people/:id/history               the audit rows about this person
+//   GET    /api/people/:id/entry?type&date&place&value&family   where one entry of their life events comes from (core/event-origin.mjs)
+//   DELETE /api/people/:id/entry?…               takes that entry away
 
 import { changeTree, readTree, isStored } from '../core/tree-store.mjs';
 import { fieldsOf, FIELD_LABEL, dateInput } from '../core/person-fields.mjs';
 import { livingCutoff } from '../core/research/policy.mjs';
 import { relativeInTree } from '../core/research/orchestrator.mjs';
 import { RELATIONS, FAMILY_EVENTS, PARENT_KINDS, bad, nameOf, linksOf, updatePerson, addPerson, linkPerson, unlinkPerson, deletePerson, setFamilyEvent, setParentKinds } from '../core/tree-edit.mjs';
+import { entryOrigin, removeEntry } from '../core/event-origin.mjs';
 import { atLeast } from './auth.mjs';
 import { revertable, undoneBy } from '../core/revert.mjs';
 import { shownDetail } from '../core/merge-people.mjs';
@@ -38,7 +41,7 @@ export function createPeopleApi({ svc, json, readJson, actorName = (a) => a }) {
   /** Who may remove a person: an admin, or the contributor who added them. */
   const mayDelete = (p, who) => atLeast(who.role, 'admin') || (p.addedBy && db.raw.prepare('SELECT created_by FROM tree_people WHERE id = ?').get(p.id)?.created_by === who.actor);
 
-  return async function handle(req, res, seg, who) {
+  return async function handle(req, res, seg, who, query = new URLSearchParams()) {
     const m = req.method;
     const [, id, sub, fam, role] = seg;
     if (!isStored(db)) return json(res, 409, { error: 'People can be changed on the site once the tree is kept in the database: run "familykeeper tree store".' });
@@ -48,6 +51,13 @@ export function createPeopleApi({ svc, json, readJson, actorName = (a) => a }) {
       const rows = db.auditAboutPerson(id, { limit: 200 });
       const undone = undoneBy(db, rows.map((r) => r.id));
       return json(res, 200, { history: rows.map((r) => ({ ...shownDetail(r), actorName: actorName(r.actor), canUndo: revertable(db, r, who, undone).ok, undoneBy: undone.get(r.id) || null })) });
+    }
+    if (id && sub === 'entry' && !fam && (m === 'GET' || m === 'DELETE')) {
+      const q = Object.fromEntries(['type', 'date', 'place', 'value', 'family'].map((k) => [k, query.get(k) || '']));
+      if (m === 'DELETE') return json(res, 200, change(who, (ed) => removeEntry(ed, id, q)));
+      const o = readTree(db, (ed) => entryOrigin(db, ed, id, q));
+      if (!o) return json(res, 404, { error: 'This entry is not there any more, or it was changed meanwhile. Open the page again.' });
+      return json(res, 200, { ...o, byName: o.by ? actorName(o.by) : null, changed: o.changed && { at: o.changed.at, byName: actorName(o.changed.by) } });
     }
     if (m === 'GET' && id && !sub) {
       const out = readTree(db, (ed) => {

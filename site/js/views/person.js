@@ -121,7 +121,7 @@ function eventRow(row, birth, p) {
   return html`<li class="ev ev-${type}${child ? ' ev-family' : ''}">
     <span class="ev-icon" aria-hidden="true">${EVENT_ICON[type] || '•'}</span>
     <div class="ev-date">${when || html`<span class="muted">${t('Undated')}</span>`}${age != null ? html`<span class="ev-age">${t('age {age}', { age })}</span>` : ''}</div>
-    <div class="ev-body"><strong>${label}</strong>${what.length ? html` ${what}` : ''}${under}</div></li>`;
+    <div class="ev-body">${row.entry && API.canEdit() ? html`<button type="button" class="btn btn-icon btn-quiet ev-about no-print" data-entry="${JSON.stringify(row.entry)}" data-label="${[label, when].filter(Boolean).join(', ')}" aria-label="${t('About this entry: {what}', { what: [label, when].filter(Boolean).join(', ') })}" title="${t('Where it comes from, correct it or take it away')}">⋯</button>` : ''}<strong>${label}</strong>${what.length ? html` ${what}` : ''}${under}</div></li>`;
 }
 
 /** The heading of a card, with what can be added to it beside it. */
@@ -566,6 +566,7 @@ export function renderPerson(app, id) {
     const on = (what, open) => app.querySelectorAll(`[${what}]`).forEach((b) => b.addEventListener('click', async () => open(await load(), b)));
     on('data-edit', (m, b) => m.openEditPerson(p, b));
     on('data-add-event', (m, b) => m.openEditPerson(p, b, { addEvent: true }));
+    on('data-entry', (m, b) => m.openEntry(p, JSON.parse(b.dataset.entry), b.dataset.label, b));
     on('data-add-relative', (m, b) => m.openAddRelative(p, b));
     on('data-add-parent', (m, b) => m.openAddRelative(p, b, { rel: b.dataset.addParent }));
     on('data-manage-media', (m, b) => m.openManageMedia(p, b));

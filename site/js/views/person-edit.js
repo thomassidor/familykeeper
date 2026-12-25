@@ -231,8 +231,48 @@ function bindLists(form, info) {
 
 // ---------- edit ----------
 
-/** addEvent: only one new life event to fill in, for the "Add" of the card with the life events. */
-export async function openEditPerson(p, opener, { addEvent = false } = {}) {
+const entryUrl = (p, q) => `/api/people/${encodeURIComponent(p.id)}/entry?${new URLSearchParams(q)}`;
+
+/** One entry of the life events: where it comes from, with a way to correct it and to take it away. */
+export async function openEntry(p, q, label, opener) {
+  let o;
+  const gone = (err) => ([404, 409].includes(err.status) ? new Error(t('This entry is not there any more, or it was changed meanwhile. Open the page again.')) : err);
+  try { o = await api(entryUrl(p, q)); } catch (err) { alert(gone(err).message); return; }
+  const at = (x) => ({ name: x.byName ? whoDid(x.byName) : t('someone'), when: dayAndTime(x.at) });
+  modal(label, html`<div class="pe-entry">
+      ${q.family ? html`<p>${o.partner ? t('With {name}.', { name: o.partner }) : t('With a partner who is not in the tree.')}${o.children.length ? html` ${t('Their children: {names}.', { names: o.children.join(', ') })}` : ''}</p>` : ''}
+      <h3>${t('Where it comes from')}</h3>
+      <p>${o.from === 'site' ? t('Added on the site by {name}, {when}.', at(o))
+    : D.primaryLabel() ? t('It came with the family tree from {source}, and was not written on the site.', { source: D.primaryLabel() }) : t('It came with the imported family tree, and was not written on the site.')}
+        ${o.changed ? t('Last changed on the site by {name}, {when}.', at(o.changed)) : ''}</p>
+      ${o.sources.length ? html`<ul>${o.sources.map((x) => html`<li>${x.url ? html`<a href="${x.url}" target="_blank" rel="noopener noreferrer">${x.title || x.url}</a>` : x.title}${x.page ? `, ${x.page}` : ''}</li>`)}</ul>`
+    : html`<p>${t('No source is given for it.')}</p>`}
+      <div class="pe-out" aria-live="polite"></div>
+      <div class="pe-actions"><button type="button" class="btn btn-primary" data-correct>${t('Correct it')}</button>
+        <button type="button" class="btn" data-away>${t('Take it away')}</button><button type="button" class="btn btn-quiet pe-cancel">${t('Cancel')}</button></div>
+      <p class="muted small">${t('Taken away by mistake? It can be undone under Your changes, in the menu with your name.')}</p></div>`, opener, (dlg, close) => {
+    dlg.querySelector('[data-correct]').addEventListener('click', () => { close(); openEditPerson(p, opener, { entry: q }); });
+    dlg.querySelector('[data-away]').addEventListener('click', async () => {
+      const box = dlg.querySelector('.pe-entry');
+      busy(box, true);
+      try { await api(entryUrl(p, q), { method: 'DELETE' }); await done(dlg, close, null, t('Taken away.')); }
+      catch (err) { dlg.querySelector('.pe-out').innerHTML = String(errorHtml(gone(err))); busy(box, false); }
+    });
+  });
+}
+
+/** In the edit form: go to the fields of one entry. */
+function goTo(form, info, q) {
+  const same = (a, b) => String(a || '').trim() === String(b || '').trim();
+  const i = q.family ? null : info.events.find((e) => e.type === q.type && same(e.place, q.place) && same(e.value, q.value))?.i;
+  const el = q.family ? [...form.querySelectorAll(`[name="fam-${q.type}-date"]`)].find((x) => x.dataset.family === q.family) : form.querySelector(`.pe-evlist > [data-i="${i}"] [name=ev-date]`);
+  if (!el) return false;
+  el.scrollIntoView({ block: 'center' }); el.focus();
+  return true;
+}
+
+/** addEvent: only one new life event to fill in, for the "Add" of the card with the life events. entry: the one to go to. */
+export async function openEditPerson(p, opener, { addEvent = false, entry = null } = {}) {
   const info = await api(`/api/people/${encodeURIComponent(p.id)}`);
   const f = info.fields;
   // places stored in capitals (as some imports have them) are shown as the page shows them; left
@@ -275,7 +315,7 @@ export async function openEditPerson(p, opener, { addEvent = false } = {}) {
     const form = dlg.querySelector('form');
     const out = dlg.querySelector('.pe-out');
     bindLists(form, info);
-    if (addEvent) form.querySelector('.pe-ev-add').click(); else form.querySelector('[name=given]').focus();
+    if (addEvent) form.querySelector('.pe-ev-add').click(); else if (!entry || !goTo(form, info, entry)) form.querySelector('[name=given]').focus();
     // what the form showed, to send only what was changed
     const readKinds = () => Object.fromEntries([...form.querySelectorAll('[name=parentkind]')].map((x) => [x.dataset.family, x.value]));
     const start = { fields: readFields(form), events: JSON.stringify(readEvents(form, info)), sources: JSON.stringify(readSources(form)), families: readFamilies(form), kinds: JSON.stringify(readKinds()) };
@@ -490,7 +530,7 @@ export function personChange(r, forId = null) {
   const changes = Array.isArray(d.changes)
     // life events and sources: a list of { from, to } lines (added, removed or changed)
     ? d.changes.map((c) => html`<li>${c.parents ? html`${t('child of {name}', { name: c.parents })}: ` : ''}${c.from && c.to ? html`${c.from} → <strong>${c.to}</strong>` : c.to ? th('added {what}', { what: html`<strong>${c.to}</strong>` }) : t('removed {what}', { what: c.from })}</li>`)
-    : Object.entries(d.changes || d.fields || {}).map(([k, c]) => html`<li>${FIELD[k] ? t(FIELD[k]) : k}: ${r.action === 'person.add' ? show(c.to, k) : html`${show(c.from, k)} → <strong>${show(c.to, k)}</strong>`}</li>`);
+    : Object.entries(d.changes || d.fields || {}).map(([k, c]) => html`<li>${FIELD[k] ? t(FIELD[k]) : k}: ${r.action === 'person.add' ? show(c.to, k) : r.action === 'family.update' && !c.from && !c.to ? t('without a date') : html`${show(c.from, k)} → <strong>${show(c.to, k)}</strong>`}</li>`);
   const relative = forId && r.entity === 'person' && r.entity_id !== forId;
   const title = d.title || t('a file');
   const media = (s) => (d.names?.length > 1 ? `${s} ${t('(with {n} more)', { n: d.names.length - 1 })}` : s);

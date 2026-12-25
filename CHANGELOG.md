@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.6 (2026-12-25)
+
+- **Each entry in the life events has a small button that says where it comes from**: the imported tree, or who added it and when, with its sources. There it can be corrected or taken away too. For those who may change the tree.
+- *Mistakes in the tree?* has **Correct it** beside *It is right*. It opens the entry with the wrong date.
+- *Your changes* says in words what was changed about a marriage.
+
 ## 0.34.5 (2026-12-25)
 
 - **The historical background and the places of the research are translated too**, and so are notes on life events and marriages. They stayed in the language they were written in. What was written can be opened under each.

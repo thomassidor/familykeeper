@@ -745,7 +745,7 @@ async function api(req, res, rawPath, who) {
   if (parts[0] === 'people') {
     if (!atLeast(role, 'contributor')) return json(res, 403, { error: 'Only contributors and admins can change the tree.' });
     peopleApi ||= createPeopleApi({ svc, json, readJson, actorName: (a) => auth.actorName(a) });
-    const handled = await peopleApi(req, res, parts, who);
+    const handled = await peopleApi(req, res, parts, who, new URL(req.url, 'http://x').searchParams);
     if (handled !== null) return handled;
     return json(res, 404, { error: 'Not found' });
   }
