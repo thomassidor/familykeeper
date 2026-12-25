@@ -404,7 +404,9 @@ const MIGRATIONS = [
     'CREATE INDEX IF NOT EXISTS person_roles_person ON person_roles (person_id)',
   ] },
   // which browser a task's researcher has: chrome (Claude in Chrome), own (the research browser) or none; null before this
-  { version: 23, name: 'the browser of a research task', sql: ['ALTER TABLE research_tasks ADD COLUMN browser TEXT'] },
+  { version: 23, name: 'the browser of a research task', sql: [], js(db) {
+    if (!db.prepare('PRAGMA table_info(research_tasks)').all().some((c) => c.name === 'browser')) db.exec('ALTER TABLE research_tasks ADD COLUMN browser TEXT');
+  } },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
 
