@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.34.2 (2026-12-25)
+
+- **A lead that follows from a researcher's question is about the people the question names**, such as a brother found on the way. It took the people of the lead the researcher worked on, so their pages and *in my line* missed it. A question that names nobody in the tree still does.
+- Researchers and the planner are asked for short titles, so a lead's title is cut off less often.
+
 ## 0.34.1 (2026-12-25)
 
 - **A yes, a no or a number that Claude sends as text is read as what it is.** A session that read the tools before an update sends new fields that way, so `plan_round` with `facts: true` planned a round instead of going through the findings.

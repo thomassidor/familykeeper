@@ -543,7 +543,9 @@ test('approving proposals changes the plan; autonomous mode applies plan changes
   const id = r.tasks[0].id;
   await fetchForTask(db, { taskId: id, url: `${base}/record/1` });   // searched, and found nothing
   const long = `Read the 1887 marriage of Carl and Anna (b. 2 Mar 1856, St. Mary's parish), with the witnesses and remarks, to settle her parents. Then look for their first child.`;
-  await callTool(db, 'finish_task', { task_id: id, summary: 'Nothing found.', open_questions: ['Try the 1880 census.', long] });
+  await callTool(db, 'finish_task', { task_id: id, summary: 'Nothing found.', open_questions: ['Try the 1880 census.', long, 'Where did Anna Example live as a widow?'] });
+  const askedOf = (start) => S.listProposals(db, 'open').find((p) => p.kind === 'new-lead' && p.payload.title.startsWith(start)).payload.people;
+  assert.deepEqual([askedOf('Try the 1880'), askedOf('Where did Anna')], [['I3'], ['I1']], 'about whom the question names, else the people of the lead');
   // a long question: its first sentence is the title, and the whole question is kept in why
   const longLead = S.listProposals(db, 'open').find((p) => p.kind === 'new-lead' && p.payload.title.startsWith('Read the 1887'));
   assert.equal(longLead.payload.title, long.slice(0, long.indexOf(' Then')));

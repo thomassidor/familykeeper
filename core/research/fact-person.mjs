@@ -34,6 +34,23 @@ function near(tree, id) {
 }
 
 /**
+ * The people a text names in full ("Frederik Example"), as ids. ids: whom it was written about; somebody next to them is
+ * meant before a namesake elsewhere in the tree, and a name two people share is left out rather than guessed.
+ */
+export function peopleNamed(tree, text, ids) {
+  const close = [...new Set(arr(ids).filter((id) => tree.people[id]).flatMap((id) => [...near(tree, id).keys()]))], out = new Set();
+  for (const run of String(text || '').match(/\p{Lu}[\p{L}'’-]*(?:\s+\p{Lu}[\p{L}'’-]*)+/gu) || []) {
+    const w = run.replace(/['’]s\b/g, '').split(/\s+/);
+    for (let i = 0; i < w.length - 1; i++) {
+      const name = w.slice(i).join(' '), who = (list) => list.filter((id) => named(tree.people[id], name));
+      const here = who(close), found = here.length ? here : who(Object.keys(tree.people));
+      if (found.length === 1) out.add(found[0]);
+    }
+  }
+  return [...out];
+}
+
+/**
  * The people a fact is about, as ids: [] when they are not in the tree, or it is not certain who is meant. person: whom
  * the finding is about. Two people ("A and B", "parents") are only taken for a home, as a job is one person's.
  */

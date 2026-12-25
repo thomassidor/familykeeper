@@ -1,7 +1,7 @@
 // Jobs and homes in findings that name a person instead of giving their id (core/research/fact-person.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { factPeople } from '../core/research/fact-person.mjs';
+import { factPeople, peopleNamed } from '../core/research/fact-person.mjs';
 import { buildLifeFacts } from '../core/research/life-facts.mjs';
 
 const person = (id, given, surname, sex, born, more = {}) => ({ id, sex, name: { given, surname, full: `${given} ${surname}` }, otherNames: [], birth: born ? { date: { year: born } } : null, events: [], ...more });
@@ -41,4 +41,13 @@ test('they reach the lists of jobs and homes, and the rest is counted', () => {
   const r = buildLifeFacts(t);
   assert.deepEqual([t.people.A.occupations[0].title, t.people.A.residences[0].place, t.people.B.residences[0].place, t.people.Z.occupations], ['smith', 'Hillside', 'Hillside', undefined]);
   assert.deepEqual([r.facts, r.unlinked], [3, 1]);
+});
+
+test('the people a text names in full, those next to whom it was written about first', () => {
+  const say = (text, ids = ['C']) => peopleNamed(tree(), text, ids);
+  assert.deepEqual(say("Where did Anna Croft live in 1901?"), ['D'], 'a sister of the one it was written about');
+  assert.deepEqual(say("Did Jacob Croft's brother Ned Rudd sail with Edith Pell?"), ['A', 'Z', 'B']);
+  assert.deepEqual(say('Which Christian Croft is it?'), [], 'father and son share the name');
+  assert.deepEqual(say('Try the Croft papers in the Harbour Archive.'), []);
+  assert.deepEqual(peopleNamed(tree(), 'Where was Anna Croft?', undefined), ['D']);
 });

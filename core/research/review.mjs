@@ -619,7 +619,7 @@ const PLAN_TOOL = {
       lead: { type: 'string', description: 'A lead id from the plan.' }, state: { type: 'string', enum: LEAD_STATES },
       waitUntil: { type: 'string', description: 'With state "waiting": YYYY-MM-DD.' }, why: { type: 'string' } }, required: ['lead', 'state', 'why'] } },
     newLeads: { type: 'array', items: { type: 'object', properties: {
-      area: { type: 'string', description: 'An area id from the plan.' }, title: { type: 'string' }, why: { type: 'string' },
+      area: { type: 'string', description: 'An area id from the plan.' }, title: { type: 'string', description: 'What to find out about whom, at most 120 characters; the rest goes in why.' }, why: { type: 'string' },
       where: { type: 'string', description: 'The archive or site to search, by its name, and the record series. A round takes the lead when that archive can be used, so always give it when you know it.' }, people: { type: 'array', items: { type: 'string' } },
       priority: { type: 'integer', enum: [1, 2, 3], description: '1 is taken first; 3 if left out.' },
       differsFrom: { type: 'array', items: { type: 'string' }, description: 'The ids of leads with nearly the same title that ask something else, such as the same record of a wife or a brother. Without it, a new lead whose title is much like theirs is set aside.' } }, required: ['area', 'title', 'why'] } },
