@@ -1,4 +1,4 @@
-// /api/admin/data/…: the Admin → Data page. Status, the data folder (browse, download, upload, remove),
+// /api/admin/data/…: the Admin → Data and Admin → Settings pages. Status, the data folder (browse, download, upload, remove),
 // GEDCOM import, settings, backup download, the audit log and the import history. (Who can sign in
 // is on Admin → Users: server/admin-users.mjs.)
 // Every change goes through core/imports.mjs (checked, previewed with ?dryRun=1, audited).
@@ -25,9 +25,13 @@ import { folderProblem } from '../core/explain.mjs';
 const MAX_UPLOAD = 64 * 1024 * 1024;
 const SETTING_KEY = /^[a-z][a-z0-9_.-]{1,80}$/i;
 // settings the page explains; any other key can be set too
-const KNOWN_SETTINGS = {
-  'site.title': 'The name of the site, in the header and the browser tab (default: the surname of the person the tree starts from). Also on the Admin page.',
+export const KNOWN_SETTINGS = {
+  'site.title': 'The name of the site, in the header and the browser tab (default: the surname of the person the tree starts from).',
   'site.languages': 'The languages everything on the site should be in, e.g. "da, en": what is written in one of them is translated into the others by a Claude sub-agent after each round. Empty: the site\'s own language and the one the research is written in.',
+  'site.locale': 'The language the site is in for whoever has not chosen one, and how names are sorted: en (default), da, da-DK …',
+  'site.historyExtra': 'More history beside the timeline, as a JSON list: [{"from": 1914, "to": 1918, "title": "…", "text": "…", "id": "…"}]. "to" and "text" can be left out; with an id, people can have a part in it under World events.',
+  'site.hideSystems': 'Sources the site does not name, as a JSON list of their ids (e.g. a site the family no longer uses).',
+  'site.hideLinksTo': 'Websites the pages do not link to, as a JSON list of addresses (e.g. ["example.com"]).',
   'site.historyPacks': 'History shown beside the timeline: a JSON list of packs from packs/history (default ["world"]).',
   'tree.rootPerson': 'The id of the person the tree starts from (the home page and the "direct line" views).',
   'privacy.assumeDeceasedAfterYears': 'Someone born more than this many years ago, with no death recorded, is taken to have died (default 100).',

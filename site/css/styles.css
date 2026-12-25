@@ -1448,9 +1448,14 @@ label.adm-pick { cursor: pointer; }
 .rs-group, .rs-area, .rs-archives > li { scroll-margin-top: 6rem; }
 
 /* ---------- Admin → Data ---------- */
-.adm-data > .panel, .dt-grid { margin-left: clamp(.75rem, 3vw, 2rem); margin-right: clamp(.75rem, 3vw, 2rem); }
+.adm-data > .panel, .dt-grid, .dt-settings { margin-left: clamp(.75rem, 3vw, 2rem); margin-right: clamp(.75rem, 3vw, 2rem); }
 .dt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 0 1.25rem; align-items: start; }
-.dt-status, .dt-settings { grid-column: 1 / -1; }
+.dt-status { grid-column: 1 / -1; }
+.dt-settings { display: grid; gap: 1rem; margin-top: 1rem; }
+.st-group { margin: 0; }
+.st-group summary { cursor: pointer; }
+.st-group summary h2 { display: inline; margin-right: .5rem; }
+.st-group .dt-settings-body { margin-top: 1rem; }
 .dt-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .dt-dl { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1rem; margin: 0 0 .6rem; }
 .dt-dl dt { color: var(--muted); }

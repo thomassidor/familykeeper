@@ -135,7 +135,7 @@ pages.
 
 ## Settings
 
-`familykeeper config list | get <key> | set <key> <value> | unset <key>`, or **Admin → Data → Settings**, which explains more of
+`familykeeper config list | get <key> | set <key> <value> | unset <key>`, or **Admin → Settings**, which explains more of
 them. The ones you are most likely to want:
 
 | setting | what it does |
