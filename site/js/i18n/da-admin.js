@@ -703,6 +703,7 @@ export default {
   'Take {relative} out as the mother of {name}?': 'Fjern {relative} som mor til {name}?',
   'Take {relative} out as a parent of {name}?': 'Fjern {relative} som forælder til {name}?',
   'no parents': 'ingen forældre',
+  'After a yes': 'Efter et ja',
   'Yes, they are not the parents': 'Ja, de er ikke forældrene',
   'Yes, this is not a parent': 'Ja, det er ikke en forælder',
   'Only the link goes: everyone stays in the tree, and brothers and sisters keep their parents. You can undo it in the change log.': 'Kun forbindelsen forsvinder: Alle bliver i træet, og søskende beholder deres forældre. Du kan fortryde det i ændringsloggen.',
