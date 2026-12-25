@@ -404,6 +404,7 @@ function moreMenu(p) {
   return html`<details class="more-menu"><summary class="btn">${t('More')}</summary><div class="more-items">
     ${API.canEdit() ? html`<button type="button" data-add-relative>${t('Add relative')}</button>
       ${(p.media || []).some((m) => m?.id) ? html`<button type="button" data-manage-media>${t('Change or remove files')}</button>` : ''}` : ''}
+    ${API.helps() && API.hasServer() ? html`<button type="button" data-add-role>${t('Add a role in a world event')}</button>` : ''}
     ${mayTalk() ? html`<button type="button" data-ask>${t('Ask someone about them')}</button>` : ''}
     <button type="button" data-print>${t('Print this page')}</button>
     <a href="#/book/${id}">${t('Family book')}</a>
@@ -483,6 +484,7 @@ export function renderPerson(app, id) {
         ${addedFromSection(p)}
         ${storySection(p)}
         ${aboutSection(p)}
+        ${API.hasServer() ? html`<section class="panel person-roles" aria-labelledby="h-roles" hidden></section>` : ''}
         ${timeline(p)}
         ${API.hasServer() ? html`<section class="panel memories" aria-labelledby="h-mem"><h2 id="h-mem">${t('Memories')}</h2><div class="mem-body" data-person="${p.id}"><p class="muted">${t('Loading…')}</p></div></section>` : ''}
         ${researchPanel(p)}
@@ -499,6 +501,11 @@ export function renderPerson(app, id) {
     </div>`}
   </article>`);
 
+  const rolesEl = app.querySelector('.person-roles');
+  if (rolesEl) import('../roles.js').then((m) => {
+    m.mountRoles(rolesEl, p).catch(() => {});   // the page stands without them
+    app.querySelector('[data-add-role]')?.addEventListener('click', (e) => m.openRoleForm(p, { opener: e.currentTarget, done: () => m.mountRoles(rolesEl, p) }));
+  });
   const memEl = app.querySelector('.mem-body[data-person]');
   if (memEl) import('../memories.js').then((mm) => mm.mountMemories(memEl, { person: p.id }));
   const ph2 = priv ? [] : photosInOrder(p);

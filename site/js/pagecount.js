@@ -3,7 +3,7 @@
 // "/photos": one of the words below and nothing else, never which person or photo, a search, or who is signed in.
 // tallykeeper's own script is not used: it would come with the session cookie, and see the page's address.
 
-const KINDS = new Set(['home', 'tree', 'person', 'search', 'surnames', 'surname', 'places', 'place', 'book', 'poster', 'research', 'full-tree', 'timeline',
+const KINDS = new Set(['home', 'tree', 'person', 'search', 'surnames', 'surname', 'places', 'place', 'book', 'poster', 'research', 'full-tree', 'timeline', 'events',
   'cloud', 'map', 'photos', 'todo', 'review', 'whats-new', 'changelog', 'my-changes', 'account', 'relationship', 'faces', 'photo', 'admin']);
 /** The kind of page an address (#/person/…) opens, as one of the words above; null for any other. */
 export const kindOf = (view) => (KINDS.has(view || 'home') ? view || 'home' : null);

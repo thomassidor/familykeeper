@@ -719,4 +719,6 @@ export default {
   'What was added or changed on the site itself.': 'Hvad der er tilføjet eller ændret på selve siden.',
   'version {v}': 'version {v}',
   'Open it': 'Åbn',
+  'World events': 'Verdensbegivenheder',
+  'Where': 'Hvor',
 };

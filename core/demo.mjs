@@ -17,6 +17,7 @@ import { APP_ROOT } from './config.mjs';
 import { applyChanges, walkDir } from './imports.mjs';
 import { setPlace } from './places.mjs';
 import { openDb } from './db.mjs';
+import { roleDate } from './roles.mjs';
 
 export const DEMO_DIR = path.join(APP_ROOT, 'demo');
 
@@ -78,6 +79,8 @@ export function addDemoLife(db, { dir = DEMO_DIR, now = new Date() } = {}) {
     // then what is in the log, the oldest first: "What's new" lists it in the order it was written
     for (const x of [...life.memories, ...life.faces.filter((f) => f.by)].sort((p, q) => q.daysAgo - p.daysAgo)) (x.box ? mark : write)(x);
   });
+  const role = db.raw.prepare('INSERT INTO person_roles (person_id, event, role, what, date, place, basis, sources, hidden, state, why, by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  for (const r of life.roles || []) role.run(r.person, r.event, r.role, r.what || null, r.date ? JSON.stringify(roleDate(r.date)) : null, r.place || null, r.basis, JSON.stringify(r.sources || []), r.hidden ? 1 : 0, r.state, r.why || null, 'cli', now.toISOString(), now.toISOString());
   freshenDemo(db, { dir, now });
   return { memories: life.memories.length, faces: life.faces.length };
 }

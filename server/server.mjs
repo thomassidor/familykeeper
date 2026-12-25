@@ -114,7 +114,7 @@ const BASE_HEADERS = {
   // under Map reads its data and lettering from OpenFreeMap (site/js/map/vector.js)
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https://tiles.openfreemap.org; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
 };
-let researchApi = null, reviewApi = null;
+let researchApi = null, reviewApi = null, rolesApi = null;
 let dataApi = null;   // made on first use (needs json/send, defined below)
 let setupApi = null, usersApi = null, peopleApi = null, placesApi = null, duplicatesApi = null, mediaApi = null, memoriesApi = null, talkApi = null;
 
@@ -429,6 +429,7 @@ async function inboxFor(who, { quick = false } = {}) {
     have.reviews = true;
     const r = reviewable(svc.db, { people: svc.catalog.people(), families: svc.catalog.families(), merged: svc.catalog.merged() }, who);
     have.review = r.proposals.length + r.help.length;
+    have.roles = (await import('./roles-api.mjs')).rolesToReview(svc.db, { people: svc.catalog.people(), families: svc.catalog.families(), merged: svc.catalog.merged() }, who).length;
   }
   if (research) {
     const [{ listProposals }, { unconfirmed }] = await Promise.all([import('../core/research/store.mjs'), import('../core/research/orchestrator.mjs')]);
@@ -745,6 +746,12 @@ async function api(req, res, rawPath, who) {
     const handled = await peopleApi(req, res, parts, who);
     if (handled !== null) return handled;
     return json(res, 404, { error: 'Not found' });
+  }
+
+  // what people did in the great events of their time: everyone signed in, a hidden role only for an admin
+  if (parts[0] === 'roles') {
+    rolesApi ||= (await import('./roles-api.mjs')).createRolesApi({ svc, json, readJson });
+    return rolesApi(req, res, parts, new URL(req.url, 'http://x').searchParams, { ...who, role });
   }
 
   // answering what the research found: those who may review, some of them for one family line

@@ -7,6 +7,7 @@ const LABEL = {
   claims: (n) => tn(n, '{n} person says who they are in the tree', '{n} people say who they are in the tree'),
   review: (n) => tn(n, '{n} thing the research found, to review', '{n} things the research found, to review'),
   research: (n) => tn(n, '{n} change to the research plan', '{n} changes to the research plan'),
+  roles: (n) => tn(n, '{n} role in a world event to look at', '{n} roles in world events to look at'),
   decided: (n) => tn(n, '{n} decision an agent made, to confirm', '{n} decisions an agent made, to confirm'),
   'faces-check': (n) => tn(n, '{n} name someone gave a face, to check', '{n} names someone gave a face, to check'),
   'faces-name': (n) => tn(n, '{n} face in photos to name', '{n} faces in photos to name'),

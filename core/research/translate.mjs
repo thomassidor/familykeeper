@@ -20,9 +20,10 @@ import { mapTreeTexts } from '../../site/js/tree-texts.js';
 import { policy, personBlocked } from './policy.mjs';
 import { unasked } from './review.mjs';
 import * as S from './store.mjs';
+import { rolesFor, suggestedRoles } from '../roles.mjs';
 
 const FIELDS = { 'tree-fix': ['conflict', 'why', 'note', 'reason'], 'same-person': ['why'], question: ['question', 'why', 'where', 'steps'], 'check-finding': ['title'] };
-export const KINDS = [...Object.keys(FIELDS), 'help', 'finding', 'story', 'photo', 'word', 'open'];
+export const KINDS = [...Object.keys(FIELDS), 'help', 'role', 'finding', 'story', 'photo', 'word', 'open'];
 
 const idOf = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16);
 const each = (v, f) => (typeof v === 'string' ? (v.trim() ? f(v) : v) : Array.isArray(v) ? v.map((x) => each(x, f)) : v);
@@ -59,6 +60,8 @@ function waiting(db, people) {
     const f = x.finding && Object.values(doc(x.group)?.people || {}).flatMap((y) => y.findings || []).find((y) => y.id === x.finding);
     add(p.kind, [x.person, ...(Array.isArray(x.people) ? x.people : []), ...(lead?.people || [])], (keep) => { mapFinding(f, keep); mapProposal(p, keep); pick(lead, ['title'], keep); });
   }
+  // roles in world events; one that only admins see is not sent to anybody
+  for (const r of [...suggestedRoles(db), ...rolesFor(db)]) add('role', [r.person], (keep) => pick(r, ['what', 'why'], keep));
   for (const l of unasked(db)) add('help', l.people || [], (keep) => mapLead(l, keep));
   return out;
 }

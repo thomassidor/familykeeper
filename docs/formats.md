@@ -242,6 +242,7 @@ Research results go in the database. These files are how they are written and re
 
 - `packs/history/<name>.json`: historical events for the timeline. Pick packs with the setting
   `site.historyPacks` (a JSON list, default `["world"]`). Add your own events in `site.historyExtra`.
+  An event with an `id` (`"ww2"`) is one people can have a role in, on the page World events; the same `id` in several packs is one event.
 - `packs/sources/<name>.json`: archives and websites research may use, with each one's rules
   (how fast to go, daily limits, sites that are off limits). Turn on a pack with
   `familykeeper research pack <name>`. Optional per source: `howto` (notes on using the site, a
