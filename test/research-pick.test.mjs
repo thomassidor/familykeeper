@@ -37,6 +37,16 @@ test('a lead knows its archive from its text, then its reason, then the research
   db.close();
 });
 
+test('a site met on the way is known by the name in its address, an ordinary word is not', () => {
+  const db = plan([['trees', 1, 'KinTreePages: read the page Example-7, which a tree on the south archive names'], ['book', 1, 'the parish archives and their records'], ['part', 1, 'kintreepagesque']]);
+  assert.deepEqual(S.leadNeeds(db, 'trees').ids, ['south']);
+  for (const h of ['www.kintreepages.example', 'archives.example', 'records.example']) S.upsertSource(db, { id: h, name: h, url: `https://${h}/`, domains: [h], state: 'new' });
+  S.linkLeads(db);
+  assert.deepEqual(S.leadNeeds(db, 'trees').ids.sort(), ['south', 'www.kintreepages.example']);
+  assert.deepEqual([S.leadNeeds(db, 'book').ids, S.leadNeeds(db, 'part').ids], [[], []]);
+  db.close();
+});
+
 test('the name of the research a lead came from does not say which archive it needs', () => {
   const db = plan([['cut', 1, null, { from: 'west.example-trees', why: 'Look for his death in the books of the North archive. (open question from west.example-trees)' }], ['bare', 1, null, { from: 'west.example-2', why: 'Open question from west.example-2' }]]);
   assert.deepEqual(S.leadNeeds(db, 'cut'), { ids: ['north'], by: 'why' });

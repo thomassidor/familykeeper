@@ -467,6 +467,7 @@ export async function startRound(db, { runner = 'claude-code', trigger = 'manual
     if (s.state === 'blocked' && !S.signInQuestion(db, s.id) && s.canary?.url && !(Date.parse(s.blocked_until) > Date.now())) checks.push({ source: s.id, ...(await runCanary(db, s, { fetchImpl })) });
   }
 
+  S.linkLeads(db);
   const { take, skipped, budget } = selectLeads(db, { max, runner });
   if (!take.length) return { round: null, tasks: [], skipped, checks, budget,
     message: budget.left < budget.need ? `No round now: ${budgetReason(budget)}.` : 'Nothing is ready: every ready lead waits for a source, or the plan has no ready leads.' };
