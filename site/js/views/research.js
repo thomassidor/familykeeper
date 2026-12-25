@@ -1,7 +1,7 @@
 // Research findings (data/research/*.json merged by scripts/merge-research.mjs).
 // Findings are shown apart from the GEDCOM facts, always with confidence and sources.
 
-import { html, raw, tidy, placeName, asWritten, formatDate, cap, humanize, t, th, tn, plural } from '../util.js';
+import { html, tidy, placeName, formatDate, cap, humanize, t, th, tn, plural } from '../util.js';
 import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 import * as API from '../api.js';
@@ -10,6 +10,7 @@ import { openLightbox } from '../lightbox.js';
 import { tabBar, tabPanel, bindTabs } from '../tabs.js';
 import { lineFilter, bindLineFilter } from '../line-filter.js';
 import { familyLine } from '../family-line.js';
+import { stillDiffers } from '../life-rows.js';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
 
@@ -24,10 +25,11 @@ export function linkIds(text) {
   })}`;
 }
 
+/** How certain a finding is: the words of To review (admin-research-queue.js SURE), everywhere. */
 export const CONFIDENCE = {
-  confirmed: { label: N_('Confirmed'), hint: N_('A record clearly matches this person (name, date, place and a relative).') },
-  probable: { label: N_('Probable'), hint: N_('Strong match, but one identifying detail is missing or ambiguous.') },
-  possible: { label: N_('Possible lead'), hint: N_('A lead worth following, not yet verified.') },
+  confirmed: { label: N_('Sure match'), hint: N_('The name, date, place and a relative in the record all fit this person.') },
+  probable: { label: N_('Strong match'), hint: N_('The record fits this person well, but one detail is missing or unclear.') },
+  possible: { label: N_('Unsure'), hint: N_('This may be about someone else. It has not been checked yet.') },
 };
 
 /** Turn a finding's {raw, iso} date into the {year, month, day, raw} shape used by util.formatDate. */
@@ -46,10 +48,32 @@ export function fmtLoose(v) {
   return d ? formatDate(d) : t;
 }
 
-export function confidenceBadge(c) {
+/** The label for how certain a finding is; a press says what it means. plain: only the label, where the whole row is pressed. */
+export function confidenceBadge(c, { plain = false } = {}) {
   const k = CONFIDENCE[c] ? c : 'possible';
-  return html`<span class="conf conf-${k}" title="${t(CONFIDENCE[k].hint)}">${t(CONFIDENCE[k].label)}</span>`;
+  return plain ? html`<span class="conf conf-${k}">${t(CONFIDENCE[k].label)}</span>`
+    : html`<button type="button" class="conf conf-${k}" data-conf="${k}" aria-expanded="false">${t(CONFIDENCE[k].label)}</button>`;
 }
+// what a label means, in a note under it: closed by Escape, by a press anywhere, and when the page moves
+let note = null;
+const closeNote = () => { note?.by.setAttribute('aria-expanded', 'false'); note?.el.remove(); note = null; };
+globalThis.document?.addEventListener('click', (e) => {
+  const by = e.target.closest?.('[data-conf]'), again = by && note?.by === by;
+  closeNote();
+  if (!by || again) return;
+  e.preventDefault();   // on the line of something that folds
+  const el = document.createElement('div');
+  el.className = 'conf-note'; el.setAttribute('role', 'status');
+  (by.closest('dialog') || document.body).append(el);
+  el.textContent = t(CONFIDENCE[by.dataset.conf].hint);
+  const at = by.getBoundingClientRect(), wide = document.documentElement.clientWidth;
+  el.style.left = `${Math.max(8, Math.min(at.left, wide - el.offsetWidth - 8))}px`;
+  el.style.top = `${at.bottom + el.offsetHeight + 8 > innerHeight ? at.top - el.offsetHeight - 6 : at.bottom + 6}px`;
+  by.setAttribute('aria-expanded', 'true');
+  note = { by, el };
+});
+globalThis.document?.addEventListener('keydown', (e) => { if (e.key === 'Escape' && note) { e.preventDefault(); e.stopPropagation(); closeNote(); } }, true);
+globalThis.document?.addEventListener('scroll', closeNote, { capture: true, passive: true });
 
 function sourceItem(s) {
   if (!s || typeof s !== 'object') return '';
@@ -76,14 +100,6 @@ export function relativeLine(r) {
     ${life ? html` <span class="muted">(${life})</span>` : ''}</div>`;
 }
 
-/** Thumbnails of images an agent saved for a finding (record scans, gravestones, photos). */
-function findingImages(f) {
-  const list = arr(f.images).filter((im) => im?.local);
-  if (!list.length) return '';
-  return html`<div class="finding-images">${list.map((im) => html`<button type="button" class="finding-image"
-      data-full="${D.mediaUrl(im)}" data-title="${im.caption || f.title || t('Image')}" data-caption="${String(imageCaption(im, f))}">
-      <img src="${D.thumbUrl(im)}" alt="${im.caption || f.title || ''}" loading="lazy" decoding="async"><span>${im.caption || (im.kind ? cap(im.kind) : t('Image'))}</span></button>`)}</div>`;
-}
 export function imageCaption(im, f) {
   const d = findingDate(typeof im.date === 'string' ? { iso: im.date } : im.date) || findingDate(f?.date);
   return html`<strong class="lb-title">${im.caption || f?.title || t('Image')}</strong>
@@ -102,36 +118,29 @@ export function bindFindingImages(root) {
   });
 }
 
-function findingItem(f) {
-  const d = findingDate(f.date);
-  return html`<li class="finding${f.rejected ? ' is-rejected' : ''}" id="finding-${f.id}">
-    <div class="finding-head">${confidenceBadge(f.confidence)}
-      <strong>${f.title || (f.eventType || f.kind ? t(humanize(f.eventType || f.kind)) : t('Finding'))}</strong>
-      ${d ? html`<span class="muted finding-date">${formatDate(d)}</span>` : ''}</div>
-    ${f.rejected ? html`<p class="finding-rejected rs-warn">${t('Marked as wrong: the record does not show this.')}</p>` : ''}
-    ${f.place ? html`<div class="finding-place">${placeName(f.place)}</div>` : ''}
-    ${f.description ? html`<p>${linkIds(f.description)}</p>` : ''}
-    ${f.quote ? html`<blockquote class="finding-quote" lang="und">${f.quote}</blockquote>` : ''}
-    ${f.relative ? relativeLine(f.relative) : ''}
-    ${findingImages(f)}
-    ${f.conflictsWith ? (f.conflictResolved
-      ? html`<p class="finding-conflict resolved"><strong>${t('Corrected in the tree:')}</strong> ${f.conflictResolved}. <span class="muted">${th('Before: {text}', { text: linkIds(f.conflictsWith) })}</span></p>`
-      : html`<p class="finding-conflict"><strong>${t('Differs from the tree:')}</strong> ${linkIds(f.conflictsWith)}</p>`) : ''}
-    <details class="finding-src"><summary>${tn(arr(f.sources).length, 'Source', '{n} sources')}</summary>${sourcesList(f.sources)}</details>
-    <button type="button" class="btn btn-small finding-open" data-open-finding="${f.id}" aria-haspopup="dialog">${t('Open the finding')}</button>
-    ${asWritten([f.written?.title, f.written?.description, f.written?.conflictsWith])}
-  </li>`;
+/** A finding as one line of the list; a press opens it (finding.js). canAdd: a relative it names can be added from here. */
+function findingRow(p, f, { canAdd = false } = {}) {
+  const d = findingDate(f.date), r = f.relative, title = f.title || (f.eventType || f.kind ? t(humanize(f.eventType || f.kind)) : t('Finding'));
+  // somebody it names who is not in the tree: who they are, unless the title says so
+  const who = r?.name && !r.inTreeId ? [title.includes(r.name) ? '' : `${cap(r.relation || t('relative'))}: ${r.name}`, lifeOf(r)].filter(Boolean).join(', ') : '';
+  return html`<li class="f-row${f.rejected ? ' is-rejected' : ''}">
+    <button type="button" class="f-open" data-open-finding="${f.id}" aria-haspopup="dialog">
+      <span class="f-date">${d ? formatDate(d) : ''}</span>
+      <span class="f-title">${title}${who ? html` <span class="muted">${who}</span>` : ''}</span>
+      <span class="f-marks">${f.rejected ? html`<span class="f-mark f-wrong">${t('Marked as wrong')}</span>` : html`${stillDiffers(p, f) ? html`<span class="f-mark">${t('Differs from the tree')}</span>` : ''}${confidenceBadge(f.confidence, { plain: true })}`}</span></button>
+    ${canAdd && r?.name && !r.inTreeId && relationOf(r.relation) && !f.rejected ? html`<button type="button" class="btn btn-small" data-add-found="${f.id}" aria-label="${t('Add {name} to the tree', { name: r.name })}">${t('Add to the tree')}</button>` : ''}</li>`;
 }
 
-/** Timeline rows for dated research events on a person; a relative's own birth or death is left to the findings. */
+/** Dated research events on a person; a relative's own birth or death is left to the findings, and so is what was marked as wrong. */
 export function researchTimelineEvents(p) {
   return arr(p?.research?.findings)
-    .filter((f) => f && f.kind === 'event' && f.date && !isRelativesEvent(p, f))
+    .filter((f) => f && f.kind === 'event' && f.date && !f.rejected && !isRelativesEvent(p, f))
     .map((f) => ({
       type: f.eventType || 'event',
       date: findingDate(f.date),
       placeLabel: f.place || null,
-      value: f.title || null,
+      title: f.title || null,
+      with: f.relative?.inTreeId || null,
       research: { id: f.id, confidence: f.confidence },
     }));
 }
@@ -173,7 +182,7 @@ export function recordNotes(p) {
     ${dataNotesPanel(p)}${correctionsPanel(p)}</details>` : '';
 }
 
-const OPEN_FINDINGS = 3;   // this many are shown at once; more are folded
+const FIRST = 8;   // more findings than this (and a few): the rest behind "Show all"; styles.css hides them
 
 export function researchPanel(p) {
   const r = p?.research;
@@ -183,14 +192,19 @@ export function researchPanel(p) {
   const relatives = findings.filter((f) => f.kind === 'relative' || (f.relative && !f.relative.inTreeId));
   const rest = findings.filter((f) => !relatives.includes(f));
   const order = { confirmed: 0, probable: 1, possible: 2 };
-  rest.sort((a, b) => (order[a.confidence] ?? 3) - (order[b.confidence] ?? 3));
+  rest.sort((a, b) => Boolean(a.rejected) - Boolean(b.rejected) || (order[a.confidence] ?? 3) - (order[b.confidence] ?? 3));
+  const canAdd = API.canEdit() && API.hasServer(), told = String(r?.narrative || '').split(/\n{2,}/).filter((x) => x.trim());
+  const list = (fs, label) => {
+    const more = fs.length > FIRST + 3;
+    return html`<ol class="f-list${more ? ' f-cut' : ''}" aria-label="${label}">${fs.map((f) => findingRow(p, f, { canAdd }))}</ol>
+      ${more ? html`<p class="f-more"><button type="button" class="btn btn-small" data-show-findings>${t('Show all {n} findings', { n: fs.length })}</button></p>` : ''}`;
+  };
   return html`<section class="panel research" aria-labelledby="h-research">
     <h2 id="h-research">${t('Research')} <span class="muted">(${tn(findings.length, '{n} finding', '{n} findings')})</span></h2>
-    <p class="muted small">${D.primaryLabel() ? t('Found in archives and indexes beyond the {source} data. Each finding lists its sources and how certain the match is.', { source: D.primaryLabel() }) : t('Found in archives and indexes beyond the imported tree. Each finding lists its sources and how certain the match is.')}</p>
-    ${r?.narrative ? html`<div class="prose research-narrative">${r.narrative.split(/\n{2,}/).map((t) => html`<p>${linkIds(t)}</p>`)}</div>` : ''}
-    ${findings.length ? html`<details class="findings-fold"${raw(findings.length <= OPEN_FINDINGS ? ' open' : '')}><summary>${tn(findings.length, 'The finding and its sources', 'All {n} findings and their sources')}</summary>
-    ${rest.length ? html`<ol class="findings">${rest.map(findingItem)}</ol>` : ''}
-    ${relatives.length ? html`<h3>${t('Relatives found in records')}</h3><ol class="findings">${relatives.map(findingItem)}</ol>` : ''}</details>` : ''}
+    <p class="muted small">${D.primaryLabel() ? t('Found in archives and indexes beyond the {source} data. Press a finding to see its source.', { source: D.primaryLabel() }) : t('Found in archives and indexes beyond the imported tree. Press a finding to see its source.')}</p>
+    ${told.length ? html`<div class="prose research-narrative"><p>${linkIds(told[0])}</p>${told.length > 1 ? html`<details><summary>${t('Read more')}</summary>${told.slice(1).map((x) => html`<p>${linkIds(x)}</p>`)}</details>` : ''}</div>` : ''}
+    ${rest.length ? list(rest, t('Research')) : ''}
+    ${relatives.length ? html`<h3>${t('Relatives found in records')}</h3>${list(relatives, t('Relatives found in records'))}` : ''}
     ${ctx.length ? html`<h3>${t('Historical background')}</h3>${ctx.map((c) => html`<details class="context"><summary>${c.title}</summary>
       <div class="prose">${String(c.text || '').split(/\n{2,}/).map((t) => html`<p>${t}</p>`)}</div>${sourcesList(c.sources)}</details>`)}` : ''}
   </section>`;
@@ -209,6 +223,11 @@ const formFields = (r) => {
   return { given: r.given || (words.length > 1 ? words.slice(0, -1).join(' ') : words[0]), surname: r.surname || (words.length > 1 ? words.at(-1) : ''),
     sex: r.sex || (/^(father|son|husband|brother)\b/.test(w) ? 'M' : /^(mother|daughter|wife|sister)\b/.test(w) ? 'F' : 'U'), birthDate: date(r.birth), deathDate: date(r.death), deceased: Boolean(r.death) };
 };
+
+/** The add form for somebody a finding names, filled in from it. */
+export async function addFound(p, f, opener) {
+  (await import('./person-edit.js')).openAddRelative(p, opener, { finding: f.id, rel: relationOf(f.relative.relation), fields: formFields(f.relative) });
+}
 
 /** People named in records who are not in the tree yet, grouped by the tree person they were found through. */
 function newPeopleRows(people) {
@@ -256,7 +275,7 @@ function linesPanel(latest, lines, people) {
   const found = {};
   for (const p of people) for (const f of arr(p.research.findings)) {
     const c = (found[f.group] ||= { n: 0, images: 0, differ: 0, confirmed: 0, probable: 0, possible: 0 });
-    c.n++; c.images += arr(f.images).length; if (f.conflictsWith && !f.conflictResolved) c.differ++; if (f.confidence in c) c[f.confidence]++;
+    c.n++; c.images += arr(f.images).length; if (stillDiffers(p, f)) c.differ++; if (f.confidence in c) c[f.confidence]++;
   }
   const lineOf = (id) => lines.find((l) => arr(l.groups).some((x) => id === x || id.startsWith(x)))?.id || 'other';
   const row = ({ id, g }) => {
@@ -372,9 +391,9 @@ export function renderResearch(app, tab, params = new URLSearchParams()) {
     });
   } else openLine();
   bindLineFilter(app, (id) => `#/research?line=${encodeURIComponent(id)}`);
-  app.querySelectorAll('[data-add-found]').forEach((b) => b.addEventListener('click', async () => {
+  app.querySelectorAll('[data-add-found]').forEach((b) => b.addEventListener('click', () => {
     const x = newRows.find(({ f }) => f.id === b.dataset.addFound);
-    if (x) (await import('./person-edit.js')).openAddRelative(x.p, b, { finding: x.f.id, rel: relationOf(x.r.relation), fields: formFields(x.r) });
+    if (x) addFound(x.p, x.f, b);
   }));
   const find = app.querySelector('[data-find]');
   find?.addEventListener('input', () => {

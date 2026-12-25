@@ -108,6 +108,18 @@ export function formatDate(d, { short = false } = {}) {
 export const shortDay = (iso) => (iso ? new Date(iso).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 export const dayAndTime = (iso) => (iso ? new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 
+/** A date as the edit form writes it ("1842-02-23", "about 1842"), to read. */
+export function dateText(s) {
+  const m = /^(?:(about|before|after|estimated) )?(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/.exec(String(s ?? ''));
+  return m ? formatDate({ qualifier: m[1], year: +m[2], month: m[3] ? +m[3] : undefined, day: m[4] ? +m[4] : undefined }) : String(s ?? '');
+}
+
+/** The name of who made a change, as the server gives it: a person's own, or Claude for what an agent did. */
+export function whoDid(name) {
+  const m = /^agent:.*?(?: \(for (.+)\))?$/.exec(name || '');
+  return !m ? t(name) : m[1] ? t('Claude, for {name}', { name: m[1] }) : 'Claude';
+}
+
 export function yearOf(ev) { return ev?.date?.year ?? null; }
 
 /** Sort key for an event date; undated events get null. */

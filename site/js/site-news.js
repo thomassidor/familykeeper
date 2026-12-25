@@ -4,6 +4,13 @@
 import { N_ } from './i18n.js';
 
 export const SITE_NEWS = [
+  { version: '0.30.0', date: '2026-12-25', items: [
+    { text: N_('A calmer page for each person: who they were in a few lines, then family, story, photos and life events.') },
+    { text: N_('Jobs and homes are among the life events, and each event is there once, also when a source has another date.') },
+    { text: N_('Press Sure match, Strong match or Unsure to read what it means.') },
+    { text: N_('What waits for your answer about somebody is at the top of their page.'), can: 'review' },
+    { text: N_('A form with something written in it asks before it closes.') },
+  ] },
   { version: '0.29.0', date: '2026-12-25', items: [
     { text: N_('See what the family took part in, and what hit them: the war, the resistance, emigration.'), href: '#/events' },
     { text: N_('Contributors can add a role in a world event on somebody’s page, under More.') },

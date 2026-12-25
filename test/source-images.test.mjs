@@ -139,6 +139,9 @@ test('a finding opened on a page: everyone sees the source, a reviewer answers, 
   const cousin = await as('kept'), [, other] = await cousin(one);
   assert.deepEqual([other.proposals, other.judge, other.picture.state], [[], false, 'copy'], 'can look, and has nothing to answer');
   assert.equal((await cousin(two, { right: false }))[0], 403);
+  // what waits about one person, for the line at the top of their page
+  assert.deepEqual([(await boss('/api/review/person/I9'))[1], (await boss('/api/review/person/I1'))[1].findings], [{ findings: ['zz-f1'], others: 0 }, []]);
+  assert.deepEqual([(await cousin('/api/review/person/I9'))[1], (await aunt('/api/review/person/I9'))[0]], [{ findings: [], others: 0 }, 403]);
   const [, seen] = await boss(one);
   assert.deepEqual([seen.proposals.map((p) => p.id), seen.judge, Object.keys(seen.queue.views)], [[fix], false, [String(fix)]]);
   assert.equal((await boss(one, { right: true }))[0], 409, 'the correction that waits is answered instead');

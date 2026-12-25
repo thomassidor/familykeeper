@@ -1,6 +1,6 @@
 // Adding people and changing their details (contributors and admins): the dialogs opened from a
 // person's page. The server checks and stores every change (server/people.mjs) and logs who made it.
-import { html, debounce, tidy, dayAndTime, t, th, tn, plural } from '../util.js';
+import { html, debounce, tidy, dayAndTime, dateText, whoDid, t, th, tn, plural } from '../util.js';
 import { N_, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
 import { api, isLive, isAdmin, whoAmI, canEdit, mayRemoveFile } from '../api.js';
@@ -48,7 +48,22 @@ function linkLabel(l) {
   return kids ? `${base} (${plural(kids, 'child', 'children')})` : base;
 }
 
-/** A modal dialog; resolves when it closes. `build(dialog, close)` fills and wires it. */
+/** What has been typed and chosen in a form, to see whether it changed. */
+const typed = (form) => JSON.stringify([...form.elements].filter((x) => x.matches('input, textarea, select') && x.type !== 'search').map((x) => [x.name, x.type === 'checkbox' || x.type === 'radio' ? x.checked : x.value]));
+
+/** A line at the foot of the window that something was done; it goes by itself. */
+export function say(text) {
+  let el = document.querySelector('.said');
+  if (!el) { el = document.createElement('div'); el.className = 'said'; el.setAttribute('role', 'status'); document.body.append(el); }
+  clearTimeout(say.timer);
+  el.textContent = text;
+  say.timer = setTimeout(() => el.remove(), 5000);
+}
+
+/**
+ * A modal dialog. `build(dialog, close)` fills and wires it. Closed by its ×, its Cancel (.pe-cancel) or Escape, it asks
+ * first when something was typed in its form; close() does not ask.
+ */
 export function modal(title, body, opener, build) {
   const dlg = document.createElement('dialog');
   dlg.className = 'pe-dialog';
@@ -57,10 +72,17 @@ export function modal(title, body, opener, build) {
     <button type="button" class="btn btn-icon btn-quiet pe-close" aria-label="${t('Close')}">×</button></div>${body}`);
   document.body.append(dlg);
   const close = () => dlg.close();
-  dlg.querySelector('.pe-close').addEventListener('click', close);
+  let form = null, before = '', hadCancel = false;   // a form whose Cancel is gone has been sent
+  const leave = () => { if (!form?.isConnected || (hadCancel && !form.querySelector('.pe-cancel')) || typed(form) === before || confirm(t('Close without saving? What you wrote is lost.'))) close(); };
+  dlg.addEventListener('click', (e) => { if (e.target.closest('.pe-close, .pe-cancel')) leave(); });
+  // Escape is caught as a key too: a browser lets a page refuse the closing itself only once
+  dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); leave(); } });
+  dlg.addEventListener('cancel', (e) => { if (e.target === dlg) { e.preventDefault(); leave(); } });
   dlg.addEventListener('close', () => { dlg.remove(); opener?.focus?.(); });
   dlg.showModal();
   build(dlg, close);
+  form = dlg.querySelector('form.pe-form, form.role-form');
+  if (form) { before = typed(form); hadCancel = Boolean(form.querySelector('.pe-cancel')); }
   return dlg;
 }
 
@@ -106,7 +128,7 @@ const errorHtml = (e) => html`<p class="dt-bad">${e.message}</p>${e.data?.errors
 
 /** After a change: load the tree again when the site shows the database, else say when it will show. */
 async function done(dlg, close, hash, msg) {
-  if (isLive()) { close(); await reloadTree(hash); return; }
+  if (isLive()) { close(); await reloadTree(hash); say(msg); return; }
   dlg.querySelector('.pe-out').innerHTML = String(html`<p>${th('{message} It shows on the site after the next {command}.', { message: msg, command: html`<code>familykeeper build</code>` })}</p>`);
   dlg.querySelector('.pe-actions').innerHTML = String(html`<button type="button" class="btn btn-primary pe-ok">${t('Close')}</button>`);
   dlg.querySelector('.pe-ok').addEventListener('click', close);
@@ -200,7 +222,8 @@ function bindLists(form, info) {
 
 // ---------- edit ----------
 
-export async function openEditPerson(p, opener) {
+/** addEvent: only one new life event to fill in, for the "Add" of the card with the life events. */
+export async function openEditPerson(p, opener, { addEvent = false } = {}) {
   const info = await api(`/api/people/${encodeURIComponent(p.id)}`);
   const f = info.fields;
   // places stored in capitals (as some imports have them) are shown as the page shows them; left
@@ -208,7 +231,7 @@ export async function openEditPerson(p, opener) {
   const shown = { ...f };
   for (const k of ['birthPlace', 'deathPlace']) if (typeof f[k] === 'string' && /\p{Lu}{2}/u.test(f[k]) && f[k] === f[k].toUpperCase()) shown[k] = tidy(f[k]);
   for (const e of info.events || []) if (/\p{Lu}{2}/u.test(e.place) && e.place === e.place.toUpperCase()) { e.shownPlace = tidy(e.place); }
-  modal(t('Edit {name}', { name: D.displayName(p) }), html`<form class="pe-form" novalidate>
+  modal(addEvent ? t('Add a life event') : t('Edit {name}', { name: D.displayName(p) }), html`<form class="pe-form${addEvent ? ' pe-one' : ''}" novalidate>
       ${fieldsHtml(shown, { events: true })}
       ${info.parentFamilies?.length ? html`<fieldset class="pe-block pe-parents"><legend>${t('Parents')}</legend>
         ${info.parentFamilies.map((pf) => html`<label class="pe-field pe-parentkind"><span>${andList(pf.parents) || t('Parents not named')}</span>
@@ -238,13 +261,12 @@ export async function openEditPerson(p, opener) {
         <span class="pe-spacer"></span>
         ${info.canDelete ? html`<button type="button" class="btn btn-quiet dt-bad pe-delete">${t('Remove person')}</button>` : ''}
       </div>
-      ${info.edited ? html`<p class="muted small">${t('Last changed on the site by {name}, {when}.', { name: info.edited.by || t('someone'), when: dayAndTime(info.edited.at) })}</p>` : ''}
+      ${info.edited ? html`<p class="muted small">${t('Last changed on the site by {name}, {when}.', { name: whoDid(info.edited.by) || t('someone'), when: dayAndTime(info.edited.at) })}</p>` : ''}
     </form>`, opener, (dlg, close) => {
     const form = dlg.querySelector('form');
     const out = dlg.querySelector('.pe-out');
-    dlg.querySelector('.pe-cancel').addEventListener('click', close);
-    form.querySelector('[name=given]').focus();
     bindLists(form, info);
+    if (addEvent) form.querySelector('.pe-ev-add').click(); else form.querySelector('[name=given]').focus();
     // what the form showed, to send only what was changed
     const readKinds = () => Object.fromEntries([...form.querySelectorAll('[name=parentkind]')].map((x) => [x.dataset.family, x.value]));
     const start = { events: JSON.stringify(readEvents(form, info)), sources: JSON.stringify(readSources(form)), families: readFamilies(form), kinds: JSON.stringify(readKinds()) };
@@ -298,7 +320,6 @@ export function openAddFirstPerson(opener) {
     </form>`, opener, (dlg, close) => {
     const form = dlg.querySelector('form');
     const out = dlg.querySelector('.pe-out');
-    dlg.querySelector('.pe-cancel').addEventListener('click', close);
     form.querySelector('#pn-given')?.focus();
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -313,8 +334,9 @@ export function openAddFirstPerson(opener) {
   });
 }
 
-/** from: someone a research finding names: { finding (its id), rel, fields }, to fill in the form with. */
-export function openAddRelative(p, opener, from = null) {
+/** rel: which relative (RELATIONS); with finding (its id) and fields, somebody a research finding names, to fill in the form with. */
+export function openAddRelative(p, opener, { rel: wanted = null, finding = null, fields = null } = {}) {
+  const from = finding ? { finding, rel: wanted, fields } : null;
   const spouseFams = D.spouseFamilies(p);
   const parentFams = (p.childOf || []).map((id) => D.family(id)).filter(Boolean);
   const famLabel = (fam) => { const sp = D.spouseIn(fam, p); return sp ? t('with {name}', { name: D.displayName(sp) }) : t('with no other parent recorded'); };
@@ -325,7 +347,7 @@ export function openAddRelative(p, opener, from = null) {
   // a father or mother already in the tree is not offered again; the first open relation is picked
   const { father, mother } = D.parents(p);
   const taken = { father: father && D.displayName(father), mother: mother && D.displayName(mother), parent: father && mother ? 'both' : null };
-  const first = RELATIONS.find(([v]) => !taken[v] && (!from || v === from.rel))?.[0] || RELATIONS.find(([v]) => !taken[v])?.[0];
+  const first = RELATIONS.find(([v]) => !taken[v] && (!wanted || v === wanted))?.[0] || RELATIONS.find(([v]) => !taken[v])?.[0];
   modal(t('Add a relative of {name}', { name }), html`<form class="pe-form" novalidate>
       ${from ? html`<p class="muted">${t('Filled in from the record. Check it, and add what is missing.')}</p>${from.rel !== first ? html`<p class="dt-bad">${t('{name} has a parent like this in the tree already. Look at them first: it may be the same person.', { name })}</p>` : ''}` : ''}
       <div class="pe-grid">
@@ -357,7 +379,6 @@ export function openAddRelative(p, opener, from = null) {
     const newBox = form.querySelector('.pe-new'), oldBox = form.querySelector('.pe-existing');
     const find = form.querySelector('#pe-find'), found = form.querySelector('#pe-found'), picked = form.querySelector('.pe-picked');
     let existing = null;
-    dlg.querySelector('.pe-cancel').addEventListener('click', close);
     if (from) form.querySelector('#pn-surname').dataset.touched = '1';   // the record's surname, not the family's
 
     const relation = () => RELATIONS.find((r) => r[0] === rel.value);
@@ -448,7 +469,7 @@ export function openAddRelative(p, opener, from = null) {
 const FIELD = { given: N_('given names'), surname: N_('surname'), marriedSurname: N_('married surname'), nickname: N_('nickname'), sex: N_('sex'), birthDate: N_('birth date'),
   birthPlace: N_('birth place'), deathDate: N_('death date'), deathPlace: N_('death place'), deceased: N_('has died'), occupation: N_('occupation'), about: N_('about'), story: N_('life story'),
   marriage: N_('marriage'), engagement: N_('engagement'), divorce: N_('divorce') };
-const show = (v) => (v === true ? t('yes') : v === false ? t('no') : v === '' || v == null ? t('(empty)') : String(v).length > 80 ? `${String(v).slice(0, 80)}…` : String(v));
+const show = (v, k = '') => (k.endsWith('Date') && v ? dateText(v) : v === true ? t('yes') : v === false ? t('no') : v === '' || v == null ? t('(empty)') : String(v).length > 80 ? `${String(v).slice(0, 80)}…` : String(v));
 
 /**
  * One audit row about a person, as a short line (also used by Admin → Change log). forId: the person whose
@@ -459,7 +480,7 @@ export function personChange(r, forId = null) {
   const changes = Array.isArray(d.changes)
     // life events and sources: a list of { from, to } lines (added, removed or changed)
     ? d.changes.map((c) => html`<li>${c.parents ? html`${t('child of {name}', { name: c.parents })}: ` : ''}${c.from && c.to ? html`${c.from} → <strong>${c.to}</strong>` : c.to ? th('added {what}', { what: html`<strong>${c.to}</strong>` }) : t('removed {what}', { what: c.from })}</li>`)
-    : Object.entries(d.changes || d.fields || {}).map(([k, c]) => html`<li>${FIELD[k] ? t(FIELD[k]) : k}: ${r.action === 'person.add' ? show(c.to) : html`${show(c.from)} → <strong>${show(c.to)}</strong>`}</li>`);
+    : Object.entries(d.changes || d.fields || {}).map(([k, c]) => html`<li>${FIELD[k] ? t(FIELD[k]) : k}: ${r.action === 'person.add' ? show(c.to, k) : html`${show(c.from, k)} → <strong>${show(c.to, k)}</strong>`}</li>`);
   const relative = forId && r.entity === 'person' && r.entity_id !== forId;
   const title = d.title || t('a file');
   const media = (s) => (d.names?.length > 1 ? `${s} ${t('(with {n} more)', { n: d.names.length - 1 })}` : s);
@@ -512,7 +533,7 @@ export async function openHistory(p, opener) {
   const { history } = await api(`/api/people/${encodeURIComponent(p.id)}/history`);
   modal(t('Changes to {name}', { name: D.displayName(p) }), html`${history.length ? html`<ol class="pe-history">${history.map((r) => {
     const c = personChange(r, p.id);
-    return html`<li><div><strong>${r.actorName}</strong> ${c.what} <span class="muted small">${dayAndTime(r.at)}</span>${undoHtml(r)}</div>${c.changes}${c.why}</li>`;
+    return html`<li><div><strong>${whoDid(r.actorName)}</strong> ${c.what} <span class="muted small">${dayAndTime(r.at)}</span>${undoHtml(r)}</div>${c.changes}${c.why}</li>`;
   })}</ol>` : html`<p class="muted">${t('No changes made on the site yet.')}</p>`}
     ${isAdmin() ? html`<p class="small"><a href="#/admin/log?person=${encodeURIComponent(p.id)}">${t('Open in the change log')}</a></p>` : ''}`, opener, (dlg, close) => {
     bindUndo(dlg, async () => {
@@ -579,7 +600,6 @@ export function openAddMedia(p, opener, { album = null } = {}) {
     </form>`, opener, (dlg, close) => {
     const form = dlg.querySelector('form'), out = dlg.querySelector('.pe-out'), listEl = form.querySelector('.pm-files');
     const picker = peoplePicker(form.querySelector('.pm-people'), p ? [p.id] : [], p ? t('Who is in them (or whose they are)') : t('Who is in them (optional)'));
-    dlg.querySelector('.pe-cancel').addEventListener('click', close);
     const input = form.querySelector('[name=files]');
     input.addEventListener('change', () => {
       listEl.innerHTML = String(html`${[...input.files].map((f, i) => html`<li class="pm-file" data-i="${i}">
@@ -639,7 +659,6 @@ export function openManageMedia(p, opener, { m: one = null } = {}) {
         </form></li>`)}</ol>` : html`<p class="muted">${t('There are no files here.')}</p>`}
       <div class="pe-actions"><button type="button" class="btn btn-primary pe-cancel">${t('Close')}</button></div></div>`, opener, (dlg, close) => {
     let changed = false;
-    dlg.querySelector('.pe-cancel').addEventListener('click', close);
     dlg.addEventListener('close', () => { if (changed) reloadTree(after); });
     dlg.querySelectorAll('.pm-item').forEach((li) => {
       const m = items[+li.dataset.i];
@@ -676,7 +695,6 @@ export function openAlbum(album, opener, { add = [] } = {}) {
       <div class="pe-actions"><button type="submit" class="btn btn-primary">${album ? t('Save') : t('Make the album')}</button><button type="button" class="btn pe-cancel">${t('Cancel')}</button>
         ${album ? html`<button type="button" class="btn btn-quiet pe-remove">${t('Remove the album')}</button>` : ''}</div></form>`, opener, (dlg, close) => {
     const form = dlg.querySelector('form'), out = dlg.querySelector('.pe-out');
-    dlg.querySelector('.pe-cancel').addEventListener('click', close);
     const send = async (fn, hash) => {
       busy(form, true); out.innerHTML = '';
       try { const r = await fn(); close(); await reloadTree(typeof hash === 'function' ? hash(r) : hash); }

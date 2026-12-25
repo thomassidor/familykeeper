@@ -51,7 +51,22 @@ test('a change to details is put back; a later change to the same field blocks i
   changeTree(db, 'user:1', (ed) => updatePerson(ed, 'I1', { nickname: 'Pops' }));
   const third = lastId(db, 'person.update');
   changeTree(db, 'user:2', (ed) => updatePerson(ed, 'I1', { nickname: 'Papa' }));
-  assert.throws(() => revert(db, third, ADMIN), /changed again after this change/);
+  assert.throws(() => revert(db, third, ADMIN), /^Error: The nickname of .* was changed again after this change/);
+});
+
+test('a date typed in words can be undone, also one logged as it was typed', () => {
+  const { db } = stored('rv-words');
+  const day = () => tree(db).people.I1.birth.date.iso, before = day();
+  changeTree(db, 'user:1', (ed) => updatePerson(ed, 'I1', { birthDate: '23. februar 1843' }));
+  const id = lastId(db, 'person.update');
+  assert.equal(day(), '1843-02-23');
+  // as versions before 0.30.0 logged it
+  const row = db.raw.prepare('SELECT detail FROM audit_log WHERE id = ?').get(id), d = JSON.parse(row.detail);
+  assert.equal(d.changes.birthDate.to, '1843-02-23');
+  d.changes.birthDate.to = '23. februar 1843';
+  db.raw.prepare('UPDATE audit_log SET detail = ? WHERE id = ?').run(JSON.stringify(d), id);
+  revert(db, id, ADMIN);
+  assert.equal(day(), before);
 });
 
 test('adding someone is undone by removing them, unless they were changed since', () => {

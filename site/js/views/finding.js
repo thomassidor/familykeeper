@@ -1,7 +1,7 @@
 // One finding, opened from a person's page: its source large enough to read (the scan, a copy of the lines that were
 // read, or why there is neither), what it says, and for those who may review what waits for an answer about it, with
 // the cards and the answers of To review (admin-research-queue.js). Everyone else can look.
-import { html, t, tn, formatDate, placeName, cap, humanize } from '../util.js';
+import { html, t, th, tn, formatDate, placeName, cap, humanize, asWritten } from '../util.js';
 import { N_, language, loadAdminTexts } from '../i18n.js';
 import * as D from '../data.js';
 import { api, isLive } from '../api.js';
@@ -10,12 +10,11 @@ import { confidenceBadge, findingDate, imageCaption, linkIds, sourcesList, relat
 import { queueParts, bindQueue, answering } from './admin-research-queue.js';
 import { refreshInbox } from '../header.js';
 import { refreshOverlay } from '../app.js';
+import { stillDiffers } from '../life-rows.js';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
-const find = (id) => {
-  for (const p of Object.values(D.treeDoc()?.people || {})) { const f = arr(p.research?.findings).find((x) => x.id === id); if (f) return f; }
-  return null;
-};
+const ownerOf = (id) => Object.values(D.treeDoc()?.people || {}).find((p) => arr(p.research?.findings).some((x) => x.id === id)) || null;
+const find = (id) => arr(ownerOf(id)?.research?.findings).find((x) => x.id === id) || null;
 const dayOf = (iso) => formatDate(findingDate({ iso: String(iso || '').slice(0, 10) })) || '';
 
 /** Why a finding has no picture (core/research/source-images.mjs STATES), for the reader. */
@@ -59,8 +58,10 @@ const textHtml = (f) => html`
   ${f.quote ? html`<blockquote class="finding-quote" lang="und">${f.quote}</blockquote>` : ''}
   ${f.description ? html`<p>${linkIds(f.description)}</p>` : ''}
   ${f.relative ? relativeLine(f.relative) : ''}
-  ${f.conflictsWith && !f.conflictResolved ? html`<p class="finding-conflict"><strong>${t('Differs from the tree:')}</strong> ${linkIds(f.conflictsWith)}</p>` : ''}
-  <h3 class="fi-h">${tn(arr(f.sources).length, 'Source', 'Sources')}</h3>${sourcesList(f.sources)}`;
+  ${f.conflictResolved ? html`<p class="finding-conflict resolved"><strong>${t('Corrected in the tree:')}</strong> ${f.conflictResolved}. <span class="muted">${th('Before: {text}', { text: linkIds(f.conflictsWith) })}</span></p>`
+    : stillDiffers(ownerOf(f.id), f) ? html`<p class="finding-conflict"><strong>${t('Differs from the tree:')}</strong> ${linkIds(f.conflictsWith)}</p>` : ''}
+  <h3 class="fi-h">${tn(arr(f.sources).length, 'Source', 'Sources')}</h3>${sourcesList(f.sources)}
+  ${asWritten([f.written?.title, f.written?.description, f.written?.conflictsWith])}`;
 
 /** What waits for an answer; or, when nothing does, whether the finding is right. */
 function answerHtml(f, more) {

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.30.0 (2026-12-25)
+
+- **A calmer page for each person.** It opens with a small photo beside the name, who they were in a few lines, and one row of buttons. Then come family, story, photos, life events, memories and research, in that order on a phone and for the keyboard too. *Add photos* is on the card with the photos, and cards are as wide as each other on phones and tablets.
+- **Each life event once.** Jobs and homes are in the same list as the other events, with their sources. A birth or a death that a source dates otherwise is no longer there twice: the event says *A source says …*, which opens the finding. A finding stops saying that it differs from the tree when the tree has its date.
+- **What waits for your answer about somebody is at the top of their page**, for whoever reviews the research, and opens there.
+- **The research is a line for each finding**, over the whole width of the page; a press opens it where you are. A relative it names who is not in the tree has *Add to the tree* beside it.
+- **Easier to add and change.** *Add* on the life events opens a form with one event. A father or mother who is not known has a button under *Family*. A form with something written in it asks before it closes, says *Saved.*, and leaves you where you were on the page.
+- **The labels for how certain a finding is are the same everywhere** (*Sure match*, *Strong match*, *Unsure*), easier to read, and say what they mean when pressed.
+- Fixed: a change of a date typed in words, such as *23 February 1842*, could not be undone. Messages about undoing are wholly in Danish on a Danish page, dates in a person's history are written out, and what an agent changed is called Claude's.
+
 ## 0.29.0 (2026-12-25)
 
 - **World events**: a page under Places & time with what people in the family did in the great events of their time, or what these did to them: a soldier, somebody in the resistance, a refugee, an emigrant. Each role says whether a record or the family tells it, and stands on the person's page too. Who only lived then is in a folded list of its own.

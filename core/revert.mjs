@@ -99,6 +99,13 @@ export function revert(db, id, { actor = 'cli', role = 'admin', rights = [], dry
   return { id: row.id, kind: PHOTO.has(row.action) ? 'photo' : MEMORY.has(row.action) ? 'memory' : 'place', lines, dryRun };
 }
 
+/** What was changed again, field by field: whole words, which the site has in Danish too (da-errors.js). */
+const FIELD_OF = {
+  given: 'The given names of ', surname: 'The surname of ', marriedSurname: 'The married surname of ', nickname: 'The nickname of ', sex: 'The sex of ',
+  birthDate: 'The birth date of ', birthPlace: 'The birth place of ', deathDate: 'The death date of ', deathPlace: 'The death place of ',
+  deceased: 'The death of ', occupation: 'The occupation of ', about: 'The text about ', story: 'The life story of ',
+};
+const FAMILY = { marriage: 'The marriage', engagement: 'The engagement', divorce: 'The divorce' };
 const changedSince = (what) => bad(`${what} was changed again after this change. Undo the later change first.`, 409);
 
 // ---------- the tree ----------
@@ -113,7 +120,7 @@ function treeRevert(db, ed, row, d, opts, lines) {
       const back = {};
       for (const [k, c] of Object.entries(d.changes || {})) {
         if (!(k in FIELD_LABEL)) continue;
-        if (Object.keys(diffFields(cur, { [k]: c.to }).changes).length) throw changedSince(`The ${FIELD_LABEL[k]} of ${nameOf(p)}`);
+        if (Object.keys(diffFields(cur, { [k]: c.to }).changes).length) throw changedSince(`${FIELD_OF[k]}${nameOf(p)}`);
         back[k] = c.from ?? '';
       }
       const r = updatePerson(ed, pid, back, { livingCutoff: livingCutoff(db), ...opts });
@@ -236,11 +243,11 @@ function treeRevert(db, ed, row, d, opts, lines) {
       const now = (f.events || []).find((x) => x?.type === type) || null;
       const shown = (e) => (e ? [e.date?.raw, e.placeLabel || e.place].filter(Boolean).join(', ') : '');
       if (d.events) {
-        if (JSON.stringify(now) !== JSON.stringify(d.events.after)) throw changedSince(`The ${type}`);
+        if (JSON.stringify(now) !== JSON.stringify(d.events.after)) throw changedSince(FAMILY[type] || `The ${type}`);
         setFamilyEvent(ed, f.id, type, {}, { ...opts, event: d.events.before });
       } else {
         const c = d.changes?.[type] || {};
-        if (shown(now) !== (c.to || '')) throw changedSince(`The ${type}`);
+        if (shown(now) !== (c.to || '')) throw changedSince(FAMILY[type] || `The ${type}`);
         setFamilyEvent(ed, f.id, type, splitEvent(c.from || ''), opts);
       }
       lines.push(`the ${type} of ${(d.names || []).join(' and ') || f.id} is back as it was`);

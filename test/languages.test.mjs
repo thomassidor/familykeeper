@@ -36,6 +36,7 @@ test('the server\'s messages in Danish, with what is filled in', async (t) => {
   assert.equal(await sayError('Sign in first.'), 'Log ind først.');
   assert.equal(await sayError('There is no person I7 in the tree.'), 'Personen I7 findes ikke i træet.');
   assert.equal(await sayError('The marriage date: "1901-13": there is no month 13'), 'Vielsesdatoen: "1901-13": Der er ingen måned 13');
+  assert.equal(await sayError('The birth date of Ann Example was changed again after this change. Undo the later change first.'), 'Fødselsdatoen for Ann Example er blevet ændret igen siden. Fortryd først den senere ændring.');
   assert.equal(await sayError('Something else.'), 'Something else.');
   assert.deepEqual(['Bristol, England, United Kingdom', 'Odense, Denmark', 'Danmark', 'Hillside'].map(placeWords), ['Bristol, England, Storbritannien', 'Odense, Danmark', 'Danmark', 'Hillside']);
 });

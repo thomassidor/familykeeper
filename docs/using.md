@@ -29,17 +29,20 @@ The menu has four rooms, and a fifth for admins. On a phone they are the bar at 
 occupation (*born in Bristol*, *worked as carpenter*), and the site's own pages.
 The search page also finds words in photo captions, stories, memories and comments, and what the research found.
 
-**A finding opens** from somebody's page (*Open the finding*): its source large, as a scan or as the lines that were read, or why there is
-no picture of it. Whoever may review also sees what it would change in the tree, and answers it there.
+**A finding opens** where you are, from its line under *Research* or from a life event it shows: its source large, as a scan or as the lines
+that were read, or why there is no picture of it. Whoever may review also sees what it would change in the tree, and answers it there.
+**Sure match**, **Strong match** and **Unsure** say how certain it is: press the label to read what it means.
 
 **Changes to the site**, in the menu under your initials, on *What's new* and at the bottom of the start page, says in short what each version added.
 
 **In the tree**, ancestors are above, descendants below, brothers and sisters to the left and partners to the right. Drag,
 pinch or scroll to move and zoom; the keyboard works too. In the full tree, point at someone to light up all their ancestors.
 
-**A person's page** opens with who they were: the written story, or a few sentences made from the tree when nobody has written one.
-Then photos, family, life events and memories. What the research found is folded at the end, with its sources. Printing, the family book, the
-poster and adding a relative are under **More**.
+**A person's page** opens with who they were, in a few lines from the tree, and how you are related. Then their family, story, photos, life
+events and memories, and at the end what the research found, a line for each finding. The life events have the jobs and homes too, and each
+event once: when a source has another date than the tree, the event says so (*A source says 23 February 1842*). For whoever reviews the
+research, a line at the top says what waits for an answer about this person. Printing, the family book, the poster and adding a relative
+are under **More**.
 
 **English or Danish**: `site.locale` sets the site's language (`da` for Danish). Anyone can switch for themselves (it is kept on their account, and their e-mails follow it) at the foot of
 any page. The sign-in page, the weekly e-mail and the calendar come in Danish too.
@@ -99,10 +102,15 @@ once removed*, with the line between you. **How are they related?** finds the re
 
 Contributors and admins have these buttons on every person's page:
 
-- **Edit details**: names, birth and death; the life events (baptism, confirmation, schooling, work, homes,
+- **Edit**: names, birth and death; the life events (baptism, confirmation, schooling, work, homes,
   emigration, military service, burial and more), each with a date, a place, a description, a note and its sources; marriages,
   engagements and divorces; and the person's own sources.
-- **Add relative**: a parent, partner, child, brother or sister, someone new or someone already in the tree.
+- **Add**, on the card with the life events: one new event, without the rest of the form.
+- **Add relative**, under **More**: a parent, partner, child, brother or sister, someone new or someone already in the tree. A father or mother
+  nobody has added has a button of their own under **Family**, and so has a relative a finding names, under **Research**.
+- **Add photos**, on the card with the photos.
+
+Closing a form with something written in it asks first.
 
 Dates can be as rough as what you know: `1871-03-02`, `2 March 1871`, `1871` or `about 1870`.
 

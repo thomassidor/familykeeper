@@ -154,7 +154,7 @@ export function collectEvents() {
       if (!ev.date?.year) continue;
       const same = byKey.get(`${p.id}|${ev.type}|${ev.date.year}`);
       if (same) { if (!same.research) same.research = ev.research; if (!same.date.month && ev.date.month) { same.date = ev.date; same.yf = yearFloat(ev.date); } continue; }
-      push({ ...ev, placeLabel: ev.placeLabel }, [p.id], { research: ev.research, value: '', title: ev.value || '' });
+      push(ev, [p.id], { research: ev.research, title: ev.title || '' });
     }
   }
   for (const e of out) {
