@@ -16,10 +16,26 @@ export const ONLY = {
 };
 const WEB = /https?:\/\/|\bwww\.|\b[a-z0-9-]+\.(?:com|org|net|info|gov|edu|eu|uk|us|dk|se|no|fi|is|de|pl|nl|fr|ie|ca|au|example)\b/i;
 
+/** A question about a picture: nobody can answer it without seeing the picture. */
+export const asksOfPicture = (q) => /\b(?:photo(?:graph)?|picture|drawing|portrait)s?\b/i.test(String(q || ''));
+export const SHOWS_SCHEMA = { type: 'array', items: { type: 'string' }, description: 'The ids of the findings of this task whose pictures they have to see to answer (who is in a photograph, whose handwriting it is): record the finding with its images first. The pictures are shown with the question. Empty when you ask about a picture you have not found.' };
+
 export const ONLY_SCHEMA = { type: 'string', enum: Object.keys(ONLY), description: `Why nobody but the owner can answer. ${Object.entries(ONLY).map(([k, v]) => `${k}: ${v}`).join('; ')}. When none fits, it is research, not a question: do it, or leave it as an open question.` };
 export const STEPS_SCHEMA = { type: 'array', items: { type: 'string' }, description: 'What they do, one action in each step, in order, in plain words, ending with what to write or photograph. Needed for has and pays. Explain every foreign word, and what they will see. Leave out for knows and decides unless it helps.' };
 
 const text = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+
+/** The findings whose pictures are shown with a question: of this task, with a picture. null: not said. */
+export function checkShows(db, taskId, { question, only, shows = null }) {
+  const own = db.raw.prepare("SELECT json_extract(payload, '$.finding') f FROM research_staging WHERE task_id = ? AND kind = 'finding'").all(taskId).map((r) => JSON.parse(r.f)).filter((f) => f?.images?.length);
+  if (shows == null) {
+    if (only === 'knows' && own.length && asksOfPicture(question)) throw new ToolError(`They do not see the picture you ask about. Say in shows which findings have it (with images here: ${own.map((f) => `${f.id}, "${f.title}"`).join('; ')}), or shows: [] when it is none of these.`);
+    return null;
+  }
+  const ids = [...new Set(shows.map(String))], wrong = ids.filter((id) => !own.some((f) => f.id === id));
+  if (wrong.length) throw new ToolError(`No finding with an image in this task: ${wrong.join(', ')}. Record the finding first, with its images.`);
+  return ids;
+}
 
 /** The question as it is kept, or a ToolError that says what to do instead. browser: the researchers have one. */
 export function checkQuestion({ question, why = null, only, steps = [] }, { browser = false } = {}) {

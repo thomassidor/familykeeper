@@ -6,6 +6,10 @@
 - **A round can be started without a browser** (`start_round` with `browser: "none"`), for when the computer with your Chrome is off: it then takes only what needs none.
 - **After this update, run `familykeeper research agents` again** in the folder where your rounds run: there is one more agent. Rounds on the computer with the database wait for it; others go on, and need it only for the research browser.
 
+## 0.31.4 (2026-12-25)
+
+- **A question about a picture shows the picture.** The researchers could ask who is in a photograph they had found, but whoever got the question could not see it. The pictures now stand above the answer, and tapping one enlarges it. Questions asked earlier show them too, when their research found a photograph.
+
 ## 0.31.3 (2026-12-25)
 
 - **Corrections can say "before 1901" or "after 1899".** The researchers' instructions named only exact and rough dates, so a death known only from a widower's new marriage was never suggested.
