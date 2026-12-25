@@ -153,11 +153,12 @@ export function queueParts(data, { review = false, only = null } = {}) {
       ...(c.notParents ? [[t('Parents'), and(c.notParents.now), and(c.notParents.left) || t('no parents')]] : []),
     ];
   };
+  const pictures = (f) => arr(f?.images).slice(0, 4).map((im) => html`<button type="button" class="finding-image" data-full="${D.mediaUrl(im)}" data-title="${im.caption || f.title || ''}" data-caption="${String(imageCaption(im, f))}"><img src="${D.thumbUrl(im, 'lg')}" alt="${im.caption || f.title || ''}" loading="lazy" decoding="async"><span>${t('Tap to enlarge')}</span></button>`);
   /** The record: its picture, its words, and where it is. */
   const evidence = (f, { urls = [] } = {}) => {
     const links = arr(f?.sources).length ? sourcesList(f.sources) : urls.length ? html`<ul class="finding-sources">${urls.map((u) => html`<li>${rich(u)}</li>`)}</ul>` : '';
     return html`<div class="q-evidence">
-      ${arr(f?.images).slice(0, 4).map((im) => html`<button type="button" class="finding-image" data-full="${D.mediaUrl(im)}" data-title="${im.caption || f.title || ''}" data-caption="${String(imageCaption(im, f))}"><img src="${D.thumbUrl(im, 'lg')}" alt="${im.caption || f.title || ''}" loading="lazy" decoding="async"><span>${t('Tap to enlarge')}</span></button>`)}
+      ${pictures(f)}
       ${f?.quote ? html`<blockquote class="finding-quote" lang="und">${f.quote}</blockquote>` : ''}
       ${links}</div>`;
   };
@@ -298,7 +299,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
           button('reject', p.id, t('No, it is wrong'), x.person ? t('The finding is marked as wrong on {name}’s page. The tree does not change.', { name }) : t('The finding is marked as wrong. The tree does not change.')))}` };
   };
 
-  const question = (p) => {
+  const question = (p, v) => {
     const x = p.payload || {}, q = plainNames(x.question || p.title), l = leadById[x.lead];
     const short = brief(q, 130);
     // asked before the research had to say why it asks: one that points to a website is the researchers' work
@@ -310,7 +311,8 @@ export function queueParts(data, { review = false, only = null } = {}) {
         ${arr(x.steps).length ? html`<p class="q-line"><strong>${t('What to do:')}</strong></p><ol class="q-steps">${x.steps.map((s) => html`<li>${rich(s)}</li>`)}</ol>` : ''}${l ? who(l.people) : ''}`;
     const reply = html`${textBox(p.id, t('Your answer'))}
         <label class="q-text">${t('Photos, if you have any')}<input type="file" class="q-files" accept=".jpg,.jpeg,.png,.gif,.webp" multiple><small class="muted">${t('A letter, a certificate, the back of a picture: photograph it with your phone. It is used for the research, and not put on the tree.')}</small></label>`;
-    const whole = short === q ? '' : html`<p>${rich(x.question)}</p>`;
+    const seen = arr(v.shows).flatMap((f) => pictures(f));
+    const whole = html`${short === q ? '' : html`<p>${rich(x.question)}</p>`}${seen.length ? html`<p class="q-line"><strong>${tn(seen.length, 'Look at the picture first:', 'Look at the pictures first:')}</strong></p><div class="q-evidence">${seen}</div>` : ''}`;
     return { ask: short, opened: short === q ? null : t('Can you help with this?'), sub: l ? t('About: {what}', { what: l.title }) : '',
       body: web ? html`${whole}<p><strong>${t('You don’t have to do this yourself.')}</strong> ${t('Finding and reading old records is the researchers’ work. Press the first button, and you are done.')}</p>
         ${answers(give, cannot)}

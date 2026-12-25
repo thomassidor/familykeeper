@@ -9,6 +9,10 @@ import { storeTree } from '../core/tree-store.mjs';
 import * as S from '../core/research/store.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import { callTool } from '../core/research/tools.mjs';
+import { queueViews } from '../core/research/queue.mjs';
+import { applyChanges } from '../core/imports.mjs';
+import { dbVfs } from '../core/vfs.mjs';
+import { treeJson } from '../core/materialize.mjs';
 import { tmpdir, startServer, signIn } from './helpers.mjs';
 
 function base(name) {
@@ -77,4 +81,32 @@ test('an answer can have photos, which the next researcher sees; an older questi
   assert.equal(r.image?.mimeType, 'image/jpeg', r.text);
   assert.match((await callTool(after, 'get_answer', { question_id: has, photo: 2 })).text, /no photo 2/);
   after.close();
+});
+
+test('a question about a picture shows it', async () => {
+  const { db } = base('questions-picture');
+  const { id, group_id } = db.raw.prepare('SELECT id, group_id FROM research_tasks WHERE id = ?').get((await O.startRound(db, { max: 1 })).tasks[0].id);
+  const ask = (x) => callTool(db, 'ask_owner', { task_id: id, only: 'knows', question: 'Do you recognise anyone in the photograph?', ...x });
+  const f = (n, title, images) => ({ id: `${group_id}-f${n}`, title, kind: 'image', confidence: 'possible', images, sources: [{ title: 'The mill paper' }] });
+  const list = [f(1, 'A photograph of the mill workers', ['mill.jpg']), f(2, 'The mill closed', [])];
+  for (const finding of list) db.raw.prepare("INSERT INTO research_staging (task_id, kind, payload, created_at) VALUES (?, 'finding', ?, ?)").run(id, JSON.stringify({ person: 'I1', finding }), new Date().toISOString());
+  assert.match((await ask({})).text, /do not see the picture[\s\S]*-f1, "A photograph of the mill workers"/);
+  assert.match((await ask({ shows: [`${group_id}-f2`] })).text, /No finding with an image/);
+  assert.match((await ask({ shows: [`${group_id}-f1`] })).text, /Asked/);
+  assert.match((await ask({ question: 'Who took the pictures at home?', shows: [] })).text, /Asked/, 'about none of them');
+  assert.match((await ask({ question: 'What was the mill called?' })).text, /Asked/);
+
+  // the task is over: its findings are the group, with the pictures as files
+  const stored = list.map((x) => ({ ...x, images: x.images.map((n) => ({ file: `images/${group_id}/${n}`, caption: 'The mill' })) }));
+  applyChanges(db, [{ path: `research/${group_id}.json`, bytes: JSON.stringify({ group: group_id, summary: 'x', people: { I1: { findings: stored } } }) },
+    { path: `research/images/${group_id}/mill.jpg`, bytes: Buffer.from('jpg') }], { actor: 'agent:task-1', action: 'x' });
+  const older = S.addProposal(db, { kind: 'question', title: 'x', payload: { question: 'Is one of the people in the photographs your grandfather?', only: 'knows', group: group_id } });
+  const t = JSON.parse(treeJson(db).json), open = S.listProposals(db, 'open');
+  const { views } = queueViews(db, { vfs: dbVfs(db), people: t.people, families: t.families, merged: {}, proposals: open });
+  const shown = (p) => (views[p.id].shows || []).map((x) => [x.id, x.images[0].local]);
+  const mill = [[`${group_id}-f1`, `research/images/${group_id}/mill.jpg`]];
+  assert.deepEqual(shown(open.find((p) => p.payload.question.startsWith('Do you'))), mill);
+  assert.deepEqual(shown({ id: older }), mill, 'asked before a question could say what it shows');
+  assert.deepEqual(open.filter((p) => /^(Who took|What was)/.test(p.payload.question)).map(shown), [[], []]);
+  db.close();
 });

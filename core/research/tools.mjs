@@ -17,7 +17,7 @@ import { PLAN_INPUT, PLAN_FIELDS, relativeName, missingIn, subjectOf } from './r
 import { excerptOf } from './source-images.mjs';
 import { agentProblems } from './agents.mjs';
 import { findPages, pageLine } from './pages.mjs';
-import { ONLY_SCHEMA, STEPS_SCHEMA, CHANGE_FORMS, checkQuestion, answerFor } from './questions.mjs';
+import { ONLY_SCHEMA, STEPS_SCHEMA, SHOWS_SCHEMA, CHANGE_FORMS, checkQuestion, checkShows, answerFor } from './questions.mjs';
 import { recordReportedUsage } from './usage.mjs';
 import { KINDS, untranslated, saveTranslations } from './translate.mjs';
 import { siteLanguages, languageCode, languageName } from '../languages.mjs';
@@ -537,17 +537,18 @@ export const researcherTools = [
   {
     name: 'ask_owner',
     description: 'Ask the owner something nobody else can answer: what the family knows or has at home, a choice that is theirs, something to pay for or order. Never to open a website, find, save or read a record: that is your work. They read it on a phone, may not know the language of the records, and answer in words or with photos. It goes to their queue; carry on with other work meanwhile.',
-    input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, question: { type: 'string', description: 'The one thing you ask, first, in a plain sentence someone who has not seen the research understands. No ids, codes or abbreviations.' }, only: ONLY_SCHEMA, steps: STEPS_SCHEMA, why: { type: 'string', description: 'What the answer would settle, in a sentence.' }, different: { type: 'boolean', description: 'Ask although an earlier question reads much like it, because yours asks something else.' } }, required: ['task_id', 'question', 'only'] },
-    run(db, { task_id, question, different = false, ...more }) {
+    input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, question: { type: 'string', description: 'The one thing you ask, first, in a plain sentence someone who has not seen the research understands. No ids, codes or abbreviations.' }, only: ONLY_SCHEMA, steps: STEPS_SCHEMA, shows: SHOWS_SCHEMA, why: { type: 'string', description: 'What the answer would settle, in a sentence.' }, different: { type: 'boolean', description: 'Ask although an earlier question reads much like it, because yours asks something else.' } }, required: ['task_id', 'question', 'only'] },
+    run(db, { task_id, question, different = false, shows = null, ...more }) {
       const t = activeTask(db, task_id);
       const asked = checkQuestion({ question, ...more }, { browser: O.hasBrowser(policy(db), t.runner) });
+      const see = checkShows(db, t.id, { question, only: more.only, shows });
       const before = different ? null : S.askedBefore(db, question);
       if (before) {
         const became = before.state === 'open' ? 'It waits for an answer.' : before.state !== 'approved' ? 'They cannot help with it.' : before.note ? `Their answer: ${before.note}` : 'They marked it done.';
         const photos = before.state === 'approved' && before.files ? ` It has photos: see get_answer (question_id ${before.id}).` : '';
         return { text: `Not asked: the owner was asked this already (question ${before.id}: "${before.q || before.title}"). ${became}${photos} If yours asks something else, ask again with different: true.` };
       }
-      const id = S.addProposal(db, { kind: 'question', title: asked.question.slice(0, 200), payload: { ...asked, lead: t.lead_id, group: t.group_id }, fromTask: t.id });
+      const id = S.addProposal(db, { kind: 'question', title: asked.question.slice(0, 200), payload: { ...asked, ...(see ? { shows: see } : {}), lead: t.lead_id, group: t.group_id }, fromTask: t.id });
       return { text: `Asked (question ${id}). Do not wait for the answer.` };
     },
   },

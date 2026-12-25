@@ -392,6 +392,7 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
    sentences what the tree says, what the record says, and why you trust the record (or do not). A question
    (ask_owner) starts with the one thing you ask, in a sentence of its own; what it is for goes in \`why\`,
    and what they do in \`steps\`, one action in each, every foreign word explained.
+   They see only the question: to ask who is in a photograph, record it as a finding with its images and name it in \`shows\`.
 8. Record each finding as soon as it is established (record_finding), and each search that found nothing
    (record_no_result). If you are stopped, what you recorded is kept.
    When something you recorded turns out to be wrong, put it right before you finish: record it again,
