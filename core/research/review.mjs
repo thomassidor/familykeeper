@@ -40,7 +40,7 @@ import { afterRound, sameQuestions } from './crosscheck.mjs';
 import { refreshOpinions } from './opinion.mjs';
 import { focusList } from './focus.mjs';
 import { treeNotes, sortNotes } from './tree-notes.mjs';
-import { saveTold, TELL_RULES, TELL_ROUND } from './tell.mjs';
+import { saveTold, SAYS, TELL_RULES, TELL_ROUND } from './tell.mjs';
 import { personFacts } from '../merge-people.mjs';
 import { DEFAULT_MODEL, createLlm } from 'keeperkit/llm';
 
@@ -690,7 +690,7 @@ function roundMaterial(db, round, vfs, pol) {
   const tasks = O.roundTasks(db, round).map((t) => {
     const g = t.group_id && vfs.exists(`research/${t.group_id}.json`) ? vfs.json(`research/${t.group_id}.json`) : null;
     return { task: t.id, lead: t.lead_id, status: t.status, summary: g?.summary || null,
-      findings: g ? Object.entries(g.people || {}).flatMap(([p, x]) => (x.findings || []).map((f) => ({ id: f.id, person: p, title: f.title, confidence: f.confidence, ...(['confirmed', 'probable'].includes(f.confidence) && f.description ? { says: String(f.description).replace(/\s+/g, ' ').trim().slice(0, 260) } : {}), ...(seen.has(f.id) ? { secondReader: seen.get(f.id) } : {}) }))) : [],
+      findings: g ? Object.entries(g.people || {}).flatMap(([p, x]) => (x.findings || []).map((f) => ({ id: f.id, person: p, title: f.title, confidence: f.confidence, ...(['confirmed', 'probable'].includes(f.confidence) && f.description ? { says: String(f.description).replace(/\s+/g, ' ').trim().slice(0, SAYS) } : {}), ...(seen.has(f.id) ? { secondReader: seen.get(f.id) } : {}) }))) : [],
       openQuestions: g?.openQuestions || [], searchedWithoutResult: g?.searchedWithoutResult || [] };
   });
   // the areas the round worked in in full; elsewhere a lead's id, title and state are enough to see
