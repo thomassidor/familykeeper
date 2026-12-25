@@ -82,15 +82,15 @@ function restUntil(db, s) {
 
 /**
  * How many requests a task usually makes to a source: the middle of the last 20 tasks that made most of theirs there (one
- * that only looked something up says nothing of what a lead about it needs); until there are 5, of all that used it; or a
- * fifteenth of its day until 5 have. Never more than a task may make, or a quarter of the day.
+ * that only looked something up says nothing of what a lead about it needs); until there are 5, what all but a quarter of
+ * those that used it managed with, as most only looked something up; or a fifteenth of its day until 5 have. Never more than a task may make, or a quarter of the day.
  */
 export function usualUse(db, s) {
   const all = db.raw.prepare(`SELECT n, n = most main FROM (SELECT task_id, source_id, COUNT(*) n, MAX(COUNT(*)) OVER (PARTITION BY task_id) most
     FROM source_requests WHERE task_id IS NOT NULL GROUP BY task_id, source_id) WHERE source_id = ? ORDER BY task_id DESC`).all(s.id);
-  const main = all.filter((r) => r.main), n = (main.length < 5 ? all : main).slice(0, 20).map((r) => r.n).sort((a, b) => a - b);
+  const main = all.filter((r) => r.main), few = main.length < 5, n = (few ? all : main).slice(0, 20).map((r) => r.n).sort((a, b) => a - b);
   const { maxPerTask, dailyCap } = s.policy;
-  return Math.max(1, Math.min(n.length < 5 ? Math.ceil(dailyCap / 15) : n[n.length >> 1], maxPerTask, Math.ceil(dailyCap / 4)));
+  return Math.max(1, Math.min(n.length < 5 ? Math.ceil(dailyCap / 15) : n[few ? Math.floor(n.length * 0.75) : n.length >> 1], maxPerTask, Math.ceil(dailyCap / 4)));
 }
 
 /**

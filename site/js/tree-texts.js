@@ -1,5 +1,5 @@
-// Every text of the tree that somebody wrote in words: life stories, notes, findings, captions, albums and
-// occupations. Names, places, dates and quotes from records are left out: they are shown as they are.
+// Every text of the tree that somebody wrote in words: life stories, notes (those on events too), findings, the
+// background of the research, captions, albums and occupations. Names, places, dates and quotes from records are left out: they are shown as they are.
 // Used by the server to see what has no translation yet and to pick what a page needs (core/research/
 // translate.mjs), and by the site to put the translations in (data.js).
 
@@ -29,7 +29,7 @@ export function mapTreeTexts(tree, f) {
     const who = [p.id];
     put(p, ['story', 'about', 'notes'], 'story', who);
     arr(p.occupations).forEach((x) => put(x, ['title'], 'word', who));
-    arr(p.events).forEach((e) => { if (WORDS.includes(e?.type)) put(e, ['value'], 'word', who); });
+    arr(p.events).forEach((e) => { if (WORDS.includes(e?.type)) put(e, ['value'], 'word', who); put(e, ['note'], 'story', who); });
     arr(p.media).forEach((m) => photo(m, who));
     put(p.research, ['narrative'], 'finding', who);
     for (const x of arr(p.research?.findings)) {
@@ -40,6 +40,9 @@ export function mapTreeTexts(tree, f) {
     arr(p.corrections).forEach((x) => put(x, ['title', 'why'], 'finding', who));
   }
   for (const g of values(tree.research?.groups)) { put(g, ['summary'], 'finding', arr(g?.people)); put(g, ['openQuestions'], 'open', arr(g?.people)); }
+  for (const f of values(tree.families)) arr(f?.events).forEach((e) => put(e, ['note'], 'story', [f.husband, f.wife].filter(Boolean)));
+  for (const c of arr(tree.research?.context)) put(c, ['title', 'text'], 'finding', arr(c?.appliesTo));
+  for (const x of arr(tree.research?.places)) put(x, ['note', 'text'], 'finding', arr(x?.appliesTo));
   for (const set of values(tree.albums)) {
     put(set, ['title', 'about'], 'photo');
     for (const a of arr(set?.albums)) { put(a, ['title', 'about'], 'photo'); arr(a?.photos).forEach((m) => photo(m)); }
