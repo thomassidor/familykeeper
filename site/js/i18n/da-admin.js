@@ -391,6 +391,8 @@ export default {
   'New setting value': 'Værdi for ny indstilling',
   'Add': 'Tilføj',
   'Saved {key}.': 'Gemte {key}.',
+  'The name of the site': 'Sidens navn',
+  'It is in the header, the browser tab and the e-mails. Empty: {name}.': 'Det står øverst på siden, i browserens faneblad og i mails. Tomt: {name}.',
   'Remove the setting {key}?': 'Fjern indstillingen {key}?',
   'Folder': 'Mappe',
   'Download': 'Hent',

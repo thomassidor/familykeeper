@@ -6,6 +6,7 @@ import { personCard } from './person.js';
 import { comingUp, onThisDay } from '../days.js';
 import { familyFacts, pickFact } from '../facts.js';
 import { confidenceBadge } from './research.js';
+import { siteName } from '../site-name.js';
 import { placeIndex, placeTitle, isVague } from '../map/routes.js';
 import * as API from '../api.js';
 import { lifeBrief } from '../brief.js';
@@ -208,7 +209,7 @@ export function renderHome(app) {
     .sort((a, b) => String(b.changed || '').localeCompare(String(a.changed || ''))).slice(0, 12);
 
   const lastName = D.surname(root);
-  document.body.dataset.siteTitle = D.site().title || (lastName ? t('{surname} family tree', { surname: lastName }) : t('Family tree'));
+  document.body.dataset.siteTitle = siteName();
 
   app.innerHTML = String(html`
   <section class="hero">

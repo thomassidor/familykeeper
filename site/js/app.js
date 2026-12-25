@@ -2,6 +2,7 @@
 // Each page's view is loaded the first time it opens; the page start fetches everything at once.
 import { html, th, t, tn, debounce, fold } from './util.js';
 import * as D from './data.js';
+import { showName } from './site-name.js';
 import * as API from './api.js';
 import { searchTexts } from './textsearch.js';
 import * as Header from './header.js';
@@ -390,10 +391,8 @@ function languageSwitch() {
       <p>${th('If you opened {file} directly from disk, start the server instead: {command}.', { file: html`<code>index.html</code>`, command: html`<code>familykeeper serve</code>` })}</p></section>`);
     return;
   }
-  const root = D.person(D.rootId());
-  document.body.dataset.siteTitle = D.site().title || (D.surname(root) ? t('{surname} family tree', { surname: D.surname(root) }) : t('Family tree'));
+  showName();
   document.title = document.body.dataset.siteTitle;
-  Header.setTitle(document.body.dataset.siteTitle);
   const mode = D.buildMode();
   if (mode === 'dev') {   // the live site and the private build are the normal site: no banner
     Header.showBuildBadge(t('Dev preview'), t('Dev preview: unfiltered data'));

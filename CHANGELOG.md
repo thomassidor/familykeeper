@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.9 (2026-12-25)
+
+- **The name of the site can be changed on the Admin page.** It was only in the table of settings, as `site.title`. Left empty, the site is called after the surname of the person the tree starts from.
+- **Settings have wide fields, and a long list gets a field of several lines** with each part on its own line. A list with a slip in it is refused with a word about what is wrong; it was stored and then counted as no list at all. A value may be up to 40,000 characters (was 2,000).
+- What a save says stands beside that setting, and what is typed in the other fields stays.
+
 ## 0.34.8 (2026-12-25)
 
 - ***World events* is laid out again**: under each person their roles stand in order of time, with the date on the left and what they did beside it. The role, the place and the source are one quiet line below, and the source opens when it is pressed. Changing a role is the **⋯** at the end of the line.

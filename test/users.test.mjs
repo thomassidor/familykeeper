@@ -232,6 +232,11 @@ test('the change log names everyone, filters by who and by kind, and holds no co
   const ada = await signIn(codes.Ada);
   // a change on the admin pages, made by Ada
   assert.equal((await req('/api/admin/data/settings/site.title', { cookie: ada, method: 'PUT', body: { value: 'The demo family' } })).status, 200);
+  // a list with a slip in it is refused, and what was there stays
+  const bad = await req('/api/admin/data/settings/site.historyPacks', { cookie: ada, method: 'PUT', body: { value: '["world",]' } });
+  assert.equal(bad.status, 400);
+  assert.match((await bad.json()).error, /not written right/);
+  assert.equal((await req('/api/admin/data/settings/site.historyPacks', { cookie: ada, method: 'PUT', body: { value: '["world"]' } })).status, 200);
   const { log, actors } = await (await req('/api/admin/log?limit=500', { cookie: ada })).json();
   const names = new Set(log.map((r) => r.actorName));
   for (const n of ['Carl', 'Ada']) assert.ok(names.has(n), `${n} is in the log`);
