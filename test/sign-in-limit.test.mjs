@@ -63,7 +63,7 @@ test('signing in also marks the browser as known, with a cookie that signs nobod
   assert.match(r.cookies[0], /^ft_session=/);
   assert.match(known(r), /HttpOnly/);
   assert.match(known(r), /Secure/);
-  assert.doesNotMatch(known(r), /ada/i);
+  assert.doesNotMatch(known(r), /(?<![\w-])ada(?![\w-])/i);   // the name by itself: three letters in a row come up in random ones too
   const me = await fetch(`${server.base}/api/me`, { headers: { Cookie: known(r).split(';')[0] } });
   assert.deepEqual(await me.json(), { role: null });
   assert.equal((await login('ada', 'not the password', { from: '192.0.2.5' })).cookies.length, 0, 'a wrong try gets none');
