@@ -47,6 +47,26 @@ test('a site met on the way is known by the name in its address, an ordinary wor
   db.close();
 });
 
+test('a word that is a place names no site of that name', () => {
+  const db = plan([['town', 1, 'the address books of Harbourton'], ['site', 1, 'harbourton.example, the address books']]);
+  S.upsertSource(db, { id: 'harbourton', name: 'harbourton.example', domains: ['www.harbourton.example'], state: 'new' });
+  S.linkLeads(db);
+  assert.deepEqual(S.leadNeeds(db, 'town').ids, ['harbourton'], 'nobody knows yet that it is a place');
+  db.raw.prepare("INSERT INTO places (key, name, status, source, updated_at) VALUES ('h', 'Harbourton, Northshire', 'ok', 'demo', '2026-01-01')").run();
+  S.linkLeads(db);
+  assert.deepEqual([S.leadNeeds(db, 'town').ids, S.leadNeeds(db, 'site').ids], [[], ['harbourton']]);
+  db.close();
+});
+
+test('a lead waits while the archive its title is about is blocked, though another it names is open', () => {
+  const db = plan([['about', 1, 'south.example', { title: 'North archive: read the page a tree at the south archive names' }], ['other', 1, 'north.example', { title: 'South archive: her baptism' }]]);
+  assert.equal(taken(db, 1)[0], 'about');
+  S.setSourceState(db, 'north', 'blocked', { blockedUntil: new Date(Date.now() + 36e5).toISOString() });
+  assert.deepEqual(taken(db), ['other']);
+  assert.match(why(db, 'about').reason, /^north archive: blocked until/);
+  db.close();
+});
+
 test('the name of the research a lead came from does not say which archive it needs', () => {
   const db = plan([['cut', 1, null, { from: 'west.example-trees', why: 'Look for his death in the books of the North archive. (open question from west.example-trees)' }], ['bare', 1, null, { from: 'west.example-2', why: 'Open question from west.example-2' }]]);
   assert.deepEqual(S.leadNeeds(db, 'cut'), { ids: ['north'], by: 'why' });

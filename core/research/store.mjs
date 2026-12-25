@@ -202,14 +202,25 @@ const PLAIN = new Set(['archive', 'archives', 'library', 'museum', 'history', 'g
 /** The name in a site's address, as people write it: "wikitree" of www.wikitree.com; null when it is short or an ordinary word. */
 const siteWord = (domain) => { const w = String(domain).toLowerCase().split('.').at(-2) || ''; return /^[a-z][a-z0-9]{5,}$/.test(w) && !PLAIN.has(w) ? w : null; };
 
-/** The registered sources a text names, by name, address or a word of their own (the name in the address counts as a whole word): ids. */
-export function sourcesNamed(db, text) {
+/** The registered sources a text names, with where in it: [{ id, at }]. */
+function mentions(db, text) {
   const t = String(text).toLowerCase();
   if (!t.trim()) return [];
   // an address in the text is matched as an address: the words in it name no other site
-  const words = new Set(t.replace(/[\w-]+(?:\.[\w-]+)+/g, ' ').split(/[^\p{L}\p{N}]+/u));
-  return listSources(db).filter((s) => s.domains.some((d) => words.has(siteWord(d))) || [s.name, ...s.domains, ...(KNOWN_SOURCES.find((k) => k.id === s.id)?.match || [])].some((w) => w && t.includes(w.toLowerCase()))).map((s) => s.id);
+  const words = new Map();
+  for (const m of t.replace(/[\w-]+(?:\.[\w-]+)+/g, (x) => ' '.repeat(x.length)).matchAll(/[\p{L}\p{N}]+/gu)) if (!words.has(m[0])) words.set(m[0], m.index);
+  // a site called after a place (the site of a town) is not meant when a text names the place
+  const isPlace = (w) => R(db).prepare("SELECT name FROM places WHERE name LIKE '%' || ? || '%'").all(w).some((p) => p.name.toLowerCase().split(/[^\p{L}\p{N}]+/u).includes(w));
+  return listSources(db).map((s) => {
+    const at = [s.name, ...s.domains, ...(KNOWN_SOURCES.find((k) => k.id === s.id)?.match || [])].filter(Boolean).map((w) => t.indexOf(w.toLowerCase()));
+    for (const w of new Set(s.domains.map(siteWord))) if (w && words.has(w) && !isPlace(w)) at.push(words.get(w));
+    return { id: s.id, at: Math.min(...at.filter((n) => n >= 0)) };
+  }).filter((x) => Number.isFinite(x.at));
 }
+/** The registered sources a text names, by name, address or a word of their own (the name in the address counts as a whole word): ids. */
+export const sourcesNamed = (db, text) => mentions(db, text).map((x) => x.id);
+/** The source a text names first, which is what a lead with that title is about; null when it names none. */
+export const firstNamed = (db, text) => mentions(db, text).sort((a, b) => a.at - b.at)[0]?.id || null;
 
 function linkLeadSources(db, leadId, text) {
   R(db).prepare('DELETE FROM lead_sources WHERE lead_id = ?').run(leadId);
