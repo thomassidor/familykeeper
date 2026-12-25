@@ -1,6 +1,6 @@
 // What people did in the great events of their time (server: /api/roles, core/roles.mjs): the words for it, how a role
 // is shown, and the form to add or change one. Used by World events (views/events.js), the person page and To review.
-import { html, t, formatDate } from './util.js';
+import { html, t, tn, formatDate, placeName } from './util.js';
 import { N_, language } from './i18n.js';
 import { api } from './api.js';
 import * as D from './data.js';
@@ -17,30 +17,36 @@ let kept = null;
 /** { events, roles, may } from the server; fresh: ask again. */
 export const loadRoles = (fresh = false) => { if (fresh || !kept) { kept = api(`/api/roles?lang=${language()}`); kept.catch(() => { kept = null; }); } return kept; };
 
-export const basisBadge = (r) => html`<span class="role-basis role-${r.basis}">${r.basis === 'record' ? t('From a record') : t('Told in the family')}</span>`;
-export const hiddenBadge = (r) => (r.hidden ? html` <span class="role-hidden">${t('Only admins see this')}</span>` : '');
-
 // where on the site a suggested role was read (core/research/role-material.mjs)
 const PLACES = { 'life story': N_('Life story'), about: N_('About'), note: N_('Notes'), 'photo caption': N_('A photo caption') };
 const placeOf = (s) => (PLACES[s] ? t(PLACES[s]) : /^life event, /.test(s || '') ? t('Life events') : /^memory by /.test(s || '') ? t('A memory by {name}', { name: s.slice(10) }) : s);
 
-/** The source in a line: a link, the finding it rests on, or its name. */
-function sourceLine(r) {
+/** What says so: "Source", which opens to its name and its words (open: shown at once); a role the family tells of says that. */
+function sourceOf(r, open) {
   const p = D.person(r.person);
   const one = (s) => {
     const f = s.finding ? (p?.research?.findings || []).find((x) => x.id === s.finding) : null;
     const title = f?.title || placeOf(s.title) || s.url || '';
     const what = f ? html`<a href="#/person/${encodeURIComponent(r.person)}">${title}</a>` : s.url ? html`<a href="${s.url}" target="_blank" rel="noopener noreferrer">${title}</a>` : title;
-    return html`${what}${s.quote ? html`${title ? ': ' : ''}<q>${s.quote}</q>` : ''}`;
+    return html`<p>${what}${s.quote ? html`<q lang="und">${s.quote}</q>` : ''}</p>`;
   };
-  return r.sources.length ? html`<span class="role-src muted">${t('Source')}: ${r.sources.map((s, i) => html`${i ? '; ' : ''}${one(s)}`)}</span>` : '';
+  const told = r.basis === 'record' ? '' : html`<span>${t('Told in the family')}</span>`;
+  if (!r.sources.length) return told || html`<span>${t('From a record')}</span>`;
+  return html`${told}${open ? html`<div class="role-src">${r.sources.map(one)}</div>` : html`<details class="role-src"><summary>${tn(r.sources.length, 'Source', '{n} sources')}</summary>${r.sources.map(one)}</details>`}`;
 }
 
-/** What somebody was and did: the role, what, when and where, and what says so. */
-export function roleLines(r, { event = null, edit = false } = {}) {
-  const when = [r.date?.to ? `${r.date.year}–${r.date.to}` : r.date ? formatDate(r.date) : null, r.place || null].filter(Boolean).join(', ');
-  return html`<span class="role-what"><strong>${t(ROLES[r.role])}</strong>${event ? html` · <a href="#/events/${encodeURIComponent(event.id)}">${eventTitle(event)}</a>` : ''}${r.what ? html`<br>${r.what}` : ''}</span>
-    ${when ? html`<span class="muted">${when}</span>` : ''}<span class="role-says">${basisBadge(r)}${hiddenBadge(r)} ${sourceLine(r)} ${edit ? html`<button type="button" class="linkish no-print" data-role="${r.id}">${t('Change')}</button>` : ''}</span>`;
+/** The first day a role can have been, to put them in order: those without a date last. */
+const from = (r) => (r.date?.year ? r.date.year * 10000 + (r.date.month || 0) * 100 + (r.date.day || 0) : Infinity);
+export const byDate = (rs) => [...rs].sort((a, b) => (from(a) === from(b) ? 0 : from(a) - from(b)));
+
+/** What somebody was and did: when, what, and under it in one line the role, the place and the source. */
+export function roleLines(r, { edit = false, open = false } = {}) {
+  const when = r.date?.to ? `${r.date.year}–${r.date.to}` : r.date ? formatDate(r.date) : '';
+  const role = t(ROLES[r.role]);
+  return html`<span class="role-when">${when}</span>
+    <div class="role-body"><span class="role-what">${r.what || role}</span>
+      <div class="role-meta">${r.what ? html`<span>${role}</span>` : ''}${r.place ? html`<span>${placeName(r.place)}</span>` : ''}${r.hidden ? html`<span class="role-hidden">${t('Only admins see this')}</span>` : ''}${sourceOf(r, open)}</div></div>
+    ${edit ? html`<button type="button" class="btn btn-icon btn-quiet no-print" data-role="${r.id}" aria-label="${t('Change')}: ${r.what || role}" title="${t('Change')}"><span aria-hidden="true">⋯</span></button>` : ''}`;
 }
 
 /** The form to add a role to somebody, or change one (role). Calls done() when something was saved. */
@@ -94,8 +100,9 @@ export async function openRoleForm(person, { role = null, event = null, opener =
 /** The roles of a person on their page; el is filled and shown when there are any. */
 export async function mountRoles(el, person) {
   const { events, roles, may } = await loadRoles();
-  const mine = roles.filter((r) => r.person === person.id);
+  const mine = byDate(roles.filter((r) => r.person === person.id));
   el.hidden = !mine.length;
-  el.innerHTML = String(html`<h2 id="h-roles">${t('In world events')}</h2><ul class="role-list">${mine.map((r) => html`<li>${roleLines(r, { event: events.find((e) => e.id === r.event), edit: may.add })}</li>`)}</ul>`);
+  el.innerHTML = String(html`<h2 id="h-roles">${t('In world events')}</h2>${events.filter((e) => mine.some((r) => r.event === e.id)).map((e) => html`<h3 class="role-event"><a href="#/events/${encodeURIComponent(e.id)}">${eventTitle(e)}</a> <span class="muted">${eventYears(e)}</span></h3>
+    <ul class="role-list">${mine.filter((r) => r.event === e.id).map((r) => html`<li class="role">${roleLines(r, { edit: may.add })}</li>`)}</ul>`)}`);
   el.querySelectorAll('[data-role]').forEach((b) => b.addEventListener('click', () => openRoleForm(person, { role: mine.find((r) => r.id === Number(b.dataset.role)), opener: b, done: () => mountRoles(el, person) })));
 }

@@ -647,6 +647,9 @@ body.tree-mode main { flex: 1; min-height: 0; }
 .small { font-size: .85rem; }
 .conf { display: inline-block; font: 600 .82rem/1.35 var(--sans); padding: .1rem .5rem; border-radius: var(--radius-sm); vertical-align: middle; border: 1px solid currentColor; white-space: nowrap; }
 button.conf { min-height: 24px; cursor: help; }
+/* room between the chip and what stands beside it */
+.fact-by > .conf, .fi-head > .conf, .new-people li > .conf { margin-right: .5rem; }
+.ev-research > .conf, .lf-src > .conf { margin-left: .3rem; }
 .conf-confirmed { color: var(--sure-text); background: var(--sure-bg); }
 .conf-probable { color: var(--strong-text); background: var(--strong-bg); }
 .conf-possible { color: var(--unsure-text); background: var(--unsure-bg); border-style: dashed; }
@@ -1905,20 +1908,39 @@ label.adm-pick { cursor: pointer; }
 .wev-tabs .chip[aria-current] { background: var(--accent); color: var(--accent-text); }
 .wev-years { font-size: .75em; font-weight: 400; }
 .wev-people, .role-list, .rr-list, .wev-lived ul { list-style: none; margin: 0; padding: 0; }
-.wev-people > li { display: flex; gap: .9rem; padding: .9rem 0; border-top: 1px solid var(--border); }
-.wev-pic img { width: 72px; height: 72px; object-fit: cover; border-radius: var(--radius-sm); }
-.wev-who { min-width: 0; flex: 1; }
-.wev-name { font-weight: 600; font-size: 1.08rem; }
-.role, .role-list > li { display: grid; gap: .2rem; margin-top: .4rem; justify-items: start; overflow-wrap: anywhere; }
-.role-list > li + li { border-top: 1px solid var(--border); padding-top: .6rem; margin-top: .6rem; }
-.wev-people > li:first-child { border-top: 0; padding-top: .3rem; }
-.role-says { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: center; }
-.role-says .linkish { padding: .35rem 0; min-height: 1.5rem; font-size: .9rem; }
-.role-src { font-size: .85rem; }
-.role-basis, .role-hidden { display: inline-block; font-size: .78rem; font-weight: 600; padding: .1rem .5rem; border: 1px solid currentColor; border-radius: 999px; }
-.role-record { color: var(--confirmed); }
-.role-told { color: var(--data-note); border-style: dashed; }
-.role-hidden { color: var(--bad); }
+.wev-people > li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 0 1.1rem; padding: 1.2rem 0; border-top: 1px solid var(--border); }
+.wev-people > li:first-child { border-top: 0; padding-top: .4rem; }
+.wev-pic img { display: block; width: 64px; height: 64px; object-fit: cover; border-radius: 50%; }
+.wev-who { min-width: 0; }
+.wev-who h3 { margin: 0 0 .35rem; font: 600 1.12rem/1.4 var(--sans); }
+.wev-who h3 .muted { font-weight: 400; font-size: .92rem; margin-left: .3rem; }
+/* one role: when on the left, what on the right, and under it one quiet line */
+.role { display: grid; grid-template-columns: 8.5rem minmax(0, 46rem) auto; gap: 0 1rem; align-items: start; padding: .5rem 0; overflow-wrap: anywhere; }
+.role-when { color: var(--muted); }
+.role-when:empty { display: none; } .role-when:empty + .role-body { grid-column: 2; }
+.role-what { font-weight: 500; }
+.role-meta { color: var(--muted); font-size: .9rem; margin-top: .1rem; }
+.role-meta > span:not(:last-child):not(:has(+ div))::after { content: "\a0· "; }
+.role-event { margin: .9rem 0 0; font: 600 1rem/1.4 var(--sans); } .role-event .muted { font-weight: 400; }
+#h-roles ~ .role-list .role { grid-template-columns: 6.5rem minmax(0, 1fr) auto; }
+@media (max-width: 640px) { #h-roles ~ .role-list .role { grid-template-columns: minmax(0, 1fr) auto; } }
+details.role-src { display: inline; }
+.role-src summary { display: inline; cursor: pointer; text-decoration: underline; text-underline-offset: .2em; list-style: none; padding: .3rem 0; }
+.role-src summary::-webkit-details-marker { display: none; }
+.role-src p { margin: .4rem 0 .3rem; padding-left: .8rem; border-left: 2px solid var(--border); }
+.role-src q { display: block; font-style: italic; }
+.role > .btn-icon { color: var(--muted); margin: -.3rem 0; }
+.role-hidden { color: var(--bad); font-weight: 600; }
+@media (max-width: 640px) {
+  .wev-people > li { grid-template-columns: 48px minmax(0, 1fr); gap: 0 .8rem; }
+  .wev-pic img { width: 48px; height: 48px; }
+  .wev-who { display: contents; }
+  .wev-who h3 { align-self: center; margin: 0; } .wev-who h3 .muted { display: block; margin: 0; }
+  .wev-who .role-list { grid-column: 1 / -1; margin-top: .3rem; }
+  .role { grid-template-columns: minmax(0, 1fr) auto; }
+  .role-when, .role-body, .role-when:empty + .role-body { grid-column: 1; }
+  .role > .btn-icon { grid-column: 2; grid-row: 1 / span 2; }
+}
 .role-error, .rr-err { color: var(--bad); }
 .role-form fieldset { border: 0; padding: 0; }
 .wev-wait { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; }

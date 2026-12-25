@@ -2,7 +2,7 @@
 // did to them; and apart from that, folded, who lived then.
 import { html, t, tn, placeName } from '../util.js';
 import * as D from '../data.js';
-import { loadRoles, roleLines, openRoleForm, ROLES, eventTitle, eventText, eventYears } from '../roles.js';
+import { loadRoles, roleLines, byDate, openRoleForm, ROLES, eventTitle, eventText, eventYears } from '../roles.js';
 
 /** Who lived during an event without a role in it: [{ p, age, place }], the oldest first. */
 export function livedThen(people, event, has = new Set()) {
@@ -34,10 +34,10 @@ export async function renderEvents(app, id) {
     <section class="panel"><h2>${eventTitle(event)} <span class="muted wev-years">${eventYears(event)}</span></h2>
       ${eventText(event) ? html`<p>${eventText(event)}</p>` : ''}
       ${asked ? html`<p class="wev-wait no-print">${tn(asked, 'A role is suggested for {n} person here, and waits for a yes or a no.', 'Roles are suggested for {n} people here, and wait for a yes or a no.')} <a class="btn" href="#/review/roles">${t('Look at them')}</a></p>` : ''}
-      ${by.size ? html`<ul class="wev-people">${[...by].map(([pid, rs]) => { const p = D.person(pid), ph = D.primaryPhoto(p); return html`<li>
-        <a class="wev-pic" href="#/person/${encodeURIComponent(pid)}" tabindex="-1" aria-hidden="true"><img src="${ph ? D.portraitUrl(p, ph, 'sm') : D.silhouette(p)}" alt="" loading="lazy" width="72" height="72"></a>
-        <div class="wev-who"><a class="wev-name" href="#/person/${encodeURIComponent(pid)}">${D.displayName(p)}</a> <span class="muted">${D.lifeYears(p)}</span>
-          ${rs.map((r) => html`<div class="role">${roleLines(r, { edit: may.add })}</div>`)}</div></li>`; })}</ul>`
+      ${by.size ? html`<ul class="wev-people">${[...by].map(([pid, rs]) => { const p = D.person(pid), ph = D.ownPhoto(p); return html`<li>
+        <a class="wev-pic" href="#/person/${encodeURIComponent(pid)}" tabindex="-1" aria-hidden="true"><img src="${ph ? D.portraitUrl(p, ph, 'sm') : D.silhouette(p)}" alt="" loading="lazy" width="64" height="64"></a>
+        <div class="wev-who"><h3><a class="wev-name" href="#/person/${encodeURIComponent(pid)}">${D.displayName(p)}</a> <span class="muted">${D.lifeYears(p)}</span></h3>
+          <ul class="role-list">${byDate(rs).map((r) => html`<li class="role">${roleLines(r, { edit: may.add })}</li>`)}</ul></div></li>`; })}</ul>`
     : asked ? '' : html`<p class="muted">${t('Nobody has a role here yet.')}</p>`}
       ${may.add ? html`<p class="muted small no-print">${t('Add a role on the page of the person, under More.')}</p>` : ''}
     </section>

@@ -176,6 +176,8 @@ export function photos(p) {
  * The photo a person is shown with: the one the source calls their main photo, else their first. When others
  * are in it too, one where their face is marked is better (the biggest face), as portraitUrl() shows only that.
  */
+/** Their main photo when it shows them: alone in it, or their face marked. A small cut of a group shows nobody. */
+export function ownPhoto(p) { const m = primaryPhoto(p); return m && (faceIn(m, p) || isAlone(m, p)) ? m : null; }
 export function primaryPhoto(p) {
   const ph = photos(p);
   const first = ph.find((m) => m.primary) || ph[0] || null;
