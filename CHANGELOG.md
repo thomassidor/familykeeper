@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.18 (2026-12-26)
+
+- **An address in a lead names only the site it belongs to.** When two registered sites had addresses where one ends with the other (papers.town.example and town.example), a lead with the longer one was tied to both. While the longer one was closed, the lead still looked as if it could be researched, and a round spent a task on it.
+
 ## 0.34.17 (2026-12-26)
 
 - **A new lead is no longer tied to a namesake from another century.** When a researcher leaves a question about somebody who is not in the tree yet, the people it names are looked up. Outside the closest family a first name and one of the surnames was enough; now the name has to end with the surname, and the years in the question have to fit the person's life. When nobody fits, the lead is about the people it came from.
