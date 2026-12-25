@@ -20,7 +20,8 @@ import sharp from 'sharp';
 import { sourceForHost, signInQuestion, upsertSource, setSourceState, addProposal, setProposalPayload, logEvent, DEFAULT_POLICY, KNOWN_SOURCES } from './store.mjs';
 import { fold } from '../text.mjs';
 import fs from 'node:fs';
-import { policy } from './policy.mjs';
+import { policy, browserOpens } from './policy.mjs';
+import { newKey, publicOf, signPass } from './pass.mjs';
 import { mediaStore } from '../media-store.mjs';
 
 const USER_AGENT = 'familykeeper-research/0.1 (family history research; paced requests)';
@@ -89,8 +90,8 @@ async function checkHost(pol, url) {
 
 // ---------- sources ----------
 
-/** The registered source for a URL; an unknown site is added with cautious limits. browser: the page is opened in the researcher's browser. */
-function resolveSource(db, url, taskId, { browser = false } = {}) {
+/** The registered source for a URL; an unknown site is added with cautious limits. browser: the page is opened in the researcher's browser ('chrome' or 'own'). */
+function resolveSource(db, url, taskId, { browser = null } = {}) {
   const host = url.hostname.toLowerCase().replace(/^www\./, '');
   let s = sourceForHost(db, host);
   if (!s) {
@@ -99,9 +100,10 @@ function resolveSource(db, url, taskId, { browser = false } = {}) {
     addProposal(db, { kind: 'source-review', title: `New source: ${host}`, payload: { source: s.id }, fromTask: taskId });
   }
   if (s.access === 'forbidden') throw new ToolError(`${s.name} is off limits for research. Do not try to reach it another way.`);
-  const browserOn = policy(db).browser;
+  const pol = policy(db), kind = browser || browserOf(pol, taskId == null ? null : db.raw.prepare('SELECT browser FROM research_tasks WHERE id = ?').get(taskId));
+  if (browser === 'own' && !browserOpens(pol, s, 'own')) throw new ToolError(`${s.name} needs a sign-in, and the owner has not signed in to it in the research browser. If it matters, leave an open question that names it and what to look up.`);
   if (!browser && (s.access === 'owner' || s.access === 'login')) {
-    throw new ToolError(browserOn
+    throw new ToolError(browserOpens(pol, s, kind)
       ? `${s.name} needs the owner's sign-in, so the fetch tools cannot read it. Open it in the browser instead: call browser_visit before each page.`
       : s.access === 'owner'
         ? `${s.name} is only searched by the owner, in their own browser. If it matters, leave an open question that names it and what to look up.`
@@ -206,7 +208,7 @@ export const restsNow = (db, source, round = null) => Boolean(restUntil(db, sour
 
 function taskInfo(db, taskId) {
   if (taskId == null) return null;
-  const t = db.raw.prepare('SELECT id, round_id, status, error FROM research_tasks WHERE id = ?').get(taskId);
+  const t = db.raw.prepare('SELECT id, round_id, status, error, browser FROM research_tasks WHERE id = ?').get(taskId);
   if (!t) throw new ToolError(`There is no research task ${taskId}.`);
   if (t.status === 'stopped') throw new ToolError(`This task was stopped: ${t.error || 'by the orchestrator'}. Call finish_task now with what you found.`, { stop: true });
   if (t.status === 'done' || t.status === 'failed') throw new ToolError('This task is finished already.', { stop: true });
@@ -490,23 +492,41 @@ export async function renderForTask(db, { taskId = null, url }) {
 
 // ---------- pages opened in the researcher's own browser ----------
 
+/** The browser a task's researcher has: 'chrome', 'own', or null (a task from before that was kept: what the settings say). */
+const browserOf = (pol, task) => (task?.browser === 'none' ? null : task?.browser === 'own' ? (pol.ownBrowser ? 'own' : null) : pol.browser ? 'chrome' : null);
+
+const OWN_KEY = 'research.ownBrowserKey';
+/** The public key that the research browser checks passes with; the pair is made the first time. */
+export function ownBrowserKey(db) {
+  let key = db.setting(OWN_KEY);
+  if (!key) { key = newKey(); db.setSetting(OWN_KEY, key); }
+  return publicOf(key);
+}
+
 /**
- * A researcher with a browser (Claude in Chrome) claims each page before opening it: the source's
+ * A researcher with a browser (Claude in Chrome, or the research browser) claims each page before opening it: the source's
  * limits hold (this waits for the next free slot), forbidden and local addresses are refused, and the
  * visit is logged, so findings may cite it. Sources that need the owner's sign-in are allowed here,
- * in a session the owner already has. Returns { source }.
+ * in a session the owner already has. Returns { source, pass }: pass, for the research browser, which opens nothing
+ * without one (pass.mjs).
  */
 export async function claimForBrowser(db, { taskId, url }) {
   const pol = policyNow(db);
-  if (!pol.browser) throw new ToolError('A browser is not part of research here (the setting research.browser is off). Use fetch_page; it can render pages that need JavaScript (render: true).');
   const u = webAddress(url);
-  const task = taskInfo(db, taskId);
+  const task = taskInfo(db, taskId), browser = browserOf(pol, task);
+  if (!browser) {
+    throw new ToolError(task?.browser === 'none' && (pol.browser || pol.ownBrowser)
+      ? 'This round has no browser. Use fetch_page, or leave an open question that names the site and what to look up.'
+      : 'A browser is not part of research here (the setting research.browser is off). Use fetch_page; it can render pages that need JavaScript (render: true).');
+  }
   await checkHost(pol, u);
-  const source = resolveSource(db, u, taskId, { browser: true });
+  const source = resolveSource(db, u, taskId, { browser });
   const id = await claimSlot(db, source, task, u.href, 'browser', pol);
   db.raw.prepare('UPDATE source_requests SET status = 200, note = ? WHERE id = ?').run('opened in the browser', id);
   if (task) db.raw.prepare('UPDATE research_tasks SET last_tool = ?, last_tool_at = ? WHERE id = ?').run(`browser ${u.href}`.slice(0, 300), now(), task.id);
-  return { source };
+  if (browser !== 'own') return { source, pass: null };
+  ownBrowserKey(db);
+  return { source, pass: signPass(db.setting(OWN_KEY), { url: u.href, domains: source.domains }) };
 }
 
 /** The researcher saw a refusal in the browser (a CAPTCHA, "too many requests", a block page). */
@@ -530,10 +550,13 @@ export function reportSignedOut(db, { taskId, url }) {
   const task = taskInfo(db, taskId), site = source.url || u.origin;
   setSourceState(db, source.id, 'blocked', { note: 'signed out in the browser' });
   logEvent(db, 'source-signed-out', `${source.name} is signed out in the browser; it waits until the owner has signed in.`, { taskId });
+  const own = browserOf(policy(db), task) === 'own';
   const asked = addProposal(db, { kind: 'question', title: `Can you sign in to ${source.name} again?`, fromTask: taskId, payload: {
-    question: `Can you sign in to ${source.name} again? The research reads it in your Chrome, and it is signed out there.`, only: 'pays',
+    question: `Can you sign in to ${source.name} again? The research reads it in ${own ? 'the research browser' : 'your Chrome'}, and it is signed out there.`, only: 'pays',
     why: 'What needs this site waits until then.',
-    steps: [`Open Chrome on the computer the research runs on, and go to ${site}`, 'Sign in as you usually do. You can close the page afterwards.', 'Answer here that you have signed in.'],
+    steps: own
+      ? ['Ask Claude, in a session that has the research browser, to open its sign-in page', `Open the address it gives, write the code from the log of the browser's container, and sign in to ${site} there`, 'Press Done, and answer here that you have signed in.']
+      : [`Open Chrome on the computer the research runs on, and go to ${site}`, 'Sign in as you usually do. You can close the page afterwards.', 'Answer here that you have signed in.'],
     signIn: source.id, ...(task ? { lead: task.lead_id, group: task.group_id } : {}) } });
   return { source, asked };
 }
