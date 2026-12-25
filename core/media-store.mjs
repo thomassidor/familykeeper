@@ -267,6 +267,15 @@ function createStore(db) {
       for (const r of rows) { if (r.store === 'chunks') st.delChunks.run(r.sha256); st.delRow.run(r.sha256); }
       return rows.length;
     },
+    /** Remove one blob, its bytes too, when nothing refers to it any more. Returns whether it went. */
+    drop(sha) {
+      const row = raw.prepare(`SELECT sha256, store FROM blobs WHERE sha256 = ? AND ${BLOB_REFS.map((q) => `sha256 NOT IN (${q})`).join(' AND ')}`).get(sha);
+      if (!row) return false;
+      if (row.store === 'chunks') st.delChunks.run(sha);
+      st.delRow.run(sha);
+      if (row.store === 'sidecar' || row.store === 'folder') removeBytes(row);
+      return true;
+    },
     /** Bytes in the sidecar or folder that no row points to there: removed. */
     gc() {
       const at = (where) => new Set(raw.prepare('SELECT sha256 FROM blobs WHERE store = ?').all(where).map((r) => r.sha256));

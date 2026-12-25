@@ -57,9 +57,12 @@ export async function runTask(db, taskId, { client = null, model = null, fetchIm
   const brief = O.beginTask(db, taskId);   // written for runner 'api' (startRound): no browser in it
   db.raw.prepare('UPDATE research_tasks SET model = ?, runner = ? WHERE id = ?').run(model, 'api', taskId);
   let error = null, lastText = '', messages = [], usage = {}, cost = 0;
+  // the whole conversation each time: the copy before it goes
+  let kept = null;
   const save = () => {
-    const sha = mediaStore(db).put(Buffer.from(JSON.stringify({ model, system: SYSTEM, messages })));
+    const store = mediaStore(db), before = kept, sha = kept = store.put(Buffer.from(JSON.stringify({ model, system: SYSTEM, messages })));
     db.raw.prepare('UPDATE research_tasks SET usage = ?, cost_usd = ?, transcript_sha = ? WHERE id = ?').run(JSON.stringify(usage), cost, sha, taskId);
+    if (before && before !== sha) store.drop(before);
   };
 
   const r = await runToolLoop({

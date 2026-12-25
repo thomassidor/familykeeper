@@ -15,6 +15,7 @@
 //   (claimForBrowser), so the archive limits and the provenance record hold for it too
 
 import dns from 'node:dns';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import net from 'node:net';
 import sharp from 'sharp';
 import { sourceForHost, signInQuestion, upsertSource, setSourceState, addProposal, setProposalPayload, logEvent, DEFAULT_POLICY, KNOWN_SOURCES } from './store.mjs';
@@ -74,6 +75,33 @@ export function privateIp(ip) {
   const family = net.isIP(v);
   if (!family) return true;   // not an address at all: refuse rather than guess
   return PRIVATE.check(v, family === 4 ? 'ipv4' : 'ipv6');
+}
+
+// checkHost looks a name up before the request, and the request looks it up again: a site that answers differently the
+// second time could lead it into the local network. So the second answer is checked too, for the requests made here.
+const guarded = new AsyncLocalStorage();
+const systemLookup = dns.lookup;
+dns.lookup = function lookup(host, options, done) {
+  if (!guarded.getStore()) return systemLookup.apply(this, arguments);
+  const cb = typeof options === 'function' ? options : done, opts = typeof options === 'function' ? {} : options;
+  return systemLookup.call(this, host, opts, (err, address, family) => {
+    const all = err ? [] : Array.isArray(address) ? address.map((a) => a.address) : [address];
+    if (all.some(privateIp)) return cb(Object.assign(new Error('Local network addresses cannot be fetched.'), { code: 'ELOCAL' }));
+    return cb(err, address, family);
+  });
+};
+Object.defineProperties(dns.lookup, Object.getOwnPropertyDescriptors(systemLookup));
+/** A request whose address must be on the public internet, unless the settings allow others. */
+const outside = (pol, run) => (pol.allowPrivateHosts ? run() : guarded.run(true, run));
+
+/** An answer's bytes, read no further than `max`. */
+async function readBody(res, max) {
+  const tooBig = () => new ToolError(`The response is larger than ${max / 1048576} MB.`);
+  if (Number(res.headers.get('content-length')) > max) { await res.body?.cancel().catch(() => {}); throw tooBig(); }
+  const parts = [];
+  let size = 0;
+  for await (const c of res.body || []) { size += c.length; if (size > max) throw tooBig(); parts.push(c); }   // leaving the loop ends the download
+  return Buffer.concat(parts);
 }
 
 async function checkHost(pol, url) {
@@ -278,11 +306,12 @@ export async function fetchForTask(db, { taskId = null, forTask = null, url, kin
   const source = resolveSource(db, u, task?.id ?? null);
   const reqId = await claimSlot(db, source, task, u.href, kind, pol);
 
-  let res, hops = 0, current = u;
+  let res, buf, hops = 0, current = u;
   try {
     for (;;) {
-      res = await fetchOnce(fetchImpl, current.href, () => ({ redirect: 'manual', headers: { 'User-Agent': USER_AGENT, Accept: kind === 'image' ? 'image/*,*/*;q=0.5' : 'text/html,application/xhtml+xml,*/*;q=0.8' }, signal: AbortSignal.timeout(30000) }));
+      res = await outside(pol, () => fetchOnce(fetchImpl, current.href, () => ({ redirect: 'manual', headers: { 'User-Agent': USER_AGENT, Accept: kind === 'image' ? 'image/*,*/*;q=0.5' : 'text/html,application/xhtml+xml,*/*;q=0.8' }, signal: AbortSignal.timeout(30000) })));
       if (res.status >= 300 && res.status < 400 && res.headers.get('location') && hops++ < 5) {
+        await res.body?.cancel().catch(() => {});
         current = new URL(res.headers.get('location'), current);
         await checkHost(pol, current);
         // a redirect to another source is a request to it: its rules and limits hold, and it is logged
@@ -292,13 +321,12 @@ export async function fetchForTask(db, { taskId = null, forTask = null, url, kin
       }
       break;
     }
+    buf = await readBody(res, maxBytes);
   } catch (e) {
-    if (e instanceof ToolError) throw e;
+    if (e instanceof ToolError) { if (res) db.raw.prepare('UPDATE source_requests SET status = ?, note = ? WHERE id = ?').run(res.status, String(e.message).slice(0, 200), reqId); throw e; }
     db.raw.prepare('UPDATE source_requests SET status = 0, note = ? WHERE id = ?').run(String(e.message).slice(0, 200), reqId);
     throw new ToolError(`Could not fetch ${u.href}: ${e.name === 'TimeoutError' ? 'no answer within 30 s' : e.message}`);
   }
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.length > maxBytes) throw new ToolError(`The response is larger than ${maxBytes / 1048576} MB.`);
   const contentType = res.headers.get('content-type') || '';
   // the note keeps where a redirect led (→) and the address the agent gave, if it was rewritten (=)
   const note = [current.href !== u.href ? `→ ${current.href}` : null, alias && alias !== u.href ? `= ${alias}` : null].filter(Boolean).join(' ') || null;
@@ -745,8 +773,15 @@ export async function runCanary(db, source, { fetchImpl = globalThis.fetch } = {
   const id = await claimSlot(db, source, null, u.href, 'canary', pol);
   let ok = false, detail = '';
   try {
-    const res = await fetchOnce(fetchImpl, u.href, () => ({ headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(30000) }));
-    const text = await res.text();
+    let res;
+    for (let at = u, hops = 0; ;) {
+      res = await outside(pol, () => fetchOnce(fetchImpl, at.href, () => ({ redirect: 'manual', headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(30000) })));
+      if (!(res.status >= 300 && res.status < 400 && res.headers.get('location') && hops++ < 5)) break;
+      await res.body?.cancel().catch(() => {});
+      at = new URL(res.headers.get('location'), at);
+      await checkHost(pol, at);
+    }
+    const text = (await readBody(res, 25 * 1048576)).toString('utf8');
     db.raw.prepare('UPDATE source_requests SET status = ?, bytes = ? WHERE id = ?').run(res.status, text.length, id);
     const shown = unescaped(text);   // names with accents may be written as entities or \\u escapes
     const must = (c.mustMatch || []).map((r) => new RegExp(r, 'i'));

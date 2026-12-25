@@ -1005,18 +1005,22 @@ export function confirmDecision(db, proposalId, { by, note = null }) {
   return S.getProposal(db, p.id);
 }
 
+/** Between two corrections each of which builds the tree again: other requests get their turn, so the site answers meanwhile. */
+const breathe = () => new Promise((r) => { setImmediate(r); });
+
 /**
  * The owner approves, in one go, the tree fixes the plain rules are certain of (opinion.mjs): those of `ids` (what the
  * page showed them), or all. Each is judged again right before, and made as if approved on its own; one that is no
  * longer certain, or that the tree refuses, stays in the queue. Returns { done: [{ id, title, lines }], left: [{ id, title, why }] }.
  */
-export function decideCertain(db, { by, ids = null, dryRun = false } = {}) {
+export async function decideCertain(db, { by, ids = null, dryRun = false } = {}) {
   if (isAgentActor(by) && !dryRun) throw new OrchestratorError('Only the owner approves tree fixes together: on the admin page, or with the command line run by a person.');
   // strict: an opinion that cannot be worked out again must not stand in for one
   refreshOpinions(db, { strict: true });
   const want = ids && new Set(ids.map(Number));
   const done = [], left = [];
   for (const { id, title } of S.listProposals(db, 'open').filter((p) => p.kind === 'tree-fix' && (want ? want.has(p.id) : p.payload?.opinion?.sure)).reverse()) {
+    await breathe();
     refreshOpinions(db, { id, strict: true });   // the one before may have changed this person
     if (!S.getProposal(db, id).payload?.opinion?.sure) { left.push({ id, title, why: 'the rules are not certain of it' }); continue; }
     try {
@@ -1033,10 +1037,11 @@ export function decideCertain(db, { by, ids = null, dryRun = false } = {}) {
  * do what the page showed, that asks for a choice now, or that the tree refuses, stays in the queue.
  * Returns { done: [{ id, title, lines }], left: [{ id, title, why }] }.
  */
-export function decideTogether(db, items, { by }) {
+export async function decideTogether(db, items, { by }) {
   if (isAgentActor(by)) throw new OrchestratorError('Only the owner approves tree fixes together, on the admin page.');
   const done = [], left = [];
   for (const { id, stamp } of items) {
+    await breathe();
     const p = S.getProposal(db, Number(id)), title = p?.title || '';
     if (p?.kind !== 'tree-fix' || p.state !== 'open') { left.push({ id: Number(id), title, why: 'it is not on the list any more' }); continue; }
     const tree = JSON.parse(treeJson(db).json);

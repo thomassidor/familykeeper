@@ -234,14 +234,14 @@ function certain(file = path.join(tmpdir('research-certain'), 'demo.fkdb')) {
 }
 const born = (db) => JSON.parse(treeJson(db).json).people.I9.birth.date.iso;
 
-test('the owner makes the certain tree fixes together; the others wait, and an agent cannot', () => {
+test('the owner makes the certain tree fixes together; the others wait, and an agent cannot', async () => {
   const { db, sure, unsure } = certain();
-  assert.throws(() => O.decideCertain(db, { by: 'agent:claude-code' }), /Only the owner/);
-  assert.deepEqual(O.decideCertain(db, { by: 'owner', dryRun: true }).done.map((x) => x.id), [sure]);
+  await assert.rejects(O.decideCertain(db, { by: 'agent:claude-code' }), /Only the owner/);
+  assert.deepEqual((await O.decideCertain(db, { by: 'owner', dryRun: true })).done.map((x) => x.id), [sure]);
   assert.equal(S.getProposal(db, sure).state, 'open', 'a dry run stores nothing');
   // an opinion that is out of date does not count: it is worked out again first
   db.raw.prepare("UPDATE proposals SET payload = json_set(payload, '$.opinion', json('{\"sure\":true,\"parts\":[]}')) WHERE id = ?").run(unsure);
-  const r = O.decideCertain(db, { by: 'owner', ids: [sure, unsure] });
+  const r = await O.decideCertain(db, { by: 'owner', ids: [sure, unsure] });
   assert.deepEqual([r.done.map((x) => x.id), r.left.map((x) => x.id)], [[sure], [unsure]]);
   assert.deepEqual([S.getProposal(db, sure).state, S.getProposal(db, sure).decided_by, S.getProposal(db, unsure).state], ['approved', 'owner', 'open']);
   assert.equal(born(db), BORN);

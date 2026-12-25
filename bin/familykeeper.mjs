@@ -940,7 +940,7 @@ async function researchCommand(d, [sub, a, b, ...more]) {
     }
     case 'approve': case 'reject': {
       if (sub === 'approve' && flags.has('--certain')) {
-        const r = O.decideCertain(d, { by: actor, dryRun });
+        const r = await O.decideCertain(d, { by: actor, dryRun });
         for (const x of r.done) console.log(`#${x.id}  ${x.title}${x.lines.length ? `\n${x.lines.map((l) => `    ${l}`).join('\n')}` : ''}`);
         for (const x of r.left) console.log(`#${x.id}  left: ${x.why}  ${x.title}`);
         console.log(`${r.done.length} tree fix(es) the rules are certain of ${dryRun ? 'would be approved. Dry run: nothing stored.' : 'approved.'}`);

@@ -12,6 +12,7 @@ import { dbVfs } from '../core/vfs.mjs';
 import * as S from '../core/research/store.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import { fetchForTask, ToolError, privateIp, imageAddress, scriptData, closeRenderer } from '../core/research/fetcher.mjs';
+import { mediaStore } from '../core/media-store.mjs';
 import { callTool } from '../core/research/tools.mjs';
 import { serveMcp } from '../core/research/mcp.mjs';
 import { runTask } from '../core/research/runner-api.mjs';
@@ -590,6 +591,8 @@ test('the built-in runner drives an agent through the tools, logs cost and trans
   assert.equal(t.result.findings, 1);
   assert.ok(t.cost_usd > 0);
   assert.ok(t.transcript_sha);
+  assert.equal(JSON.parse(mediaStore(db).get(t.transcript_sha)).messages.length > 3, true);
+  assert.equal(mediaStore(db).dropOrphans(), 0, 'only the last copy of the conversation is kept');
   const tools = seen[0].tools;
   assert.ok(tools.some((x) => x.type === 'web_search_20260318' && x.blocked_domains.includes('geni.com')));
   assert.ok(!tools.some((x) => /web_fetch/.test(x.type || '') || x.name === 'get_task'));

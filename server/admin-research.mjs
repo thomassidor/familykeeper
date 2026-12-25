@@ -125,13 +125,13 @@ export function createResearchApi({ svc, json, readJson }) {
     if (a === 'together' && !b && m === 'POST') {
       const items = Array.isArray(body.items) ? body.items.filter((x) => Number.isInteger(x?.id) && typeof x.stamp === 'string') : [];
       if (!items.length || items.length > 100) return json(res, 400, { error: 'items: the corrections to make, at most 100' });
-      try { return json(res, 200, O.decideTogether(db, items, { by: actor })); }
+      try { return json(res, 200, await O.decideTogether(db, items, { by: actor })); }
       catch (e) { return json(res, 409, { error: e.message }); }
     }
     if ((a === 'certain' || a === 'confirm') && !b && m === 'POST') {
       const ids = Array.isArray(body.ids) ? body.ids.map(Number).filter(Number.isInteger) : [];
       if (!ids.length || ids.length > 500) return json(res, 400, { error: 'ids: the items to answer' });
-      try { return json(res, 200, a === 'certain' ? O.decideCertain(db, { by: actor, ids }) : O.confirmDecisions(db, ids, { by: actor })); }
+      try { return json(res, 200, a === 'certain' ? await O.decideCertain(db, { by: actor, ids }) : O.confirmDecisions(db, ids, { by: actor })); }
       catch (e) { return json(res, 409, { error: e.message }); }
     }
     if (a === 'proposals' && b && c === 'confirm' && m === 'POST') {
