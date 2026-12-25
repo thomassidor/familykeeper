@@ -7,7 +7,7 @@ import { openDb } from '../core/db.mjs';
 import { loadDemo } from '../core/demo.mjs';
 import { treeJson } from '../core/materialize.mjs';
 import { saveTold, tellBrief, TELL_MAX } from '../core/research/tell.mjs';
-import { applyPlan, PLAN_FIELDS } from '../core/research/review.mjs';
+import { applyPlan, planBrief, PLAN_FIELDS } from '../core/research/review.mjs';
 import { callTool } from '../core/research/tools.mjs';
 import { toldFacts } from '../site/js/facts.js';
 import { tmpdir } from './helpers.mjs';
@@ -32,6 +32,8 @@ test('a sentence is kept on its finding, and only on one that may be told', asyn
 test('the planner gives them after a round, also when its tool does not know the field', async () => {
   const db = await demo();
   assert.match(PLAN_FIELDS, /facts \(finding, text\)/);
+  db.raw.prepare("INSERT INTO research_rounds (id, started_at, status, report_md) VALUES (1, '2026-01-01', 'done', 'x')").run();
+  assert.match(planBrief(db, 1, { tool: 'propose_plan' }).system, /worth telling the family on the start page[\s\S]*Did you know/, 'asked for after every round');
   const p = applyPlan(db, null, { leadStates: [{ lead: 'demo-varga-1', state: 'ready', why: `Fact: ${JSON.stringify({ text: MILL })}` }] }, { tidy: true });
   assert.deepEqual([p.told, p.rejected], [['demo-varga-1'], []]);
   assert.ok(told(db).some(([, text]) => text === MILL));
