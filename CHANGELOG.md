@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.5 (2026-12-25)
+
+- A question about a picture is also taken when a researcher names the finding without putting it in a list, as a session does that has not read the tools again since the update.
+
 ## 0.31.4 (2026-12-25)
 
 - **A question about a picture shows the picture.** The researchers could ask who is in a photograph they had found, but whoever got the question could not see it. The pictures now stand above the answer, and tapping one enlarges it. Questions asked earlier show them too, when their research found a photograph.
