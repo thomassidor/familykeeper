@@ -110,6 +110,18 @@ test('index.html points at versioned addresses, which browsers keep; the tree is
   assert.match((await get(`${s.base}/js/app.js`, { Cookie })).headers['cache-control'], /no-cache/, 'the plain address is checked every time');
 });
 
+test('a connection is kept longer than a web server in front keeps it, so none is closed as a request comes', async (t) => {
+  const { dbFile } = await demoDb('keep-alive');
+  const { base, stop } = await startServer(dbFile);
+  t.after(stop);
+  const agent = new http.Agent({ keepAlive: true });
+  t.after(() => agent.destroy());
+  const res = await new Promise((ok, fail) => http.get(`${base}/healthz`, { agent }, (r) => { r.resume(); r.on('end', () => ok(r)); }).on('error', fail));
+  assert.equal(res.statusCode, 200);
+  const seconds = Number(res.headers['keep-alive']?.match(/timeout=(\d+)/)?.[1]);
+  assert.ok(seconds > 120, `kept for ${seconds} s; Caddy keeps its side for 120`);
+});
+
 test('camera data is read from a photo once and kept by content hash, so a restart reads none again', async () => {
   const { dbFile } = await demoDb('caching-exif');
   const svc = createService(dbFile);

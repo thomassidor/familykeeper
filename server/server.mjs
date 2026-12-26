@@ -933,6 +933,10 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// A web server in front (Caddy, nginx) keeps its connections to us open for a minute or two and uses them again. Node closes
+// one after 5 s without a request, and a request sent just then is lost: a POST comes back as an empty 502. So they are kept
+// longer here, and it is the other side that lets go.
+server.keepAliveTimeout = 150_000;
 server.on('error', (e) => {
   const said = explain(e, { port: PORT, host: HOST });
   if (!said) throw e;
