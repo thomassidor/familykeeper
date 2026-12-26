@@ -283,6 +283,21 @@ test("a finding about a relative is read as that relative's entry, against any d
   db.close();
 });
 
+test("a relative's own dates are not compared with the dates of the entry that names them", () => {
+  // a son's confirmation names his father, who died before it
+  const reading = { found: true, name: 'Kristoffer Povlsen', event: 'confirmation', otherDates: [{ what: 'birth', iso: '1806-05-03' }], relatives: [{ name: 'Povl Iversen', relation: 'father' }] };
+  const check = (relative, r = reading, more = {}) => { const f = { kind: 'relative', relative, ...more }; return compareReading(f, subjectOf(f, {}), r); };
+  assert.deepEqual(check({ name: 'Povl Iversen', death: 'before 1821' }), { agree: true, differs: [], unreadable: false, compared: ['name'] });
+  assert.deepEqual(check({ name: 'Povl Iversen', birth: { iso: '1770' } }).differs, []);
+  // the finding's own date still counts, and so do the relative's in an entry of their own
+  assert.match(check({ name: 'Povl Iversen' }, reading, { date: { iso: '1811' } }).differs.join(), /the year/);
+  const burial = { found: true, name: 'Povl Iversen', event: 'burial', date: { iso: '1819' }, relatives: [{ name: 'Ane', relation: 'wife' }] };
+  assert.match(check({ name: 'Povl Iversen', death: { iso: '1815' } }, burial).differs.join(), /the year/);
+  assert.deepEqual(check({ name: 'Povl Iversen', death: { iso: '1819' } }, burial).compared, ['date', 'name']);
+  // before a year is no year
+  assert.deepEqual(check({ name: 'Povl Iversen', death: { raw: 'before 1821', iso: '1821' } }, burial).differs, []);
+});
+
 test("a finding that rests on somebody else's entry is read as that entry", async () => {
   const eva = { name: { full: 'Eva Example', given: 'Eva', surname: 'Example' } };
   const tree = { people: { I9: { name: { full: 'Hanna Testdatter', given: 'Hanna', surname: 'Testdatter' } } } };

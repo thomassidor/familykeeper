@@ -3,6 +3,7 @@
 ## 0.39.3 (2026-12-26)
 
 - A set of records leaves out a dash that stands alone in a column, which people typed for "nothing". The Danish censuses from Link-Lives were tried on the real files of 1880, and the guide has their right names.
+- A second reading no longer "differs in the year" because somebody's own birth or death was compared with the dates of the entry that only names them, such as a child's confirmation that names a father who died before it. "Before 1821" is not compared as the year 1821.
 
 ## 0.39.2 (2026-12-26)
 
