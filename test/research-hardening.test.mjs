@@ -765,6 +765,9 @@ test('other people\'s trees are secondary sources; pack limits that differ from 
 test('an archive added from its address gets the notes of its pack', () => {
   assert.equal(S.KNOWN_SOURCES.find((k) => k.domains.includes('kbharkiv.dk')).id, 'kbharkiv');
   assert.match(S.howtoText('kbharkiv'), /fetch_image https:\/\/api\.kbharkiv\.dk\/file\/legacy\//);
+  // the id an address gets by itself, so that a site used before its pack knew it has the notes too
+  assert.equal(S.KNOWN_SOURCES.find((k) => k.domains.includes('polona.pl')).id, 'polona-pl');
+  assert.match(S.howtoText('polona-pl'), /manifest\.json/);
 });
 
 test('a finding without an image keeps the lines it was read from, and one that cites a scan gets it after the round', async () => {

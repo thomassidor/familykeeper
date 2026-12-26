@@ -54,6 +54,27 @@
    "howto": [
     "After many fast searches it answers with made-up results (records from other parishes and surnames) for hours; the tools block it when a result does not show the searched surname. Its results come by JavaScript: fetch the search page with render: true, or open it in the browser; without that the page has no rows, which says nothing. Keep to a few slow searches and check that each result matches the parish and surname searched."
    ]
+  },
+  {
+   "id": "polona-pl",
+   "name": "Polona (National Library of Poland)",
+   "domains": [
+    "polona.pl"
+   ],
+   "match": [
+    "polona"
+   ],
+   "policy": {
+    "minIntervalSec": 10,
+    "maxPerTask": 30,
+    "maxParallelTasks": 1,
+    "cooldownSec": 0,
+    "dailyCap": 300
+   },
+   "howto": [
+    "Old Polish newspapers, magazines and books, with a search in their text. A hit shows only the words near the phrase: a name elsewhere in the article does not show. Items under copyright give the issue and the page, not the text. The date in the list is sometimes wrong: take it from the page.",
+    "To save a scan: fetch_page https://polona.pl/api/search-service/search/iiif/ITEM-ID/manifest.json with find \"target\" (ITEM-ID is in the item's address). Its lines come in the order of the scans, each with the id of the image; the picture is https://polona.pl/iiif/3/IMAGE-ID/full/max/0/default.jpg, for fetch_image. The contentId of a hit is not that id, and the page number of a hit can be one off: look in the viewer once which scan it is."
+   ]
   }
  ]
 }
