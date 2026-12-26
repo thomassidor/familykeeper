@@ -64,7 +64,7 @@ test('a chain stops after two follow-ups without anything new, until somebody ta
   const second = task(db, 'two');
   lead(db, 'three', { from: second.group, fills: 'I4 parents' });
   assert.equal(followUps(gapContext(db), S.getLead(db, 'three')), 1);
-  assert.deepEqual(settleLeads(db), { filled: [], someday: [] });
+  assert.deepEqual(settleLeads(db), { filled: [], someday: [], again: [] });
   task(db, 'three');
   assert.deepEqual(settleLeads(db).someday, ['three']);
   assert.match(S.getLead(db, 'three').stateNote, /2 follow-ups in a row/);
@@ -85,6 +85,15 @@ test('a chain stops after two follow-ups without anything new, until somebody ta
   lead(db, 'mine', { fills: 'I4 birth', prioritySet: true, priority: 1 });
   task(db, 'mine'); task(db, 'mine'); task(db, 'mine');
   assert.ok(!settleLeads(db).someday.includes('mine'));
+  // nor does one the planner puts first, when it says why after the last task; one stopped before that comes back
+  lead(db, 'hope', { people: ['I5'], priority: 1 });
+  task(db, 'hope'); task(db, 'hope'); const last = task(db, 'hope');
+  S.setLeadFields(db, 'hope', { plannerNote: 'The best candidate so far.', plannerRound: last.round - 1 });
+  assert.deepEqual(settleLeads(db).someday, ['hope'], 'said before the last task');
+  S.setLeadFields(db, 'hope', { plannerRound: last.round });
+  assert.deepEqual(settleLeads(db).again, ['hope']);
+  assert.equal(state(db, 'hope'), 'ready');
+  assert.deepEqual(settleLeads(db).someday, []);
   // the tree has it by now
   lead(db, 'late', { fills: 'I2 death' });
   assert.deepEqual(settleLeads(db).filled, ['late']);

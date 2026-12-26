@@ -106,12 +106,13 @@ function brought(ctx, group, person) {
   return found.some((f) => f.confidence === 'confirmed' || (f.confidence === 'probable' && f.change));
 }
 
-export function followUps(ctx, lead) {
+/** The finished tasks a lead follows from, the oldest first, and whose news counts. */
+function trail(ctx, lead) {
   const { db } = ctx, x = parse(lead.fills), about = x && subject(ctx, x.person);
   // its own tasks, those of leads for the same blank, and those it follows from
   const ids = new Set([lead.id, ...(x ? ctx.leads.filter((l) => l.fills === lead.fills).map((l) => l.id) : [])]), tasks = new Map();
-  const byLead = db.raw.prepare("SELECT id, lead_id, group_id FROM research_tasks WHERE lead_id = ? AND status = 'done' AND group_id IS NOT NULL");
-  const byGroup = db.raw.prepare("SELECT id, lead_id, group_id FROM research_tasks WHERE group_id = ? AND status = 'done'");
+  const byLead = db.raw.prepare("SELECT id, lead_id, group_id, round_id FROM research_tasks WHERE lead_id = ? AND status = 'done' AND group_id IS NOT NULL");
+  const byGroup = db.raw.prepare("SELECT id, lead_id, group_id, round_id FROM research_tasks WHERE group_id = ? AND status = 'done'");
   const from = (id) => S.getLead(db, id)?.from;
   const todo = [...ids];
   for (let id; (id = todo.pop());) {
@@ -120,24 +121,32 @@ export function followUps(ctx, lead) {
     if (before && !ids.has(before.lead_id)) { ids.add(before.lead_id); tasks.set(before.id, before); todo.push(before.lead_id); }
   }
   const people = about?.id ? [about.id] : about ? [null] : (lead.people || []).length ? lead.people : [null];
-  // the first is no follow-up; once somebody took the lead up again, all since then are
-  const line = [...tasks.values()].filter((t) => t.id > (lead.revived || 0)).sort((a, b) => a.id - b.id), first = lead.revived ? 0 : 1;
+  return { people, line: [...tasks.values()].filter((t) => t.id > (lead.revived || 0)).sort((a, b) => a.id - b.id) };
+}
+
+export function followUps(ctx, lead) {
+  const { people, line } = trail(ctx, lead), first = lead.revived ? 0 : 1;   // the first is no follow-up; once somebody took the lead up again, all since then are
   let n = 0;
   for (let i = line.length - 1; i >= first && !people.some((p) => brought(ctx, line[i].group_id, p)); i--) n++;
   return n;
 }
 
+/** Does the planner want this lead first, and did it say why after the last task before it? Then a promising trail goes on, though nothing is proved yet. */
+const vouched = (ctx, l) => l.priority === 1 && l.plannerNote && l.plannerRound != null && trail(ctx, l).line.every((t) => t.round_id <= l.plannerRound);
+const STOPPED = 'follow-ups in a row brought nothing new';
+
 export function settleLeads(db, { by = 'cli', ctx = gapContext(db) } = {}) {
   const busy = new Set(db.raw.prepare("SELECT lead_id FROM research_tasks WHERE status IN ('ready', 'running')").all().map((r) => r.lead_id));
-  const out = { filled: [], someday: [] };
+  const out = { filled: [], someday: [], again: [] };
   for (const l of ctx.leads) {
+    if (l.state === 'someday' && String(l.stateNote || '').endsWith(STOPPED) && vouched(ctx, l)) { S.setLeadState(db, l.id, 'ready', { note: 'the planner wants it first' }); out.again.push(l.id); continue; }
     if (l.state !== 'ready' || l.prioritySet || busy.has(l.id)) continue;   // what the owner put first themselves goes on
     if (leadKind(ctx, l) === 'filled') { S.setLeadState(db, l.id, 'done', { note: 'the tree has this now' }); out.filled.push(l.id); continue; }
     const n = followUps(ctx, l);
-    if (n >= FOLLOW_UPS) { S.setLeadState(db, l.id, 'someday', { note: `${n} follow-ups in a row brought nothing new` }); out.someday.push(l.id); }
+    if (n >= FOLLOW_UPS && !vouched(ctx, l)) { S.setLeadState(db, l.id, 'someday', { note: `${n} ${STOPPED}` }); out.someday.push(l.id); }
   }
-  if (out.filled.length || out.someday.length) {
-    S.logEvent(db, 'plan', `${out.filled.length} lead(s) are done, as the tree has what they looked for; ${out.someday.length} went on the someday list, as their follow-ups brought nothing new.`);
+  if (out.filled.length || out.someday.length || out.again.length) {
+    S.logEvent(db, 'plan', `${out.filled.length} lead(s) are done, as the tree has what they looked for; ${out.someday.length} went on the someday list, as their follow-ups brought nothing new${out.again.length ? `; ${out.again.length} came back from there, as the planner wants them first` : ''}.`);
     db.audit(by, 'research.leads.settle', 'research', 'plan', out);
   }
   return out;
