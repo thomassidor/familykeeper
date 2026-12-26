@@ -265,7 +265,8 @@ Research results go in the database. These files are how they are written and re
   `in` has the title and terms in other languages (`{ "da": { "title", "terms" } }`). With `fetch` the site can get the files itself: `url` (one zip file with all of them), `mb`
   (how long the download is) and `sets`, each `{ "set", "year", "file", "with", "mb" }`: the name of the set, the file's name in the zip, a second file about the same records, and how
   big the set is.
-  Instead of layouts, a pack can have `names`: lists of first names that stand for each other in old records.
+  Instead of layouts, a pack can have `names`: lists of first names that stand for each other in old records. With `"only": "books"` they count only in the
+  [books read whole](research.md#books-read-whole), not in sets of typed records.
 
 ## Adapters
 

@@ -375,6 +375,7 @@ export default {
   '{n} roles in world events to look at': '{n} roller i verdensbegivenheder at se på',
   'See what the family took part in, and what hit them: the war, the resistance, emigration.': 'Se, hvad familien deltog i, og hvad der ramte dem: krigen, modstandsbevægelsen, udvandringen.',
   'Contributors can add a role in a world event on somebody’s page, under More.': 'Bidragydere kan tilføje en rolle i en verdensbegivenhed på en persons side under Mere.',
+  'In church books that were read whole, Polish names find their Latin: Wojciech finds Adalbertus.': 'I kirkebøger, der er læst helt, finder polske navne de latinske: Wojciech finder Adalbertus.',
   'The site can fetch whole Danish censuses by itself: choose the years under Sources.': 'Siden kan selv hente hele danske folketællinger: Vælg årene under Kilder.',
   'A census made ready on your own computer can be sent to the site under Sources.': 'En folketælling, du har gjort klar på din egen computer, kan sendes til siden under Kilder.',
   'Whole pages of church books can be read once, so that the research finds everybody named on them.': 'Hele sider i kirkebøger kan læses én gang, så forskningen finder alle, der er nævnt på dem.',

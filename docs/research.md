@@ -352,7 +352,7 @@ scans of*. It uses `read_books`:
    entries, with the same name and date.
 
 From then on researchers search the entries by name with `find_records`, together with the records above, and their brief says which books are
-read. An entry is one reading that nobody has checked, so it only says where to look. The researcher opens the scan, reads the entry, and cites
+read. Names are matched as there, and Polish names also find their Latin (Wojciech, Adalbertus) and the woman's form of a surname (Kowal, Kowalowa). An entry is one reading that nobody has checked, so it only says where to look. The researcher opens the scan, reads the entry, and cites
 that. The scan comes from the copy kept here, so it costs no request.
 
 ## A browser of its own

@@ -54,6 +54,8 @@ test('a name finds its other spellings, and stays apart from other names', () =>
   assert.notDeepEqual(nameKeys('Iversen'), nameKeys('Iver'));
   assert.ok(otherNames(nameKeys('Peter')[0]).includes(nameKeys('Peder')[0]));
   assert.ok(otherNames(nameKeys('Poulsen')[0]).includes(nameKeys('Povlsen')[0]), 'also as a patronymic');
+  assert.ok(!otherNames(nameKeys('Maria')[0]).includes(nameKeys('Marianna')[0]), 'one name in Polish books, two in a Danish census');
+  assert.ok(otherNames(nameKeys('Maria')[0], 'books').includes(nameKeys('Marianna')[0]));
   assert.deepEqual(placeKeys('Testby Sogn, Demo Amt'), placeKeys('testby demo'));
   assert.deepEqual([nearKey('volborg', 'volbrog'), nearKey('ane', 'ane'), nearKey('hans', 'volborg')], [2, 0, 3]);
 });
