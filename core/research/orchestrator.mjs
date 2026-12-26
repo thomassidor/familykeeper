@@ -40,6 +40,7 @@ import { refreshOpinions } from './opinion.mjs';
 import { queueViews } from './queue.mjs';
 import { pagesFor, pageLine, surnamesFor } from './pages.mjs';
 import { recordsBrief } from './records.mjs';
+import { booksBrief } from './books.mjs';
 import { needsTestQuery, testQueries } from './test-query.mjs';
 import { peopleNamed } from './fact-person.mjs';
 import { schedulePrompt } from './schedule.mjs';
@@ -519,7 +520,7 @@ export function writeBrief(db, { taskId, lead, group, runner = 'claude-code', br
   const dropped = pol.droppedTopics.length ? `10. The owner asked not to pursue: ${pol.droppedTopics.join('; ')}.\n` : '';
   const usable = S.leadSources(db, lead.id).map((id) => S.getSource(db, id)).filter(Boolean);
   const blank = fillsOf({ db, tree }, lead);
-  return TEMPLATE({ records: recordsBrief(db), render: canRender(db), fills: !blank || blank.what === 'story' ? null : blank.what === 'doubt' ? `a doubt about what the tree says of ${blank.name}` : `the ${blank.what} of ${blank.name}, which the tree lacks`, task: taskId, lead, group, area, people, pages: pagesFor(db, lead, usable, { skip: lead.from || null }).map(pageLine), surnames: surnamesFor(db, lead, tree), waits: newNames(db, lead.people || []).map((w) => `- \`#${w.id}\` ${w.name}${w.born ? `, born ${w.born}` : ''}${w.died ? `, died ${w.died}` : ''}: ${w.as} of ${w.onFinding ? w.of : tree.people[w.of]?.name?.full || w.of} (${w.confidence || 'not rated'})`), read: alreadyRead(tree, lead.people || [], vfs, lead.from), sources, pol, browser, exceptions, dropped, familyNotes, told: ownerWords(db, lead) });
+  return TEMPLATE({ records: recordsBrief(db) + booksBrief(db), render: canRender(db), fills: !blank || blank.what === 'story' ? null : blank.what === 'doubt' ? `a doubt about what the tree says of ${blank.name}` : `the ${blank.what} of ${blank.name}, which the tree lacks`, task: taskId, lead, group, area, people, pages: pagesFor(db, lead, usable, { skip: lead.from || null }).map(pageLine), surnames: surnamesFor(db, lead, tree), waits: newNames(db, lead.people || []).map((w) => `- \`#${w.id}\` ${w.name}${w.born ? `, born ${w.born}` : ''}${w.died ? `, died ${w.died}` : ''}: ${w.as} of ${w.onFinding ? w.of : tree.people[w.of]?.name?.full || w.of} (${w.confidence || 'not rated'})`), read: alreadyRead(tree, lead.people || [], vfs, lead.from), sources, pol, browser, exceptions, dropped, familyNotes, told: ownerWords(db, lead) });
 }
 
 // ---------- rounds ----------

@@ -407,6 +407,13 @@ const MIGRATIONS = [
   { version: 23, name: 'the browser of a research task', sql: [], js(db) {
     if (!db.prepare('PRAGMA table_info(research_tasks)').all().some((c) => c.name === 'browser')) db.exec('ALTER TABLE research_tasks ADD COLUMN browser TEXT');
   } },
+  // whole pages of books that were read into an index (core/research/books.mjs); ids start at 1000001, beside the second readings
+  { version: 24, name: 'pages of books read whole', sql: [
+    `CREATE TABLE IF NOT EXISTS book_pages (
+       id INTEGER PRIMARY KEY, book TEXT NOT NULL, page TEXT NOT NULL, url TEXT NOT NULL, sha256 TEXT NOT NULL,
+       status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done')), reading TEXT, read_by TEXT, created_at TEXT NOT NULL, read_at TEXT)`,
+    'CREATE UNIQUE INDEX IF NOT EXISTS book_pages_page ON book_pages (book, page)',
+  ] },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
 
