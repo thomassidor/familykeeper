@@ -7,7 +7,8 @@ import { openDb } from '../core/db.mjs';
 import { loadDemo } from '../core/demo.mjs';
 import { storeTree } from '../core/tree-store.mjs';
 import { applyChanges } from '../core/imports.mjs';
-import { planOriginals } from '../core/research/originals.mjs';
+import { planOriginals, planRightPages } from '../core/research/originals.mjs';
+import { afterRound } from '../core/research/crosscheck.mjs';
 import { treeJson } from '../core/materialize.mjs';
 import { dbVfs } from '../core/vfs.mjs';
 import { certaintyOf, queueViews } from '../core/research/queue.mjs';
@@ -92,4 +93,26 @@ test('recording a finding from a typed copy says so to the researcher, and is at
   assert.match(r.text ?? r.content?.[0]?.text, /typed copy/);
   const row = JSON.parse(db.raw.prepare("SELECT payload FROM research_staging WHERE task_id = ? AND kind = 'finding'").get(id).payload);
   assert.equal(row.finding.confidence, 'probable');
+});
+
+test('a kept image that does not show its entry: research looks for the right page, and nobody is asked', () => {
+  const check = (db, n, more = {}) => S.addProposal(db, { kind: 'check-finding', title: `Check "${FINDINGS[n - 1].title}"`, payload: { person: 'I9', group: 'g1', finding: `g1-f${n}`, title: FINDINGS[n - 1].title, image: 'x.jpg', secondReading: 7, reading: { found: false, notes: 'Burials of 1883 and 1884 only.' }, differs: ['not found on the image'], ...more } });
+  const db = stored('right-page');
+  task(db);
+  const wrong = check(db, 1), other = check(db, 2, { reading: { found: true, name: 'Edwin Hart' }, differs: ['the name'] }), missing = check(db, 3, { missing: ['quote'] }), view = check(db, 4, { reading: { found: false, picture: true } });
+  afterRound(db);
+  assert.deepEqual([wrong, other, missing, view].map((id) => S.getProposal(db, id).state), ['withdrawn', 'open', 'open', 'open']);
+  const p = S.getProposal(db, wrong), lead = S.getLead(db, p.payload.rightPage.lead);
+  assert.deepEqual([p.payload.crosscheck.rule, p.payload.crosscheck.lead], ['other-page', lead.id]);
+  assert.deepEqual([lead.area, lead.state, lead.priority, lead.people, lead.title], ['a', 'ready', 2, ['I9'], 'Find the page that shows: George had a son, Osbert']);
+  assert.match(lead.why, /g1-f1.*Burials of 1883 and 1884 only\..*Census of 1880/);
+  assert.deepEqual(planRightPages(db), [], 'not again');
+  db.close();
+
+  const own = stored('right-page-manual', 'manual');
+  task(own);
+  const kept = check(own, 1);
+  afterRound(own);
+  assert.equal(S.getProposal(own, kept).state, 'open', 'where the owner decides the plan, the owner is asked');
+  own.close();
 });
