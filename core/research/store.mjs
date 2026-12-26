@@ -54,8 +54,8 @@ function rowToSource(r) {
 export const listSources = (db) => R(db).prepare('SELECT * FROM sources ORDER BY name').all().map(rowToSource);
 export const getSource = (db, id) => rowToSource(R(db).prepare('SELECT * FROM sources WHERE id = ?').get(id));
 
-/** One service under many countries' addresses (google.dk, books.google.co.uk) is one site, with one set of limits: its .com address. */
-export const siteHost = (host) => String(host || '').toLowerCase().replace(/^www\./, '').replace(/(^|\.)google\.(?:[a-z]{2}|com?\.[a-z]{2})$/, '$1google.com');
+/** One service under many countries' addresses (google.dk, books.google.co.uk) is one site, with one set of limits: its .com address. So are its addresses for programs. */
+export const siteHost = (host) => String(host || '').toLowerCase().replace(/^www\./, '').replace(/(^|\.)google\.(?:[a-z]{2}|com?\.[a-z]{2})$/, '$1google.com').replace(/^(books\.)?googleapis\.com$/, 'google.com');
 
 /** The source a URL belongs to (longest matching domain; on a tie, a source from a pack over one added automatically), or null. */
 export const sourceForHost = (db, host) => homeOf(listSources(db), host);

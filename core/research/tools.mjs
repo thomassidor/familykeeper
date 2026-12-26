@@ -259,12 +259,12 @@ export const researcherTools = [
       const t = activeTask(db, task_id);
       const { source, pass } = await claimForBrowser(db, { taskId: t.id, url });
       if (pass) return { text: `Go ahead: give this pass to the research browser now (open; or click, for a form you filled in there). It is good for three minutes, for this one page (${source.name}: ${S.rulesText(source, { browser: 'own' })}).\n\npass: ${pass}` };
-      return { text: `Go ahead: open ${url} in the browser now (${source.name}: ${S.rulesText(source, { browser: true })}). If it shows a CAPTCHA, "too many requests" or a block page, call report_block and stop using the site; if it wants a sign-in, call report_block with signed_out: true.` };
+      return { text: `Go ahead: open ${url} in the browser now (${source.name}: ${S.rulesText(source, { browser: true })}). If it shows a CAPTCHA, "too many requests", a block page or a page that checks your browser (also one that goes on by itself), call report_block and stop using the site; if it wants a sign-in, call report_block with signed_out: true.` };
     },
   },
   {
     name: 'report_block',
-    description: 'Report that a site refused you in the browser (a CAPTCHA, "too many requests", an access-denied or block page). The site is blocked for research; your task goes on without it. Do not retry or work around it. Also when a site the owner is signed in to asks for a sign-in (signed_out: true): the owner is then asked to sign in again, once, so do not use ask_owner for it.',
+    description: 'Report that a site refused you in the browser (a CAPTCHA, "too many requests", an access-denied or block page, or a page that checks whether a person is there, also when it goes on by itself). The site is blocked for research; your task goes on without it. Do not retry or work around it. Also when a site the owner is signed in to asks for a sign-in (signed_out: true): the owner is then asked to sign in again, once, so do not use ask_owner for it.',
     input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, url: { type: 'string' }, what: { type: 'string', description: 'What the page showed.' }, signed_out: { type: 'boolean', description: 'true when it asks for a sign-in and refuses nothing else.' } }, required: ['task_id', 'url', 'what'] },
     run(db, { task_id, url, what, signed_out = false }) {
       const t = activeTask(db, task_id);

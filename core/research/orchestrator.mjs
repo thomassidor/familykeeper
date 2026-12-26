@@ -306,7 +306,8 @@ owner's sign-in (the owner is signed in there) or that the fetch tools cannot re
   open it with the pass, or for a form **click** again with the pass (opening it would lose what you filled in).
 - Never sign in or out, create an account, accept terms, solve a CAPTCHA, or change any setting. If a page wants any
   of that, leave it.
-- If a site shows a CAPTCHA, "too many requests" or a block page, call **report_block** and stop using it. If it asks for
+- If a site shows a CAPTCHA, "too many requests", a block page or a page that checks your browser ("Verifying
+  browser", also when it goes on by itself), call **report_block** and stop using it. If it asks for
   a sign-in, or the browser says the owner is signed out, call **report_block** with signed_out: true: the owner is
   asked to sign in again.
 - Prefer fetch_page and fetch_image where they work: they are quicker and keep the images. For a record
@@ -384,7 +385,8 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
   viewer: claim each image before you turn to it, also when the address stays the same.
 - Never sign in or out, type a password, create an account, accept terms, solve a CAPTCHA, or change any
   setting. If a page wants any of that, leave it.
-- If a site shows a CAPTCHA, "too many requests" or a block page, call **report_block** and stop using it.
+- If a site shows a CAPTCHA, "too many requests", a block page or a page that checks your browser ("Verifying
+  browser", also when it goes on by itself), call **report_block** and stop using it.
 - If a site the owner is signed in to asks for a sign-in, call **report_block** with signed_out: true: the owner
   is asked to sign in again, and no round spends a task on it until then.
 - Prefer fetch_page and fetch_image where they work: they are quicker and keep the images. For a record
