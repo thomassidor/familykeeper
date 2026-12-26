@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.26 (2026-12-26)
+
+- **An image kept by mistake can be removed for good.** A researcher could take back a finding or a note, but not an image. Now it can remove one that no finding shows, with the whole page it was cut from, also after its task has ended. Researchers are told to do so when a copy shows what an archive covers to protect people.
+
 ## 0.34.25 (2026-12-26)
 
 - **A lead knows a site by the name people use for it.** A site such as scanhouse.society.example is called Scanhouse, but a lead that wrote only the name was not linked to it, and could wait for another archive it also mentioned. The name in front of a shared address now counts where a text writes it as a name.

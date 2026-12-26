@@ -434,6 +434,8 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
 5. Every finding shows its source. Save every image that belongs to it (record page, gravestone, newspaper, photo, map) with
    fetch_image, and crop the relevant entry of a large page (\`crop\`): the whole page is kept beside it, so the
    year, month and parish written elsewhere on it are not lost. Only images the public may view.
+   Where an archive covers part of a page to protect people, keep it only as covered: if you kept a copy that shows
+   what is covered, remove it with withdraw_record and its file name, and write nothing of what it showed.
    Of a page with only text that you opened with fetch_page, the site keeps the lines around your \`quote\`: copy the quote from the page as it stands.
    A page with only text, opened in a browser, cannot be opened again by the check after the round: put the
    entry in the source's \`text\`, word for word.
