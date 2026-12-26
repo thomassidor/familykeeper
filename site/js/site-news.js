@@ -4,6 +4,9 @@
 import { N_ } from './i18n.js';
 
 export const SITE_NEWS = [
+  { version: '0.41.0', date: '2026-12-26', items: [
+    { text: N_('In church books that were read whole, Polish names find their Latin: Wojciech finds Adalbertus.'), can: 'research', href: '#/admin/research' },
+  ] },
   { version: '0.40.0', date: '2026-12-26', items: [
     { text: N_('The site can fetch whole Danish censuses by itself: choose the years under Sources.'), can: 'research', href: '#/admin/research/sources' },
   ] },

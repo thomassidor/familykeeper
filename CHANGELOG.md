@@ -1,7 +1,8 @@
 # Changelog
 
-## 0.40.2 (2026-12-26)
+## 0.41.0 (2026-12-26)
 
+- **Polish names find the Latin of the church books.** In the books that were read whole, Wojciech finds Adalbertus, Agnieszka finds Agnes, and a father in the genitive (*Josephi*) is found as Józef. A surname finds a wife's, a daughter's and a couple's form of it: Kowal finds Kowalowa, Kowalówna and Kowalów, Dudek finds Dudkowa, Nowicki finds Nowicka and Nowickich. The comparison with earlier findings uses the same, so it no longer calls people missing who are there. The names are in `packs/records/names-pl.json`; searches in typed censuses are as before.
 - A researcher can name somebody who waits to be added by their number with or without the "#".
 - A scan that was kept on the site already counts as opened when a researcher looks at it, so its finding is no longer marked "not fetched in this task".
 
