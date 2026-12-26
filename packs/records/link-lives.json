@@ -1,7 +1,7 @@
 {
  "pack": "link-lives",
  "title": "Link-Lives release 2: Danish censuses typed by volunteers",
- "note": "Made from the codebooks in the Link-Lives Release 2 Guide (sections 5.7, 12.1 and 12.4, table 9). Not tried on the files themselves yet: look at the first rows with familykeeper records import <file> --dry-run.",
+ "note": "Made from the codebooks in the Link-Lives Release 2 Guide (sections 5.7, 12.1 and 12.4, table 9). Tried on the files of 1880.",
  "repository": "Rigsarkivet (the Danish National Archives)",
  "credit": "Link-Lives. (2025) Link-Lives release 2, DOI: 10.5279/dk-ra-14001",
  "terms": "For personal use, education and research, not for any commercial activity. Credit Link-Lives, with the release number, when it is used.",
@@ -10,6 +10,28 @@
  "link": "https://link-lives.dk/soeg/pa/{source}-{id}",
  "sourceByYear": { "1787": "0", "1801": "1", "1834": "2", "1840": "3", "1845": "4", "1850": "5", "1860": "6", "1880": "7", "1885": "8", "1901": "9" },
  "yearFromFileName": true,
+ "in": {
+  "da": {
+   "title": "Danske folketællinger, skrevet af frivillige (Link-Lives)",
+   "terms": "Kun til privat brug, undervisning og forskning, ikke til noget kommercielt. Link-Lives skal nævnes, når de bruges."
+  }
+ },
+ "fetch": {
+  "url": "https://digidata.rigsarkivet.dk/download/14001",
+  "mb": 1560,
+  "sets": [
+   { "set": "census-1787", "year": 1787, "mb": 120, "file": "census_1787__v1__cl.csv", "with": "census_1787__v1__std.csv" },
+   { "set": "census-1801", "year": 1801, "mb": 140, "file": "census_1801__v1__cl.csv", "with": "census_1801__v1__std.csv" },
+   { "set": "census-1834", "year": 1834, "mb": 170, "file": "census_1834__v1__cl.csv", "with": "census_1834__v1__std.csv" },
+   { "set": "census-1840", "year": 1840, "mb": 185, "file": "census_1840__v1__cl.csv", "with": "census_1840__v1__std.csv" },
+   { "set": "census-1845", "year": 1845, "mb": 235, "file": "census_1845__v1__cl.csv", "with": "census_1845__v1__std.csv" },
+   { "set": "census-1850", "year": 1850, "mb": 220, "file": "census_1850__v1__cl.csv", "with": "census_1850__v1__std.csv" },
+   { "set": "census-1860", "year": 1860, "mb": 300, "file": "census_1860__v1__cl.csv", "with": "census_1860__v1__std.csv" },
+   { "set": "census-1880", "year": 1880, "mb": 380, "file": "census_1880__v1__cl.csv", "with": "census_1880__v1__std.csv" },
+   { "set": "census-1885", "year": 1885, "mb": 70, "file": "census_1885__v1__cl.csv", "with": "census_1885__v1__std.csv" },
+   { "set": "census-1901", "year": 1901, "mb": 600, "file": "census_1901__v1__cl.csv", "with": "census_1901__v1__std.csv" }
+  ]
+ },
  "layouts": [
   {
    "name": "as typed (census_…_cl.csv)",

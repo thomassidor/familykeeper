@@ -18,6 +18,7 @@ import { excerptOf } from './source-images.mjs';
 import { agentProblems } from './agents.mjs';
 import { findPages, pageLine } from './pages.mjs';
 import { findRecords, citedRecord, recordSets, setLine } from './records.mjs';
+import { fetchState, isFetching } from './records-fetch.mjs';
 import { isPage, pageJob, recordPage, findEntries, startPages, booksText, wholeScan } from './books.mjs';
 import { ONLY_SCHEMA, STEPS_SCHEMA, SHOWS_SCHEMA, CHANGE_FORMS, checkQuestion, checkShows, answerFor } from './questions.mjs';
 import { recordReportedUsage } from './usage.mjs';
@@ -704,6 +705,8 @@ const driverTools = [
         lines.push(`The research browser is on: a session with the buildbox-browser tools starts its rounds with browser: "own". Signed in there: ${pol.ownBrowserSites.join(', ') || 'no site yet (the setting research.ownBrowserSites)'}. Its key for passes (BROWSER_KEYS): ${ownBrowserKey(db)}`);
       }
       const b = o.requests;
+      const going = fetchState(db);
+      if (isFetching(going) && Date.now() - Date.parse(going.at) < 1800e3) lines.push(`The site is fetching records to keep (${going.sets.join(', ')}; ${going.finished.length} of ${going.sets.length} done). Do not restart it now.`);
       lines.push(`Requests in the last 24 hours: ${b.used} of the daily budget of ${b.limit} (${b.left} left; a round needs ${b.need}).${b.enoughAt ? ` Enough are free for a round at ${utc(b.enoughAt)}.` : ''}`);
       const kept = recordSets(db);
       if (kept.length) lines.push(`Records kept here, which researchers search without asking an archive (find_records): ${kept.map(setLine).join('; ')}.`);

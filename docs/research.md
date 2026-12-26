@@ -303,6 +303,18 @@ new tool that way.
 Link-Lives has the Danish censuses of 1787, 1801, 1834, 1840, 1845, 1850, 1860, 1880, 1885 and 1901 as far as volunteers have typed them, 13.6 million rows in all.
 The columns are known to familykeeper, and were tried on the files of 1880; look at `--dry-run` first for another year.
 
+The site can fetch them itself: an admin chooses the years under Admin → Research runs → Sources, and agrees to the terms there. It takes
+about 5 to 10 minutes for the download (1.6 GB, whichever years you choose; only those are kept) and about 5 for each year after that, in a
+process of its own of up to 450 MB of memory. The disk needs room for the sets and, while it works, some 5 times the biggest. After a restart
+of the site, start it again: it goes on from what it has. On the command line:
+
+```sh
+familykeeper records fetch                                                        # what there is, and on what terms
+familykeeper records fetch link-lives --sets "census-1880,census-1850" --agree    # fetch these, once you agree to the terms
+```
+
+Or do it by hand:
+
 1. Read the page of the data, <https://doi.org/10.5279/dk-ra-14001>, and the terms in section 2.7 of its guide. Downloading means that you agree to them.
 2. Download the data (one zip file of 1.6 GB with everything) and unpack it. The censuses are in the folder `main_datasets`, two files for each year: `census_1880__v1__cl.csv` as it was
    typed, and `census_1880__v1__std.csv` with standard values.

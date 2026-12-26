@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.40.0 (2026-12-26)
+
+- The site can fetch the Danish censuses from Link-Lives by itself, so that nothing has to go through somebody's computer: choose the years under Admin → Research runs → Sources, on a phone too, and agree to the terms. On the command line: `familykeeper records fetch`. It runs in a process of its own beside the site; `research_status` says when it is at work, as a restart stops it (it then goes on from what it has). A pack of records can say where its files come from with `fetch`, and its title and terms in other languages with `in` (docs/formats.md).
+
 ## 0.39.3 (2026-12-26)
 
 - A set of records leaves out a dash that stands alone in a column, which people typed for "nothing". The Danish censuses from Link-Lives were tried on the real files of 1880, and the guide has their right names.

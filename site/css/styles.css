@@ -1260,6 +1260,7 @@ label.adm-pick { cursor: pointer; }
 .rs-gap-list { list-style: none; margin: .5rem 0 1rem; padding: 0; display: grid; gap: .5rem; }
 .rs-gap-lead { display: block; font-size: .85rem; color: var(--muted); }
 .rs-records { margin-top: 2rem; } .rs-set-form { display: grid; gap: .6rem; justify-items: start; margin-top: 1rem; } .rs-set-form input { display: block; max-width: 100%; } .rs-set-form progress { width: min(100%, 24rem); }
+.rs-years { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); max-width: 48rem; gap: .2rem 1rem; margin: .4rem 0 .9rem; } .rs-years label { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; } .rs-agree { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; } .rs-fetch progress { width: min(100%, 26rem); }
 .rs-stories { margin-top: 1rem; } .rs-stories input { width: 5.5rem; }
 .rs-leads { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
 .rs-lead { padding: .55rem .7rem; border-radius: var(--radius-sm); background: var(--bg-2); border-left: 3px solid var(--border); }
