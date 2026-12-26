@@ -16,7 +16,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fold } from '../text.mjs';
 import { recordPacks } from './record-packs.mjs';
 import { nameKeys, placeKeys, KEYS } from './record-names.mjs';
-import { putInPlace } from './records.mjs';
+import { putInPlace, hasFts, NO_FTS } from './records.mjs';
 
 /** What a record can say, for the messages and the documentation. */
 export const FIELDS = {
@@ -249,6 +249,7 @@ function together(r, second) {
  * Returns { set, file, rows, kept, skipped: { why: { n, first } }, noYear, noHousehold, matched, years, counties, bytes }; with dryRun { sample, … }.
  */
 export async function importRecords({ file, set, dir, second = null, map = null, counties = null, year = null, about = {}, dryRun = false, onProgress = null }) {
+  if (!dryRun && !hasFts()) throw new Error(NO_FTS);
   if (!SET_NAME.test(set || '')) throw new Error('Give the set a name of lower-case letters, digits and dashes: --set census-1880');
   if (year != null && !yearIn(year)) throw new Error('--year is the year of the records, such as 1880.');
   for (const f of [file, second].filter(Boolean)) if (!fs.existsSync(f)) throw new Error(`There is no file ${f}.`);

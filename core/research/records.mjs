@@ -22,6 +22,16 @@ const fileOf = (db) => (typeof db === 'string' ? db : db.file);
 /** The folder with the sets of a database (its handle or its file). */
 export const recordsDir = (db) => `${fileOf(db).replace(/\.(fkdb|db)$/i, '')}.records`;
 
+export const NO_FTS = `Node ${process.versions.node} has an SQLite without full-text search (FTS5), which sets of records need. Use Node 24.`;
+let fts = null;
+/** Can this Node search a set? The SQLite of the first Node 22 versions was made without full-text search. */
+export function hasFts() {
+  if (fts != null) return fts;
+  const d = new DatabaseSync(':memory:');
+  try { d.exec('CREATE VIRTUAL TABLE x USING fts5(a)'); fts = true; } catch { fts = false; } finally { d.close(); }
+  return fts;
+}
+
 function withSet(file, fn) {
   const d = new DatabaseSync(file, { readOnly: true });
   try { return fn(d); } finally { d.close(); }
@@ -40,13 +50,14 @@ export function recordSets(db, { problems = false } = {}) {
       const { mtimeMs, size } = fs.statSync(file), at = `${mtimeMs} ${size}`;
       if (infos.get(file)?.at !== at) infos.set(file, { at, info: withSet(file, infoOf) });
       const { info } = infos.get(file);
-      return { ...info, set: f.slice(0, -5), file, bytes: size, ...(info.keys !== KEYS ? { problem: 'made by another version of familykeeper: import it again' } : {}) };
+      return { ...info, set: f.slice(0, -5), file, bytes: size, ...(!hasFts() ? { problem: NO_FTS } : info.keys !== KEYS ? { problem: 'made by another version of familykeeper: import it again' } : {}) };
     } catch (e) { return { set: f.slice(0, -5), file, problem: `can't be read (${e.message})` }; }
   }).filter((s) => problems || !s.problem);
 }
 
 /** Put a set that was made elsewhere (its .fkdb file) beside this database, in the place of one of the same name. */
 export function addSet(db, file, name = null) {
+  if (!hasFts()) throw new Error(NO_FTS);
   let info;
   try { info = withSet(file, infoOf); } catch { throw new Error(`${file} is not a set of records made by familykeeper records import.`); }
   if (info.keys !== KEYS) throw new Error(`${file} was made by another version of familykeeper: import its CSV again.`);
