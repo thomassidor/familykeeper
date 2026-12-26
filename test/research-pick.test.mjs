@@ -114,6 +114,30 @@ test('a lead waits while the archive its title is about is blocked, though anoth
   db.close();
 });
 
+test('a site that serves its scans from another archive is that archive, also when it was registered on its own before', () => {
+  const db = plan([['scan', 1, null, { why: 'Read the baptisms on Skanoteka (book 12) for his children.' }], ['address', 1, 'skanoteka.genealodzy.pl']]);
+  const pack = S.KNOWN_SOURCES.find((k) => k.id === 'metryki');
+  S.upsertSource(db, { id: 'skanoteka-genealodzy-pl', name: 'skanoteka.genealodzy.pl', domains: ['skanoteka.genealodzy.pl'], state: 'ok' });
+  S.upsertSource(db, { ...pack, domains: ['metryki.genealodzy.pl'], state: 'ok' });
+  assert.equal(S.sourceForHost(db, 'skanoteka.genealodzy.pl').id, 'metryki', 'the registry has it from before the pack knew');
+  S.linkLeads(db);
+  assert.deepEqual(['scan', 'address'].map((id) => S.leadNeeds(db, id).ids), [['metryki'], ['metryki']]);
+  ask(db, 'metryki', pack.policy.dailyCap);
+  assert.deepEqual(taken(db), []);
+  db.close();
+});
+
+test('a lead waits for the archive its reason tells to use, not for one it only mentions', () => {
+  const reason = 'Use the parish books at the North archive, for the town. First check which years they cover: the South archive showed no entries.';
+  const db = plan([['told', 1, null, { why: reason }], ['either', 1, null, { why: 'Read the marriages at the North archive or the South archive.' }], ['told2', 1, null, { why: 'The South archive has an index. Search the West archive; look in the North archive too.' }]]);
+  assert.deepEqual(['told', 'either', 'told2'].map((id) => S.leadAbout(db, S.getLead(db, id))), ['north', null, null]);
+  ask(db, 'north', 300);
+  assert.deepEqual(taken(db), ['either', 'told2']);
+  assert.match(why(db, 'told').reason, /^north archive: its 300 requests a day are used up/);
+  assert.match(O.writeBrief(db, { taskId: 1, lead: S.getLead(db, 'either'), group: 'g' }), /A date or a pause to wait for, written in the lead, is over/);
+  db.close();
+});
+
 test('a site that does not answer is left alone for a while, unless it is our own connection, or the browser reads it', () => {
   const db = plan([['down', 1, 'north.example'], ['up', 1, 'south.example']]);
   const log = (source, status, hours, { kind = 'page', url = 'https://x.example/', task = null } = {}) => db.raw.prepare('INSERT INTO source_requests (task_id, source_id, kind, url, at, status) VALUES (?, ?, ?, ?, ?, ?)').run(task, source, kind, url, new Date(Date.now() - hours * 3600e3).toISOString(), status);

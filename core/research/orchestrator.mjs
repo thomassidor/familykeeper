@@ -151,8 +151,8 @@ const UNKNOWN = 0.5;     // a lead that names no archive may need one that is sh
  * research does not stand still when one is used up:
  * - a lead waits while none of its archives can be used, or has fewer requests left than a task usually needs
  *   (what the round's other tasks will need counts as used);
- * - a lead waits while the archive its title names first is blocked, signed out or used up for the day, whatever else it
- *   names (one that only rests is back within the hour or so);
+ * - a lead waits while the archive it is about (the first its title names, or the only one its reason tells to use) is
+ *   blocked, signed out or used up for the day, whatever else it names (one that only rests is back within the hour or so);
  * - a lead gives way to leads of the next priority when some of its archives cannot be used now, when one that rests
  *   after a round is in this round already, or when all of them have half of their day used.
  * A lead of priority 1 never gives way.
@@ -180,7 +180,7 @@ export function selectLeads(db, { max = null, runner = 'claude-code', browser: w
   const place = focusRank(db);
   const candidates = S.listLeads(db).filter((l) => l.state === 'ready' || (l.state === 'waiting' && l.waitUntil && l.waitUntil <= t)).map((lead, pos) => ({
     lead, pos, place: place(lead), side: (lead.people || []).some((id) => line.has(id)) ? 0 : 1,
-    sources: S.leadSources(db, lead.id).map((id) => registry.get(id)).filter(Boolean), about: S.firstNamed(db, lead.title || ''),
+    sources: S.leadSources(db, lead.id).map((id) => registry.get(id)).filter(Boolean), about: S.leadAbout(db, lead),
     never: (inRound.has(lead.id) ? 'a task is working on it' : null)
       || (pending.has(lead.id) ? 'its last task waits for your decision (Needs you)' : null)
       || ((lead.people || []).length && lead.people.every((id) => personBlocked(pol, tree.people[id], tree)) ? 'every person in it may be living' : null) }));
@@ -335,6 +335,9 @@ Task id: **${x.task}** (give it to every tool). Research group: \`${x.group}\`.
 ${x.area ? `Area: **${x.area.title}**${x.area.question ? ` — ${x.area.question}` : ''}\n${x.area.summary ? `\nWhere it stands: ${x.area.summary}\n` : ''}` : ''}
 Lead: **${x.lead.title}**
 ${x.lead.why ? `- Why: ${x.lead.why}\n` : ''}${x.lead.where ? `- Where: ${x.lead.where}\n` : ''}${x.lead.how ? `- How: ${x.lead.how}\n` : ''}${S.leadNotes(x.lead).map((n) => `- Learnt so far (${S.notedBy(n)}): ${n.note}\n`).join('')}
+A date or a pause to wait for, written in the lead, is over: a round takes a lead only when its time has come. Do not
+put the search off because of it; the tools stop you where an archive still rests.
+
 ## People (ids as in the tree)
 
 ${x.people.join('\n') || '- (no particular people: see the lead)'}
