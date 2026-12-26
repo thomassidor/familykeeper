@@ -883,7 +883,7 @@ async function researchCommand(d, [sub, a, b, ...more]) {
         console.log(`Lead ${a}: ${b} ${v || `from the setting research.${b}`}`);
         return;
       }
-      const states = ['ready', 'waiting', 'blocked', 'needs-human', 'done', 'dropped'];
+      const states = ['ready', 'waiting', 'someday', 'blocked', 'needs-human', 'done', 'dropped'];
       if (!states.includes(b)) throw new Error(`usage: familykeeper research lead <id> ${states.join('|')}`);
       S.setLeadState(d, a, b, { note: opt('note') });
       d.audit(actor, 'research.lead.state', 'lead', a, { state: b });

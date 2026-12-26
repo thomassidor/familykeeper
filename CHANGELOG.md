@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.36.0 (2026-12-26)
+
+- **The research is planned from what the tree lacks.** Each lead now says which gap it would fill: the parents, birth, marriage or death of somebody, or a doubt about what the tree says. **Admin → Research runs → Plan** shows the direct ancestors without known parents, and what looks for them. After each round the planner goes through those nobody looks for.
+- **A trail that leads nowhere stops.** When two follow-ups in a row bring nothing new about a person, their lead goes on a *someday* list. So does an open question that fills no gap. They stay in the plan, and *Take it up again* puts one back.
+- **You decide how much goes to stories**, such as a war or a journey: a share of the tasks, 20% to begin with, on the same page.
+- **A lead is done by itself** when the tree has what it looked for.
+
+## 0.35.0 (2026-12-26)
+
+- **Whole lines of ancestors can be added at once.** Research often found a grandparent before the parent was in the tree, and then nobody could add either. Now each step of a line builds on the one before it. Under **Research → To review → Corrections**, a line is one item: every person in it has their record and how certain it is, and you say yes as far up as you believe it. A no takes away everybody who hangs on that step.
+- **Researchers go on from the people they find.** They no longer have to wait for your yes to look for the next parents, and each task says who is waiting already.
+- **Ancestors found earlier are put in order too.** For each part of the plan, Claude can go through what was found and say who is whose parent. It looks nothing up, and leaves out what is only possible.
+
 ## 0.34.34 (2026-12-26)
 
 - **Researchers can save pages from Polona, the digital library of Poland.** Its viewer gives no address for a picture, so several finds in old Polish newspapers were kept without one. Every task that uses Polona now says how to get the scan, and what its search does and does not show.

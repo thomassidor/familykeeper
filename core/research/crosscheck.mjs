@@ -16,6 +16,7 @@
 //   like-item       a tree-fix that a newer one for the same person says too, with as much or more about them (a
 //                   date made more exact counts: "about 1868", then 1868-08-28); or one like the one just approved
 //   (and a same-person whose two are one person by now, or were said to be two on Admin → Duplicates)
+//   line-cut        a tree-fix for somebody another item would have added, when that one was turned down (lines.mjs)
 //   finding-gone    a check-finding whose finding is no longer stored
 //   reading-agrees  a check-finding whose finding a second reading of its image backs up
 //   other-page      a check-finding whose image does not show its entry: research looks for the right page (originals.mjs)
@@ -40,6 +41,7 @@ import { dismissedPairs, pairKey } from '../merge-people.mjs';
 import { settleNotes } from './tree-notes.mjs';
 import { compareReading, subjectOf, norm } from './review.mjs';
 import { finer, datesApart } from './opinion.mjs';
+import { subjectKey, subjectOfFix } from './lines.mjs';
 import { planOriginals, planRightPages } from './originals.mjs';
 
 export const ACTOR = 'crosscheck';
@@ -51,6 +53,7 @@ export const REASON = {
   'state-already': (x) => `the lead is ${x.leadState} already`,
   'tree-has-it': () => 'the tree says this already',
   'finding-gone': () => 'the finding is no longer stored',
+  'line-cut': () => 'the person it is about was not added to the tree',
   'reading-other': (x) => `second reading ${x.reading} read the day of another event in the record, which says nothing against it`,
   'reading-agrees': (x) => `second reading ${x.reading} of its image agrees (${x.compared.join(', ')})`,
   'other-page': (x) => `its image does not show the entry, and the lead ${x.lead} looks for the right page`,
@@ -94,7 +97,7 @@ function samePersonIn(a, b) {
 /** Does tree fix q say all that p does, about the same person, and no less surely? (The same parent, now with a birth date.) */
 export function covers(q, p) {
   const a = p.payload, b = q.payload;
-  if (a.person !== b.person || SURE.indexOf(b.confidence) < SURE.indexOf(a.confidence)) return false;
+  if (subjectKey(a) !== subjectKey(b) || SURE.indexOf(b.confidence) < SURE.indexOf(a.confidence)) return false;
   const { fields, relative, family, spouse, marriage, ...rest } = a.change;
   if (JSON.stringify(rest) !== JSON.stringify(Object.fromEntries(Object.keys(rest).map((k) => [k, b.change[k]]))) || !has(b.change.fields, fields)) return false;
   if ((spouse && !samePersonIn(spouse, b.change.spouse)) || (marriage && !(b.change.marriage && has(b.change.marriage, marriage)))) return false;
@@ -118,7 +121,7 @@ const partsOf = (c) => {
  */
 export function sameMatter(p, q) {
   const a = p.payload, b = q.payload;
-  if (!a?.change || !b?.change || a.person !== b.person) return false;
+  if (!a?.change || !b?.change || subjectKey(a) !== subjectKey(b)) return false;
   const one = (x, y) => (typeof x === 'string' || typeof y === 'string' ? x === y
     : sameName(x, y) && !['birthDate', 'deathDate'].some((k) => datesApart(x[k], y[k])));
   const w = a.change.notParents, z = b.change.notParents;
@@ -158,6 +161,23 @@ export function answerRepeats(db, id) {
     S.decideProposal(db, q.id, 'withdrawn', ACTOR, `Cross-check: ${reason}.`);
     db.audit(ACTOR, 'research.crosscheck', 'proposal', q.id, { kind: q.kind, title: q.title, state: 'withdrawn', rule: 'like-item', reason });
     done.push(q.id);
+  }
+  return done;
+}
+
+/** Tree fix `id` was turned down: what hangs on the person it would have added leaves the list too, all the way up. */
+export function cutLine(db, id) {
+  const cut = S.getProposal(db, id), done = [];
+  if (cut?.kind !== 'tree-fix' || !cut.payload?.finding) return done;
+  const tree = P(treeJson(db).json);
+  for (let more = true; more;) {
+    more = false;
+    for (const p of S.listProposals(db, 'open').filter((x) => x.kind === 'tree-fix' && x.payload?.on && subjectOfFix(db, x.payload, { tree }).gone)) {
+      S.setProposalPayload(db, p.id, { ...p.payload, crosscheck: { rule: 'line-cut', at: now(), like: { id: cut.id, title: cut.title } } });
+      S.decideProposal(db, p.id, 'withdrawn', ACTOR, `Cross-check: ${REASON['line-cut']()}.`);
+      db.audit(ACTOR, 'research.crosscheck', 'proposal', p.id, { kind: p.kind, title: p.title, state: 'withdrawn', rule: 'line-cut', reason: REASON['line-cut']() });
+      done.push(p.id); more = true;
+    }
   }
   return done;
 }
@@ -224,6 +244,7 @@ function answers(db) {
   const vfs = dbVfs(db), tree = P(treeJson(db).json);
   const { views } = queueViews(db, { vfs, people: tree.people, families: tree.families, merged: tree.merged || {}, proposals: fixes });
   for (const p of fixes) {
+    if (p.payload.on && subjectOfFix(db, p.payload, { tree }).gone) { answer(p, 'line-cut'); continue; }
     const c = views[p.id].change;
     if (c?.same && comparable(p.payload.change, c)) { answer(p, 'tree-has-it'); continue; }
     const newer = fixes.find((q) => q.id > p.id && covers(q, p));

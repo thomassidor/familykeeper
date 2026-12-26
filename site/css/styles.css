@@ -1257,6 +1257,9 @@ label.adm-pick { cursor: pointer; }
 .rs-people-list, .rs-established { margin: 0; padding-left: 1.1rem; }
 .rs-people-list li, .rs-established li { margin: .2rem 0; }
 .rs-gap { font-size: .8rem; color: var(--probable); margin-left: .35rem; }
+.rs-gap-list { list-style: none; margin: .5rem 0 1rem; padding: 0; display: grid; gap: .5rem; }
+.rs-gap-lead { display: block; font-size: .85rem; color: var(--muted); }
+.rs-stories { margin-top: 1rem; } .rs-stories input { width: 5.5rem; }
 .rs-leads { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
 .rs-lead { padding: .55rem .7rem; border-radius: var(--radius-sm); background: var(--bg-2); border-left: 3px solid var(--border); }
 .rs-lead.st-ready { border-left-color: var(--confirmed); } .rs-lead.st-needs-human, .rs-lead.st-waiting { border-left-color: var(--probable); }
@@ -1415,6 +1418,9 @@ label.adm-pick { cursor: pointer; }
 .q-level > p { margin: .15rem 0 .6rem; }
 .q-ticked { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .q-ticked:has(.q-tick input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+.q-line-steps { list-style: none; margin: 1rem 0; padding: 0; display: grid; gap: .5rem; }
+.q-line-steps > li { margin-left: calc(var(--depth, 0) * 1rem); }
+@media (max-width: 640px) { .q-line-steps > li { margin-left: calc(var(--depth, 0) * .35rem); } }
 .q-ticked .q-card { border: 0; background: none; min-width: 0; }
 .q-ticked .q-card > summary { padding-left: .25rem; }
 .q-tick { display: grid; place-content: start center; padding: .8rem .5rem 0 .8rem; min-width: 2.75rem; box-sizing: border-box; cursor: pointer; }

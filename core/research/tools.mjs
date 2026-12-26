@@ -24,6 +24,8 @@ import { KINDS, untranslated, saveTranslations } from './translate.mjs';
 import { siteLanguages, languageCode, languageName } from '../languages.mjs';
 import { roleMaterial, suggestRoles, ROLE_ITEM } from './role-material.mjs';
 import { addRole, ROLE_KINDS } from '../roles.mjs';
+import { lineMaterial, applySteps, STEPS_INPUT } from './draw-lines.mjs';
+import { addsSomebody } from './lines.mjs';
 import { crosscheckMaterial, applyComparison, COMPARE_INPUT } from './compare.mjs';
 import { SET_STATES, AREA_KINDS, AREA_STATES, planText, leadText, saveLead, saveArea, whenTaken } from './leads.mjs';
 
@@ -106,6 +108,13 @@ function recorded(db, taskId, id, kind = null) {
   if (row && (!kind || row.kind === kind)) return row;
   const ids = own.filter((r) => !kind || r.kind === kind).map(refOf);
   throw new ToolError(`This task has no ${{ finding: 'finding', note: 'note', no_result: 'search', pages: 'note on pages' }[kind] || 'record'} ${id}${ids.length ? ` (it has ${ids.join(', ')})` : ''}. Only what this task recorded can be changed; for a mistake in earlier research, record what is right and say so in it.`);
+}
+/** The findings of this task whose person hangs on the one somebody adds (on), and those that hang on them. */
+function hangOn(db, taskId, id) {
+  const all = O.staging(db, taskId).filter((r) => r.kind === 'finding').map((r) => r.payload.finding), out = new Set([id]);
+  for (let n = 0; n < out.size;) { n = out.size; for (const f of all) if (out.has(f.on)) out.add(f.id); }
+  out.delete(id);
+  return [...out];
 }
 const restage = (db, rowId, payload) => db.raw.prepare('UPDATE research_staging SET payload = ? WHERE id = ?').run(JSON.stringify(payload), rowId);
 
@@ -380,6 +389,7 @@ export const researcherTools = [
       relative: { type: 'object', description: 'For kind relative: { name, relation, birth, death, inTreeId }; inTreeId when they are in the tree. relation is what they are to the person, in one English word: father, mother, son, daughter, husband, wife, brother, sister, …' },
       entry: { type: 'string', description: 'Whose entry the first image shows (without an image: the page you cite), as the record writes the name, when it is not the entry of the person (or, for kind relative, of the relative): the child whose baptism names a grandfather, the bride whose marriage names a sponsor, an ancestor who is not in the tree yet. A second reader is asked for this entry, and the check of the page looks for this name.' }, confidence: { type: 'string', enum: CONF }, conflictsWith: { type: 'string', description: 'How the record differs from the tree, for the owner: two or three plain sentences with what the tree says, what the record says and why you trust it. People by name, no ids or field names.' },
       change: { type: 'object', description: 'The change to the tree this record supports, for the owner to approve in one step. With conflictsWith: { fields: { birthDate, birthPlace, deathDate, deathPlace, given, surname, marriedSurname, sex, occupation, … }, spouse: "<id in the tree>" or { given, surname, sex, birthDate, birthPlace, deathDate, deathPlace }, marriage: { date, place }, family: "new" when the spouse is not the parent of the person\'s children already in the tree (a later marriage) }. Without conflictsWith: a parent or child the tree does not have, { relative: { as: "parent" or "child", person: { given, surname, sex, birthDate, birthPlace, deathDate, deathPlace } or "<id in the tree>" }, family: "new" for a child whose other parent is not in the tree }, one in each finding, never with spouse or marriage. With conflictsWith, somebody the tree has as a parent who is not: { notParents: ["<id>", …] }, alone in its change; it takes only the link away, and a right parent who is missing is a finding of their own. Dates as 1871-03-02, 1871, "about 1870", "before 1871" or "after 1869". Only what the record shows.' },
+      on: { type: 'string', description: 'With a change that adds a parent of somebody who is not in the tree yet: the id of the finding of this task that adds them, or the #number the brief gives them. person_id is then the person in the tree the line starts from.' },
       privateDetails: { type: 'boolean' },
       facts: { type: 'array', items: { type: 'object' } }, images: { type: 'array', items: { type: 'string' } },
       sources: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, url: { type: 'string' }, repository: { type: 'string' }, citation: { type: 'string' }, accessed: { type: 'string' }, record: { type: 'string', description: 'For a record from find_records: its id as shown there ("<set>/<id>"), and nothing else. The rest is filled in.' }, text: { type: 'string', description: 'For a page with only text that you opened in the browser: the entry, word for word as the page shows it, with its heading (year, place). The check after the round cannot open such a page again.' } } }, minItems: 1 },
@@ -406,7 +416,17 @@ export const researcherTools = [
         const none = a.change.notParents.find((id) => !now.includes(id));
         if (none) throw new ToolError(`change.notParents: ${tr.people[none]?.name?.full || none} is not a parent of ${person.name?.full || person.id} in the tree. Nothing is recorded.`);
       }
-      if (a.change?.relative) {
+      if (a.on) {
+        const own = O.staging(db, t.id).find((r) => r.kind === 'finding' && r.payload.finding.id === a.on);
+        if (own && !addsSomebody(own.payload.finding.change)) throw new ToolError(`on: ${a.on} adds nobody new. Give it a change that adds that person first. Nothing is recorded.`);
+        if (a.on === a.replaces || (old && hangOn(db, t.id, a.replaces).includes(a.on))) throw new ToolError('on: a finding cannot hang on itself, or on one that hangs on it. Nothing is recorded.');
+        try { O.checkOnLine(db, a.on, a.change, { adds: Boolean(own) }); } catch (e) { if (!(e instanceof O.OrchestratorError)) throw e; throw new ToolError(`${e.message} Nothing is recorded.`); }
+      }
+      if (old && !addsSomebody(a.change)) {
+        const above = hangOn(db, t.id, a.replaces);
+        if (above.length) throw new ToolError(`${above.join(', ')} hang${above.length === 1 ? 's' : ''} on the person ${a.replaces} adds. Keep that person in its change, or withdraw or correct ${above.length === 1 ? 'that one' : 'those'} first. Nothing is recorded.`);
+      }
+      if (a.change?.relative && !a.on) {
         const { as, person: who } = a.change.relative;
         if (typeof who === 'string' && !tr.people[who]) throw new ToolError(`change.relative: there is no person ${who} in the tree. Give someone new as { given, surname, … }. Nothing is recorded.`);
         const there = relativeLike({ person: (id) => tr.people[id] || null, family: (id) => tr.families[id] || null }, person, as, who);
@@ -582,7 +602,8 @@ export const researcherTools = [
       const image = NAME.test(String(id)), t = image ? null : activeTask(db, task_id);
       if (!String(reason || '').trim()) throw new ToolError('Say in reason what was wrong with it. Nothing is withdrawn.');
       if (image) return { text: withdrawImage(db, task_id, String(id), String(reason).trim()) };
-      const row = recorded(db, t.id, id);
+      const row = recorded(db, t.id, id), above = row.kind === 'finding' ? hangOn(db, t.id, id) : [];
+      if (above.length) throw new ToolError(`${above.join(', ')} hang${above.length === 1 ? 's' : ''} on the person ${id} adds. Withdraw or correct ${above.length === 1 ? 'that one' : 'those'} first. Nothing is withdrawn.`);
       const payload = { id, was: row.kind, title: labelOf(row), ...(row.payload.person ? { person: row.payload.person } : {}), reason: String(reason).trim(), at: now(), record: row.payload };
       db.raw.prepare("UPDATE research_staging SET kind = 'withdrawn', payload = ? WHERE id = ?").run(JSON.stringify(payload), row.id);
       return { text: `Withdrew ${id}. The report says so, with your reason.` };
@@ -808,9 +829,9 @@ const driverTools = [
     name: 'propose_plan',
     description: "The planner's answer after a round (see plan_round): a state for leads the round worked on, new leads that follow from it, leads to merge, priorities, where leads look that name no archive, whom a lead linked to the wrong person is about, questions only the owner can answer, and which of those that wait ask the same. They go to the owner's queue (in autonomous mode, plan changes apply at once). What does not fit the plan is set aside, and the reply says why.",
     input: { type: 'object', properties: { round_id: { type: 'integer', description: 'The round you planned after (not with tidy).' }, tidy: { type: 'boolean', description: 'true: the answer to plan_round with tidy (merges, priorities and lead states).' }, ...PLAN_INPUT.properties } },
-    async run(db, { round_id = null, tidy = false, leadStates = [], newLeads = [], questions = [], merges = [], priorities = [], archives = [], sameQuestions = [], treeNotes = [], asks = [], facts = [], roles = [], leadPeople = [] }, ctx = {}) {
-      const input = { leadStates, newLeads, questions, merges, priorities, archives, sameQuestions, treeNotes, asks, facts, roles, leadPeople };
-      const did = (p) => `${p.roles?.length ? `\n${p.roles.length} role(s) wait under Research → To review.` : ''}${p.merged.length ? `\n${p.merged.length} lead(s) merged into another: ${p.merged.join(', ')}.` : ''}${p.ranked.length ? `\nA new priority for ${p.ranked.length} lead(s).` : ''}${p.sameQuestions?.length ? `\n${p.sameQuestions.length} question(s) taken off the owner's list, as another asks the same.` : ''}${p.placed?.length ? `\nThe archive is noted on ${p.placed.length} lead(s).` : ''}${p.relinked?.length ? `\nPut right whom ${p.relinked.length} lead(s) are about.` : ''}${p.told?.length ? `\n${p.told.length} fact(s) for the start page.` : ''}${p.rejected.length ? `\nSet aside: ${p.rejected.join('; ')}. What only had the wrong form you may send once more, put right, and nothing else.` : ''}`;
+    async run(db, { round_id = null, tidy = false, leadStates = [], newLeads = [], questions = [], merges = [], priorities = [], archives = [], sameQuestions = [], treeNotes = [], asks = [], facts = [], roles = [], leadPeople = [], leadFills = [] }, ctx = {}) {
+      const input = { leadStates, newLeads, questions, merges, priorities, archives, sameQuestions, treeNotes, asks, facts, roles, leadPeople, leadFills };
+      const did = (p) => `${p.roles?.length ? `\n${p.roles.length} role(s) wait under Research → To review.` : ''}${p.merged.length ? `\n${p.merged.length} lead(s) merged into another: ${p.merged.join(', ')}.` : ''}${p.ranked.length ? `\nA new priority for ${p.ranked.length} lead(s).` : ''}${p.sameQuestions?.length ? `\n${p.sameQuestions.length} question(s) taken off the owner's list, as another asks the same.` : ''}${p.sorted?.length ? `\nThe blank it would fill is noted on ${p.sorted.length} lead(s).` : ''}${p.placed?.length ? `\nThe archive is noted on ${p.placed.length} lead(s).` : ''}${p.relinked?.length ? `\nPut right whom ${p.relinked.length} lead(s) are about.` : ''}${p.told?.length ? `\n${p.told.length} fact(s) for the start page.` : ''}${p.rejected.length ? `\nSet aside: ${p.rejected.join('; ')}. What only had the wrong form you may send once more, put right, and nothing else.` : ''}`;
       if (tidy === true) {
         const { applyPlan } = await import('./review.mjs');
         const p = applyPlan(db, null, input, { by: actorOf(ctx), tidy: true });
@@ -881,8 +902,9 @@ const planTools = [
       how: { type: 'string', description: 'How to go about it, when that is not plain.' },
       from: { type: 'string', description: 'The research group or finding it follows from, if any.' },
       people: { type: 'array', items: { type: 'string' }, description: 'The ids of the people it is about (search_tree finds them). Replaces the list.' },
+      fills: { type: 'string', description: 'The blank in the tree it would fill: a tree id and one of parents, birth, death, marriage, or doubt (whether something the tree says of them is right), like "I12 parents"; or "story", for what somebody lived through.' },
       priority: { type: 'integer', enum: [1, 2, 3], description: '1 is taken first (2 for a new lead if left out).' },
-      state: { type: 'string', enum: SET_STATES, description: 'ready (for a new lead if left out), waiting (until waitUntil), needs-human (only the owner can go on), done, or dropped (no longer wanted).' },
+      state: { type: 'string', enum: SET_STATES, description: 'ready (for a new lead if left out), waiting (until waitUntil), someday (an open question no round takes), needs-human (only the owner can go on), done, or dropped (no longer wanted).' },
       waitUntil: { type: 'string', description: 'With state "waiting": YYYY-MM-DD, when it is ready again.' },
       note: { type: 'string', description: 'Why it has this state.' },
       allow_similar: { type: 'boolean', description: 'Save a new lead although the plan has one like it: only when it is a different question.' } } },
@@ -1024,9 +1046,9 @@ const compareTools = [
     name: 'crosscheck_material',
     description: "Everything the research found about the people of one area of the plan, with its open leads and the questions that wait, to see what the findings answer together, what follows from several of them, and where they contradict each other. Without area: the areas, with how much is new in each since it was last compared. A long material comes in parts. For the familykeeper-crosschecker sub-agent, and only when the owner asked for it. Answer with propose_crosscheck.",
     annotations: { readOnlyHint: true },
-    input: { type: 'object', properties: { area: { type: 'string', description: 'The id of the area.' }, part: { type: 'integer', minimum: 1, description: 'The part to read (1 if left out).' } } },
-    async run(db, { area = null, part = 1 }) {
-      const m = crosscheckMaterial(db, { area });
+    input: { type: 'object', properties: { area: { type: 'string', description: 'The id of the area.' }, lines: { type: 'boolean', description: 'true: only the findings that name somebody outside the tree, to say who is whose parent.' }, part: { type: 'integer', minimum: 1, description: 'The part to read (1 if left out).' } } },
+    async run(db, { area = null, part = 1, lines = false }) {
+      const m = lines && area ? lineMaterial(db, area, { language: policy(db).language }) : crosscheckMaterial(db, { area });
       if (!area) return { text: m.text };
       const { planParts, PLAN_PART_CHARS } = await import('./review.mjs');
       const parts = planParts(m.text, PLAN_PART_CHARS), n = parts.length, i = Math.trunc(Number(part)) || 1;
@@ -1038,8 +1060,14 @@ const compareTools = [
     name: 'propose_crosscheck',
     description: "The answer to crosscheck_material: what the findings answer (it leaves the list, and can be put back), what follows from several of them (recorded as a finding that names them), and what contradicts (a lead, a finding to look at, or a question). The tree does not change. What does not hold is set aside, and the reply says why. Only when the owner asked for it.",
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-    input: COMPARE_INPUT(PLAN_INPUT.properties.questions.items),
-    run(db, { area, answered = [], together = [], contradictions = [] }, ctx = {}) {
+    input: (() => { const x = COMPARE_INPUT(PLAN_INPUT.properties.questions.items); return { ...x, properties: { ...x.properties, steps: STEPS_INPUT } }; })(),
+    run(db, { area, answered = [], together = [], contradictions = [], steps = null }, ctx = {}) {
+      if (steps) {
+        if (answered.length || together.length || contradictions.length) throw new ToolError('steps go alone.');
+        const r = applySteps(db, area, steps, { by: actorOf(ctx) });
+        return { stop: true, text: [`${r.proposals.length} step(s) wait for the family${r.proposals.length ? `: ${r.proposals.map((p) => `${p.step} #${p.id}`).join(', ')}` : ''}.`,
+          ...(r.rejected.length ? [`Set aside:\n${r.rejected.map((x) => `- ${x}`).join('\n')}\nWhat only had the wrong form you may send once more, put right, and nothing else.`] : [])].join('\n') };
+      }
       const r = applyComparison(db, area, { answered, together, contradictions }, { by: actorOf(ctx) });
       return { stop: true, text: [`${r.closed.length} open item(s) answered${r.closed.length ? `: ${r.closed.join(', ')}` : ''}.`,
         `${r.recorded.length} conclusion(s) recorded${r.recorded.length ? `: ${r.recorded.join(', ')}` : ''}.`,
