@@ -459,7 +459,7 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
    When a correction or a relative waits for the owner already, record what you found all the same, with everything
    you know now: the site keeps the fuller one. Do not write in a note which of them to approve.
    Go on from somebody you found, before the family has said yes to them: for a parent of a person whom another finding
-   adds, give that finding's id in \`on\` (person_id stays the person in the tree the line starts from). Each step needs
+   adds, give that finding's id, or the #number in this brief, in \`on\` (person_id stays the person in the tree the line starts from). Each step needs
    its own record that says whose child this is; the same name in the right place and time alone is not enough.
    One relative in each finding. For a child, give \`family: "new"\` when the other parent is not in the tree.
 5. Every finding shows its source. Save every image that belongs to it (record page, gravestone, newspaper, photo, map) with

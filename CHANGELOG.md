@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.40.2 (2026-12-26)
+
+- A researcher can name somebody who waits to be added by their number with or without the "#".
+- A scan that was kept on the site already counts as opened when a researcher looks at it, so its finding is no longer marked "not fetched in this task".
+
 ## 0.40.1 (2026-12-26)
 
 - A lead that asks for a census kept on the site ("in the census of 1845") goes ahead at once, whatever requests the archives have left, and leaves theirs to the others. The planner is told which censuses there are.
