@@ -1415,6 +1415,9 @@ label.adm-pick { cursor: pointer; }
 .q-level > p { margin: .15rem 0 .6rem; }
 .q-ticked { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .q-ticked:has(.q-tick input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+.q-line-steps { list-style: none; margin: 1rem 0; padding: 0; display: grid; gap: .5rem; }
+.q-line-steps > li { margin-left: calc(var(--depth, 0) * 1rem); }
+@media (max-width: 640px) { .q-line-steps > li { margin-left: calc(var(--depth, 0) * .35rem); } }
 .q-ticked .q-card { border: 0; background: none; min-width: 0; }
 .q-ticked .q-card > summary { padding-left: .25rem; }
 .q-tick { display: grid; place-content: start center; padding: .8rem .5rem 0 .8rem; min-width: 2.75rem; box-sizing: border-box; cursor: pointer; }

@@ -20,6 +20,7 @@ import { getLead, restsOnCopy, isConclusion } from './store.mjs';
 import { repeats } from './crosscheck.mjs';
 import { shownIn, groupOf } from './questions.mjs';
 import { sizeOf } from './change-size.mjs';
+import { subjectOfFix, linesOf } from './lines.mjs';
 
 const DATES = new Set(['birthDate', 'deathDate']);
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -137,8 +138,8 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
   };
 
   /** What a proposed change would do: each value in the tree next to the record's. */
-  const changeOf = (personId, change) => {
-    const id = alias(personId), p = people[id];
+  const changeOf = (personId, change, notYet = null) => {
+    const id = alias(personId), p = notYet || people[id];
     if (!p || !change) return null;
     const now = fieldsOf(p);
     const out = { fields: [], spouse: null, marriage: null, relative: null, notParents: null, families: [] };
@@ -192,13 +193,13 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
     return out;
   };
 
+  const called = (x) => (x ? (typeof x === 'string' ? nameOf(people[alias(x)], x) : [x.given, x.surname].filter(Boolean).join(' ')) : null);
   /** What an approved tree fix changed, with the values from before (from the change log). */
   const changedBy = (p) => {
     const { rows, undone } = fixRows(db, p.id);
     const fields = rows.filter((r) => r.action === 'person.update').flatMap((r) => Object.entries(r.detail.changes || {}))
       .map(([field, c]) => (DATES.has(field) ? { field, date: true, from: c.from ? safeDate(c.from) : null, to: c.to ? safeDate(c.to) : null } : { field, date: false, from: c.from, to: c.to }));
     const spouse = p.payload?.change?.spouse, relative = p.payload?.change?.relative?.person;
-    const called = (x) => (x ? (typeof x === 'string' ? nameOf(people[alias(x)], x) : [x.given, x.surname].filter(Boolean).join(' ')) : null);
     return { undone, fields, spouse: called(spouse), relative: called(relative), notParents: arr(p.payload?.change?.notParents).map(called), marriage: rows.some((r) => r.action === 'family.update') || Boolean(p.payload?.change?.marriage) };
   };
 
@@ -220,20 +221,29 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
   const views = {};
   for (const p of proposals) {
     const x = p.payload || {};
-    const ids = [...new Set([x.person, ...arr(x.people)].filter((id) => typeof id === 'string'))];
-    ids.forEach(card);
     const applied = arr(x.applied?.lines).length > 0;
+    // in a line past the tree it is about somebody another item adds, who may be in the tree by now
+    const at = x.on && !applied ? subjectOfFix(db, x, { tree: { people, families, merged } }) : null;
+    const on = at && (at.waits ? { waits: at.waits.id, name: called(at.waits.payload.change.relative.person) } : at.person ? { person: at.person, name: nameOf(people[at.person], at.person) } : { gone: true });
+    const ids = on?.person ? [on.person] : [...new Set([x.person, ...arr(x.people)].filter((id) => typeof id === 'string'))];
+    ids.forEach(card);
     const finding = findingOf(x);
     const certainty = ['tree-fix', 'check-finding'].includes(p.kind) ? certaintyOf(finding, x, finding && readingOf(x)) : null;
-    const change = x.change && !applied ? changeOf(x.person, x.change) : null;
+    const change = !x.change || applied || on?.gone ? null : on?.waits ? changeOf(null, x.change, { childOf: [], spouseIn: [] }) : changeOf(on?.person || x.person, x.change);
     // stamp: it can be approved with others, and what the page showed then (decideTogether in orchestrator.mjs)
     const ready = p.kind === 'tree-fix' && plainYes(change, certainty);
-    views[p.id] = { people: ids, finding, ...(certainty ? { certainty } : {}), ...(p.kind === 'question' && shownWith(x).length ? { shows: shownWith(x) } : {}), change, ...(p.kind === 'tree-fix' && !applied ? { size: sizeOf(change) } : {}), ...(ready ? { stamp: stampOf(change), ...(asksOf(change).length ? { asks: asksOf(change) } : {}) } : {}), ...(p.kind === 'same-person' && !applied ? { pair: pairOf(x) } : {}), ...(applied ? { changed: changedBy(p) } : {}) };
+    views[p.id] = { people: ids, finding, ...(on ? { on } : {}), ...(certainty ? { certainty } : {}), ...(p.kind === 'question' && shownWith(x).length ? { shows: shownWith(x) } : {}), change, ...(p.kind === 'tree-fix' && !applied ? { size: sizeOf(change) } : {}), ...(ready ? { stamp: stampOf(change), ...(asksOf(change).length ? { asks: asksOf(change) } : {}) } : {}), ...(p.kind === 'same-person' && !applied ? { pair: pairOf(x) } : {}), ...(applied ? { changed: changedBy(p) } : {}) };
   }
   // several tree fixes about the same thing are one item on the page: the fullest, with the others in it
   for (const [first, ...others] of repeats(proposals.filter((p) => p.kind === 'tree-fix' && p.state === 'open'))) {
     views[first].repeats = others;
     for (const id of others) { views[id].repeatOf = first; delete views[id].stamp; }
+  }
+  // a line past the tree is one item too: the step nearest to the tree, with the others in it
+  const kept = new Map(Object.entries(views).filter(([, v]) => v.repeatOf).map(([id, v]) => [Number(id), v.repeatOf]));
+  for (const { root, steps } of linesOf(proposals, kept)) {
+    views[root].line = steps;
+    for (const { id } of steps.slice(1)) views[id].lineOf = root;
   }
   return { views, cards, card };
 }
