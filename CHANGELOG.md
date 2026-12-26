@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.34.27 (2026-12-26)
+
+- **A round waits for the archive a lead really needs.** Three things sent researchers off too early:
+  - A lead whose reason says which archive to use went ahead without it when it also mentioned another one that was open. It now waits, as it did when the title names the archive.
+  - Skanoteka shows scans kept by metryki.genealodzy.pl, but had limits of its own, so its leads were taken when the scans could not be fetched. The two are now one archive with one limit, also where they were registered apart. A site's new addresses in a source pack now count without adding the pack again.
+  - A lead that once had to wait until some date still said so after the planner had opened it again, and the researcher left the search undone. The task now says that the wait is over.
+
 ## 0.34.26 (2026-12-26)
 
 - **An image kept by mistake can be removed for good.** A researcher could take back a finding or a note, but not an image. Now it can remove one that no finding shows, with the whole page it was cut from, also after its task has ended. Researchers are told to do so when a copy shows what an archive covers to protect people.

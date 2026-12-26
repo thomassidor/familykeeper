@@ -47,9 +47,11 @@ const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); 
 
 // ---------- sources ----------
 
+/** A source's addresses: those kept with it, and those its pack has learnt since it was added (a site that serves another's scans, say). */
+const addresses = (r) => [...new Set([...P(r.domains, []), ...(r.pack ? KNOWN_SOURCES.find((k) => k.id === r.id)?.domains || [] : [])])];
 function rowToSource(r) {
   if (!r) return null;
-  return { ...r, domains: P(r.domains, []), policy: { ...DEFAULT_POLICY, ...P(r.policy, {}) }, canary: P(r.canary), match: P(r.domains, []) };
+  return { ...r, domains: addresses(r), policy: { ...DEFAULT_POLICY, ...P(r.policy, {}) }, canary: P(r.canary), match: addresses(r) };
 }
 export const listSources = (db) => R(db).prepare('SELECT * FROM sources ORDER BY name').all().map(rowToSource);
 export const getSource = (db, id) => rowToSource(R(db).prepare('SELECT * FROM sources WHERE id = ?').get(id));
@@ -249,7 +251,7 @@ function mentions(db, text) {
   // a site called after a place (the site of a town) is not meant when a text names the place
   const isPlace = (w) => R(db).prepare("SELECT name FROM places WHERE name LIKE '%' || ? || '%'").all(w).some((p) => p.name.toLowerCase().split(/[^\p{L}\p{N}]+/u).includes(w));
   // an address registered as a site of its own before it was known to belong to another one names nothing
-  const all = listSources(db), joined = (s) => s.domains.length > 0 && s.domains.every((d) => siteHost(d) !== d && all.some((o) => o.id !== s.id && o.domains.some((x) => siteHost(d) === x || siteHost(d).endsWith(`.${x}`))));
+  const all = listSources(db), joined = (s) => s.domains.length > 0 && s.domains.every((d) => { const home = homeOf(all, d); return home && home.id !== s.id; });
   // an address names the one site it belongs to, not also the site whose address it ends with (papers.town.example, town.example)
   const by = new Map();
   t = t.replace(/[\w-]+(?:\.[\w-]+)+/g, (x, i) => { const home = homeOf(all, x); if (!home) return x; if (!by.has(home.id)) by.set(home.id, i); return ' '.repeat(x.length); });
@@ -269,6 +271,20 @@ export function firstNamed(db, title) {
   if (first || !/…\s*$/.test(title)) return first || null;
   const t = String(title).toLowerCase().replace(/[\s…]+$/, '');
   return listSources(db).find((s) => { const w = s.name.toLowerCase(); for (let n = w.length - 1; n >= 8; n--) if (t.endsWith(w.slice(0, n))) return true; return false; })?.id || null;
+}
+
+const TELLS = /^(?:first|then|next|now|please)?,? ?(?:use|read|search|look|open|check|try|find|browse|go through)\b/i;
+/**
+ * The source a lead is about: the one its title names first; else the one its how and why tell to use ("Use the parish
+ * books at the North archive. The index at the South archive had nothing."). null when they tell of none, or of more than
+ * one, which may each do.
+ */
+export function leadAbout(db, lead) {
+  const first = firstNamed(db, lead?.title || '');
+  if (first) return first;
+  const told = String(`${lead?.how || ''}\n${lead?.why || ''}`).replace(OPENED_FROM, ' ').split(/(?<=[.!?;:])\s+|\n+/).filter((x) => TELLS.test(x.trim()));
+  const ids = new Set(told.flatMap((x) => sourcesNamed(db, x)));
+  return ids.size === 1 ? [...ids][0] : null;
 }
 
 function linkLeadSources(db, leadId, text) {
