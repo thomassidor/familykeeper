@@ -127,6 +127,10 @@ function fetchedUrls(db, taskId) {
     out.add(normUrl(r.url));
     for (const m of String(r.note || '').matchAll(/(?:^|\s)[→=] (\S+)/g)) out.add(normUrl(m[1]));
   }
+  // a scan that was kept here already was opened too, without a request
+  for (const r of db.raw.prepare("SELECT json_extract(payload, '$.url') url, json_extract(payload, '$.meta.image') image FROM research_staging WHERE task_id = ? AND kind IN ('image', 'page') AND sha256 IS NOT NULL").all(taskId)) {
+    for (const u of [r.url, r.image]) if (u) out.add(normUrl(u));
+  }
   return out;
 }
 
@@ -403,6 +407,7 @@ export const researcherTools = [
     }, required: ['task_id', 'person_id', 'title', 'kind', 'confidence', 'sources'] },
     run(db, a) {
       const t = activeTask(db, a.task_id);
+      if (/^\s*#?\d+\s*$/.test(a.on ?? '')) a = { ...a, on: `#${String(a.on).replace(/\D/g, '')}` };   // the number, with or without its #
       const old = a.replaces ? recorded(db, t.id, a.replaces, 'finding') : null;
       const tr = tree(db);
       const person = tr.people[a.person_id];

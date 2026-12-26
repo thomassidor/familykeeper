@@ -130,8 +130,8 @@ test('a researcher goes on from somebody found in the same task, or waiting from
   db.raw.prepare("INSERT INTO research_tasks (id, round_id, lead_id, group_id, status, started_at) VALUES (1, 1, 'older', 'older-1', 'running', ?)").run(new Date().toISOString());
   assert.match(O.writeBrief(db, { taskId: 1, lead: S.getLead(db, 'older'), group: 'older-1' }), new RegExp(`\`#${a}\` Oswin Quarrel, born 1770: parent of `));
   const record = (more) => callTool(db, 'record_finding', { task_id: 1, person_id: who, kind: 'relative', confidence: 'probable', entry: 'Oswin', sources: src, ...more });
-  const first = await record({ title: 'Oswin was a son of Tobias Quarrel', on: `#${a}`, change: parent('Tobias', 'Quarrel', 'M') });
-  assert.match(first.text, /Recorded older-1-f1/);
+  const first = await record({ title: 'Oswin was a son of Tobias Quarrel', on: String(a), change: parent('Tobias', 'Quarrel', 'M') });
+  assert.match(first.text, new RegExp(`Recorded older-1-f1, on the person #${a} adds`), 'the number does without its #');
   assert.match((await record({ title: 'Tobias was a son of Jory Quarrel', on: 'older-1-f1', change: parent('Jory', 'Quarrel', 'M') })).text, /Recorded older-1-f2, on the person older-1-f1 adds/);
   const found = (id, on, given) => ({ id, on, title: id, confidence: 'probable', change: parent(given, 'Quarrel', 'M') });
   dbVfs(db).write('research/line.md', '# line\n'); dbVfs(db).write('research/line.json', JSON.stringify({ people: { [who]: { findings: [found('line-f1', undefined, 'Oswin'), found('line-f2', 'line-f1', 'Tobias'), found('line-f3', '#7', 'Jory')] } } }));
