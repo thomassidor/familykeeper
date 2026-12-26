@@ -39,7 +39,7 @@ import * as S from './store.mjs';
 import * as O from './orchestrator.mjs';
 import { dismissedPairs, pairKey } from '../merge-people.mjs';
 import { settleNotes } from './tree-notes.mjs';
-import { compareReading, subjectOf, norm } from './review.mjs';
+import { compareReading, readFor, norm } from './review.mjs';
 import { finer, datesApart } from './opinion.mjs';
 import { subjectKey, subjectOfFix } from './lines.mjs';
 import { planOriginals, planRightPages } from './originals.mjs';
@@ -263,7 +263,7 @@ function answers(db) {
     if (f.kind === 'context' && (f.quote || f.date) && !x.secondReading && arr(x.missing).join() === 'name') { answer(p, 'no-name-needed'); continue; }
     // compared again with the finding as it is now; the reader is told the name, so a name alone backs up nothing
     const r = db.raw.prepare("SELECT id, reading FROM research_readings WHERE finding = ? AND group_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1").get(x.finding, x.group);
-    const result = r && compareReading(f, subjectOf(f, tree.people[person], tree), P(r.reading));
+    const result = r && compareReading(f, readFor(db, f, tree.people[person], tree), P(r.reading));
     if (result?.agree && result.compared.includes('name') && result.compared.length > 1) answer(p, 'reading-agrees', { reading: r.id, compared: result.compared });
     // asked only because a reading of another event was held against it (before the two were told apart)
     else if (result?.agree && result.otherEvent && x.secondReading && !x.readingAgrees && !arr(x.missing).length && !x.looked) answer(p, 'reading-other', { reading: r.id });
