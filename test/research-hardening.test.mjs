@@ -604,6 +604,14 @@ test("a page check gets the second reading of the finding's image, and a round's
   const again = recompareReadings(db, r.round);
   assert.deepEqual(again.map((x) => [x.id, x.before, x.agree]), [[reading.id, false, true]]);
   assert.match(checks()[0].title, /does not show [^;]*; a second reading of its image agrees$/, 'the reading is not added to the title twice');
+
+  // a check that only a reading opened goes when verify_round again: true finds that it agrees after all
+  S.decideProposal(db, checks()[0].id, 'withdrawn', 'admin', 'to start over');
+  const p = S.addProposal(db, { kind: 'check-finding', title: 'Check "Baptised 1875": a second reading of its image differs in the year', payload: { group: 'x', finding: again[0].finding, person: 'I3', differs: ['the year'], readingAgrees: false, secondReading: reading.id } });
+  await callTool(db, 'verify_round', { round_id: r.round }, { agentsDir: AGENT_DIR });
+  assert.ok(checks().some((x) => x.id === (p.id ?? p)), 'not when the round is only looked at');
+  await callTool(db, 'verify_round', { round_id: r.round, again: true }, { agentsDir: AGENT_DIR });
+  assert.ok(!checks().some((x) => x.payload.secondReading && !x.payload.missing), 'the reading agrees now');
   db.close();
 });
 

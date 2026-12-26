@@ -343,7 +343,7 @@ const checks = new WeakMap();
  * take many minutes, longer than a tool call may (above all over the network, where the answer would be
  * lost). The check runs on in this process; each call waits at most waitMs and returns the check, with
  * `result` once it is done. A call for a round whose check runs, or is done, gets that one: no page is
- * opened twice for it. again: check once more. A check that failed is started afresh by the next call.
+ * opened twice for it. again: check once more, the second readings it has too (recompareReadings). A check that failed is started afresh by the next call.
  */
 export async function checkRound(db, round, { waitMs = 30000, again = false, ...opts } = {}) {
   const mine = checks.get(db) || checks.set(db, new Map()).get(db);
@@ -353,7 +353,7 @@ export async function checkRound(db, round, { waitMs = 30000, again = false, ...
     mine.set(round, c);
     const job = c;
     job.promise = verifyFindings(db, { ...opts, round, onProgress: (p) => Object.assign(job, p) })
-      .then((r) => { job.result = r; }, (e) => { job.error = e; }).finally(() => { job.ended = true; });
+      .then((r) => { if (again && round) recompareReadings(db, round, { by: opts.by || 'cli' }); job.result = r; }, (e) => { job.error = e; }).finally(() => { job.ended = true; });
   }
   let timer;
   await Promise.race([c.promise, new Promise((ok) => { timer = setTimeout(ok, waitMs); })]);
@@ -636,7 +636,8 @@ export function recordReading(db, id, reading, { by = 'agent:reader' } = {}) {
 
 /**
  * Compare a round's done readings with their findings again (after the comparison changed), and put
- * each result on its finding's check. Returns [{ id, finding, before, agree, differs }].
+ * each result on its finding's check. A check that was there only because a reading differed goes when it now agrees.
+ * Returns [{ id, finding, before, agree, differs }].
  */
 export function recompareReadings(db, round, { by = 'cli' } = {}) {
   const tree = JSON.parse(treeJson(db).json);
@@ -646,7 +647,9 @@ export function recompareReadings(db, round, { by = 'cli' } = {}) {
     if (!f) continue;
     const result = compareReading(f, readFor(db, f, tree.people[r.person], tree), r.reading || {});
     db.raw.prepare('UPDATE research_readings SET result = ? WHERE id = ?').run(JSON.stringify(result), r.id);
-    readingToCheck(db, r, f, r.reading || {}, result);
+    const only = result.agree && S.listProposals(db, 'open').find((p) => p.kind === 'check-finding' && p.payload?.finding === f.id && p.payload.secondReading === r.id && !p.payload.missing && !p.payload.looked);
+    if (only) S.decideProposal(db, only.id, 'withdrawn', by, 'compared again: the second reading agrees');
+    else readingToCheck(db, r, f, r.reading || {}, result);
     out.push({ id: r.id, finding: r.finding, before: Boolean(r.result?.agree), agree: result.agree, differs: result.differs });
   }
   refreshOpinions(db);
