@@ -159,6 +159,17 @@ test('a lead waits for the archive its reason tells to use, not for one it only 
   db.close();
 });
 
+test('a lead whose title or reason names one archive or another goes ahead with the one that can be used', () => {
+  const db = plan([
+    ['title', 1, null, { title: 'Look for Carl in the 1801 census, on north.example or the South archive' }],
+    ['cut', 1, 'south archive', { title: 'Read the baptisms page by page, on north archive…', why: 'Read the baptisms page by page, on north archive (north.example) or South archive, for Carl.' }],
+    ['one', 1, 'south archive', { title: 'Read the baptisms on north archive', why: 'It may be there or not. The south archive has the later books.' }]], { south: { maxParallelTasks: 3 } });
+  assert.deepEqual(['title', 'cut', 'one'].map((id) => S.leadAbout(db, S.getLead(db, id))), [null, null, 'north']);
+  ask(db, 'north', 300);
+  assert.deepEqual(taken(db), ['title', 'cut']);
+  db.close();
+});
+
 test('a site that does not answer is left alone for a while, unless it is our own connection, or the browser reads it', () => {
   const db = plan([['down', 1, 'north.example'], ['up', 1, 'south.example']]);
   const log = (source, status, hours, { kind = 'page', url = 'https://x.example/', task = null } = {}) => db.raw.prepare('INSERT INTO source_requests (task_id, source_id, kind, url, at, status) VALUES (?, ?, ?, ?, ?, ?)').run(task, source, kind, url, new Date(Date.now() - hours * 3600e3).toISOString(), status);

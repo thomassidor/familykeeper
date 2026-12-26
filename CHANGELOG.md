@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.39.2 (2026-12-26)
+
+- A lead whose title or reason names one archive or another ("in the 1801 census, on this site or that one") goes ahead with the one that can be used, and no longer waits for the first.
+
 ## 0.39.1 (2026-12-26)
 
 - A round can leave archives out (`start_round` with `without`): leads that need one of them wait, leads that name another archive as well go ahead with that, and the round's researchers cannot open the ones left out.
