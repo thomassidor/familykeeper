@@ -32,7 +32,7 @@ import { ONLY_SCHEMA, STEPS_SCHEMA, NOTE_KINDS, CHANGE_FORMS, checkQuestion, sho
 import { fetchForTask, htmlToText, scriptDataText, imageAddress, scanPage, cropImage, ToolError } from './fetcher.mjs';
 import { fetchPictures, excerptOf } from './source-images.mjs';
 import { named } from './fact-person.mjs';
-import { recordText, namedAlike } from './records.mjs';
+import { recordText, namedAlike, recordsForPlan } from './records.mjs';
 import * as S from './store.mjs';
 import * as O from './orchestrator.mjs';
 import { isAgentActor } from './agents.mjs';
@@ -869,6 +869,7 @@ export function planBrief(db, round, { tool = 'propose' } = {}) {
     ...(m.waitingQuestions.length ? [`### Questions that wait for the owner already (ask none of these again, nor one that the answer to one of them would settle; when two of them ask the same, say so in sameQuestions; ${PICTURES})`, ...m.waitingQuestions.map(J), ''] : []),
     ...putFirst(db),
     ...gapParts(db),
+    ...recordsForPlan(db),
     ...unnamedLeads(db),
     ...deadEnds(db),
     ...roundRoles(db, JSON.parse(treeJson(db).json), m.tasks.flatMap((t) => t.findings.map((f) => f.id)), { language: pol.language }),

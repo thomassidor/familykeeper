@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.40.1 (2026-12-26)
+
+- A lead that asks for a census kept on the site ("in the census of 1845") goes ahead at once, whatever requests the archives have left, and leaves theirs to the others. The planner is told which censuses there are.
+- The records kept on the site are listed by year under one title, in the reader's language.
+
 ## 0.40.0 (2026-12-26)
 
 - The site can fetch the Danish censuses from Link-Lives by itself, so that nothing has to go through somebody's computer: choose the years under Admin → Research runs → Sources, on a phone too, and agree to the terms. On the command line: `familykeeper records fetch`. It runs in a process of its own beside the site; `research_status` says when it is at work, as a restart stops it (it then goes on from what it has). A pack of records can say where its files come from with `fetch`, and its title and terms in other languages with `in` (docs/formats.md).

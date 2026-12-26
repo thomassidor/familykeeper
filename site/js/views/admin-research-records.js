@@ -7,14 +7,19 @@ import { api, at, isAdmin } from '../api.js';
 const count = (n) => Number(n || 0).toLocaleString(dateLocale());
 const mb = (n) => `${count(Math.max(1, Math.round(n / 1048576)))} MB`;
 
+const titleOf = (s) => s.in?.[language()]?.title || s.title || '';
+/** A set by its years, when it has a few, else by its name. */
+const nameOf = (s) => (s.years?.length && s.years.length < 4 ? s.years.join(', ') : s.set);
+
 export function recordsPanel(sets = []) {
+  const titles = [...new Set(sets.map(titleOf))];
   return html`<section class="rs-records" aria-labelledby="rs-records-h">
     <h2 id="rs-records-h">${t('Records kept on the site')}</h2>
     <p>${t('Whole censuses and other lists that somebody has typed. The research searches them here first, without asking an archive.')}</p>
-    ${sets.length ? html`<ul class="rs-plain">${sets.map((s) => html`<li><strong>${s.set}</strong> ${s.title || ''}
+    ${sets.length ? titles.map((title) => html`${title ? html`<h3>${title}</h3>` : ''}<ul class="rs-plain">${sets.filter((s) => titleOf(s) === title).map((s) => html`<li><strong>${nameOf(s)}</strong>
       <span class="muted small">${[s.records ? t('{n} people', { n: count(s.records) }) : '', s.bytes ? mb(s.bytes) : ''].filter(Boolean).join(' · ')}</span>
       ${s.problem ? html`<br><span class="rs-tag">${t('It cannot be used: make it again with this version of familykeeper.')}</span>` : ''}
-      ${isAdmin() ? html` <button type="button" class="btn btn-quiet" data-set-remove="${s.set}">${t('Take it away')}</button>` : ''}</li>`)}</ul>` : html`<p class="muted">${t('There are none yet.')}</p>`}
+      ${isAdmin() ? html` <button type="button" class="btn btn-quiet" data-set-remove="${s.set}" aria-label="${t('Take it away')}: ${nameOf(s)}">${t('Take it away')}</button>` : ''}</li>`)}</ul>`) : html`<p class="muted">${t('There are none yet.')}</p>`}
     ${isAdmin() ? html`<div class="rs-fetch" aria-live="polite"></div>
       <details class="rs-how"><summary>${t('Send a file from a computer')}</summary><form class="rs-set-form"><label>${t('A finished set (a file ending in .fkdb, made with "familykeeper records import")')} <input name="file" type="file" accept=".fkdb" required></label>
       <button class="btn">${t('Send it to the site')}</button> <progress max="100" value="0" hidden></progress> <span class="small" role="status"></span></form></details>` : ''}

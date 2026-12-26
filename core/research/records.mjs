@@ -8,6 +8,7 @@
 //   citedRecord(db, ref)            what a finding keeps of a record it cites ("<set>/<id>"): the reference, whose it is, the household
 //   recordText(db, source)          the words of a cited record, for the check after a round
 //   namedAlike(text, names)         does it have one of these names, in whatever spelling?
+//   servedBy(db)                    which sets here answer a lead, so that it waits for no archive
 //   recordsBrief(db)                what a researcher's brief says about them, or '' when there are none
 //
 // A set is opened for each search and closed again, so that a new one can take its place while the site runs.
@@ -16,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { ToolError } from './fetcher.mjs';
+import { sourcesNamed } from './store.mjs';
 import { nameKeys, wordsOf, placeKeys, otherNames, nearKey, KEYS } from './record-names.mjs';
 
 const now = () => new Date().toISOString();
@@ -289,6 +291,35 @@ export function recordText(db, source) {
 export function namedAlike(text, names) {
   const has = new Set(nameKeys(text));
   return names.flatMap(nameKeys).some((key) => otherNames(key).some((k) => has.has(k)));
+}
+
+// ---------- the plan ----------
+
+const YEARS = String.raw`1[5-9]\d\d(?:(?:,? and |,? or |, | og |[-–/])1[5-9]\d\d)*`, CENSUS = String.raw`(?:census(?:es)?|folketælling(?:en|er|erne)?)`;
+const CENSUS_YEARS = [new RegExp(String.raw`\b${CENSUS}\b[^.,;:\d]{0,30}(${YEARS})`, 'gi'), new RegExp(String.raw`\b(${YEARS}) (?:[a-zæøå]+ )?${CENSUS}\b`, 'gi')];
+/** The years of the censuses a text names: "the censuses of 1834, 1840 and 1845", "the 1787 census". */
+export const censusYears = (text) => [...new Set(CENSUS_YEARS.flatMap((re) => [...String(text || '').matchAll(re)]).flatMap((m) => m[1].match(/\d{4}/g)).map(Number))];
+
+/**
+ * lead -> { sets, instead } when its title asks for a census that is kept here, else null. instead: the archives (registered
+ * ids) the set stands in for, of which the lead names one or which are all it could need. Not for one that wants the original
+ * page, which a typed copy does not have.
+ */
+export function servedBy(db) {
+  const sets = recordSets(db).map((s) => ({ set: s.set, years: new Set(s.years.map((y) => y.year)), instead: s.insteadOf ? sourcesNamed(db, s.insteadOf) : [], part: s.counties.length < 3 && s.counties.map((c) => c.county.toLowerCase()) }));
+  return (lead, sources) => {
+    if (!sets.length || /\b(?:original|scans?|images?|pages?)\b/i.test(lead.title || '')) return null;
+    const years = censusYears(lead.title), text = `${lead.title} ${lead.where || ''}`.toLowerCase();
+    const has = !years.length ? [] : sets.filter((s) => years.some((y) => s.years.has(y)) && sources.some((id) => s.instead.includes(id)) && (!s.part || s.part.some((c) => text.includes(c))));
+    return has.length ? { sets: has.map((s) => s.set), instead: [...new Set(has.flatMap((s) => s.instead))] } : null;
+  };
+}
+
+/** What the planner is told about them. */
+export function recordsForPlan(db) {
+  const sets = recordSets(db);
+  return sets.length ? ['### Records kept on the site (researchers search these first and need no archive for them. A lead that such a census can answer goes ahead at any time: put its year in the title, as in "in the census of 1845")',
+    ...sets.map((s) => `- ${setLine(s)}`), ''] : [];
 }
 
 // ---------- the brief ----------

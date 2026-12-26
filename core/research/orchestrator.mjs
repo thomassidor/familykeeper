@@ -39,7 +39,8 @@ import { subjectOfFix, addsSomebody, anchorOf, newNames } from './lines.mjs';
 import { refreshOpinions } from './opinion.mjs';
 import { queueViews } from './queue.mjs';
 import { pagesFor, pageLine, surnamesFor } from './pages.mjs';
-import { recordsBrief, recordSets } from './records.mjs';
+import { recordsBrief, recordSets, servedBy } from './records.mjs';
+import { recordPacks } from './record-packs.mjs';
 import { booksBrief } from './books.mjs';
 import { needsTestQuery, testQueries } from './test-query.mjs';
 import { peopleNamed } from './fact-person.mjs';
@@ -187,17 +188,19 @@ export function selectLeads(db, { max = null, runner = 'claude-code', browser: w
   const busy = new Map();   // source -> tasks taken in this selection
   const tasksOn = (s) => busy.get(s.id) || 0;
 
+  const served = servedBy(db);
   const place = focusRank(db), ctx = gapContext(db, { tree }), kind = new Map(ctx.leads.map((l) => [l.id, leadKind(ctx, l)]));
   const candidates = S.listLeads(db).filter((l) => l.state === 'ready' || (l.state === 'waiting' && l.waitUntil && l.waitUntil <= t)).map((lead, pos) => ({
     lead, pos, place: place(lead), side: (lead.people || []).some((id) => line.has(id)) ? 0 : 1,
     sources: S.leadSources(db, lead.id).map((id) => registry.get(id)).filter(Boolean), about: S.leadAbout(db, lead),
+    kept: served(lead, S.leadSources(db, lead.id)),
     never: (inRound.has(lead.id) ? 'a task is working on it' : null)
       || (kind.get(lead.id) === 'filled' ? 'the tree has this now' : null)
       || (pending.has(lead.id) ? 'its last task waits for your decision (Needs you)' : null)
       || ((lead.people || []).length && lead.people.every((id) => personBlocked(pol, tree.people[id], tree)) ? 'every person in it may be living' : null) }));
 
   /** As things stand with what is taken: { why, until } it waits, or { rank, usable }. */
-  function standing({ lead, sources, never, about }) {
+  function standing({ lead, sources, never, about, kept }) {
     if (never) return { why: never };
     const state = sources.map((s) => {
       if (without.includes(s.id)) return { s, why: `${s.name}: left out of this round`, until: null, out: true, passes: false, shut: !S.sourcesNamed(db, lead.where || '').some((id) => !without.includes(id) && registry.has(id) && !room(registry.get(id)).why) };
@@ -205,6 +208,8 @@ export function selectLeads(db, { max = null, runner = 'claude-code', browser: w
       if (r.why || r.left >= r.need * (tasksOn(s) + 1)) return { s, ...r };
       return { s, ...r, why: `${s.name}: this round's other tasks need the requests it has left today`, until: r.freeAt(Math.min(s.policy.dailyCap, r.need * (tasksOn(s) + 1))) };
     });
+    // the census it asks for is kept here: it goes ahead whatever the archives have left, unless that was just looked at
+    if (kept && !justDone.has(lead.id)) return { usable: state.filter((x) => !x.why && !kept.instead.includes(x.s.id) && tasksOn(x.s) < x.s.policy.maxParallelTasks).map((x) => x.s), rank: lead.priority };
     // it waits when none of its sources can be used now; else it goes ahead with the ones that can
     const usable = state.filter((x) => !x.why).map((x) => x.s);
     if (sources.length && !usable.length) {
@@ -1219,7 +1224,7 @@ export function overview(db) {
     sources: S.listSources(db).map((s) => ({ ...s, rules: S.rulesText(s, { browser: pol.browser && 'chrome' }), ...(({ why, need, until }) => ({ unavailable: why, needs: need, usableAt: why ? until : null }))(sourceRoom(db, s, { browser: pol.browser })), restUntil: restUntil(db, s), silentUntil: silentUntil(db, s), ...suggested(s),
       // when enough for a task are free: they free up one by one, and the first of them starts nothing
       ...(({ used, left, freeAt }) => ({ requestsToday: used, requestsLeft: left, freeAt: left ? null : freeAt(usualUse(db, s)) }))(requestUse(db, { sourceId: s.id, limit: s.policy.dailyCap })) })),
-    recordSets: recordSets(db, { problems: true }).map((s) => ({ set: s.set, title: s.title, records: s.records, bytes: s.bytes, problem: s.problem })),
+    recordSets: recordSets(db, { problems: true }).map((s) => ({ set: s.set, title: s.title, in: recordPacks().find((p) => p.title === s.title)?.in, years: s.years?.map((y) => y.year), records: s.records, bytes: s.bytes, problem: s.problem })),
     events: S.listEvents(db, 30),
   };
 }
