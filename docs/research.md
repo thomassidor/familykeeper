@@ -91,6 +91,11 @@ and what each answer does.
 - **Someone to add to the tree**: a parent or child the records name. For a child you say who the other parent is. You can also add them
   yourself with **Add to the tree**, on **Research → New people**, which fills in the form from the record. To have someone put on the list,
   ask Claude: *propose Oswin Quarrel as the father of …* (`propose_change`). The tree changes when you approve it.
+- **A whole line of ancestors**: when the research goes further back than the tree, each new person is a parent of the one
+  before them, who is not in the tree yet either. The line is one item, with a record for every step. Say yes as far up as
+  you believe it; a no takes along everybody who hangs on that step. To put ancestors found earlier in order, ask Claude
+  *draw the lines for the area …*: the `familykeeper-crosschecker` sub-agent reads what was found (`crosscheck_material`
+  with `lines: true`) and answers with `steps`. It looks nothing up.
 - **A life story**: ask Claude *write the life story of Thomas Hartwell*, or *who has the most to tell and no life story yet?* Claude
   writes from what the site knows alone, and puts a small number after what rests on a finding. Read it, change the words if you like,
   and put it on the page. Claude writes none about people who may be living.

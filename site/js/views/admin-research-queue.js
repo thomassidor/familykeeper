@@ -83,7 +83,7 @@ const OUTCOME = {
 
 // why the cross-check took an item off the list (core/research/crosscheck.mjs)
 const CLOSED = {
-  'state-already': N_('The plan says this already.'), 'tree-has-it': N_('The tree says this already.'), 'finding-gone': N_('What it was about is no longer stored.'),
+  'state-already': N_('The plan says this already.'), 'tree-has-it': N_('The tree says this already.'), 'finding-gone': N_('What it was about is no longer stored.'), 'line-cut': N_('You said no to somebody before them in the line.'),
   'no-name-needed': N_('It is about the place or the time, so the page need not name anybody.'),
   'other-page': N_('A second reading did not find it in the picture. The research looks into it.'),
   'reading-agrees': N_('A second reading of the picture says the same.'), 'reading-other': N_('The second reading gave the day of another event in the record, so the two do not disagree.'), 'like-lead': N_('The plan has one like it: “{title}”.'), 'like-item': N_('One like it waits already: “{title}”.'),
@@ -233,16 +233,38 @@ export function queueParts(data, { review = false, only = null } = {}) {
       ${answers(button('approve', p.id, t('Yes, put it on the page'), t('With the changes you made here. You can undo it in the change log.'), true), button('reject', p.id, t('No, leave it out'), t('Nothing in the tree changes.')))}
       <p class="q-line"><a href="${personPage}">${t('Open {name}’s page', { name })}</a></p>`,
   });
+  // ---------- lines of ancestors past the tree (core/research/lines.mjs) ----------
+  const fine = (id) => Boolean(views[id]?.stamp && !views[id].asks);
+  /** The steps of a line from the tree up to this one. */
+  const below = (id) => { const steps = arr(views[views[id]?.lineOf || id]?.line), at = (x) => steps.find((s) => s.id === x), out = []; for (let s = at(id); s; s = s.on && at(s.on)) out.unshift(s.id); return out; };
+  const lineButton = (list, label, does, main = false) => html`<button type="button" class="q-answer${main ? ' main' : ''}" data-act="line" data-id="${list[0]}" data-steps="${JSON.stringify(list.map((id) => ({ id, stamp: views[id].stamp })))}"><span>${label}</span><small>${does}</small></button>`;
+  const upTo = (p, main = false) => {
+    const list = below(p.id);
+    return list.every(fine) ? lineButton(list, t('Yes, everybody up to here'), tn(list.length, 'One person is added.', '{n} people are added, one after the other.'), main) : html`<p class="rs-warn">${t('Somebody before this one in the line needs an answer first.')}</p>`;
+  };
+  const wholeLine = (p, v) => {
+    const steps = arr(v.line).map((s) => ({ ...s, p: byId.get(s.id), v: views[s.id] })).filter((s) => s.p), name = nameOf(p.payload.person);
+    // well supported: the step itself, and all it hangs on
+    const good = steps.filter((s) => below(s.id).every((id) => fine(id) && ['sure', 'strong'].includes(views[id].certainty?.level))).map((s) => s.id), rest = steps.length - good.length;
+    return { ask: t('Add {n} ancestors of {name}?', { n: steps.length, name }), sub: and(steps.slice(0, 6).map((s) => s.v.change?.relative?.name).filter(Boolean)) + (steps.length > 6 ? ' …' : ''),
+      body: html`${who([p.payload.person])}
+        <p>${t('Each one is a parent of somebody before them, so a wrong step makes everybody above it wrong. Look at the records, and say yes as far up as you believe it.')}</p>
+        <ol class="q-line-steps">${steps.map((s) => { const made = withRepeats(s.p, treeFix(s.p, s.v)), rel = s.v.change?.relative;
+          return html`<li style="--depth:${Math.min(s.depth, 8)}"><details class="q-card k-tree-fix" id="q-p${s.id}"><summary><span class="q-ask">${rel ? lifeText(rel) : made.ask}</span><span class="q-sub">${badge(s.v.certainty)} ${rel ? t(rel.sex === 'M' ? N_('father of {name}') : rel.sex === 'F' ? N_('mother of {name}') : N_('parent of {name}'), { name: s.v.on?.name || name }) : ''}</span></summary><div class="q-body">${made.body}</div></details></li>`; })}</ol>
+        ${good.length ? html`<div class="q-answers">${lineButton(good, rest ? tn(good.length, 'Yes, add the first one', 'Yes, add the {n} that are well supported') : t('Yes, add all {n}', { n: good.length }), rest ? tn(rest, 'The last one stays on the list. You can undo each one in the change log.', 'The other {n} stay on the list. You can undo each one in the change log.') : t('You can undo each one in the change log.'), true)}</div>` : ''}
+        <p class="muted small">${t('To say no, open the step that is wrong: those above it leave the list with it.')}</p>
+        <p class="q-line"><a href="#/person/${encodeURIComponent(cards[p.payload.person]?.id || p.payload.person)}">${t('Open {name}’s page', { name })}</a></p>` };
+  };
   const treeFix = (p, v) => {
-    const x = p.payload || {}, c = news(v.change), f = v.finding, name = nameOf(x.person), conclusion = isConclusion(f);
+    const x = p.payload || {}, c = news(v.change), f = v.finding, name = v.on?.name || nameOf(x.person), conclusion = isConclusion(f);
     // a marriage to a partner the tree has: say which one
     const about = v.change?.spouse?.same ? [...v.people, x.change.spouse] : v.people;
     const conflict = x.conflict || f?.conflictsWith;
-    const personPage = `#/person/${encodeURIComponent(cards[x.person]?.id || x.person || '')}`;
+    const personPage = `#/person/${encodeURIComponent(v.on?.person || cards[x.person]?.id || x.person || '')}`;
     if (!c) {
       // no correction worked out: the researcher's words are all there is, so they are shown
       return { ask: x.person && cards[x.person] ? t('Is something wrong in the tree about {name}?', { name }) : plainNames(p.title), sub: x.person ? f?.title || '' : and(v.people.map(nameOf)),
-        body: html`${who(v.people)}${conflict ? html`<p>${rich(conflict)}</p>` : f?.description ? html`<p>${rich(f.description)}</p>` : ''}${sizeSection(v.size)}${certainty(v.certainty)}${evidence(f, x)}${notes(conflict && f?.description, x.note, x.reason, x.why)}
+        body: html`${who(v.on?.waits ? [] : v.people)}${conflict ? html`<p>${rich(conflict)}</p>` : f?.description ? html`<p>${rich(f.description)}</p>` : ''}${sizeSection(v.size)}${certainty(v.certainty)}${evidence(f, x)}${notes(conflict && f?.description, x.note, x.reason, x.why)}
           ${answers(button('approve', p.id, t('Yes, I’ll correct it myself'), x.person ? t('It leaves this list. Nothing changes until you edit the person’s page.') : t('It leaves this list. Nothing changes until you edit the people yourself.'), true), button('reject', p.id, t('No, keep the tree as it is'), t('Nothing in the tree changes.')))}` };
     }
     if (!c.same && c.fields.length === 1 && c.fields[0].field === 'story' && !c.spouse && !c.marriage && !c.relative) return story(p, v, c.fields[0], name, personPage);
@@ -259,6 +281,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
     let yes;
     if (c.same) yes = [button('accept-only', p.id, t('OK, take it off the list'), t('The tree says this already, so nothing changes.'), true)];
     else if (wrong) yes = [button('approve', p.id, wrong.length > 1 ? t('Yes, they are not the parents') : t('Yes, this is not a parent'), t('Only the link goes: everyone stays in the tree, and brothers and sisters keep their parents. You can undo it in the change log.'), true)];
+    else if (v.on?.waits) yes = [upTo(p, true)];
     else if (rel && c.families.length) {
       // a child of someone with families: the answer says who the other parent is
       const join = (fam) => (main) => html`<button type="button" class="q-answer${main ? ' main' : ''}" data-act="approve" data-id="${p.id}" data-family="${fam.id}"><span>${fam.partner ? t('Yes, and {partner} is the other parent', { partner: fam.partner }) : t('Yes, with the children who have no other parent in the tree')}</span><small>${fam.children.length ? t('{relative} becomes a brother or sister of {children}.', { relative: rel.name, children: and(fam.children) }) : ''} ${undo}</small></button>`;
@@ -453,7 +476,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
 
   /** A tree fix that can be ticked: what changes, what the record says and how certain it is, all without opening it. */
   const tickItem = (p) => {
-    const v = views[p.id], f = v.finding, made = withRepeats(p, treeFix(p, v)), c = cards[p.payload.person], im = arr(f?.images)[0];
+    const v = views[p.id], f = v.finding, made = withRepeats(p, treeFix(p, v)), c = cards[v.on?.person || p.payload.person], im = arr(f?.images)[0];
     const checks = arr(v.certainty?.checks).filter((x) => CHECK[x.code]), against = checks.filter((x) => x.sign === '!');
     const said = against.length ? against : checks.filter((x) => x.sign === '+');
     const glance = html`<span class="q-glance">
@@ -491,7 +514,12 @@ export function queueParts(data, { review = false, only = null } = {}) {
     return !c ? 'self' : c.same ? 'same' : c.notParents ? 'link' : arr(c.fields).some((x) => ['story', 'about'].includes(x.field)) ? 'text' : 'doubt';
   };
   /** The tree fixes: those to tick, the most certain first, then those that take a choice or a closer look. */
-  const treeFixes = (all) => {
+  const treeFixes = (every) => {
+    const lines = every.filter((p) => views[p.id]?.line), all = every.filter((p) => !views[p.id]?.line);
+    return html`${lines.length ? html`<section class="q-level"><div class="q-level-head"><h3>${t('Whole lines of ancestors')} <span class="muted small">${lines.length}</span></h3></div>
+      <p class="muted small">${t('People further back than the tree goes, each with the record that says whose parent they are.')}</p><ul class="q-list">${lines.map((p) => row(`q-line-${p.id}`, 'line', wholeLine(p, views[p.id])))}</ul></section>` : ''}${all.length ? oneByOne(all) : ''}`;
+  };
+  const oneByOne = (all) => {
     // those that change the least first, otherwise as they came; those that ask something after the ones that do not
     const ps = [...all].sort((a, b) => arr(views[a.id]?.asks).length - arr(views[b.id]?.asks).length || (views[a.id]?.size?.level || 0) - (views[b.id]?.size?.level || 0));
     const ready = ps.filter((p) => views[p.id]?.stamp), rest = ps.filter((p) => !views[p.id]?.stamp);
@@ -516,7 +544,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
 
   const by = Object.fromEntries(ORDER.map((k) => [k, []]));
   // one about the same thing as another stands inside that one
-  for (const p of arr(o.proposals)) if (!byId.has(views[p.id]?.repeatOf)) by[p.kind === 'lead-order' ? 'lead-state' : MAKE[p.kind] ? p.kind : 'other'].push(p);
+  for (const p of arr(o.proposals)) if (!byId.has(views[p.id]?.repeatOf) && !byId.has(views[p.id]?.lineOf)) by[p.kind === 'lead-order' ? 'lead-state' : MAKE[p.kind] ? p.kind : 'other'].push(p);
   // a lead somebody is asked a question about is that question, not a second item
   const asked = new Set(by.question.map((p) => p.payload?.lead).filter(Boolean));
   by.human = data.help ? data.help.map((l) => ({ ...l, area: null })) : leads.filter((l) => l.state === 'needs-human' && !asked.has(l.id));
@@ -711,6 +739,10 @@ export function bindQueue(root, act, { base = '/api/admin/research' } = {}) {
     card.querySelectorAll('.q-answers button').forEach((x) => { x.disabled = true; });
     const go = (fn, msg) => act(fn, msg, card);
     if (a === 'approve') go(() => decide(id, 'approve', { ...(family ? { family } : {}), ...(card.querySelector('.q-story') ? { story: card.querySelector('.q-story').value } : {}) }), said);
+    else if (a === 'line') {
+      const steps = JSON.parse(b.dataset.steps);
+      go(async () => { const r = { done: [], left: [] }; for (let i = 0; i < steps.length; i += 10) { const x = await api(`${base}/together`, { method: 'POST', body: { items: steps.slice(i, i + 10) } }); r.done.push(...x.done); r.left.push(...x.left); } await reloadData(); return r; }, MADE);
+    }
     else if (a === 'same') {
       const box = card.querySelector('.q-differ'), take = Object.fromEntries([...box.querySelectorAll('input:checked')].map((x) => [x.dataset.part, x.value]));
       go(() => decide(id, 'approve', { keep: box.dataset.keep, take }), t('They are one person now. You can undo it under History on their page.'));

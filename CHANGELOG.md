@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.35.0 (2026-12-26)
+
+- **Whole lines of ancestors can be added at once.** Research often found a grandparent before the parent was in the tree, and then nobody could add either. Now each step of a line builds on the one before it. Under **Research → To review → Corrections**, a line is one item: every person in it has their record and how certain it is, and you say yes as far up as you believe it. A no takes away everybody who hangs on that step.
+- **Researchers go on from the people they find.** They no longer have to wait for your yes to look for the next parents, and each task says who is waiting already.
+- **Ancestors found earlier are put in order too.** For each part of the plan, Claude can go through what was found and say who is whose parent. It looks nothing up, and leaves out what is only possible.
+
 ## 0.34.34 (2026-12-26)
 
 - **Researchers can save pages from Polona, the digital library of Poland.** Its viewer gives no address for a picture, so several finds in old Polish newspapers were kept without one. Every task that uses Polona now says how to get the scan, and what its search does and does not show.
