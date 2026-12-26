@@ -24,16 +24,16 @@ export function recordsPanel(sets = []) {
 /** What the site can fetch by itself: the years to choose, or how far it is. */
 function fetchBody({ packs, state }, have) {
   const words = (p) => ({ ...p, ...p.in?.[language()] });
+  const yearOf = (set) => packs.find((x) => x.pack === state.pack)?.sets.find((s) => s.set === set)?.year || set;
   if (['download', 'make'].includes(state?.phase)) {
-    const p = packs.find((x) => x.pack === state.pack), yearOf = (set) => p?.sets.find((s) => s.set === set)?.year || set;
     const now = state.phase === 'download' ? t('Step 1 of 2: getting the file from the archive') : t('Step 2 of 2: making {year} searchable ({n} of {total})', { year: yearOf(state.set), n: Math.min(state.sets.length, state.finished.length + 1), total: state.sets.length });
     return html`<h3>${t('The site is fetching records')}</h3>
-      <p><span class="spinner" aria-hidden="true"></span> ${now}</p>
+      <p class="rs-pic-run"><span class="spinner" aria-hidden="true"></span> ${now}</p>
       <progress max="100" value="${Math.round(100 * (state.part || 0))}" aria-label="${now}"></progress>
       <p class="muted small">${t('It takes 5 to 10 minutes, and about 5 more for each year. It goes on when you close this page.')}</p>
       <p><button type="button" class="btn btn-quiet" data-fetch-stop>${t('Stop')}</button></p>`;
   }
-  const last = state?.phase === 'done' ? html`<p>${t('Fetched: {years}. The next round searches them.', { years: state.finished.map((s) => s.set).join(', ') })}</p>`
+  const last = state?.phase === 'done' ? html`<p>${t('Fetched: {years}. The next round searches them.', { years: state.finished.map((s) => yearOf(s.set)).join(', ') })}</p>`
     : state?.phase === 'failed' ? html`<p class="rs-warn">${t('It stopped: {why}', { why: state.why || t('something went wrong. Try again.') })}</p>`
     : state?.phase === 'stopped' ? html`<p class="rs-warn">${t('It was stopped before it was done. Start it again, and it goes on from what it has.')}</p>` : '';
   return html`${last}${packs.map(words).map((p) => { const left = p.sets.filter((s) => !have.has(s.set)); return html`<form class="rs-fetch-form" data-pack="${p.pack}">
