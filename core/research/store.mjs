@@ -283,15 +283,25 @@ export function firstNamed(db, title) {
   return listSources(db).find((s) => { const w = s.name.toLowerCase(); for (let n = w.length - 1; n >= 8; n--) if (t.endsWith(w.slice(0, n))) return true; return false; })?.id || null;
 }
 
+/** Does the text say that another source will do as well: "at the North archive or the South archive"? */
+function orAnother(db, id, text) {
+  const all = mentions(db, text).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at);
+  return all.some((x, i) => {
+    if (!i || ![x.id, all[i - 1].id].includes(id)) return false;
+    const between = String(text).slice(all[i - 1].at, x.at);   // from the first one's name to the second's
+    return between.length < 100 && !/[.;:]\s|\n/.test(between) && /\s(or|eller)\s.{0,20}$/i.test(between);
+  });
+}
+
 const TELLS = /^(?:first|then|next|now|please)?,? ?(?:use|read|search|look|open|check|try|find|browse|go through)\b/i;
 /**
  * The source a lead is about: the one its title names first; else the one its how and why tell to use ("Use the parish
- * books at the North archive. The index at the South archive had nothing."). null when they tell of none, or of more than
- * one, which may each do.
+ * books at the North archive. The index at the South archive had nothing."). null when they tell of none, of more than
+ * one, which may each do, or when the title or the why names it with another ("at the North archive or the South archive").
  */
 export function leadAbout(db, lead) {
   const first = firstNamed(db, lead?.title || '');
-  if (first) return first;
+  if (first) return [lead.title, lead.why].some((x) => orAnother(db, first, x || '')) ? null : first;
   const told = String(`${lead?.how || ''}\n${lead?.why || ''}`).replace(OPENED_FROM, ' ').split(/(?<=[.!?;:])\s+|\n+/).filter((x) => TELLS.test(x.trim()));
   const ids = new Set(told.flatMap((x) => sourcesNamed(db, x)));
   return ids.size === 1 ? [...ids][0] : null;
