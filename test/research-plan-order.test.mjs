@@ -47,6 +47,19 @@ function demo({ mode = 'supervised' } = {}) {
 const state = (db, id) => S.getLead(db, id).state;
 const PLAN = { merges: [{ lead: 'b', into: 'a' }], priorities: [{ lead: 'a', priority: 1 }, { lead: 'nope', priority: 1 }], leadStates: [{ lead: 'c', state: 'needs-human', why: 'Only the owner can decide.' }] };
 
+test('the planner puts right whom a lead is about', async () => {
+  const db = demo();
+  const r = applyPlan(db, null, { leadPeople: [{ lead: 'b', people: ['I3'] }, { lead: 'a', people: ['I3'] }, { lead: 'c', people: ['I9'] }, { lead: 'nope', people: ['I1'] }] }, { tidy: true });
+  assert.deepEqual([r.relinked, r.proposals], [['b'], []], 'only what changes, and nothing to decide');
+  assert.match(r.rejected.join('; '), /people of c: not in the tree: I9; people of nope: no such lead/);
+  assert.deepEqual([S.getLead(db, 'b').people, S.getLead(db, 'c').people], [['I3'], ['I2']]);
+  // a client that shows the tool as it was before
+  const old = await callTool(db, 'propose_plan', { tidy: true, leadStates: [{ lead: 'c', state: 'ready', why: 'People: {"people":["I1","I2"]}' }] });
+  assert.match(old.text, /Put right whom 1 lead\(s\) are about/);
+  assert.deepEqual(S.getLead(db, 'c').people, ['I1', 'I2']);
+  db.close();
+});
+
 test('the planner says which archive a lead needs, when the lead names none', async () => {
   const db = demo();
   S.upsertSource(db, { id: 'other', name: 'Harbour archive', url: 'https://harbour.example.org/', domains: ['harbour.example.org'], state: 'ok' });
