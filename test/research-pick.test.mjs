@@ -11,7 +11,7 @@ import { tidyBrief } from '../core/research/review.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import { callTool } from '../core/research/tools.mjs';
 import { tmpdir } from './helpers.mjs';
-import { canRender } from '../core/research/fetcher.mjs';
+import { canRender, silentUntil } from '../core/research/fetcher.mjs';
 
 const POLICY = { minIntervalSec: 0.1, maxPerTask: 60, maxParallelTasks: 2, cooldownSec: 0, dailyCap: 300 };
 function plan(leads, policies = {}) {
@@ -101,6 +101,31 @@ test('a lead waits while the archive its title is about is blocked, though anoth
   assert.deepEqual(taken(db), ['other']);
   assert.match(why(db, 'about').reason, /^north archive: its 300 requests a day are used up/);
   assert.deepEqual(['Her death (North arch…', 'Her death (North…', 'Her death (North arch'].map((t) => S.firstNamed(db, t)), ['north', null, null], 'a title cut within the name');
+  db.close();
+});
+
+test('a site that does not answer is left alone for a while, unless it is our own connection, or the browser reads it', () => {
+  const db = plan([['down', 1, 'north.example'], ['up', 1, 'south.example']]);
+  const log = (source, status, hours, { kind = 'page', url = 'https://x.example/', task = null } = {}) => db.raw.prepare('INSERT INTO source_requests (task_id, source_id, kind, url, at, status) VALUES (?, ?, ?, ?, ?, ?)').run(task, source, kind, url, new Date(Date.now() - hours * 3600e3).toISOString(), status);
+  const north = () => S.getSource(db, 'north'), hours = () => Math.round((Date.parse(silentUntil(db, north())) - Date.now()) / 3600e3);
+  log('north', 0, 2.02); log('north', 0, 2.01);
+  assert.equal(silentUntil(db, north()), null, 'two failures say little');
+  log('north', 0, 2);
+  assert.equal(silentUntil(db, north()), null, 'no other site answered either');
+  log('south', 200, 2);
+  assert.equal(hours(), 22);
+  assert.deepEqual(taken(db), ['up']);
+  assert.match(why(db, 'down').reason, /^north archive: does not answer; tried again from /);
+  for (let i = 0; i < 4; i++) log('north', 200, 1.9, { kind: 'browser', url: `https://north.example/${i}`, task: 7 });
+  log('north', 0, 1.8, { task: 7 });
+  assert.equal(silentUntil(db, north()), null, 'the browser reads its pages');
+  log('north', 200, 1.7);
+  assert.equal(silentUntil(db, north()), null, 'an answer ends it');
+  for (const h of [0.3, 0.2, 0.1]) log('north', 0, h);
+  log('south', 200, 0.1);
+  assert.equal(hours(), 1, 'one that answered today is tried again in an hour');
+  for (const h of [30, 29, 0.1]) log('west', 0, h);
+  assert.equal(Math.round((Date.parse(silentUntil(db, S.getSource(db, 'west'))) - Date.now()) / 3600e3), 72, 'one that was silent the day before too, in three days');
   db.close();
 });
 

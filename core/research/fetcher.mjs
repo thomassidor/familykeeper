@@ -233,6 +233,27 @@ function restUntil(db, source, task) {
   return until > Date.now() ? new Date(until).toISOString() : null;
 }
 
+const TRIES = 3;
+/**
+ * Until when a source that does not answer (its server is down) is left alone, or null. Its last requests all failed without
+ * an answer, while another site did answer, so it is not our own connection. A site that answered in the last day gets an
+ * hour, another a day, and one that was silent the day before too three days. Worked out from the requests each time: the
+ * first answer ends it. A site whose pages the same task read in the browser is not down, only closed to our requests.
+ */
+export function silentUntil(db, source) {
+  const FETCHED = "kind IN ('page', 'image', 'render') AND status IS NOT NULL";
+  const rows = db.raw.prepare(`SELECT task_id, at, status FROM source_requests WHERE source_id = ? AND ${FETCHED} ORDER BY id DESC LIMIT 60`).all(source.id);
+  const n = rows.findIndex((r) => r.status !== 0), failed = n < 0 ? rows : rows.slice(0, n);
+  if (failed.length < TRIES) return null;
+  const newest = Date.parse(failed[0].at), near = (r, ms) => new Date(Date.parse(r.at) + ms).toISOString();
+  const answered = n >= 0 && newest - Date.parse(rows[n].at) < DAY;
+  const until = newest + (answered ? 3600e3 : newest - Date.parse(failed.at(-1).at) > DAY / 2 ? 3 * DAY : DAY);
+  if (until <= Date.now()) return null;
+  if (!db.raw.prepare(`SELECT 1 FROM source_requests WHERE source_id != ? AND ${FETCHED} AND status > 0 AND at BETWEEN ? AND ? LIMIT 1`).get(source.id, near(failed[TRIES - 1], -600e3), near(failed[0], 600e3))) return null;
+  if (failed[0].task_id != null && db.raw.prepare("SELECT COUNT(DISTINCT url) n FROM source_requests WHERE source_id = ? AND task_id = ? AND kind = 'browser'").get(source.id, failed[0].task_id).n > TRIES) return null;
+  return new Date(until).toISOString();
+}
+
 /** Does this source rest after a round, for requests that belong to no task (or to `round`)? */
 export const restsNow = (db, source, round = null) => Boolean(restUntil(db, source, { id: -1, round_id: round }));
 
@@ -249,6 +270,8 @@ function taskInfo(db, taskId) {
 async function claimSlot(db, source, task, url, kind, pol) {
   const raw = db.raw;
   const p = source.policy;
+  const silent = ['page', 'image', 'render'].includes(kind) && silentUntil(db, source);
+  if (silent) throw new ToolError(`${source.name} does not answer: its last requests all failed. It is left alone until ${utc(silent)}. Use other sources, or finish and list what is left in openQuestions.`, { restsUntil: silent });
   const deadline = Date.now() + pol.maxWaitSec * 1000;
   for (;;) {
     raw.exec('BEGIN IMMEDIATE');

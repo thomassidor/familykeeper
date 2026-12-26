@@ -501,6 +501,7 @@ export default {
   'Findings a year': 'Fund pr. år',
   'refused requests': 'afviste forespørgsler',
   'rests after use': 'hviler efter brug',
+  'does not answer': 'svarer ikke',
   'its requests for a day are used': 'dagens forespørgsler er brugt',
   'Round {id} is running.': 'Runde {id} er i gang.',
   'No round starts while research is paused.': 'Ingen runde starter, mens forskningen er på pause.',
