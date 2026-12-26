@@ -72,11 +72,11 @@ export function restingSources(sources, now = Date.now()) {
   return sources.map((s) => {
     const blocked = s.state === 'blocked' && s.blocked_until ? s.blocked_until : null;
     // the last of its reasons to end is when it is back
-    const [until, why] = [[blocked, 'blocked'], [s.restUntil, 'rest'], [s.freeAt, 'cap']].filter(([x]) => x && Date.parse(x) > now).sort((a, b) => Date.parse(b[0]) - Date.parse(a[0]))[0] || [];
+    const [until, why] = [[blocked, 'blocked'], [s.restUntil, 'rest'], [s.silentUntil, 'silent'], [s.freeAt, 'cap']].filter(([x]) => x && Date.parse(x) > now).sort((a, b) => Date.parse(b[0]) - Date.parse(a[0]))[0] || [];
     return until && s.access !== 'forbidden' ? { id: s.id, name: s.name, until, why } : null;
   }).filter(Boolean).sort((a, b) => Date.parse(a.until) - Date.parse(b.until));
 }
-const WHY = { blocked: N_('refused requests'), rest: N_('rests after use'), cap: N_('its requests for a day are used') };
+const WHY = { blocked: N_('refused requests'), rest: N_('rests after use'), silent: N_('does not answer'), cap: N_('its requests for a day are used') };
 
 /** One sentence: can a round start, and if not, when. */
 export function nextStart(o, resting) {

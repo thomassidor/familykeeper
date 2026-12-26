@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.20 (2026-12-26)
+
+- **A site that does not answer is left alone for a while.** When the last three requests to a site all failed without an answer, while other sites did answer, research tries it again after an hour (if it answered that day), a day, or three days. Until then its leads wait, instead of a researcher finding out once more that the server is down. The research page says *does not answer*.
+
 ## 0.34.19 (2026-12-26)
 
 - **A page that checks the browser counts as a refusal.** Some sites first show a page like *Verifying Browser* that tests whether a person is there, and a browser may pass it by itself. The research tools now recognise it, close the site for a while and say so, and the researchers are told to stop at one in the browser too, also when it goes on by itself.

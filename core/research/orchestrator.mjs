@@ -28,7 +28,7 @@ import { browserOpens, policy, personBlocked, livingCutoff, runFor } from './pol
 import { isStored, changeTree } from '../tree-store.mjs';
 import { mergePeople, dismissPair } from '../merge-people.mjs';
 import { applyChange, checkChange, describeChange } from '../tree-edit.mjs';
-import { canRender, runCanary, requestUse, requestsBack, requestHistory, utc } from './fetcher.mjs';
+import { canRender, runCanary, requestUse, requestsBack, requestHistory, silentUntil, utc } from './fetcher.mjs';
 import * as S from './store.mjs';
 import { focusRank } from './focus.mjs';
 import { daySpend } from './usage.mjs';
@@ -106,6 +106,8 @@ export function sourceRoom(db, s, { browser = false } = {}) {
   if (s.access === 'forbidden' || (s.access !== 'open' && !browserOpens(policy(db), s, browser))) return no(browser === 'own' && s.access !== 'forbidden' ? 'not signed in in the research browser' : s.access === 'owner' ? 'only the owner can search it' : s.access === 'login' ? 'needs a login' : 'off limits', null, false);
   if (s.state === 'blocked' && S.signInQuestion(db, s.id)) return no('signed out; it waits until the owner has signed in again');
   if (s.state === 'blocked' && (!s.blocked_until || Date.parse(s.blocked_until) > Date.now() || s.canary)) return no(`blocked${s.blocked_until ? ` until ${s.blocked_until.slice(0, 10)}` : ''}${s.canary && !s.canary.url ? ' (needs a test query)' : ''}`, s.blocked_until && Date.parse(s.blocked_until) > Date.now() ? s.blocked_until : null);
+  const silent = silentUntil(db, s);
+  if (silent) return { ...no(`does not answer; tried again from ${utc(silent)}`, silent), shut: true };
   const rest = restUntil(db, s);
   if (rest) return no(`resting until ${rest.slice(11, 16)} UTC`, rest);
   if (!day.left) return no(`its ${s.policy.dailyCap} requests a day are used up${day.freeAt(need) ? `; enough for a task (about ${need}) are free at ${utc(day.freeAt(need))}` : ''}`, day.freeAt(need));
@@ -1138,7 +1140,7 @@ export function overview(db) {
       requests: db.raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE task_id = ?').get(t.id).n, recorded: db.raw.prepare("SELECT COUNT(*) n FROM research_staging WHERE task_id = ? AND kind = 'finding'").get(t.id).n })) },
     rounds: db.raw.prepare('SELECT id, started_at, ended_at, status, runner, trigger, report_md FROM research_rounds ORDER BY id DESC LIMIT 10').all(),
     proposals: S.listProposals(db, 'open').map((p) => (p.payload?.change ? { ...p, changeText: describeChange(p.payload.change) } : p)),
-    sources: S.listSources(db).map((s) => ({ ...s, rules: S.rulesText(s, { browser: pol.browser && 'chrome' }), ...(({ why, need, until }) => ({ unavailable: why, needs: need, usableAt: why ? until : null }))(sourceRoom(db, s, { browser: pol.browser })), restUntil: restUntil(db, s), ...suggested(s),
+    sources: S.listSources(db).map((s) => ({ ...s, rules: S.rulesText(s, { browser: pol.browser && 'chrome' }), ...(({ why, need, until }) => ({ unavailable: why, needs: need, usableAt: why ? until : null }))(sourceRoom(db, s, { browser: pol.browser })), restUntil: restUntil(db, s), silentUntil: silentUntil(db, s), ...suggested(s),
       // when enough for a task are free: they free up one by one, and the first of them starts nothing
       ...(({ used, left, freeAt }) => ({ requestsToday: used, requestsLeft: left, freeAt: left ? null : freeAt(usualUse(db, s)) }))(requestUse(db, { sourceId: s.id, limit: s.policy.dailyCap })) })),
     events: S.listEvents(db, 30),

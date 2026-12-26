@@ -49,8 +49,8 @@ test('the overview gives the page its numbers', () => {
 test('an archive that rests is back when the last of its reasons ends', () => {
   const s = (id, x) => ({ id, name: id, access: 'open', state: 'ok', ...x });
   const later = (h) => new Date(NOW + h * 36e5).toISOString();
-  const rest = restingSources([s('a', { restUntil: later(3) }), s('b', { restUntil: later(1), freeAt: later(5) }), s('c', {}), s('d', { state: 'blocked', blocked_until: later(2) }), s('e', { state: 'blocked', blocked_until: ago(1) })], NOW);
-  assert.deepEqual(rest.map((r) => [r.id, r.why, r.until]), [['d', 'blocked', later(2)], ['a', 'rest', later(3)], ['b', 'cap', later(5)]]);
+  const rest = restingSources([s('a', { restUntil: later(3) }), s('b', { restUntil: later(1), freeAt: later(5) }), s('c', {}), s('f', { silentUntil: later(9) }), s('d', { state: 'blocked', blocked_until: later(2) }), s('e', { state: 'blocked', blocked_until: ago(1) })], NOW);
+  assert.deepEqual(rest.map((r) => [r.id, r.why, r.until]), [['d', 'blocked', later(2)], ['a', 'rest', later(3)], ['b', 'cap', later(5)], ['f', 'silent', later(9)]]);
   const o = { requests: { enoughAt: null }, next: [], waiting: [{}], paused: false, round: null };
   assert.match(nextStart(o, rest), /first archive is back/);
   assert.match(nextStart({ ...o, waiting: [] }, rest), /No ready lead/);
