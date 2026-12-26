@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.22 (2026-12-26)
+
+- **No more lost requests behind a web server.** familykeeper closed a connection after five seconds without a request, while a web server in front of it (Caddy, nginx) counts on using it again for a minute or two. A request sent just then was lost, and what was being saved came back as an error without a reason. It now keeps its connections open longer than they do.
+
 ## 0.34.21 (2026-12-26)
 
 - **The planner can put right whom a lead is about.** A lead could be linked to a namesake from another century, and the leads that followed from it too. The planner saw it but could only say so; now it names the right people, and the lead shows on their page.
