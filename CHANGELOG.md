@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.21 (2026-12-26)
+
+- **The planner can put right whom a lead is about.** A lead could be linked to a namesake from another century, and the leads that followed from it too. The planner saw it but could only say so; now it names the right people, and the lead shows on their page.
+
 ## 0.34.20 (2026-12-26)
 
 - **A site that does not answer is left alone for a while.** When the last three requests to a site all failed without an answer, while other sites did answer, research tries it again after an hour (if it answered that day), a day, or three days. Until then its leads wait, instead of a researcher finding out once more that the server is down. The research page says *does not answer*.
