@@ -297,16 +297,15 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
         const shown = !backed && !scan && (f.sources || []).some((s) => s.shown);
         if (shown) out.shown.push({ group: g, finding: f.id, title: f.title, person: pid, ...about });
         else if (browser && !backed && !scan) out.browser.push({ group: g, finding: f.id, title: f.title, person: pid, ...about, text: (f.sources || []).some((s) => s.text) });
-        else if (!reached) {
-          if (signIn) out.signIn.push({ group: g, finding: f.id, title: f.title, person: pid, ...about });
-          else out.unreachable.push({ group: g, finding: f.id, title: f.title, person: pid, urls });
-        }
-        if (!reached && !shown && !browser) continue;
+        // the page it rests on may be behind the sign-in, and the one that opens only show where a village lies
+        else if (signIn && !backed && !scan) out.signIn.push({ group: g, finding: f.id, title: f.title, person: pid, ...about });
+        else if (!reached) out.unreachable.push({ group: g, finding: f.id, title: f.title, person: pid, urls });
+        if (!reached && !shown && !browser && !signIn) continue;
         const open = S.listProposals(db, 'open').find((p) => p.kind === 'check-finding' && p.payload?.finding === f.id);
-        if (backed || scan || shown || browser) {
+        if (backed || scan || shown || browser || signIn) {
           if (backed) out.ok++; else if (scan) out.scans.push({ group: g, finding: f.id, title: f.title, person: pid, ...about });
           if (open?.payload?.missing && !(open.payload.secondReading && !open.payload.readingAgrees)) {
-            S.decideProposal(db, open.id, 'withdrawn', by, backed ? 'checked again: the page backs it up' : shown ? 'checked again: the page backed it up when it was recorded' : browser ? 'checked again: its page was read only in a browser, and is not opened again' : 'checked again: it cites a scan, which has no text to compare');
+            S.decideProposal(db, open.id, 'withdrawn', by, backed ? 'checked again: the page backs it up' : shown ? 'checked again: the page backed it up when it was recorded' : browser ? 'checked again: its page was read only in a browser, and is not opened again' : signIn ? "checked again: its page needs the owner's sign-in, so it is not opened here" : 'checked again: it cites a scan, which has no text to compare');
             out.withdrawn++;
           }
           continue;

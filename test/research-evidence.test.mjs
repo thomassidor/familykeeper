@@ -38,6 +38,7 @@ before(async () => {
     const page = (html) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(html); };
     if (req.url === '/scan/12.png') { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(scan); }
     if (req.url === '/same-address') return page(gone ? '<main><h1>Search</h1><p>Your session has ended.</p></main>' : RECORD);
+    if (req.url === '/map') return page('<main><h1>Demo village</h1><p>A village on a map.</p></main>');
     if (req.url === '/record/12' && !gone) return page(RECORD);
     if (req.url.startsWith('/index?')) return page(SHELL);
     if (req.url.startsWith('/decoy?')) return page(SHELL.replace('<tbody></tbody>', '<tr><td>Nowhere</td></tr>'));
@@ -180,5 +181,20 @@ test('a site that refuses again soon after its break is left alone longer, and t
   for (let i = 0; i < 6; i++) hours.push(await again());
   assert.deepEqual(hours, [6, 12, 24, 48, 72, 72]);
   assert.equal(await again(30), 6, 'after a day without a refusal it starts over');
+  db.close();
+});
+
+test('a finding on a page behind a sign-in is not held against a map that shows only the village', async () => {
+  const { db, round, group, call, finish } = await task();
+  S.upsertSource(db, { id: 'owners', name: 'Owner-only site', domains: ['owner.example'], access: 'owner', policy: { minIntervalSec: 0 } });
+  const book = 'https://owner.example/book/12';
+  await call('browser_visit', { url: book });
+  await call('fetch_page', { url: `${base}/map` });
+  await call('record_finding', { person_id: 'I3', title: 'Baptised in the village', kind: 'event', eventType: 'baptism', date: { iso: '1875-05-02' }, quote: 'Carl, son of Bo', confidence: 'probable', sources: [{ title: 'Parish book', url: book }, { title: 'Map', url: `${base}/map` }] });
+  await finish();
+  const check = () => S.listProposals(db, 'open').filter((p) => p.kind === 'check-finding').length;
+  S.addProposal(db, { kind: 'check-finding', title: 'x', payload: { finding: Object.values(dbVfs(db).json(`research/${group}.json`).people).flatMap((p) => p.findings)[0].id, missing: ['quote'] } });
+  assert.deepEqual(counts(await verifyFindings(db, { round })), { signIn: 1 });
+  assert.equal(check(), 0, 'and one asked before goes');
   db.close();
 });

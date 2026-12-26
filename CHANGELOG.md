@@ -3,6 +3,7 @@
 ## 0.39.0 (2026-12-26)
 
 - **Send a finished census to the site from the browser.** Admin → Research runs → Sources shows the records kept on the site, takes a set made on your own computer with `familykeeper records import`, and takes one away again. Nobody needs access to the server's files for it.
+- The check after a round no longer asks about a finding whose record is behind a sign-in only because the map it also cites does not show the record.
 
 ## 0.38.1 (2026-12-26)
 
