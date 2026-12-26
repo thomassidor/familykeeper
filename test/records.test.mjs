@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { DatabaseSync } from 'node:sqlite';
 import { pickFromZip, fetchRecords, fetchState, interrupted } from '../core/research/records-fetch.mjs';
 import { execFileSync } from 'node:child_process';
 import { openDb } from '../core/db.mjs';
@@ -16,7 +17,7 @@ import { verifyFindings } from '../core/research/review.mjs';
 import { pictureFor, pictureOf } from '../core/research/source-images.mjs';
 import { soundKey, nameKeys, placeKeys, otherNames, nearKey } from '../core/research/record-names.mjs';
 import { importRecords, layoutFor, mappingFrom, csvRows } from '../core/research/records-import.mjs';
-import { recordSets, findRecords, citedRecord, recordsBrief, recordsDir, removeSet, addSet, hasFts } from '../core/research/records.mjs';
+import { recordSets, findRecords, citedRecord, recordsBrief, recordsDir, removeSet, addSet, hasFts, censusYears, servedBy, recordsForPlan } from '../core/research/records.mjs';
 import { PART } from '../core/research/records.mjs';
 import { createAuth } from '../server/auth.mjs';
 import { loadDemo } from '../core/demo.mjs';
@@ -347,4 +348,35 @@ withSets('only an admin who agrees to the terms starts it from the page', async 
     assert.deepEqual(await call('POST', { ...wish, sets: [], agree: true }), [409, { error: 'Choose which years to fetch.' }]);
     assert.deepEqual(await call('POST', { ...wish, pack: 'nope', agree: true }), [409, { error: 'There are no such records to fetch.' }]);
   } finally { await s.stop(); }
+});
+
+withSets('a lead that asks for a census kept here waits for no archive', async () => {
+  assert.deepEqual(censusYears('The household in the censuses of 1834, 1840 and 1845'), [1834, 1840, 1845]);
+  assert.deepEqual(censusYears('The son of 1838 in the 1880 census and the Danish census of 1901'), [1901, 1880]);
+  assert.deepEqual(censusYears('A baptism in 1880, and the census of Testby, born 1850'), []);
+  const dir = tmpdir('served'), file = path.join(dir, 'demo.fkdb');
+  const db = openDb(file);
+  loadDemo(db);
+  const site = (id, name) => { S.upsertSource(db, { id, name, url: `https://${id}.example/`, domains: [`${id}.example`], state: 'ok', policy: { minIntervalSec: 1, maxPerTask: 10, maxParallelTasks: 3, cooldownSec: 0, dailyCap: 100 } }); return S.getSource(db, id); };
+  const archive = site('testby-archive', 'Testby Archive'), other = site('farby-archive', 'Farby Archive');
+  const seek = (title, from = archive) => ({ title, where: from.name });
+  assert.equal(servedBy(db)(seek('In the 1880 census'), [archive.id]), null, 'nothing is kept here');
+  assert.deepEqual(recordsForPlan(db), []);
+  await importRecords({ dir: recordsDir(db), file: write('census_1880__v1__cl.csv', CENSUS), set: 'census-1880' });
+  const set = path.join(recordsDir(db), 'census-1880.fkdb'), d = new DatabaseSync(set);
+  const info = JSON.parse(d.prepare("SELECT value FROM info WHERE key = 'set'").get().value);
+  d.prepare("UPDATE info SET value = ? WHERE key = 'set'").run(JSON.stringify({ ...info, insteadOf: `the pages of ${archive.name}` })); d.close();
+  const served = servedBy(db);
+  assert.deepEqual(served(seek('Bo in Testby, Demo Amt, in the 1880 census'), [archive.id]), { sets: ['census-1880'], instead: [archive.id] });
+  assert.equal(served(seek('Bo in Farby in the 1880 census'), [archive.id]), null, 'a set of two counties is not for the rest of the country');
+  assert.equal(served(seek('Bo in Demo Amt in the 1870 census'), [archive.id]), null);
+  assert.equal(served(seek('Bo in Demo Amt in the 1880 census', other), [other.id]), null, 'the census of another country');
+  assert.equal(served(seek('The original page of the 1880 census, Demo Amt'), [archive.id]), null);
+  assert.match(recordsForPlan(db).join('\n'), /in the title[^]*- census-1880: /);
+  // with nothing left at the archive, the one goes ahead and the other waits
+  S.upsertArea(db, { id: 'a-kept', title: 'Kept' });
+  for (const [id, title] of [['kept', 'Bo in Demo Amt in the census of 1880'], ['book', 'The baptism of Bo in Demo Amt']]) S.upsertLead(db, 'a-kept', { id, ...seek(title), priority: 1 });
+  const { take, skipped } = O.selectLeads(db, { max: 50, without: [archive.id] });
+  assert.ok(take.some((x) => x.lead.id === 'kept' && !x.sources.length));
+  assert.match(skipped.find((x) => x.lead.id === 'book').reason, /left out/);
 });
