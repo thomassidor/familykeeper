@@ -125,7 +125,7 @@ function photoSection(app) {
 /** The newest things on the site (views/whats-new.js), filled in when the server has answered. */
 async function fillNews(box) {
   let items = [];
-  try { ({ items } = await API.api('/api/whats-new?days=60')); } catch { /* the page does without */ }
+  try { ({ items } = await API.api(`/api/whats-new?days=60&lang=${language()}`)); } catch { /* the page does without */ }
   if (!box.isConnected) return;
   const list = items.filter((x) => !['tidied', 'changed'].includes(x.kind)).slice(0, 5);
   if (!list.length) { box.remove(); return; }

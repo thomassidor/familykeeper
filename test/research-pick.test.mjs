@@ -11,7 +11,7 @@ import { tidyBrief } from '../core/research/review.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import { callTool } from '../core/research/tools.mjs';
 import { tmpdir } from './helpers.mjs';
-import { canRender, silentUntil } from '../core/research/fetcher.mjs';
+import { asksPassword, canRender, silentUntil } from '../core/research/fetcher.mjs';
 
 const POLICY = { minIntervalSec: 0.1, maxPerTask: 60, maxParallelTasks: 2, cooldownSec: 0, dailyCap: 300 };
 function plan(leads, policies = {}) {
@@ -334,4 +334,13 @@ test('the directions the owner put first go before the rest, in their order; a l
   setFocus(db, [], { by: 'user:1' });
   assert.doesNotMatch(planBriefText(db), /put first/);
   db.close();
+});
+
+test('a page asks for a password when it shows a field for one, not when a document viewer has a closed box for it', () => {
+  const field = '<input type="password" name="p">';
+  assert.ok(asksPassword(`<form>${field}</form>`));
+  assert.ok(asksPassword(`<dialog id="signin" open>${field}</dialog>`));
+  assert.ok(asksPassword(`<dialog id="help">Help</dialog><form>${field}</form>`));
+  assert.ok(!asksPassword(`<dialog id="passwordDialog"><input type="password" id="password" class="toolbarField"></dialog>`));
+  assert.ok(!asksPassword('<div id="passwordOverlay" class="hidden"><input type="password" id="password" class="toolbarField"></div>'));
 });

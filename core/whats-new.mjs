@@ -5,12 +5,16 @@
 // line) is one line a day. Changes that were undone, and the undoing itself, are left out; several changes by
 // one person to one record on one day are one line. Each day has the best news first.
 //
-//   whatsNew(db, { since, until, limit, tree, actorName, personName, photoTitle })
+//   whatsNew(db, { since, until, limit, tree, language, actorName, personName, photoTitle })
 //     -> [{ day: 'YYYY-MM-DD', at, kind, by, actor, auto?, person?, people?, photo?, title?, titles?, text?, count }]
 //   tree: with it, findings are only told when they are (still) in the tree and not marked wrong
+//   language: the reader's; titles in their translation (core/research/translate.mjs). A finding that is surely in
+//   another language and has no translation yet is counted, and its title is left out until it has one.
 
 import { memoryRow } from './memories.mjs';
 import { undoneBy } from './revert.mjs';
+import { guessLanguage } from './languages.mjs';
+import { translator } from './research/translate.mjs';
 
 const ACTIONS = ['person.add', 'person.update', 'person.events', 'person.sources', 'person.parents', 'person.link', 'family.update',
   'person.merge', 'media.add', 'memory.add', 'album.add', 'photo.tag.add', 'photo.tag.update'];
@@ -23,7 +27,7 @@ const KIND = {
 /** The order of a day's news: what someone wrote or added first, upkeep last. */
 const ORDER = ['memory', 'story', 'file', 'album', 'found', 'added', 'named', 'changed', 'tidied'];
 
-export function whatsNew(db, { since = null, until = null, limit = 200, tree = null, actorName = (a) => a, personName = (id) => id, photoTitle = () => null } = {}) {
+export function whatsNew(db, { since = null, until = null, limit = 200, tree = null, language = null, actorName = (a) => a, personName = (id) => id, photoTitle = () => null } = {}) {
   const from = since || new Date(Date.now() - 30 * 864e5).toISOString();
   const rows = db.raw.prepare(`SELECT * FROM audit_log WHERE at >= ? AND at <= ? AND action IN (${ACTIONS.map(() => '?').join(',')})
     AND json_extract(detail, '$.reverts') IS NULL ORDER BY id DESC LIMIT 2000`).all(from, until || '9999', ...ACTIONS);
@@ -33,7 +37,7 @@ export function whatsNew(db, { since = null, until = null, limit = 200, tree = n
   const removed = db.raw.prepare("SELECT id, entity_id e FROM audit_log WHERE at >= ? AND action IN ('person.delete', 'media.delete', 'album.delete')").all(from);
   const back = undoneBy(db, removed.map((r) => r.id));
   for (const r of removed) if (!back.has(r.id)) gone.set(r.e, r.id);
-  const out = [], seen = new Map(), upkeep = new Map();
+  const out = [], seen = new Map(), upkeep = new Map(), say = language ? translator(db, language) : (s) => s;
   for (const r of rows) {
     if (undone.has(r.id) || (gone.get(r.entity_id) || 0) > r.id) continue;
     const d = r.detail ? JSON.parse(r.detail) : {};
@@ -53,7 +57,7 @@ export function whatsNew(db, { since = null, until = null, limit = 200, tree = n
       Object.assign(item, { person: r.entity_id, name: personName(r.entity_id) || d.name || r.entity_id });
     } else if (kind === 'file') {
       // files one person added on one day are one line, with the first of them
-      const key = `file|${item.day}|${r.actor}`, one = { id: r.entity_id, title: d.title || null, kind: d.kind || null };
+      const key = `file|${item.day}|${r.actor}`, one = { id: r.entity_id, title: d.title ? say(d.title) : null, kind: d.kind || null };
       const same = seen.get(key);
       if (same) {
         same.count++;
@@ -66,7 +70,7 @@ export function whatsNew(db, { since = null, until = null, limit = 200, tree = n
       Object.assign(item, { title: one.title, people: [...(d.people || [])], fileKind: one.kind, files: [one] });
       seen.set(key, item);
     } else if (kind === 'album') {
-      Object.assign(item, { album: r.entity_id, title: d.title || null });
+      Object.assign(item, { album: r.entity_id, title: d.title ? say(d.title) : null });
     } else if (kind === 'memory') {
       // the memory as it is now: its author may have changed it, or taken it away
       const now = memoryRow(db, r.entity_id);
@@ -75,7 +79,8 @@ export function whatsNew(db, { since = null, until = null, limit = 200, tree = n
     } else if (kind === 'named') {
       const a = d.after;
       if (!a?.person || a.status !== 'confirmed' || (r.action === 'photo.tag.update' && d.before?.person === a.person && d.before?.status === 'confirmed')) continue;
-      Object.assign(item, { person: a.person, name: personName(a.person), photo: a.media, title: photoTitle(a.media) });
+      const title = photoTitle(a.media);
+      Object.assign(item, { person: a.person, name: personName(a.person), photo: a.media, title: title ? say(title) : title });
     }
     // one line for repeated changes to one record by one person on one day
     const key = kind === 'changed' || kind === 'story' ? `${kind}|${item.day}|${r.actor}|${item.person}` : null;
@@ -87,28 +92,32 @@ export function whatsNew(db, { since = null, until = null, limit = 200, tree = n
     }
     out.push(item);
   }
-  out.push(...findingsFound(db, { from, until, tree, personName }), ...upkeep.values());
+  out.push(...findingsFound(db, { from, until, tree, language, say, personName }), ...upkeep.values());
   return out.sort((a, b) => b.day.localeCompare(a.day) || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || b.at.localeCompare(a.at)).slice(0, limit);
 }
 
 /** What the research recorded about each person, one line a day: { kind: 'found', person, titles, count }. */
-function findingsFound(db, { from, until, tree, personName }) {
+function findingsFound(db, { from, until, tree, language, say, personName }) {
   const rows = db.raw.prepare(`SELECT s.payload, t.ended_at at FROM research_staging s JOIN research_tasks t ON t.id = s.task_id
     WHERE s.kind = 'finding' AND t.status = 'done' AND t.ended_at >= ? AND t.ended_at <= ? ORDER BY s.id LIMIT 2000`).all(from, until || '9999');
   const by = new Map();
   for (const r of rows) {
     const { person: was, finding } = JSON.parse(r.payload);
     const person = tree?.merged?.[was] || was;
+    let f = finding;
     if (tree) {
       const p = tree.people?.[person];
-      const now = (p?.research?.findings || []).find((f) => f.id === finding.id);
-      if (!now || now.rejected || p.redacted) continue;
+      f = (p?.research?.findings || []).find((x) => x.id === finding.id);
+      if (!f || f.rejected || p.redacted) continue;
     }
     const day = r.at.slice(0, 10), key = `${day}|${person}`;
     const x = by.get(key) || by.set(key, { day, at: r.at, kind: 'found', by: null, actor: null, auto: true, person, name: personName(person) || person, titles: [], count: 0 }).get(key);
     x.count++;
     if (r.at > x.at) x.at = r.at;
-    if (x.titles.length < 3 && finding.title) x.titles.push(finding.title);
+    const own = f.title || finding.title;
+    if (x.titles.length >= 3 || !own) continue;
+    const title = say(own), written = title === own && language ? guessLanguage(own) || guessLanguage(f.description || '') : null;
+    if (!written || written === language) x.titles.push(title);
   }
   return [...by.values()];
 }

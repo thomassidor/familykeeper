@@ -412,9 +412,9 @@ const running = new Set();   // photos being analysed right now
 
 /** A person id as it is now: followed through merges (Duplicates); null when not in the tree. */
 /** What's new in the last `days` days (core/whats-new.mjs). */
-async function newsSince(days, limit = 200) {
+async function newsSince(days, limit = 200, language = null) {
   const { whatsNew } = await import('../core/whats-new.mjs');
-  return whatsNew(svc.db, { since: new Date(Date.now() - days * 864e5).toISOString(), limit, tree: svc.treeObject(), actorName: auth.actorName,
+  return whatsNew(svc.db, { since: new Date(Date.now() - days * 864e5).toISOString(), limit, language, tree: svc.treeObject(), actorName: auth.actorName,
     personName: (id) => svc.catalog.life(livePerson(id) || id)?.name || null, photoTitle: (k) => svc.catalog.get(k)?.title || null });
 }
 
@@ -591,7 +591,7 @@ async function api(req, res, rawPath, who) {
   if (urlPath === '/api/whats-new' && m === 'GET') {
     const q = new URL(req.url, 'http://x').searchParams;
     const days = Math.min(365, Math.max(1, Number(q.get('days')) || 30));
-    const items = await newsSince(days);
+    const items = await newsSince(days, 200, languageCode(q.get('lang')));
     return json(res, 200, { days, items });
   }
 

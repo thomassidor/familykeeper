@@ -1,7 +1,7 @@
 // What's new: the family's recent changes, grouped by day (/api/whats-new). Lines newer than your last
 // visit to this page are marked.
 import { html, t, th, tn } from '../util.js';
-import { N_, dateLocale } from '../i18n.js';
+import { N_, dateLocale, language } from '../i18n.js';
 import * as D from '../data.js';
 import { api } from '../api.js';
 
@@ -17,7 +17,7 @@ export function newsLine(x) {
   const by = html`<strong>${x.auto ? t('Someone') : t(x.by || '')}</strong>`;
   switch (x.kind) {
     case 'added': return x.auto ? th('{who} was added to the tree', { who: who(x.person, x.name) }) : th('{by} added {who}', { by, who: who(x.person, x.name) });
-    case 'found': return html`${x.count > 1 ? th('The research found {n} things about {who}', { n: x.count, who: who(x.person, x.name) }) : th('The research found something about {who}', { who: who(x.person, x.name) })}<ul class="wn-found">${x.titles.map((y) => html`<li>${y}</li>`)}${x.count > x.titles.length ? html`<li class="muted">${t('And {n} more.', { n: x.count - x.titles.length })}</li>` : ''}</ul>`;
+    case 'found': return html`${x.count > 1 ? th('The research found {n} things about {who}', { n: x.count, who: who(x.person, x.name) }) : th('The research found something about {who}', { who: who(x.person, x.name) })}<ul class="wn-found">${x.titles.map((y) => html`<li>${y}</li>`)}${x.titles.length && x.count > x.titles.length ? html`<li class="muted">${t('And {n} more.', { n: x.count - x.titles.length })}</li>` : ''}</ul>`;
     case 'tidied': return html`<span class="muted">${tn(x.count, '{n} detail in the tree was put right', '{n} details in the tree were put right')}</span>`;
     case 'changed': return html`${th('{by} changed details of {who}', { by, who: who(x.person, x.name) })}${x.count > 1 ? html` <span class="muted">(${t('{n} changes', { n: x.count })})</span>` : ''}`;
     case 'file': {
@@ -62,7 +62,7 @@ export async function renderWhatsNew(app, params) {
   app.innerHTML = String(html`<section class="panel wn-page" aria-labelledby="wn-h"><h1 id="wn-h" tabindex="-1">${t("What's new")}</h1>
     <p class="muted">${t('What the family added and changed in the last {n} days.', { n: days })} <a href="#/changelog">${t('Changes to the site')}</a></p><div class="wn-you" hidden></div><div class="wn-body"><p class="muted">${t('Loading…')}</p></div></section>`);
   forYou(app.querySelector('.wn-you')).then((list) => { if (list.some((x) => !x.seen)) api('/api/notices', { method: 'POST' }).catch(() => {}); });
-  const { items } = await api(`/api/whats-new?days=${days}`);
+  const { items } = await api(`/api/whats-new?days=${days}&lang=${language()}`);
   const seen = localStorage.getItem(SEEN);
   const groups = new Map();
   for (const x of items) { if (!groups.has(x.day)) groups.set(x.day, []); groups.get(x.day).push(x); }
