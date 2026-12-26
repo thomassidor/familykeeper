@@ -85,6 +85,7 @@ const OUTCOME = {
 const CLOSED = {
   'state-already': N_('The plan says this already.'), 'tree-has-it': N_('The tree says this already.'), 'finding-gone': N_('What it was about is no longer stored.'),
   'no-name-needed': N_('It is about the place or the time, so the page need not name anybody.'),
+  'other-page': N_('The picture showed another page. The research looks for the right one.'),
   'reading-agrees': N_('A second reading of the picture says the same.'), 'reading-other': N_('The second reading gave the day of another event in the record, so the two do not disagree.'), 'like-lead': N_('The plan has one like it: “{title}”.'), 'like-item': N_('One like it waits already: “{title}”.'),
   'same-question': N_('Another question asks the same, and its answer counts for both: “{title}”.'),
   'findings-answer': N_('What the research has found already answers it.'),

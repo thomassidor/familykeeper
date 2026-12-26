@@ -18,6 +18,7 @@
 //   (and a same-person whose two are one person by now, or were said to be two on Admin → Duplicates)
 //   finding-gone    a check-finding whose finding is no longer stored
 //   reading-agrees  a check-finding whose finding a second reading of its image backs up
+//   other-page      a check-finding whose image does not show its entry: research looks for the right page (originals.mjs)
 //   no-name-needed  a check-finding only because the page does not name the person, of a context finding
 //   like-lead       a new-lead like a lead in the plan, like-item: like one that waits already
 //   applied         in autonomous mode, a new-lead or lead-state from before it was on: applied, as that
@@ -39,7 +40,7 @@ import { dismissedPairs, pairKey } from '../merge-people.mjs';
 import { settleNotes } from './tree-notes.mjs';
 import { compareReading, subjectOf, norm } from './review.mjs';
 import { finer, datesApart } from './opinion.mjs';
-import { planOriginals } from './originals.mjs';
+import { planOriginals, planRightPages } from './originals.mjs';
 
 export const ACTOR = 'crosscheck';
 const now = () => new Date().toISOString();
@@ -52,6 +53,7 @@ export const REASON = {
   'finding-gone': () => 'the finding is no longer stored',
   'reading-other': (x) => `second reading ${x.reading} read the day of another event in the record, which says nothing against it`,
   'reading-agrees': (x) => `second reading ${x.reading} of its image agrees (${x.compared.join(', ')})`,
+  'other-page': (x) => `its image does not show the entry, and the lead ${x.lead} looks for the right page`,
   'no-name-needed': () => 'it is about the place or the time, so its page need not name the person',
   'like-lead': (x) => `like the lead "${x.like.title}" (${x.like.id})`,
   'like-item': (x) => `like #${x.like.id}, which waits already: "${x.like.title}"`,
@@ -236,6 +238,7 @@ function answers(db) {
     const [person, f] = Object.entries(doc.people || {}).flatMap(([id, y]) => arr(y.findings).map((g) => [id, g])).find(([, g]) => g.id === x.finding) || [];
     if (!f) { answer(p, 'finding-gone', { finding: x.finding }); continue; }
     if (arr(x.basis).length) continue;   // other findings speak against it: no second reading of its own picture settles that
+    if (x.rightPage?.lead && S.getLead(db, x.rightPage.lead)) { answer(p, 'other-page', { lead: x.rightPage.lead }); continue; }
     if (f.kind === 'context' && (f.quote || f.date) && !x.secondReading && arr(x.missing).join() === 'name') { answer(p, 'no-name-needed'); continue; }
     // compared again with the finding as it is now; the reader is told the name, so a name alone backs up nothing
     const r = db.raw.prepare("SELECT id, reading FROM research_readings WHERE finding = ? AND group_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1").get(x.finding, x.group);
@@ -275,7 +278,7 @@ export function crossCheck(db, { by = null, dryRun = false, roundId = null } = {
 
 /** After a round, or a step of its review: a cross-check that fails is logged and never loses the round. */
 export function afterRound(db, roundId = null) {
-  try { const r = crossCheck(db, { roundId }); settleNotes(db); planOriginals(db, { roundId }); return r; } catch (e) {
+  try { planRightPages(db, { roundId }); const r = crossCheck(db, { roundId }); settleNotes(db); planOriginals(db, { roundId }); return r; } catch (e) {
     S.logEvent(db, 'crosscheck', `The cross-check failed: ${e.message}`, { roundId });
     return { items: [] };
   }

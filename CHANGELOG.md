@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.29 (2026-12-26)
+
+- **Research looks for the right page itself.** When a second reader did not find the entry in the kept picture, you were asked whether the finding is right, which nobody can tell from the wrong page. A lead to find the page that shows it is now planned instead, and the question leaves your list. When the finding's web page or other findings speak against it too, you are still asked.
+- **A lead waits while the archive it is about pauses.** Such a lead was taken when it also named an archive that was open, as a pause is short. But a task is done in minutes and a pause can last an hour, so the researcher came back with nothing. The lead now waits for the pause to end, and others go first.
+- **An address names one site.** A lead with the address of a library's book at a web archive was taken for a lead about both, and was sent off while the web archive was closed. What comes after the site in an address no longer names another one.
+
 ## 0.34.28 (2026-12-26)
 
 - **You are asked only once about the same photograph.** When two pieces of research found the same photograph, each could ask you who is in it. The planner, which joins questions that ask the same, saw only the words. It now also sees which pictures a question shows and where they come from.

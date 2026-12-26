@@ -240,21 +240,23 @@ function nameAt(t, name) {
   for (let i = t.indexOf(w); i >= 0; i = t.indexOf(w, i + 1)) if (!(starts && letter(t[i - 1])) && !(ends && letter(t[i + w.length]))) return i;
   return -1;
 }
+// an address: the site, and what follows on it, which may have another site's name in it (a library's book kept at a web archive)
+const ADDRESS = /([\w-]+(?:\.[\w-]+)+)(?::\d+)?(?:\/[^\s<>"'“”]*)?/g;
 /** The registered sources a text names, with where in it: [{ id, at }]. */
 function mentions(db, text) {
   let t = String(text).toLowerCase();
   if (!t.trim()) return [];
   // an address in the text is matched as an address: the words in it name no other site
   const words = new Map();
-  for (const m of t.replace(/[\w-]+(?:\.[\w-]+)+/g, (x) => ' '.repeat(x.length)).matchAll(/[\p{L}\p{N}]+/gu)) if (!words.has(m[0])) words.set(m[0], m.index);
-  const called = nameWords(String(text).replace(/[\w-]+(?:\.[\w-]+)+/g, (x) => ' '.repeat(x.length)));
+  for (const m of t.replace(ADDRESS, (x) => ' '.repeat(x.length)).matchAll(/[\p{L}\p{N}]+/gu)) if (!words.has(m[0])) words.set(m[0], m.index);
+  const called = nameWords(String(text).replace(ADDRESS, (x) => ' '.repeat(x.length)));
   // a site called after a place (the site of a town) is not meant when a text names the place
   const isPlace = (w) => R(db).prepare("SELECT name FROM places WHERE name LIKE '%' || ? || '%'").all(w).some((p) => p.name.toLowerCase().split(/[^\p{L}\p{N}]+/u).includes(w));
   // an address registered as a site of its own before it was known to belong to another one names nothing
   const all = listSources(db), joined = (s) => s.domains.length > 0 && s.domains.every((d) => { const home = homeOf(all, d); return home && home.id !== s.id; });
   // an address names the one site it belongs to, not also the site whose address it ends with (papers.town.example, town.example)
   const by = new Map();
-  t = t.replace(/[\w-]+(?:\.[\w-]+)+/g, (x, i) => { const home = homeOf(all, x); if (!home) return x; if (!by.has(home.id)) by.set(home.id, i); return ' '.repeat(x.length); });
+  t = t.replace(ADDRESS, (x, host, i) => { const home = homeOf(all, host); if (!home) return host.padEnd(x.length); if (!by.has(home.id)) by.set(home.id, i); return ' '.repeat(x.length); });
   return all.filter((s) => !joined(s)).map((s) => {
     const at = [by.get(s.id) ?? -1, ...[s.name, ...s.domains, ...(KNOWN_SOURCES.find((k) => k.id === s.id)?.match || [])].filter(Boolean).map((w) => nameAt(t, w))];
     for (const w of new Set(s.domains.map(siteWord))) if (w && words.has(w) && !isPlace(w)) at.push(words.get(w));

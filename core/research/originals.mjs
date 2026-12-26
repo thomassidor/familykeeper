@@ -7,6 +7,12 @@
 //
 // A lead that asks for it already (an open question of the same research that names the person) is moved up instead of
 // making another. On the tree fix: payload.original = { lead, made } (made: the lead is this module's own).
+//
+//   planRightPages(db, { roundId })  -> [lead id]
+//
+// A second reading that does not find the entry on the kept image most often means that a wrong page was kept. The
+// owner cannot tell which page is the right one, so in autonomous mode research looks for it: payload.rightPage =
+// { lead } on the check, which the cross-check then takes off the owner's list.
 
 import { fold } from '../text.mjs';
 import { dbVfs } from '../vfs.mjs';
@@ -20,13 +26,50 @@ const OPEN = ['ready', 'waiting', 'needs-human'];
 const AT_ONCE = 5;    // new leads in one go, so they never crowd out the rest of the plan
 const PRIORITY = 2;   // before the side searches: a correction waits for it
 
-export function planOriginals(db, { roundId = null } = {}) {
-  const out = { planned: [], raised: [], dropped: [] };
+/** The research files, read once each: (group) => its people and findings, or null. */
+const docsOf = (db) => {
   const vfs = dbVfs(db), docs = new Map();
-  const doc = (g) => {
+  return (g) => {
     if (!docs.has(g)) { let j = null; try { j = /^[a-z0-9-]+$/i.test(g || '') ? vfs.json(`research/${g}.json`) : null; } catch { /* a file that cannot be read has no findings */ } docs.set(g, j); }
     return docs.get(g);
   };
+};
+/** The area of the plan a research group worked in, or null. */
+const areaOf = (db, group) => {
+  const lead = S.getLead(db, db.raw.prepare('SELECT lead_id FROM research_tasks WHERE group_id = ? ORDER BY id DESC LIMIT 1').get(group)?.lead_id);
+  return lead?.area && S.getArea(db, lead.area) ? lead.area : null;
+};
+
+export function planRightPages(db, { roundId = null } = {}) {
+  const out = [];
+  if (policy(db).mode !== 'autonomous') return out;
+  const doc = docsOf(db);
+  for (const p of S.listProposals(db, 'open')) {
+    const x = p.payload;
+    if (p.kind !== 'check-finding' || !x?.secondReading || x.reading?.found !== false || x.reading.picture || x.rightPage || x.crosscheck?.undone || x.reopened) continue;
+    if (arr(x.missing).length || arr(x.basis).length) continue;   // its web page or other findings speak against it too: for the owner
+    const f = arr(doc(x.group)?.people?.[x.person]?.findings).find((y) => y.id === x.finding), area = f && areaOf(db, x.group);
+    if (!area) continue;
+    if (out.length >= AT_ONCE) break;
+    const im = arr(f.images).find((y) => y?.file === x.image), from = im?.source || im?.sourceUrl;
+    const where = arr(f.sources).map((s) => [s.title, s.citation, s.url].filter(Boolean).join(', ')).filter(Boolean);
+    const title = `Find the page that shows: ${f.title}`;
+    const why = `The image kept with this finding (${f.id}) does not show its entry: a second reader did not find it there. A wrong page was probably kept, often the one before or after.${x.reading.notes ? ` What the reader saw: ${x.reading.notes}` : ''}`
+      + `${from ? ` The image came from ${from}.` : ''} The finding's sources: ${where.join('; ') || 'none'}. Find the page with the entry, keep it with fetch_image, and record what it says as a finding on the same person. If the right page does not say it, record that.`;
+    const id = S.addProposal(db, { kind: 'new-lead', title: `New lead: ${title}`, payload: { area, title, why, from: x.group, people: [x.person], priority: PRIORITY }, state: 'approved' });
+    const q = S.getProposal(db, id), lead = O.leadIdOf(q);
+    O.applyProposal(db, q, 'autonomous');
+    S.decideProposal(db, id, 'approved', 'autonomous');
+    S.setProposalPayload(db, p.id, { ...x, rightPage: { lead } });
+    out.push(lead);
+  }
+  if (out.length) S.logEvent(db, 'originals', `Images that do not show their entry: ${out.length} lead(s) to find the right page.`, { roundId });
+  return out;
+}
+
+export function planOriginals(db, { roundId = null } = {}) {
+  const out = { planned: [], raised: [], dropped: [] };
+  const doc = docsOf(db);
   const findingOf = (x) => Object.values(doc(x.group)?.people || {}).flatMap((p) => arr(p.findings)).find((f) => f.id === x.finding);
   const fixes = S.listProposals(db, 'open').filter((p) => p.kind === 'tree-fix' && p.payload?.finding && p.payload.person && p.payload.change && !p.payload.applied);
 
@@ -56,13 +99,13 @@ export function planOriginals(db, { roundId = null } = {}) {
   }
   for (const [person, list] of rest) {
     if (out.planned.length >= AT_ONCE) break;
-    const lead = S.getLead(db, db.raw.prepare('SELECT lead_id FROM research_tasks WHERE group_id = ? ORDER BY id DESC LIMIT 1').get(list[0].p.payload.group)?.lead_id);
-    if (!lead?.area || !S.getArea(db, lead.area)) continue;   // nowhere in the plan to put it
+    const area = areaOf(db, list[0].p.payload.group);
+    if (!area) continue;   // nowhere in the plan to put it
     const where = [...new Set(list.flatMap(({ f }) => f.sources.map((s) => [s.title, s.citation].filter(Boolean).join(', '))).filter(Boolean))];
     const title = `Read the original records behind the typed copies about ${tree.people[person]?.name?.full || person}`;
     const why = `${list.length === 1 ? 'A correction that waits' : `${list.length} corrections that wait`} for the owner rest${list.length === 1 ? 's' : ''} only on typed copies: ${list.map(({ f }) => `"${f.title}" (${f.id})`).join('; ')}. `
       + `The copies: ${where.join('; ') || 'see the findings'}. Find the scan of the original page (or a better record of the same, such as the baptism), keep it with fetch_image, and record what it says as a finding on the same person with the same change, made more exact where it can be.`;
-    const id = S.addProposal(db, { kind: 'new-lead', title: `New lead: ${title}`, payload: { area: lead.area, title, why, from: list[0].p.payload.group, people: [person], priority: PRIORITY }, state: auto ? 'approved' : 'open' });
+    const id = S.addProposal(db, { kind: 'new-lead', title: `New lead: ${title}`, payload: { area, title, why, from: list[0].p.payload.group, people: [person], priority: PRIORITY }, state: auto ? 'approved' : 'open' });
     const p = S.getProposal(db, id), leadId = O.leadIdOf(p);
     if (auto) { O.applyProposal(db, p, 'autonomous'); S.decideProposal(db, id, 'approved', 'autonomous'); }
     for (const x of list) mark(x.p, leadId, true);

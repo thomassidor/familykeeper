@@ -99,6 +99,24 @@ test('a site is known by the name in front of a shared address, where a text wri
   db.close();
 });
 
+test('a lead waits while the archive it is about rests, unless the pause is nearly over', () => {
+  const db = plan([['about', 1, 'south.example', { title: 'North archive: keep the page that was read at the south archive' }], ['other', 1, 'south.example', { title: 'South archive: her baptism' }]], { north: { cooldownSec: 3600 } });
+  ask(db, 'north', 1, 0, 77);
+  assert.deepEqual(taken(db), ['other']);
+  assert.match(why(db, 'about').reason, /^north archive: resting until/);
+  db.raw.exec('DELETE FROM source_requests');
+  ask(db, 'north', 1, 58 / 60, 77);
+  assert.ok(taken(db).includes('about'));
+  db.close();
+});
+
+test('what follows the site in an address names no other site', () => {
+  const db = plan([['copy', 1, 'https://south.example/download/north.example.BOOK_1937/page/n8.jpg'], ['both', 1, 'https://south.example/book/8, or north.example'], ['new', 1, 'https://elsewhere.example/north.example/8']]);
+  S.linkLeads(db);
+  assert.deepEqual(['copy', 'both', 'new'].map((id) => S.leadNeeds(db, id).ids.sort()), [['south'], ['north', 'south'], []]);
+  db.close();
+});
+
 test('a lead waits while the archive its title is about is blocked, though another it names is open', () => {
   const db = plan([['about', 1, 'south.example', { title: 'North archive: read the page a tree at the south archive names' }], ['other', 1, 'north.example', { title: 'South archive: her baptism' }]]);
   assert.equal(taken(db, 1)[0], 'about');
