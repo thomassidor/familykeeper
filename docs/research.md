@@ -11,6 +11,7 @@ by the program around the agents, not left to them.
 - [The plan](#the-plan)
 - [Archives and their rules](#archives-and-their-rules)
 - [Records kept on the site](#records-kept-on-the-site)
+- [Books read whole](#books-read-whole)
 - [A browser of its own](#a-browser-of-its-own)
 - [Rounds on a schedule](#rounds-on-a-schedule)
 - [From claude.ai, the Claude apps, or another computer](#from-claudeai-the-claude-apps-or-another-computer)
@@ -323,6 +324,22 @@ familykeeper records import parish.csv --set parish-1880 --map "name=Full name,y
 
 `year==1880` gives every row that value. The import without `--map` lists the columns of the file and what a record can have. For more than one
 file of a kind, write the columns down as [a pack](formats.md#packs-packs). Rows that can't be read are skipped, and the import says how many and why.
+
+## Books read whole
+
+A researcher reads a page of a church book for one person, and the next one has to open the same page for somebody else. The scans they looked
+at are kept, so their pages can be read once and for all: every entry, with everybody named in it. Ask Claude to *read the books we have
+scans of*. It uses `read_books`:
+
+1. Without a book it lists the books there are whole scans of, and how many are read.
+2. With a book and a number of pages it hands them out to `familykeeper-reader` sub-agents, a few pages each. No archive is asked: only scans
+   that are kept already are read. It costs tokens instead, more for a page with many entries. Begin with twenty pages or so.
+3. With the book alone it shows how good the reading is: the findings research made on the same pages before, and how many of them are among the
+   entries, with the same name and date.
+
+From then on researchers search the entries by name with `find_records`, together with the records above, and their brief says which books are
+read. An entry is one reading that nobody has checked, so it only says where to look. The researcher opens the scan, reads the entry, and cites
+that. The scan comes from the copy kept here, so it costs no request.
 
 ## A browser of its own
 

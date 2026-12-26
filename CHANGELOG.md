@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.38.0 (2026-12-26)
+
+- **Whole pages of church books can be read once, and searched ever after.** Ask Claude to *read the books we have scans of*: sub-agents write down every entry on the scans that are kept, with everybody named in it. Researchers then find anybody in them by name, and open the kept scan to read the entry themselves. No archive is asked. How: *Books read whole* in [docs/research.md](docs/research.md).
+- It shows how good the reading is, by comparing the entries with what research found on the same pages before.
+- A scan that is kept here is never fetched again, also when another task wants it.
+
 ## 0.37.0 (2026-12-26)
 
 - **Research can search whole censuses on your own site.** Import a file of transcribed records, such as the Danish censuses from Link-Lives, with `familykeeper records import`, and the researchers search it without asking any archive. Old spellings find each other, and each answer shows the whole household.

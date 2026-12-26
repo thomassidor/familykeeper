@@ -4,6 +4,9 @@
 import { N_ } from './i18n.js';
 
 export const SITE_NEWS = [
+  { version: '0.38.0', date: '2026-12-26', items: [
+    { text: N_('Whole pages of church books can be read once, so that the research finds everybody named on them.'), can: 'research', href: '#/admin/research' },
+  ] },
   { version: '0.37.0', date: '2026-12-26', items: [
     { text: N_('The research can search whole censuses that are kept on this site, without asking an archive.'), can: 'research', href: '#/admin/research' },
   ] },

@@ -375,6 +375,7 @@ export default {
   '{n} roles in world events to look at': '{n} roller i verdensbegivenheder at se på',
   'See what the family took part in, and what hit them: the war, the resistance, emigration.': 'Se, hvad familien deltog i, og hvad der ramte dem: krigen, modstandsbevægelsen, udvandringen.',
   'Contributors can add a role in a world event on somebody’s page, under More.': 'Bidragydere kan tilføje en rolle i en verdensbegivenhed på en persons side under Mere.',
+  'Whole pages of church books can be read once, so that the research finds everybody named on them.': 'Hele sider i kirkebøger kan læses én gang, så forskningen finder alle, der er nævnt på dem.',
   'The research can search whole censuses that are kept on this site, without asking an archive.': 'Forskningen kan søge i hele folketællinger, der ligger på siden, uden at spørge et arkiv.',
   'The research plan shows which ancestors have no known parents, and what looks for them.': 'Forskningsplanen viser, hvilke aner der ikke har kendte forældre, og hvad der leder efter dem.',
   'Whole lines of ancestors can be added at once under To review: say yes as far up as you believe it.': 'Hele rækker af aner kan tilføjes på én gang under Til gennemsyn: Sig ja så langt op, som du tror på det.',
