@@ -70,7 +70,7 @@ test('a known layout is made into a set: households, ages, credit; and what is s
   assert.match(r.terms, /not for any commercial/);
   const hit = findRecords(db, { name: 'Peter Kristensen', born: 1840, place: 'Testby' });
   assert.deepEqual(names(hit.text), ['Peder Esbensen Prøvesen']);
-  assert.match(hit.text, /## 1880 census, Testby, Nørre Herred district, Demo Amt county\nPrøvegaard, reference s\. 1\. <https:\/\/link-lives\.dk\/soeg\/pa\/7-1>/);
+  assert.match(hit.text, /## 1880 census, Testby, Nørre Herred, Demo Amt\nPrøvegaard, reference s\. 1\. <https:\/\/link-lives\.dk\/soeg\/pa\/7-1>/);
   // the number of the household is written on its first line only
   assert.match(hit.text, /7-2 \| Ane Iversdatter .*\n.*7-3 \| Karl Prøvesen/);
   assert.doesNotMatch(hit.text, /Lauritz/);
@@ -188,7 +188,7 @@ test('a finding cites a record of the copy: filled in, a typed copy, checked her
   await call('finish_task', { outcome: 'answered', summary: 'Found.' });
   const [f, bad] = stored(), [s] = f.sources;
   assert.equal(f.confidence, 'probable', 'a typed copy alone is not confirmed');
-  assert.deepEqual([s.record, s.url, s.title, f.unverifiedSources?.length || 0], ['census-1880/7-1', 'https://link-lives.dk/soeg/pa/7-1', '1880 census, Testby, Nørre Herred district, Demo Amt county (typed copy)', 0]);
+  assert.deepEqual([s.record, s.url, s.title, f.unverifiedSources?.length || 0], ['census-1880/7-1', 'https://link-lives.dk/soeg/pa/7-1', '1880 census, Testby, Nørre Herred, Demo Amt (typed copy)', 0]);
   assert.match(s.citation, /Prøvegaard, reference s\. 1, record 7-1/);
   assert.match(s.credit, /Link-Lives/);
   assert.match(s.excerpt.lines[s.excerpt.hit[0]], /^Peder Esbensen Prøvesen \|/);
