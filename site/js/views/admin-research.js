@@ -316,7 +316,7 @@ export async function renderAdminResearch(app, tab) {
   bindQueue(app.querySelector('.rs'), act);
   bindFocus(app, focus, act);
   bindGaps(app, act);
-  bindRecords(app, act);
+  bindRecords(app, act, o.recordSets, () => renderAdminResearch(app, currentTab));
   bindPictures(app.querySelector('.rs-pictures'), { round: Boolean(o.round), paused: o.paused });
   // the limits, the mode and the sources are the admins' to change
   if (!isAdmin()) {

@@ -822,7 +822,7 @@ async function api(req, res, rawPath, who) {
       ...(role === 'admin' ? { backups: backupState(svc.db) } : {}),
     });
   }
-  if (seg[0] === 'research' && m !== 'GET') {
+  if (seg[0] === 'research' && (m !== 'GET' || seg[1] === 'records-fetch')) {
     researchApi ||= (await import('./admin-research.mjs')).createResearchApi({ svc, json, readJson });
     const handled = await researchApi(req, res, seg, who);
     if (handled !== null) return handled;

@@ -17,14 +17,21 @@
 //   PUT    focus           {focus: ['area:<id>' | 'line:<id>']}  the directions of the plan that go first, in this order
 //   POST   pictures | pictures/stop       fetch the pictures of sources that older findings lack, in the background
 //   PUT    sources/:id     {state, access, policy, canary, notes}
+//   GET    records-fetch                  the records the site can fetch itself, and how far it is
+//   POST   records-fetch   {pack, sets, agree}   fetch these sets, once the terms are agreed to; DELETE stops it
 //   PUT    stories         {share}  the percentage of the tasks that goes to stories (core/research/gaps.mjs)
 //   PUT    leads/:id       {state, note?, answer? (what the owner tells the research about it)}
 
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
 import * as O from '../core/research/orchestrator.mjs';
 import * as S from '../core/research/store.mjs';
 import { addAnswerPhoto, questionToLead } from '../core/research/questions.mjs';
 import { ToolError } from '../core/research/fetcher.mjs';
 import { recordSets, removeSet, takePart, PART } from '../core/research/records.mjs';
+import { fetchPacks, fetchState, fetchProblem, interrupted, clearFetched, starts } from '../core/research/records-fetch.mjs';
+import { APP_ROOT } from '../core/config.mjs';
 import { uploadKind } from '../core/media-edit.mjs';
 import { undoCrossCheck, isCrossChecked } from '../core/research/crosscheck.mjs';
 import { startPictures, stopPictures, pictureJob } from '../core/research/source-images.mjs';
@@ -41,6 +48,32 @@ const POLICY_KEYS = { minIntervalSec: [1, 3600], maxPerTask: [1, 2000], maxParal
 export function createResearchApi({ svc, json, readJson }) {
   const db = svc.db;
   let running = null;   // the round the built-in runner is working on
+  let fetching = null;  // the process that fetches records
+  interrupted(db);
+  const fetchInfo = () => ({ packs: fetchPacks(), state: fetchState(db) });
+  function startFetch({ pack, sets, actor }) {
+    const child = fetching = spawn(process.execPath, ['--max-old-space-size=448', path.join(APP_ROOT, 'bin', 'familykeeper.mjs'), 'records', 'fetch', pack, '--sets', sets.join(','), '--agree', '--by', actor, '--db', db.file], { stdio: ['ignore', 'ignore', 'pipe'] });
+    // the site itself goes first
+    try { os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* not here */ }
+    if (child.pid) starts(db, { pack, sets, pid: child.pid });
+    let said = '';
+    child.stderr.on('data', (d) => { said = (said + d).slice(-2000); });
+    const over = () => {
+      if (fetching !== child) return;
+      fetching = null;
+      if (!child.stopped && said.trim()) console.warn(`records: ${said.trim()}`);
+      try {
+        interrupted(db, { phase: child.stopped ? 'stopped' : 'failed' });
+        const s = fetchState(db);
+        for (const x of (s && s.pid === child.pid && s.finished) || []) {
+          db.audit(actor, 'research.records.add', 'records', x.set, { records: x.records, bytes: x.bytes });
+          S.logEvent(db, 'records', `${s.title}, ${x.set}: ${x.records} people are kept on the site now.`);
+        }
+      } catch (e) { console.warn(`records: ${e.message}`); }
+    };
+    child.on('error', over);
+    child.on('exit', over);
+  }
   // given: the body, when the caller has read it (server/review.mjs)
   return async function handle(req, res, seg, who, given = null) {
     const actor = who?.actor || 'admin';
@@ -76,6 +109,24 @@ export function createResearchApi({ svc, json, readJson }) {
         S.logEvent(db, 'records', `${set.title}: ${set.records} people are kept on the site now.`);
         return json(res, 200, { set: set.set });
       } catch (e) { if (e instanceof ToolError) return json(res, 409, { error: e.message }); throw e; }
+    }
+    // records the site fetches itself from an archive that gives them away (core/research/records-fetch.mjs), in a process of its own
+    if (a === 'records-fetch') {
+      if (m === 'GET') return json(res, 200, fetchInfo());
+      if (who.role !== 'admin') return json(res, 403, { error: 'Only admins change the records kept on the site.' });
+      if (m === 'DELETE') {
+        if (fetching) { fetching.stopped = true; fetching.kill(); } else clearFetched(db);
+        return json(res, 200, { stopped: true });
+      }
+      const { pack, sets, agree } = m === 'POST' ? await readJson(req).catch(() => ({})) : {};
+      if (m !== 'POST') return json(res, 405, { error: 'method not allowed' });
+      if (fetching) return json(res, 409, { error: 'Records are being fetched already.' });
+      if (agree !== true) return json(res, 400, { error: 'Read the terms and agree to them first.' });
+      const wrong = fetchProblem(db, { pack, sets });
+      if (wrong) return json(res, 409, { error: wrong });
+      db.audit(actor, 'research.records.fetch', 'records', pack, { sets, agreedToTerms: true });
+      startFetch({ pack, sets, actor });
+      return json(res, 200, fetchInfo());
     }
     const body = given || (m === 'POST' || m === 'PUT' ? await readJson(req).catch(() => ({})) : {});
 

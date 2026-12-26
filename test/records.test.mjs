@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
+import { pickFromZip, fetchRecords, fetchState, interrupted } from '../core/research/records-fetch.mjs';
 import { execFileSync } from 'node:child_process';
 import { openDb } from '../core/db.mjs';
 import { dbVfs } from '../core/vfs.mjs';
@@ -266,5 +268,83 @@ withSets('a finished set is sent to the site in parts by an admin, searched at o
     const gone = await fetch(`${s.base}/api/admin/research/records/census-1880`, { method: 'DELETE', headers: { Cookie: cookie } });
     assert.equal(gone.status, 200);
     assert.deepEqual(recordSets(file), []);
+  } finally { await s.stop(); }
+});
+
+// ---------- fetched by the site itself (records-fetch.mjs) ----------
+
+/** A zip as an archive's server makes one while it sends it: the sizes come after each file. how: 'signed' | 'bare' | 'long' (sizes of eight bytes). */
+function zipOf(files, how = 'signed') {
+  const out = [];
+  for (const [name, text] of files) {
+    const data = Buffer.from(text || ''), packed = zlib.deflateRawSync(data), head = Buffer.alloc(30), stored = text == null;
+    head.write('PK\x03\x04', 'latin1');
+    head.writeUInt16LE(stored ? 0 : 8, 6); head.writeUInt16LE(stored ? 0 : 8, 8); head.writeUInt16LE(Buffer.byteLength(name), 26);
+    const end = Buffer.alloc(how === 'long' ? 24 : 16);
+    end.write('PK\x07\x08', 'latin1'); end.writeUInt32LE(zlib.crc32(data), 4);
+    if (how === 'long') { end.writeBigUInt64LE(BigInt(packed.length), 8); end.writeBigUInt64LE(BigInt(data.length), 16); } else { end.writeUInt32LE(packed.length, 8); end.writeUInt32LE(data.length, 12); }
+    out.push(head, Buffer.from(name), ...(stored ? [] : [packed, how === 'bare' ? end.subarray(4) : end]));
+  }
+  return Buffer.concat([...out, Buffer.from('PK\x01\x02 and the list of files', 'latin1')]);
+}
+const inPieces = async function* (bytes, size) { for (let i = 0; i < bytes.length; i += size) yield bytes.subarray(i, i + size); };
+const GIVEN = [['Data/', null], ['Data/other.csv', 'x,y\n'.repeat(5000)], ['Data/empty.csv', ''], ['Data/main/census_1880__v1__cl.csv', CENSUS], ['Data/main/census_1880__v1__std.csv', `${STD}\n1,Peder Esbensen Prøvesen,peder esbensen,peder,,,,m,gift,41,1839,1880,testby,testby,,demo,h1,,census,7\n`], ['Data/later.csv', 'z\n']];
+
+test('the wanted files are picked from a zip while it streams in, whatever its pieces', async () => {
+  const want = new Set(['census_1880__v1__cl.csv', 'other.csv']);
+  for (const how of ['signed', 'bare', 'long']) for (const size of [1, 7, 1000, 1e6]) {
+    const dir = tmpdir('zip');
+    assert.deepEqual([...await pickFromZip(inPieces(zipOf(GIVEN, how), size), want, dir)].sort(), [...want].sort(), `${how} ${size}`);
+    assert.equal(zlib.inflateRawSync(fs.readFileSync(path.join(dir, 'census_1880__v1__cl.csv.packed'))).toString(), CENSUS);
+    assert.deepEqual(fs.readdirSync(dir).sort(), ['census_1880__v1__cl.csv.packed', 'other.csv.packed']);
+  }
+  const zip = zipOf(GIVEN), dir = tmpdir('zip');
+  assert.equal((await pickFromZip(inPieces(zip, 500), new Set(['nope.csv']), dir)).size, 0);
+  await assert.rejects(pickFromZip(inPieces(zip.subarray(0, 300), 50), want, dir), /ended too early/);
+  const bad = Buffer.from(zip);
+  bad[zip.indexOf('PK\x07\x08', 0, 'latin1') + 4] ^= 1;
+  await assert.rejects(pickFromZip(inPieces(bad, 500), want, dir), /damaged/);
+});
+
+withSets('the site fetches a census itself: agreed to, made into a set, and gone on with after a stop', async () => {
+  const file = path.join(tmpdir('records'), 'demo.fkdb'), zip = zipOf(GIVEN);
+  let asked = 0;
+  const fetchImpl = async (url) => { asked++; assert.match(url, /^https:/); return new Response(new Blob([zip]).stream()); };
+  const wish = { pack: 'link-lives', sets: ['census-1880'], by: 'Demo', fetchImpl };
+  await assert.rejects(fetchRecords(file, { ...wish, sets: ['census-1700'] }), /Choose which years/);
+  await assert.rejects(fetchRecords(file, { ...wish, fetchImpl: async () => new Response('', { status: 503 }) }), /answered 503/);
+  assert.deepEqual([fetchState(file).phase, fetchState(file).error], ['failed', 'The archive answered 503. Try again later.']);
+  // a census that is not in the file: what was found is kept, and not asked for again
+  await assert.rejects(fetchRecords(file, { ...wish, sets: ['census-1850', 'census-1880'] }), /has no census_1850/);
+  assert.equal(asked, 1);
+  const seen = [], done = await fetchRecords(file, { ...wish, onState: (s) => seen.push(s.phase) });
+  assert.equal(asked, 1, 'the packed files were there');
+  assert.deepEqual([done.phase, done.finished.map((s) => [s.set, s.records]), [...new Set(seen)]], ['done', [['census-1880', 5]], ['download', 'make', 'done']]);
+  assert.deepEqual(fs.readdirSync(recordsDir(file)).sort(), ['census-1880.fkdb', 'fetching.json'], 'nothing else is left');
+  assert.deepEqual(names(findRecords(file, { name: 'Peder Esbensen', born: 1839 }).text), ['Peder Esbensen Prøvesen']);
+  // the site was restarted meanwhile
+  fs.writeFileSync(path.join(recordsDir(file), 'fetching.json'), JSON.stringify({ ...done, phase: 'make' }));
+  interrupted(file);
+  assert.equal(fetchState(file).phase, 'stopped');
+});
+
+withSets('only an admin who agrees to the terms starts it from the page', async () => {
+  const file = path.join(tmpdir('records'), 'demo.fkdb'), db = openDb(file);
+  loadDemo(db);
+  const code = async (role) => (await createAuth(db).addUser({ name: `Demo ${role}`, role })).code, admin = await code('admin'), other = await code('contributor');
+  db.close();
+  const s = await startServer(file);
+  try {
+    const cookie = await signIn(s.base, admin), theirs = await signIn(s.base, other);
+    const call = async (method, body, as = cookie) => { const r = await fetch(`${s.base}/api/admin/research/records-fetch`, { method, headers: { Cookie: as, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }); return [r.status, await r.json()]; };
+    const [, info] = await call('GET');
+    assert.equal(info.state, null);
+    const pack = info.packs.find((p) => p.pack === 'link-lives');
+    assert.ok(pack.sets.some((x) => x.set === 'census-1880' && x.year === 1880) && pack.in.da.title && pack.address);
+    const wish = { pack: 'link-lives', sets: ['census-1880'] };
+    assert.equal((await call('POST', { ...wish, agree: true }, theirs))[0], 403);
+    assert.deepEqual(await call('POST', wish), [400, { error: 'Read the terms and agree to them first.' }]);
+    assert.deepEqual(await call('POST', { ...wish, sets: [], agree: true }), [409, { error: 'Choose which years to fetch.' }]);
+    assert.deepEqual(await call('POST', { ...wish, pack: 'nope', agree: true }), [409, { error: 'There are no such records to fetch.' }]);
   } finally { await s.stop(); }
 });

@@ -4,6 +4,9 @@
 import { N_ } from './i18n.js';
 
 export const SITE_NEWS = [
+  { version: '0.40.0', date: '2026-12-26', items: [
+    { text: N_('The site can fetch whole Danish censuses by itself: choose the years under Sources.'), can: 'research', href: '#/admin/research/sources' },
+  ] },
   { version: '0.39.0', date: '2026-12-26', items: [
     { text: N_('A census made ready on your own computer can be sent to the site under Sources.'), can: 'research', href: '#/admin/research/sources' },
   ] },

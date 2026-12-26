@@ -110,6 +110,8 @@
 //                                                for a file whose columns are not known; whose data it is, and the terms
 //   familykeeper records import <set.fkdb>       put a set that was made on another computer in place
 //   familykeeper records find "<name>" [--born Y] [--place P] [--year Y] [--set <name>]   search them, as a researcher does
+//   familykeeper records fetch [<pack>] [--sets "census-1880,census-1850"] [--agree]   let the archive's own file come here and
+//                                                make sets of it; without --agree: what there is, and on what terms
 //   familykeeper records remove <name>
 //
 //   familykeeper places [list] [--missing]       the place names of the tree and where they are on the map
@@ -149,7 +151,7 @@ const argv = process.argv.slice(2);
 const flags = new Set(argv.filter((a) => a.startsWith('--')));
 const VALUE_FLAGS = ['--undo', '--base', '--trust-proxy', '--user', '--take', '--db', '--port', '--host', '--out', '--born-before', '--limit', '--key', '--people', '--note', '--group', '--into',
   '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--login', '--as', '--of', '--by', '--family', '--scope', '--kind', '--to-dir', '--keep', '--transcripts', '--tasks', '--question', '--lists', '--remote',
-  '--set', '--with', '--counties', '--year', '--map', '--title', '--credit', '--terms', '--address', '--born', '--place'];
+  '--set', '--sets', '--with', '--counties', '--year', '--map', '--title', '--credit', '--terms', '--address', '--born', '--place'];
 const words = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && VALUE_FLAGS.includes(argv[i - 1])));
 const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : null; };
 // who the change log names for a change made here: "Command line", or with --by <name> that name; a
@@ -766,7 +768,24 @@ async function recordsCommand([sub = 'list', a]) {
     return;
   }
   if (sub === 'remove' && a) { const s = R.removeSet(config.db, a); console.log(`Removed ${s.set} (${s.file}). Findings that cite it keep what they say.`); return; }
-  if (sub !== 'list') throw new Error('usage: familykeeper records [list] | import <file.csv> --set <name> | find "<name>" | remove <name>');
+  if (sub === 'fetch') {
+    const F = await import('../core/research/records-fetch.mjs');
+    const packs = F.fetchPacks().filter((p) => !a || p.pack === a), wanted = opt('sets')?.split(',').map((x) => x.trim()).filter(Boolean);
+    if (!packs.length) throw new Error('There are no such records to fetch.');
+    if (!wanted || !flags.has('--agree') || packs.length > 1) {
+      for (const p of packs) console.log(`${p.pack}: ${p.title}\n  ${p.sets.map((s) => `${s.set} (about ${s.mb} MB)`).join(', ')}\n  The download is about ${count(p.mb)} MB, whichever you choose.\n  Terms: ${p.terms} ${p.address}`);
+      console.log(`\nTo fetch some, read the terms, and say that you agree to them:\n  familykeeper records fetch ${packs[0].pack} --sets "${packs[0].sets.slice(0, 2).map((s) => s.set).join(',')}" --agree`);
+      return;
+    }
+    let shown = '';
+    const r = await F.fetchRecords(config.db, { pack: packs[0].pack, sets: wanted, by: cliActor(), onState: (s) => {
+      const line = s.phase === 'download' ? `fetching: ${Math.round(s.part * 100)}%` : s.phase === 'make' ? `${s.set}: ${Math.round(s.part * 100)}%` : '';
+      if (line && line !== shown) console.log(shown = line);
+    } });
+    for (const s of r.finished) console.log(`${s.set}: ${count(s.records)} people, ${mb(s.bytes)}`);
+    return;
+  }
+  if (sub !== 'list') throw new Error('usage: familykeeper records [list] | import <file.csv> --set <name> | fetch [<pack>] | find "<name>" | remove <name>');
   const sets = R.recordSets(config.db, { problems: true });
   if (!sets.length) { console.log(`No records in ${R.recordsDir(config.db)}. Make a set with: familykeeper records import <file.csv> --set <name>`); return; }
   for (const s of sets) console.log(s.problem ? `${s.set}: ${s.problem}` : `${R.setLine(s)}. ${mb(s.bytes)}, imported ${s.importedAt.slice(0, 10)}`);
