@@ -761,7 +761,7 @@ const driverTools = [
   {
     name: 'verify_round',
     description: "After a round: re-open every page its findings cite, within the archive limits, and check each shows the finding's quote, the person's name and the year. Findings a page does not back up go to the owner as 'check-finding' items. Call it when a round has ended, before reporting to the owner. The archives' limits can make it take many minutes: it then says how far it is, and you call it again until it gives the result (each call waits for it a while; none starts it over).",
-    input: { type: 'object', properties: { round_id: { type: 'integer', description: 'The round (the latest finished if left out).' }, again: { type: 'boolean', description: 'Check a round once more that was checked already (opens its pages again).' } } },
+    input: { type: 'object', properties: { round_id: { type: 'integer', description: 'The round (the latest finished if left out).' }, again: { type: 'boolean', description: 'Check a round once more that was checked already (opens its pages again, and compares its second readings again).' } } },
     async run(db, { round_id = null, again = false }, ctx = {}) {
       const r = round_id ? db.raw.prepare('SELECT * FROM research_rounds WHERE id = ?').get(round_id) : db.raw.prepare("SELECT * FROM research_rounds WHERE status = 'done' ORDER BY id DESC LIMIT 1").get();
       if (!r) throw new ToolError('No finished round.');

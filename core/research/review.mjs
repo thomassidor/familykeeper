@@ -343,7 +343,7 @@ const checks = new WeakMap();
  * take many minutes, longer than a tool call may (above all over the network, where the answer would be
  * lost). The check runs on in this process; each call waits at most waitMs and returns the check, with
  * `result` once it is done. A call for a round whose check runs, or is done, gets that one: no page is
- * opened twice for it. again: check once more. A check that failed is started afresh by the next call.
+ * opened twice for it. again: check once more, the second readings it has too (recompareReadings). A check that failed is started afresh by the next call.
  */
 export async function checkRound(db, round, { waitMs = 30000, again = false, ...opts } = {}) {
   const mine = checks.get(db) || checks.set(db, new Map()).get(db);
@@ -353,7 +353,7 @@ export async function checkRound(db, round, { waitMs = 30000, again = false, ...
     mine.set(round, c);
     const job = c;
     job.promise = verifyFindings(db, { ...opts, round, onProgress: (p) => Object.assign(job, p) })
-      .then((r) => { job.result = r; }, (e) => { job.error = e; }).finally(() => { job.ended = true; });
+      .then((r) => { if (again && round) recompareReadings(db, round, { by: opts.by || 'cli' }); job.result = r; }, (e) => { job.error = e; }).finally(() => { job.ended = true; });
   }
   let timer;
   await Promise.race([c.promise, new Promise((ok) => { timer = setTimeout(ok, waitMs); })]);
@@ -519,7 +519,9 @@ export function sharesName(person, text) {
  * [date | name | place], picture? } (compared: what both of them give, so what an agreement rests on;
  * picture: the image is a photo with nothing to read, so nothing was compared).
  * Date: the years must match, and the full dates where both have them, for the finding's own date or one it proposes
- * for the tree (a baptism entry that gives the birth date backs a birth date); name: a given name or surname
+ * for the tree (a baptism entry that gives the birth date backs a birth date). "Before 1821" is no year to compare, and a
+ * relative's own birth and death count against the finding only when the entry is theirs, not when it names them as
+ * somebody's parent, say. Name: a given name or surname
  * of the person (accents and case aside) must be in the name read, or, for a fact or a relative whose
  * finding does not say whose entry it is, in the name of somebody the entry names; place: the places must share a word.
  * An entry about another event than the finding (a wedding that gives the groom's birth date): otherEvent. The day and place
@@ -529,6 +531,9 @@ const EVENT_WORDS = [['birth', /\b(birth|born|baptism|baptized|baptised|christen
 /** The kind of event a record's words say: birth (or baptism), marriage or death (or burial); null when they say none of them, or several. */
 const eventOf = (s) => { const own = EVENT_WORDS.filter(([, re]) => re.test(String(s || ''))); return own.length === 1 ? own[0][0] : null; };
 
+/** "Before 1821", "after 1830": a bound, no date of its own. */
+const openDate = (d) => ['before', 'after'].includes(d?.qualifier) || /^\W*(before|after|bef|aft|by|not before|not after|since|until|før|efter|inden|senest|tidligst)\b/i.test(String(d?.raw || (typeof d === 'string' ? d : '')));
+
 export function compareReading(finding, person, reading) {
   if (reading?.picture && !reading.found) return { agree: false, differs: [], unreadable: false, picture: true, compared: [] };
   if (!reading?.found) return { agree: false, differs: ['not found on the image'], unreadable: true, compared: [] };
@@ -537,10 +542,14 @@ export function compareReading(finding, person, reading) {
   // has their birth and death too, as has the correction it proposes: they agree when one of the entry's dates
   // is one of the finding's
   const rel = finding.kind === 'relative' ? finding.relative || {} : {};
-  const dates = (list) => list.filter(Boolean).map((d) => ({ y: yearOf(d), iso: isoOf(d) })).filter((d) => d.y);
-  const fd = dates([finding.date, rel.birth, rel.death, finding.change?.fields?.birthDate, finding.change?.fields?.deathDate]), others = (reading.otherDates || []).filter(Boolean);
+  const dates = (list) => list.filter((d) => d && !openDate(d)).map((d) => ({ y: yearOf(d), iso: isoOf(d) })).filter((d) => d.y);
+  const own = dates([finding.date]), theirs = dates([rel.birth, rel.death, finding.change?.fields?.birthDate, finding.change?.fields?.deathDate]), others = (reading.otherDates || []).filter(Boolean);
   const event = finding.kind === 'event' ? eventOf(finding.eventType) : null, read = event && eventOf(reading.event), otherEvent = Boolean(read && read !== event);
   const rd = dates(otherEvent ? others.filter((d) => [null, event].includes(eventOf(d.what))) : [reading.date, ...others]);
+  // the entry is somebody else's and names the relative: its dates are not theirs, unless one happens to be
+  const first = { name: { given: person?.name?.given } };
+  const elsewhere = finding.kind === 'relative' && !finding.entry && !sharesName(first, reading.name) && (reading.relatives || []).some((x) => sharesName(first, x?.name));
+  const fd = [...own, ...theirs.filter((a) => !elsewhere || rd.some((b) => a.y === b.y))];
   if (fd.length && rd.length) {
     compared.push('date');
     if (!fd.some((a) => rd.some((b) => a.y === b.y))) differs.push(`the year (${rd[0].y} on the image, ${fd[0].y} in the finding)`);
@@ -627,7 +636,8 @@ export function recordReading(db, id, reading, { by = 'agent:reader' } = {}) {
 
 /**
  * Compare a round's done readings with their findings again (after the comparison changed), and put
- * each result on its finding's check. Returns [{ id, finding, before, agree, differs }].
+ * each result on its finding's check. A check that was there only because a reading differed goes when it now agrees.
+ * Returns [{ id, finding, before, agree, differs }].
  */
 export function recompareReadings(db, round, { by = 'cli' } = {}) {
   const tree = JSON.parse(treeJson(db).json);
@@ -637,7 +647,9 @@ export function recompareReadings(db, round, { by = 'cli' } = {}) {
     if (!f) continue;
     const result = compareReading(f, readFor(db, f, tree.people[r.person], tree), r.reading || {});
     db.raw.prepare('UPDATE research_readings SET result = ? WHERE id = ?').run(JSON.stringify(result), r.id);
-    readingToCheck(db, r, f, r.reading || {}, result);
+    const only = result.agree && S.listProposals(db, 'open').find((p) => p.kind === 'check-finding' && p.payload?.finding === f.id && p.payload.secondReading === r.id && !p.payload.missing && !p.payload.looked);
+    if (only) S.decideProposal(db, only.id, 'withdrawn', by, 'compared again: the second reading agrees');
+    else readingToCheck(db, r, f, r.reading || {}, result);
     out.push({ id: r.id, finding: r.finding, before: Boolean(r.result?.agree), agree: result.agree, differs: result.differs });
   }
   refreshOpinions(db);

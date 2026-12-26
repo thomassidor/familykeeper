@@ -163,8 +163,8 @@ export function mappingFrom(text) {
 }
 
 const yearIn = (s) => Number(String(s || '').match(/(?<!\d)(1[4-9]\d\d|20\d\d)(?=\D|$|(?:0[0-9]|1[0-2])[0-3]\d(?!\d))/)?.[1]) || null;
-// what programs write for a whole number and for nothing: 35.0, NaN
-const tidy = (s) => letters(s).replace(/\s+/g, ' ').trim().replace(/^(\d+)\.0$/, '$1').replace(/^(NA|N\/A|nan|NaN|NULL|null|None)$/, '');
+// what programs and people write for a whole number and for nothing: 35.0, NaN, -
+const tidy = (s) => letters(s).replace(/\s+/g, ' ').trim().replace(/^(\d+)\.0$/, '$1').replace(/^(NA|N\/A|nan|NaN|NULL|null|None|[-–—]+)$/, '');
 
 /** Turns a row into { field: text }, by a layout's columns. */
 function reader(fields) {
