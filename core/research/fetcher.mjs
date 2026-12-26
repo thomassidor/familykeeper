@@ -56,6 +56,8 @@ export async function fetchOnce(fetchImpl, url, init) {
 const BROWSER_CHECK = /(verifying|checking) (your |the )?browser|verify(ing)? (that )?you are (a )?human|making sure you('|’)re not a bot/i;
 const REFUSAL_TEXT = /too many requests|rate[- ]limit(ed)?|unusual traffic|are you a robot|captcha|request (was )?blocked|access denied|zu viele anfragen|zbyt wiele|za dużo zapytań|for mange forespørgsler/i;
 const PASSWORD = /<input[^>]+type\s*=\s*["']?password/i;
+/** Does a page ask for a password? Not one with the closed box a document viewer has for locked documents (pdf.js: a dialog, or a field of its toolbar). */
+export const asksPassword = (html) => PASSWORD.test(String(html).replace(/<dialog\b(?![^>]*\sopen\b)[^>]*>[\s\S]*?<\/dialog>/gi, ' ').replace(/<input\b[^>]*\btoolbarField\b[^>]*>/gi, ' '));
 
 // ---------- addresses ----------
 
@@ -363,7 +365,7 @@ export async function fetchForTask(db, { taskId = null, forTask = null, url, kin
   // a script or stylesheet names a CAPTCHA in its settings; only a page or data can say that it refuses
   checkRefusal(db, final, task, res.status, res.headers.get('retry-after'), /javascript|ecmascript|\/css/i.test(contentType) || (/\.(js|mjs|css)$/i.test(current.pathname) && !/html/i.test(contentType)) ? '' : text);
   checkResult(db, final, task, current, text);
-  return { status: res.status, url: current.href, contentType, body: buf, source: final, loginRequired: PASSWORD.test(text) };
+  return { status: res.status, url: current.href, contentType, body: buf, source: final, loginRequired: asksPassword(text) };
 }
 
 // a cell with fields to fill in is the search form, not a result (some pages stand in one big cell, form and all)
@@ -541,7 +543,7 @@ export async function renderForTask(db, { taskId = null, url }) {
   db.raw.prepare('UPDATE source_requests SET status = ?, bytes = ?, note = ? WHERE id = ?').run(status, html.length, finalUrl !== u.href ? `→ ${finalUrl}` : null, reqId);
   if (task) db.raw.prepare('UPDATE research_tasks SET last_tool = ?, last_tool_at = ? WHERE id = ?').run(`render ${u.href}`.slice(0, 300), now(), task.id);
   checkRefusal(db, source, task, status, res?.headers()['retry-after'], html.slice(0, 400000));
-  return { status, url: finalUrl, html, source, loginRequired: PASSWORD.test(html) };
+  return { status, url: finalUrl, html, source, loginRequired: asksPassword(html) };
 }
 
 // ---------- pages opened in the researcher's own browser ----------
