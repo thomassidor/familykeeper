@@ -59,8 +59,8 @@ test('a site\'s name inside another word names no site', () => {
 test('the addresses one service has in many countries are one site, with one block', () => {
   const db = plan([['book', 1, 'Google Books: the words around the name']]);
   for (const h of ['google.com', 'books.google.dk']) S.upsertSource(db, { id: h.replaceAll('.', '-'), name: h, domains: [h], state: 'ok' });
-  assert.deepEqual(['www.google.dk', 'books.google.fi', 'books.google.co.uk', 'www.google.com.au', 'books.google.com'].map((h) => S.sourceForHost(db, h)?.id), Array(5).fill('google-com'));
-  assert.deepEqual(['notgoogle.dk', 'google.example.dk', 'googleapis.com'].map((h) => S.sourceForHost(db, h)), [null, null, null]);
+  assert.deepEqual(['www.google.dk', 'books.google.fi', 'books.google.co.uk', 'www.google.com.au', 'books.google.com', 'www.googleapis.com'].map((h) => S.sourceForHost(db, h)?.id), Array(6).fill('google-com'));
+  assert.deepEqual(['notgoogle.dk', 'google.example.dk', 'storage.googleapis.com'].map((h) => S.sourceForHost(db, h)), [null, null, null]);
   S.linkLeads(db);
   assert.deepEqual(S.leadNeeds(db, 'book').ids, ['google-com']);
   S.setSourceState(db, 'google-com', 'blocked', { blockedUntil: new Date(Date.now() + 36e5).toISOString() });

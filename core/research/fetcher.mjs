@@ -52,6 +52,8 @@ export async function fetchOnce(fetchImpl, url, init) {
   }
 }
 
+// a page in place of the one asked for that tests whether a person is there ("Verifying Browser"): a browser may pass it by itself, which research must not
+const BROWSER_CHECK = /(verifying|checking) (your |the )?browser|verify(ing)? (that )?you are (a )?human|making sure you('|’)re not a bot/i;
 const REFUSAL_TEXT = /too many requests|rate[- ]limit(ed)?|unusual traffic|are you a robot|captcha|request (was )?blocked|access denied|zu viele anfragen|zbyt wiele|za dużo zapytań|for mange forespørgsler/i;
 const PASSWORD = /<input[^>]+type\s*=\s*["']?password/i;
 
@@ -396,7 +398,8 @@ function checkResult(db, source, task, url, text) {
 function checkRefusal(db, source, task, status, retryAfter, text) {
   // what the page says, not what its scripts mention (a reCAPTCHA script on a normal page is no refusal)
   if (text) text = text.replace(/<(script|style|noscript|template)\b[\s\S]*?<\/\1\s*>/gi, ' ');
-  const said = text && !/<article|<main/i.test(text.slice(0, 5000)) && REFUSAL_TEXT.exec(text.slice(0, 20000));
+  const words = text ? text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ') : '';
+  const said = text && ((!/<article|<main/i.test(text.slice(0, 5000)) && REFUSAL_TEXT.exec(text.slice(0, 20000))) || (words.length < 1500 && BROWSER_CHECK.exec(words)));
   // a plain 403 may be one page that is not public: the first in an hour refuses only that page
   if (status === 403 && !said) {
     const recent = db.raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE source_id = ? AND status = 403 AND at > ?').get(source.id, new Date(Date.now() - 3600e3).toISOString()).n;
