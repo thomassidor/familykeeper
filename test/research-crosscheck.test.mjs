@@ -259,6 +259,21 @@ test('two questions that ask the owner the same become one, whose answer counts 
   assert.match(sameQuestions(db2, [{ question: b, as: a }]).rejected[0], /put it back/);
 });
 
+test('the planner sees which pictures a question shows, so that two about one picture become one', () => {
+  const db = stored('cc-questions-pictures');
+  const finding = (id, title, source) => ({ id, title, kind: 'image', confidence: 'confirmed', images: [{ file: `images/${id}.jpg`, source }], sources: [{ title: 'Example Archive', url: 'https://archive.example/photo/7' }] });
+  const group = (g, title, source) => ({ path: `research/${g}.json`, bytes: JSON.stringify({ group: g, people: { I9: { findings: [finding(`${g}-f1`, title, source)] } } }) });
+  applyChanges(db, [group('parade', 'The photograph of the parade', 'https://archive.example/photo/7'), group('band', 'A picture of the band, about 1912', 'https://archive.example/photo/7/large')], { actor: 'agent:task-1', action: 'research.import' });
+  const said = add(db, 'question', { question: 'Do you know anyone in the picture of the parade?', only: 'knows', shows: ['parade-f1'] }, 'a');
+  const older = add(db, 'question', { question: 'Who is in the photograph of the band?', only: 'knows', group: 'band' }, 'b');
+  add(db, 'question', { question: 'What was the shop called?', only: 'knows', group: 'band' }, 'c');
+  const text = tidyBrief(db).text, of = (id) => JSON.parse(text.split('\n').find((l) => l.startsWith(`{"id":${id},"question"`)));
+  assert.deepEqual(of(said).pictures, [{ shows: 'The photograph of the parade', from: ['https://archive.example/photo/7'] }]);
+  assert.deepEqual(of(older).pictures, [{ shows: 'A picture of the band, about 1912', from: ['https://archive.example/photo/7/large', 'https://archive.example/photo/7'] }]);
+  assert.equal(text.match(/"pictures":/g).length, 2);
+  assert.match(text, /two that show the same picture and ask who is in it are one question/);
+});
+
 test('what the family can answer from memory is not left out for a question that sends them to an archive', () => {
   const db = stored('cc-questions-easy');
   const [knows, pays] = [['Did Ada ever talk about the shop?', 'knows'], ['Can you write to the Example Archive about the shop?', 'pays']].map(([question, only]) => add(db, 'question', { question, only, lead: 'will' }, question));

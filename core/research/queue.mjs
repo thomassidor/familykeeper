@@ -18,7 +18,7 @@ import { personFacts, comparePeople } from '../merge-people.mjs';
 import { isStored, readTree } from '../tree-store.mjs';
 import { getLead, restsOnCopy, isConclusion } from './store.mjs';
 import { repeats } from './crosscheck.mjs';
-import { asksOfPicture } from './questions.mjs';
+import { shownIn, groupOf } from './questions.mjs';
 import { sizeOf } from './change-size.mjs';
 
 const DATES = new Set(['birthDate', 'deathDate']);
@@ -125,10 +125,9 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
       images: images.map(({ local, page, caption, kind, sourceUrl, rights }) => ({ local, ...(page && vfs.exists(`research/${page}`) ? { pageLocal: `research/${page}` } : {}), caption, kind, sourceUrl, rights })) };
   };
 
-  /** What a question asks them to look at. One from before questions could say so: the findings of its group about a photograph. */
+  /** What a question asks them to look at. */
   const shownWith = (x) => {
-    const ids = x.shows || (x.only === 'knows' && asksOfPicture(x.question) ? Object.values(groupDoc(x.group)?.people || {}).flatMap((p) => arr(p.findings)).filter((f) => arr(f.images).length && asksOfPicture(f.title)).map((f) => f.id) : []);
-    return arr(ids).map((finding) => findingOf({ group: x.group || String(finding).replace(/-f\d+$/, ''), finding })).filter((f) => f?.images.length).map(({ id, title, images, sources }) => ({ id, title, images, sources }));
+    return arr(shownIn(x, groupDoc)).map((finding) => findingOf({ group: x.group || groupOf(finding), finding })).filter((f) => f?.images.length).map(({ id, title, images, sources }) => ({ id, title, images, sources }));
   };
 
   /** What a proposed change would do: each value in the tree next to the record's. */

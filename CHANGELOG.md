@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.28 (2026-12-26)
+
+- **You are asked only once about the same photograph.** When two pieces of research found the same photograph, each could ask you who is in it. The planner, which joins questions that ask the same, saw only the words. It now also sees which pictures a question shows and where they come from.
+
 ## 0.34.27 (2026-12-26)
 
 - **A round waits for the archive a lead really needs.** Three things sent researchers off too early:

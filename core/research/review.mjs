@@ -28,7 +28,7 @@ import { shortTitle, similarText, fold } from '../text.mjs';
 import { treeJson } from '../materialize.mjs';
 import { policy } from './policy.mjs';
 import { applyChanges } from '../imports.mjs';
-import { ONLY_SCHEMA, STEPS_SCHEMA, NOTE_KINDS, CHANGE_FORMS, checkQuestion } from './questions.mjs';
+import { ONLY_SCHEMA, STEPS_SCHEMA, NOTE_KINDS, CHANGE_FORMS, checkQuestion, shownIn, groupOf } from './questions.mjs';
 import { fetchForTask, htmlToText, scriptDataText, imageAddress, scanPage, cropImage, ToolError } from './fetcher.mjs';
 import { fetchPictures, excerptOf } from './source-images.mjs';
 import { named } from './fact-person.mjs';
@@ -729,13 +729,29 @@ function roundMaterial(db, round, vfs, pol) {
   });
   const proposedLeads = S.listProposals(db, 'open').filter((p) => p.kind === 'new-lead').map((p) => ({ area: p.payload?.area || null, title: p.payload?.title || p.title }));
   // newest first; a researcher may have asked in this very round what the planner would ask too
-  const waitingQuestions = waitingFor(db).map((p) => ({ id: p.id, question: p.payload?.question || p.title, ...(tasks.some((t) => t.task === p.from_task) || p.payload?.round === round ? { thisRound: true } : {}), ...(p.payload?.only ? { only: p.payload.only } : {}) }));
+  const pictures = picturesOf(db);
+  const waitingQuestions = waitingFor(db).map((p) => ({ id: p.id, question: p.payload?.question || p.title, ...(tasks.some((t) => t.task === p.from_task) || p.payload?.round === round ? { thisRound: true } : {}), ...(p.payload?.only ? { only: p.payload.only } : {}), ...pictures(p) }));
   const answers = S.answeredQuestions(db).filter((a) => !isAgentActor(a.by)).slice(0, 20).map(({ question, answer, files, lead, date }) => ({ question, answer: answer || 'photos, for the researchers to read', ...(files.length ? { photos: files.length } : {}), lead, date }));
   return { report: r.report_md, tasks, plan, proposedLeads, waitingQuestions, answers, droppedTopics: pol.droppedTopics, language: pol.language };
 }
 
 /** The questions that wait for the owner, newest first, as a planner reads them. */
 const waitingFor = (db) => S.listProposals(db, 'open').filter((p) => p.kind === 'question').slice(0, 80);
+
+/** For a waiting question that shows pictures: { pictures: [what each is, and the addresses it comes from] }, so that two about one picture are seen to be. */
+function picturesOf(db) {
+  const vfs = dbVfs(db), docs = new Map();
+  const docOf = (g) => { if (!docs.has(g)) docs.set(g, vfs.exists(`research/${g}.json`) ? vfs.json(`research/${g}.json`) : null); return docs.get(g); };
+  return (p) => {
+    const shown = shownIn(p.payload, docOf).slice(0, 6).map((id) => {
+      const f = Object.values(docOf(p.payload.group || groupOf(id))?.people || {}).flatMap((x) => x?.findings || []).find((x) => x.id === id);
+      const from = f?.images?.length ? [...new Set([...f.images.map((im) => im.source || im.sourceUrl), ...(f.sources || []).map((s) => s.url)].filter(Boolean))].slice(0, 5) : [];
+      return f?.images?.length ? { shows: f.title, ...(from.length ? { from } : {}) } : null;
+    }).filter(Boolean);
+    return shown.length ? { pictures: shown } : {};
+  };
+}
+const PICTURES = 'pictures says what a question shows them and where it comes from: two that show the same picture and ask who is in it are one question';
 
 /** The part of a planner's brief about the directions the owner put first (none: no lines). */
 function putFirst(db) {
@@ -790,7 +806,7 @@ export function planBrief(db, round, { tool = 'propose' } = {}) {
     '### The plan (each area on a line, then its leads one per line; in the areas the round worked in, marked workedIn, the leads in full: where they look, or the archives their words name; only those listed further down as naming no archive need one from you)',
     ...m.plan.flatMap(({ leads, ...area }) => [J(area), ...leads.map((l) => `  ${J(l)}`)]), '',
     '### Leads already proposed to the owner (proposedLeads)', ...(m.proposedLeads.length ? m.proposedLeads.map(J) : ['(none)']), '',
-    ...(m.waitingQuestions.length ? ['### Questions that wait for the owner already (ask none of these again, nor one that the answer to one of them would settle; when two of them ask the same, say so in sameQuestions)', ...m.waitingQuestions.map(J), ''] : []),
+    ...(m.waitingQuestions.length ? [`### Questions that wait for the owner already (ask none of these again, nor one that the answer to one of them would settle; when two of them ask the same, say so in sameQuestions; ${PICTURES})`, ...m.waitingQuestions.map(J), ''] : []),
     ...putFirst(db),
     ...unnamedLeads(db),
     ...deadEnds(db),
@@ -814,14 +830,14 @@ export function tidyBrief(db, { tool = 'propose_plan' } = {}) {
   const tree = JSON.parse(treeJson(db).json), line = O.directLine(tree);
   const J = (x) => JSON.stringify(x);
   const short = (s) => { const x = String(s || '').replace(/\s+/g, ' ').trim(); return x.length > 400 ? `${x.slice(0, 400)}…` : x; };
-  const waiting = waitingFor(db);
+  const waiting = waitingFor(db), pictures = picturesOf(db);
   const lead = (l) => (!OPEN.has(l.state) ? { id: l.id, title: l.title, state: l.state }
     : { id: l.id, title: l.title, state: l.state, priority: l.priority, ...(l.prioritySet ? { prioritySet: true } : {}), ...((l.people || []).some((p) => line.has(p)) ? { direct: true } : {}),
       people: (l.people || []).map((p) => tree.people[p]?.name?.full || p), ...(l.where ? { where: short(l.where) } : {}), ...(l.why && l.why !== l.title ? { why: short(l.why) } : {}) });
   const text = [`Write reasons in ${pol.language}. Answer with the ${tool} tool, with tidy: true.`, '',
     '### The plan (each area on a line, then its leads one per line)',
     ...S.listAreas(db).flatMap((a) => [J({ area: a.id, title: a.title, question: a.question || null }), ...S.listLeads(db, a.id).map((l) => `  ${J(lead(l))}`)]), '',
-    ...(waiting.length > 1 ? ['### Questions that wait for the owner (sameQuestions: those that ask the same as another of them)', ...waiting.map((p) => J({ id: p.id, question: p.payload?.question || p.title, ...(p.payload?.only ? { only: p.payload.only } : {}), ...(p.payload?.why ? { why: short(p.payload.why) } : {}) })), ''] : []),
+    ...(waiting.length > 1 ? [`### Questions that wait for the owner (sameQuestions: those that ask the same as another of them; ${PICTURES})`, ...waiting.map((p) => J({ id: p.id, question: p.payload?.question || p.title, ...(p.payload?.only ? { only: p.payload.only } : {}), ...(p.payload?.why ? { why: short(p.payload.why) } : {}), ...pictures(p) })), ''] : []),
     ...putFirst(db),
     ...unnamedLeads(db),
     ...deadEnds(db),

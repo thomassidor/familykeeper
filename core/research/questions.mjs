@@ -25,6 +25,17 @@ export const STEPS_SCHEMA = { type: 'array', items: { type: 'string' }, descript
 
 const text = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
+/**
+ * The findings a question shows the pictures of: ids. One from before questions could say so: the findings of its group
+ * about a photograph. docOf: a research group's file by its id.
+ */
+export function shownIn(x, docOf) {
+  if (x?.shows) return x.shows;
+  if (x?.only !== 'knows' || !x.group || !asksOfPicture(x.question)) return [];
+  return Object.values(docOf(x.group)?.people || {}).flatMap((p) => p?.findings || []).filter((f) => f.images?.length && asksOfPicture(f.title)).map((f) => f.id);
+}
+export const groupOf = (finding) => String(finding).replace(/-f\d+$/, '');
+
 /** The findings whose pictures are shown with a question: of this task, with a picture. null: not said. */
 export function checkShows(db, taskId, { question, only, shows = null }) {
   const own = db.raw.prepare("SELECT json_extract(payload, '$.finding') f FROM research_staging WHERE task_id = ? AND kind = 'finding'").all(taskId).map((r) => JSON.parse(r.f)).filter((f) => f?.images?.length);
