@@ -2,6 +2,7 @@
 
 ## 0.34.32 (2026-12-26)
 
+- **Corrections that ask something first stand with the others**, by how certain they are. *Who is the other parent?* and *Maybe in the tree already* were lists of their own further down; now the question is in the row, and your answer ticks it, so they can be approved together too.
 - **The button *Take off what is answered already* is gone** from **Research runs**. The same happens by itself after every round. What it took off is still under *Answered without you*, where each item can be put back; `familykeeper research crosscheck` does it at once.
 
 ## 0.34.31 (2026-12-26)

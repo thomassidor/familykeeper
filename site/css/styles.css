@@ -1414,7 +1414,7 @@ label.adm-pick { cursor: pointer; }
 .q-level-head h3 { margin: 0; font: 600 1.05rem var(--sans); }
 .q-level > p { margin: .15rem 0 .6rem; }
 .q-ticked { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); }
-.q-ticked:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+.q-ticked:has(.q-tick input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
 .q-ticked .q-card { border: 0; background: none; min-width: 0; }
 .q-ticked .q-card > summary { padding-left: .25rem; }
 .q-tick { display: grid; place-content: start center; padding: .8rem .5rem 0 .8rem; min-width: 2.75rem; box-sizing: border-box; cursor: pointer; }
@@ -1429,6 +1429,14 @@ label.adm-pick { cursor: pointer; }
 .finding-image.q-thumb img { height: 5rem; }
 .q-ticked:has(.q-card[open]) { grid-template-columns: auto minmax(0, 1fr); }
 .q-ticked:has(.q-card[open]) .q-thumb { display: none; }
+.q-choice { grid-column: 2 / -1; display: grid; gap: .35rem; padding: 0 .8rem .8rem .25rem; }
+.q-choice p { margin: 0; }
+.q-choice fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.q-choice legend { padding: 0 0 .15rem; font-weight: 600; }
+.q-choice label { display: flex; gap: .55rem; align-items: baseline; min-height: 2.25rem; padding: .3rem 0; box-sizing: border-box; cursor: pointer; }
+.q-choice input { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--accent); transform: translateY(.2rem); }
+.q-ticked:has(.q-card[open]) .q-choice { display: none; }
+.q-tick:has(input:disabled) { cursor: default; opacity: .45; }
 .q-bar { position: sticky; bottom: 1rem; z-index: 20; display: flex; flex-wrap: wrap; gap: .5rem; box-sizing: border-box; margin: 1rem 0 0; padding: .6rem; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius-sm); box-shadow: 0 4px 18px rgb(0 0 0 / .18); }
 .q-bar[hidden] { display: none; }
 .q-bar .btn-primary { flex: 1 1 10rem; }
