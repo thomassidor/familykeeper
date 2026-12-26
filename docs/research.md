@@ -262,7 +262,7 @@ Your own archives go in a pack: [formats.md](formats.md#packs-packs).
 
 Some archives give out whole censuses or church books as data, typed by volunteers. With such a file on the site, researchers search it there
 (`find_records`) instead of asking the archive's own search page again and again. It takes a fraction of a second, costs no requests, and shows
-the whole household each time.
+the whole household each time. It needs Node 24 (the Docker image has it): the first versions of Node 22 can't search such a file.
 
 ```sh
 familykeeper records import census.csv --set census-1880 --dry-run   # how the first rows are read; stores nothing

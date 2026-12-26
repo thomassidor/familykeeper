@@ -14,9 +14,11 @@ import { verifyFindings } from '../core/research/review.mjs';
 import { pictureFor, pictureOf } from '../core/research/source-images.mjs';
 import { soundKey, nameKeys, placeKeys, otherNames, nearKey } from '../core/research/record-names.mjs';
 import { importRecords, layoutFor, mappingFrom, csvRows } from '../core/research/records-import.mjs';
-import { recordSets, findRecords, citedRecord, recordsBrief, recordsDir, removeSet, addSet } from '../core/research/records.mjs';
+import { recordSets, findRecords, citedRecord, recordsBrief, recordsDir, removeSet, addSet, hasFts } from '../core/research/records.mjs';
 import { tmpdir } from './helpers.mjs';
 
+// the oldest Node 22 has no full-text search, so there are no sets there
+const withSets = (name, fn) => test(name, { skip: !hasFts() }, fn);
 const BIN = path.join(import.meta.dirname, '..', 'bin', 'familykeeper.mjs');
 const CL = 'pa_id,Indtastningsnr,Kilde,Kildehenvisning,Stednavn,Husstands_familienr,navn,Alder,Civilstand,Erhverv,Stilling_i_husstanden,fødested,køn,faarb,Sogn,Amt,Herred,source_id';
 const STD = 'pa_id,name_cl,name,first_names,patronyms,family_names,all_patronyms,sex,marital_status,age,birth_year,event_year,birth_place,event_parish,event_district,event_county,household_id,household_position,event_type,source_id';
@@ -62,7 +64,7 @@ test('a CSV is read with quotes, other separators and older letters', async () =
   assert.match(findRecords(db, { name: 'Soren Prove' }).text, /Søren Prøve/);
 });
 
-test('a known layout is made into a set: households, ages, credit; and what is skipped is said', async () => {
+withSets('a known layout is made into a set: households, ages, credit; and what is skipped is said', async () => {
   const { db, made: [r] } = await sets([{ file: write('census_1880_v1_cl.csv', `${CENSUS}6,T2,too,few\n7,T2,FT-1880,,,,,,,,,,,,Østrup,Andet Amt,,7\n1,T9,FT-1880,s. 9,,1,Bo Prøve,30,,,,,M,1850,Testby,Demo Amt,,7\n`), set: 'census-1880' }]);
   assert.deepEqual([r.rows, r.kept, r.skipped], [8, 6, { columns: { n: 1, first: 6 }, empty: { n: 1, first: 7 } }]);
   assert.deepEqual([r.years, r.counties.map((c) => c.county), r.twice], [[{ year: 1880, n: 6 }], ['Demo Amt', 'Andet Amt'], 1]);
@@ -81,7 +83,7 @@ test('a known layout is made into a set: households, ages, credit; and what is s
   assert.throws(() => citedRecord(db, 'nope/1'), /no record/);
 });
 
-test('the search loosens step by step, and says how', async () => {
+withSets('the search loosens step by step, and says how', async () => {
   const { db } = await sets([{ file: write('cl.csv', CENSUS), set: 'census-1880' }]);
   const find = (q) => findRecords(db, q);
   assert.deepEqual(names(find({ name: 'Laurids Povlsen' }).text), ['Lauritz "Smed" Povlsen']);
@@ -99,7 +101,7 @@ test('the search loosens step by step, and says how', async () => {
   assert.equal(find({ name: '"x" OR n* (' }).n, 0, 'signs of the search language are only letters here');
 });
 
-test('a second file gives households and names; what was typed stays what is shown', async () => {
+withSets('a second file gives households and names; what was typed stays what is shown', async () => {
   const std = `${STD}
 1,peder esbensen prøvesen,peder esbensen prøvesen,peder,esbensen,prøvesen,,m,gift,41.0,1839.0,1880,testby sogn,testby,nørre,demo,501,husfader,census,7
 2,ane iversdatter,ane iversdatter,ane,iversdatter,,esbensen,f,gift,38.0,1842.0,1880,,testby,nørre,demo,501,kone,census,7
@@ -114,7 +116,7 @@ test('a second file gives households and names; what was typed stays what is sho
   assert.match(findRecords(db, { name: 'Peder Prøvesen', set: 'std' }).text, /1880 census, testby[^]*std\/7-1 \| peder esbensen prøvesen \| m \| 41 \(born about 1839\)/, 'and one file alone will do');
 });
 
-test('columns nobody knows: the message says what to do, and a mapping reads them', async () => {
+withSets('columns nobody knows: the message says what to do, and a mapping reads them', async () => {
   const text = 'Full name,Place,Age,Sex\nBo Prøve,Testby,30,M\nIda Prøve,Testby,28,F\n', file = write('own.csv', text);
   await assert.rejects(importRecords({ file, set: 'own', dir: tmpdir('records') }), (e) => /not known[^]*Full name, Place, Age, Sex[^]*--map "name=/.test(e.message));
   assert.throws(() => layoutFor(['A'], { name: 'B' }), /no column "B"[^]*It has: A/);
@@ -129,7 +131,7 @@ test('columns nobody knows: the message says what to do, and a mapping reads the
   assert.equal(d.sample[0].name, 'Bo Prøve');
 });
 
-test('only some counties; a set is replaced whole, kept when a new one fails, and moved to another site', async () => {
+withSets('only some counties; a set is replaced whole, kept when a new one fails, and moved to another site', async () => {
   const file = write('cl.csv', CENSUS), { db, made: [r] } = await sets([{ file, set: 'census-1880', counties: ['andet'] }]);
   const dir = recordsDir(db);
   assert.deepEqual([r.kept, r.skipped.county.n], [1, 4]);
@@ -146,7 +148,7 @@ test('only some counties; a set is replaced whole, kept when a new one fails, an
   assert.deepEqual(recordSets(db), []);
 });
 
-test('the command line imports, lists, searches and removes without a database', () => {
+withSets('the command line imports, lists, searches and removes without a database', () => {
   const db = path.join(tmpdir('records'), 'cli.fkdb'), run = (...a) => execFileSync(process.execPath, [BIN, 'records', ...a, '--db', db], { encoding: 'utf8' });
   assert.match(run(), /No records in/);
   const file = write('cl.csv', CENSUS);
@@ -176,7 +178,7 @@ async function task({ copy = true } = {}) {
 const requests = (db) => db.raw.prepare('SELECT COUNT(*) n FROM source_requests').get().n;
 const never = () => { throw new Error('an archive was asked'); };
 
-test('a finding cites a record of the copy: filled in, a typed copy, checked here, and no archive is asked', async () => {
+withSets('a finding cites a record of the copy: filled in, a typed copy, checked here, and no archive is asked', async () => {
   const { db, round, group, call, finding, stored } = await task();
   assert.match((await call('find_records', { name: 'Peter Prøvesen', born: 1839 })).text, /→ census-1880\/7-1/);
   const wrong = await finding({ sources: [{ record: 'census-1880/7-999' }] });
@@ -211,7 +213,7 @@ test('a scan cited beside the record is still fetched', () => {
   assert.equal(pictureOf({ sources: [record, scan], noPicture: { final: true } }, ctx).state, 'copy');
 });
 
-test('the brief tells of the copy only when there is one, and a search of it counts as research', async () => {
+withSets('the brief tells of the copy only when there is one, and a search of it counts as research', async () => {
   const a = await task(), brief = (x) => x.call('get_task', {}).then((r) => r.text);
   assert.match(await brief(a), /## Records you can search here[^]*census-1880: [^\n]*Years: 1880[^]*before you spend requests on[^]*at most `probable`[^]*never proof/);
   await a.call('find_records', { name: 'Nobody Atall' });
