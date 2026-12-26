@@ -548,8 +548,9 @@ button.person-photo { cursor: zoom-in; }
 .lightbox figcaption .lb-count { font-size: .8rem; color: #999; }
 .lightbox figcaption .lb-full { font-size: .8rem; }
 .lightbox img { max-height: calc(100vh - 11rem); }
-.lb-btn { position: fixed; border: 0; background: rgb(255 255 255 / .12); color: #fff; width: 3rem; height: 3rem; border-radius: 50%; font-size: 2rem; line-height: 1; cursor: pointer; }
-.lb-btn:hover { background: rgb(255 255 255 / .25); }
+/* filled: they often lie on the photo, which may be white there */
+.lb-btn { position: fixed; border: 1px solid rgb(255 255 255 / .45); background: #232c38; color: #fff; width: 3rem; height: 3rem; border-radius: 50%; font-size: 2rem; line-height: 1; cursor: pointer; }
+.lb-btn:hover { background: #3a4657; }
 .lb-close { top: 1rem; right: 1rem; }
 .lb-prev { left: 1rem; top: 50%; transform: translateY(-50%); }
 .lb-next { right: 1rem; top: 50%; transform: translateY(-50%); }
@@ -944,7 +945,7 @@ button.chip { font: inherit; cursor: pointer; }
 .lb-box-name { position: absolute; top: 100%; left: 50%; transform: translate(-50%, 4px); white-space: nowrap; line-height: 1.3;
   font: 500 .78rem/1.3 var(--sans); color: #fff; background: rgb(0 0 0 / .72); padding: .1rem .45rem; border-radius: var(--radius-sm); pointer-events: none; }
 .lb-names { top: 1rem; right: 4.5rem; width: auto; padding: 0 1rem; font-size: .9rem; border-radius: var(--radius-sm); }
-.lb-names[aria-pressed="true"] { background: rgb(243 199 139 / .45); }
+.lb-names[aria-pressed="true"] { background: #7a5c2b; }
 @media (max-width: 640px) { .lightbox .lb-stage img { max-width: calc(100vw - 1rem); } }
 
 /* ---------- admin: photo dating timeline ---------- */

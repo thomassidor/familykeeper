@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.31 (2026-12-26)
+
+- **The texts on a photo are in your language.** What an estimated date rests on (*print and photo type; clothes, hair and setting*) was shown in English everywhere. So was the AI's note about who somebody in a photo may be; its reason is now translated with the rest after a round. The note also gives people's names, where it had the AI's own codes for them (*P3*).
+- **The buttons on the large photo are filled**, so you can see them on a light photo.
+- **The line about where an imported photo comes from is gone from under the large photo.** It is on the photo's own page, as it is for the lists.
+
 ## 0.34.30 (2026-12-26)
 
 - **Research first sees whether the kept picture is the right one.** Some findings rest on somebody else's entry, such as a cousin's baptism that names a grandfather. When such a finding did not say whose entry it was, the second reader looked for the wrong name, and research was sent to find another page. It is now told to compare the finding with what the reader saw first. When its new picture does not show the entry either, you are asked after all.

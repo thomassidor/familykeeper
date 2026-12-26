@@ -467,6 +467,9 @@ function livePerson(id) {
   return svc.catalog.life(id) ? id : null;
 }
 
+/** The language the page is shown in: site/js/api.js sends it. */
+const readerLanguage = (req) => languageCode(String(req.headers['accept-language'] || '').split(/[,;]/)[0]) || 'en';
+
 /** PATCH or DELETE one photo tag (a person's box in a photo); answers with the photo as it is then. */
 async function changeTag(req, res, tagId, who) {
   const id = Number(tagId);
@@ -475,7 +478,7 @@ async function changeTag(req, res, tagId, who) {
   if (req.method === 'PATCH') svc.updateTag(id, await readJson(req), who.actor);
   else if (req.method === 'DELETE') svc.deleteTag(id, who.actor);
   else return json(res, 404, { error: 'Not found' });
-  return json(res, 200, svc.photoDetail(key));
+  return json(res, 200, svc.photoDetail(key, readerLanguage(req)));
 }
 
 async function api(req, res, rawPath, who) {
@@ -687,12 +690,12 @@ async function api(req, res, rawPath, who) {
     if (parts[0] === 'photos') {
       const key = parts[1];
       if (parts.length === 2 && m === 'GET') {
-        const d = svc.photoDetail(key);
+        const d = svc.photoDetail(key, readerLanguage(req));
         return d ? json(res, 200, d) : json(res, 404, { error: 'Unknown photo' });
       }
       if (parts[2] === 'tags' && parts.length === 3 && m === 'POST') {
         if (!svc.catalog.get(key)) return json(res, 404, { error: 'Unknown photo' });
-        return json(res, 200, { id: svc.addTag(key, await readJson(req), who.actor), detail: svc.photoDetail(key) });
+        return json(res, 200, { id: svc.addTag(key, await readJson(req), who.actor), detail: svc.photoDetail(key, readerLanguage(req)) });
       }
     } else return changeTag(req, res, parts[1], who);
     return json(res, 404, { error: 'Not found' });
@@ -701,7 +704,7 @@ async function api(req, res, rawPath, who) {
   // "Who is this?": faces nobody has named. Anyone signed in may answer; a viewer's answer is a
   // suggestion a contributor checks.
   if (parts[0] === 'faces') {
-    if (parts.length === 1 && m === 'GET') return json(res, 200, { ...svc.faces({ actor: who.actor }), canName: atLeast(role, 'contributor'), canAnswer: !who.guest });
+    if (parts.length === 1 && m === 'GET') return json(res, 200, { ...svc.faces({ actor: who.actor, language: readerLanguage(req) }), canName: atLeast(role, 'contributor'), canAnswer: !who.guest });
     if (parts[2] === 'answer' && (m === 'POST' || m === 'DELETE')) {
       const id = Number(parts[1]);
       const t = svc.db.tag(id);
@@ -849,18 +852,18 @@ async function api(req, res, rawPath, who) {
     const key = seg[1];
     if (keptPhotos(who) && !(await photosOf(who)).some((p) => p.key === key)) return json(res, 404, { error: 'Unknown photo' });
     if (seg.length === 2 && m === 'GET') {
-      const d = svc.photoDetail(key);
+      const d = svc.photoDetail(key, readerLanguage(req));
       return d ? json(res, 200, d) : json(res, 404, { error: 'Unknown photo' });
     }
-    if (seg[2] === 'tags' && m === 'POST') return json(res, 200, { id: svc.addTag(key, await readJson(req), who.actor), detail: svc.photoDetail(key) });
-    if (seg[2] === 'date' && m === 'PUT') { svc.setDate(key, await readJson(req), who.actor); return json(res, 200, svc.photoDetail(key)); }
-    if (seg[2] === 'date' && m === 'DELETE') { svc.clearDate(key, who.actor); return json(res, 200, svc.photoDetail(key)); }
+    if (seg[2] === 'tags' && m === 'POST') return json(res, 200, { id: svc.addTag(key, await readJson(req), who.actor), detail: svc.photoDetail(key, readerLanguage(req)) });
+    if (seg[2] === 'date' && m === 'PUT') { svc.setDate(key, await readJson(req), who.actor); return json(res, 200, svc.photoDetail(key, readerLanguage(req))); }
+    if (seg[2] === 'date' && m === 'DELETE') { svc.clearDate(key, who.actor); return json(res, 200, svc.photoDetail(key, readerLanguage(req))); }
     if (seg[2] === 'analyze' && m === 'POST') {
       if (running.has(key)) return json(res, 409, { error: 'This photo is being analysed already.' });
       if (running.size >= 3) return json(res, 429, { error: 'Three photos are being analysed; try again in a moment.' });
       running.add(key);
-      try { await svc.analyze(key); return json(res, 200, svc.photoDetail(key)); }
-      catch (e) { return json(res, 502, { error: aiError(e), setup: Boolean(e?.setup), detail: svc.photoDetail(key) }); }
+      try { await svc.analyze(key); return json(res, 200, svc.photoDetail(key, readerLanguage(req))); }
+      catch (e) { return json(res, 502, { error: aiError(e), setup: Boolean(e?.setup), detail: svc.photoDetail(key, readerLanguage(req)) }); }
       finally { running.delete(key); }
     }
   }

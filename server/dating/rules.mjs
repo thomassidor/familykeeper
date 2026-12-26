@@ -285,7 +285,7 @@ export function datePhoto(input) {
       else if (['written', 'written-event', 'written-unclear', 'camera', 'wedding', 'confirmation', 'missing-child', 'source'].includes(c.rule)) parts.push(c.label);
     }
     if (ages.length) parts.push(ages.length === 1 ? ages[0].label : `the apparent ages of ${ages.length} people`);
-    if (!parts.length) parts.push(...top.slice(0, 2).map((c) => c.label.charAt(0).toLowerCase() + c.label.slice(1)));
+    if (!parts.length) parts.push(...top.slice(0, 2).map((c) => (c.person ? c.label : c.label.charAt(0).toLowerCase() + c.label.slice(1))));
     const basis = [...new Set(parts)].slice(0, 4).join('; ');
     const label = confidence === 'confirmed' && from === to ? `${year}` : `c. ${year}`;
 

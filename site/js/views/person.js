@@ -6,6 +6,7 @@ import * as D from '../data.js';
 import { openLightbox } from '../lightbox.js';
 import { researchPanel, confidenceBadge, recordNotes, bindFindingImages, addFound } from './research.js';
 import * as API from '../api.js';
+import { basisWords } from '../photo-words.js';
 import { storyHtml, storyPlain } from '../story.js';
 import { relationship, toYou } from '../relationship.js';
 import { couldBeYou } from '../life.js';
@@ -224,7 +225,7 @@ export function photoCaption(m, p, { page = false } = {}) {
   const meta = [d && !isEstimate(d) ? t('Dated {date}', { date: d.text }) : null, m.location ? tidy(m.location) : null, m.event || null].filter(Boolean);
   if (meta.length) lines.push(html`<span class="lb-meta">${meta.join(' · ')}</span>`);
   if (isEstimate(d)) {
-    const v = { year: d.from === d.to ? d.from : d.year, from: d.from, to: d.to, basis: d.basis ? d.basis.charAt(0).toLowerCase() + d.basis.slice(1).replace(/\.$/, '') : '' };
+    const v = { year: d.from === d.to ? d.from : d.year, from: d.from, to: d.to, basis: basisWords(d.basis) };
     const taken = d.kind === 'probable'
       ? (d.from === d.to ? t('Probably taken in {year}.', v) : t('Probably taken between {from} and {to} (best guess c. {year}).', v))
       : (d.from === d.to ? t('Possibly taken in {year}.', v) : t('Possibly taken between {from} and {to} (best guess c. {year}).', v));
@@ -240,7 +241,8 @@ export function photoCaption(m, p, { page = false } = {}) {
   const key = D.mediaKey(m), canMark = API.helps() && API.hasServer() && key;
   if (key && !page) lines.push(html`<span class="lb-meta"><a href="${D.photoHref(key)}">${t('Page of this photo')}</a>${canMark ? html` · <a href="${D.photoHref(key)}/who">${t('Mark who is in this photo')}</a>` : ''}</span>`);
   if (API.hasServer() && API.currentRole() && D.mediaKey(m)) lines.push(html`<div class="lb-talk" data-photo="${D.mediaKey(m)}"></div>`);
-  if (m.uploadedBy || m.attribution) lines.push(html`<span class="lb-credit muted">${m.attribution ? `© ${m.attribution}` : m.origin === 'upload' || D.systemHidden(m.origin) ? t('Added by {name}', { name: m.uploadedBy }) : t('Shared on {system} by {name}', { system: D.systemLabel(m.origin), name: m.uploadedBy })}${m.sourceUrl ? html` · <a href="${m.sourceUrl}" target="_blank" rel="noopener noreferrer">${m.album || t('source')} ↗</a>` : ''}</span>`);
+  // where an imported photo comes from, and who shared it there, is on its own page (photo-origin.js)
+  if (m.origin === 'upload' && m.uploadedBy) lines.push(html`<span class="lb-credit muted">${t('Added by {name}', { name: m.uploadedBy })}</span>`);
   return html`${lines}`;
 }
 

@@ -1,6 +1,7 @@
 // Admin: one photo. Place people in it (drag a box around a face), review the AI's suggestions,
 // and see how the date was worked out — every rule, its span, and whether it was used.
-import { html, t, th } from '../util.js';
+import { html, t, th, cap } from '../util.js';
+import { noteWords, labelWords, basisWords } from '../photo-words.js';
 import { N_, dateLocale } from '../i18n.js';
 import * as D from '../data.js';
 import { api, may } from '../api.js';
@@ -116,9 +117,9 @@ export async function renderAdminPhoto(app, key, { admin = true } = {}) {
       ed.innerHTML = String(html`<p><strong>${t('Drag a box around the face of {name}.', { name: nameOf(placing) })}</strong> <button type="button" class="btn btn-quiet" data-act="cancel">${t('Cancel')}</button></p>`);
     } else if (selected && tagById(selected)) {
       const tag = tagById(selected);
-      const who = tag.person_id ? html`<a href="#/person/${encodeURIComponent(tag.person_id)}">${tag.name}</a>` : html`${tag.label || t('Unknown person')}`;
+      const who = tag.person_id ? html`<a href="#/person/${encodeURIComponent(tag.person_id)}">${tag.name}</a>` : html`${labelWords(tag.label) || t('Unknown person')}`;
       if (tag.status === 'suggested') {
-        ed.innerHTML = String(html`<h2>${th('Suggested by the AI: {who}', { who })}</h2>${tag.note ? html`<p class="muted">${tag.note}</p>` : ''}
+        ed.innerHTML = String(html`<h2>${th('Suggested by the AI: {who}', { who })}</h2>${tag.note ? html`<p class="muted">${noteWords(tag)}</p>` : ''}
           <p class="ap-actions"><button type="button" class="btn btn-primary" data-act="accept" ${tag.person_id ? '' : html`disabled title="${t('Choose who it is first')}"`}>${t('Accept')}</button>
           <button type="button" class="btn" data-act="change">${t('Choose who it is')}</button>
           <button type="button" class="btn" data-act="keep-unknown">${t('Keep as unknown person')}</button>
@@ -238,7 +239,7 @@ export async function renderAdminPhoto(app, key, { admin = true } = {}) {
         html`<button type="button" class="linkish" data-select="${x.id}">${x.person_id ? x.name : x.label || t('Unknown person')}</button>`,
         html`<button type="button" class="btn btn-small" data-remove="${x.id}">${t('Remove')}</button>`, x.id))}</ul>` : ''}
       ${suggested.length ? html`<h3>${t('Suggested by the AI')}</h3><ul class="ap-list">${suggested.map((x) => row(
-        html`<button type="button" class="linkish" data-select="${x.id}">${x.person_id ? x.name : x.label}</button> <span class="muted small">${x.note || ''}</span>`,
+        html`<button type="button" class="linkish" data-select="${x.id}">${x.person_id ? x.name : labelWords(x.label)}</button> <span class="muted small">${noteWords(x)}</span>`,
         html`${x.person_id ? html`<button type="button" class="btn btn-small" data-accept="${x.id}">${t('Accept')}</button>` : ''}<button type="button" class="btn btn-small" data-remove="${x.id}">${t('Remove')}</button>`, x.id))}</ul>
         ${suggested.some((x) => x.person_id) ? html`<p><button type="button" class="btn btn-small" data-accept-all>${t('Accept all named suggestions')}</button></p>` : ''}` : ''}
       ${unplaced.length ? html`<h3>${t('Tagged on {source}, not placed yet', { source: detail.photo.sourceLabel })}</h3><ul class="ap-list">${unplaced.map((p) => row(
@@ -272,7 +273,7 @@ export async function renderAdminPhoto(app, key, { admin = true } = {}) {
     $('.ap-date').innerHTML = String(html`<h2>${t('Date')}</h2>
       ${r.status === 'not-a-photo' ? html`<p class="ap-big">${t('Not a photograph')}</p><p class="muted">${r.note}</p>`
         : e ? html`<p class="ap-big">${e.label} <span class="badge b-${e.confidence}">${confWord(e.confidence)}${man ? ` · ${t('set by hand')}` : ''}</span></p>
-            <p>${e.from !== e.to ? html`${th('Most likely between {from} and {to}.', { from: html`<strong>${e.from}</strong>`, to: html`<strong>${e.to}</strong>` })} ` : ''}<span class="muted">${e.basis}</span></p>`
+            <p>${e.from !== e.to ? html`${th('Most likely between {from} and {to}.', { from: html`<strong>${e.from}</strong>`, to: html`<strong>${e.to}</strong>` })} ` : ''}<span class="muted">${cap(basisWords(e.basis))}</span></p>`
         : html`<p class="ap-big">${t('Undated')}</p><p class="muted">${t('Only the limits are known: {years}.', { years: yrs(r.hard?.from, r.hard?.to) })}</p>${r.rejected ? html`<p class="muted">${t('The estimate {years} was rejected. It is not used unless new evidence gives another one.', { years: yrs(r.rejected.from, r.rejected.to) })}</p>` : ''}`}
       ${r.hardConflict ? html`<p class="notice warn">${t('The hard facts contradict each other — usually a wrongly tagged person. Check the people in the photo.')}</p>` : ''}
       <p class="ap-actions">

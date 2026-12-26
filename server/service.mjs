@@ -5,7 +5,8 @@ import { createCatalog } from './catalog.mjs';
 import { openDb } from '../core/db.mjs';
 import { dbVfs } from '../core/vfs.mjs';
 import { treeJson } from '../core/materialize.mjs';
-import { treeTranslations } from '../core/research/translate.mjs';
+import { treeTranslations, translator } from '../core/research/translate.mjs';
+import { readNote } from '../core/photo-notes.mjs';
 import { datePhoto } from './dating/rules.mjs';
 import { revert, tagView } from '../core/revert.mjs';
 import { placesJson as buildPlacesJson } from '../core/places.mjs';
@@ -156,12 +157,18 @@ export function createService(dbFile) {
     });
   }
 
-  function photoDetail(key) {
+  /** The tag with the AI's note told in parts (core/photo-notes.mjs), its reason in the reader's language. */
+  function withNote(t, refs, say) {
+    const said = readNote(t, { refs, tree: treeObject() });
+    return said ? { ...t, said: { ...said, how: said.how && say(said.how) } } : t;
+  }
+  /** language: the reader's, for the AI's notes. */
+  function photoDetail(key, language = 'en') {
     const p = catalog.get(key);
     if (!p) return null;
     const r = dating(key);
-    const tags = db.tagsFor(key).map((t) => ({ ...t, name: t.person_id ? name(t.person_id) : null }));
-    const run = db.latestRun(key), set = db.dateFor(key);
+    const run = db.latestRun(key), set = db.dateFor(key), say = translator(db, language);
+    const tags = db.tagsFor(key).map((t) => withNote({ ...t, name: t.person_id ? name(t.person_id) : null }, run?.observations?.refs, say));
     // candidates for tagging: tagged at the source first, then their close family
     const cand = new Map();
     const addC = (id, why) => { if (id && catalog.life(id) && !cand.has(id)) cand.set(id, { ...catalog.life(id), why }); };
@@ -375,7 +382,8 @@ export function createService(dbFile) {
    * photo: { local, title, people }, answers: [{ person, name, by }], likely, strong, passed }. likely: the names that fit
    * best, with why; passed: `actor` said they don't know. count: only for the numbers (the names are left out).
    */
-  function faces({ actor = null, count = false } = {}) {
+  function faces({ actor = null, count = false, language = 'en' } = {}) {
+    const say = translator(db, language), runs = count ? null : db.latestRuns();
     const likely = count ? null : likelyNames(), answers = count ? new Map() : everyAnswer();
     const more = (t) => {
       const said = aboutFace(answers.get(t.media_key) || [], t);
@@ -385,7 +393,7 @@ export function createService(dbFile) {
     const byKey = new Map(catalog.list().map((p) => [p.key, p]));
     const view = (t) => {
       const p = byKey.get(t.media_key);
-      return p && { id: t.id, key: t.media_key, box: [t.x, t.y, t.w, t.h], label: t.label || null, note: t.note || null, source: t.source || null,
+      return p && { id: t.id, key: t.media_key, box: [t.x, t.y, t.w, t.h], label: t.label || null, note: t.note || null, source: t.source || null, ...(count ? {} : { said: withNote(t, runs.get(t.media_key)?.observations?.refs, say).said }),
         ...(t.person_id ? { person: t.person_id, name: name(t.person_id) } : {}), ...(count ? {} : more(t)),
         photo: { local: p.local, thumb: p.thumb || null, title: p.title || null, people: p.sourceTagged.map((id) => ({ id, name: name(id) })) } };
     };

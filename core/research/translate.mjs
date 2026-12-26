@@ -21,6 +21,7 @@ import { policy, personBlocked } from './policy.mjs';
 import { unasked } from './review.mjs';
 import * as S from './store.mjs';
 import { rolesFor, suggestedRoles } from '../roles.mjs';
+import { photoNotes } from '../photo-notes.mjs';
 
 const FIELDS = { 'tree-fix': ['conflict', 'why', 'note', 'reason'], 'same-person': ['why'], question: ['question', 'why', 'where', 'steps'], 'check-finding': ['title', 'why'] };
 export const KINDS = [...Object.keys(FIELDS), 'help', 'role', 'finding', 'story', 'photo', 'word', 'open'];
@@ -82,6 +83,10 @@ function inTree(db, tree) {
     items.get(key).language.set(id, guessLanguage(s) || guessLanguage(near));
     return s;
   });
+  // why the AI thinks a face is somebody, where that waits for a check
+  const notes = { kind: 'photo', about: '', texts: new Map() };
+  for (const x of photoNotes(db, tree)) if (x.people.every(may)) notes.texts.set(idOf(x.text), x.text);
+  if (notes.texts.size) items.set('photo notes', notes);
   for (const x of items.values()) for (const id of living) x.texts.delete(id);
   return [...items.values()].filter((x) => x.texts.size).sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind));
 }
