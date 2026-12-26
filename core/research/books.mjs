@@ -75,15 +75,20 @@ export function wholeScan(db, url) {
 const rowsOf = (db, where = '1', ...args) => db.raw.prepare(`SELECT * FROM book_pages WHERE ${where} ORDER BY id`).all(...args);
 const entriesOf = (row) => { try { return arr(JSON.parse(row.reading || '{}').entries); } catch { return []; } };
 
-/** What a book is called: as the last researcher noted it (pagesRead), or the archive. */
+/** Some archives give each scan a number of its own, which says nothing about its book: then the "book" is all their scans. */
+const loose = (page) => /^\d{6,}$/.test(page);
+/** A citation without what is about one entry: "Northford, Deaths 1805–1844 (unit 12), scan 055, left page" is the book up to the scan. */
+const bookPart = (s) => clip(String(s).split(/[,;]?\s+\(?(?:scan|image|page|pages|p\.|pp\.|no\.|nr\.|entry|folio|fol\.|act|\d{4} no)\b/i)[0].replace(/[\s,;(]+$/, ''), 160);
+
+/** What a book is called: as the last researcher noted it (pagesRead), or cited it. */
 function titles(db) {
   const vfs = dbVfs(db), out = new Map();
   for (const f of vfs.list('research').filter((x) => x.endsWith('.json'))) {
     let g; try { g = vfs.json(`research/${f}`); } catch { continue; }
-    for (const p of arr(g?.pagesRead)) { const at = bookOf(p.url); if (at && p.book) out.set(at.book, clip([p.source, p.book].filter(Boolean).join(', '), 160)); }
+    for (const p of arr(g?.pagesRead)) { const at = bookOf(p.url); if (at && p.book && !loose(at.page)) out.set(at.book, clip([p.source, p.book].filter(Boolean).join(', '), 160)); }
     for (const x of Object.values(g?.people || {})) for (const y of arr(x?.findings)) for (const im of arr(y.images)) {
       const at = bookOf(im?.image) || bookOf(im?.source), src = arr(y.sources).find((s) => s.title);
-      if (at && src && !out.has(at.book)) out.set(at.book, clip(src.title, 160));
+      if (at && src && !out.has(at.book)) { const title = loose(at.page) ? `Scans of ${new URL(im.image || im.source).host}, of several books` : bookPart(src.title); if (title) out.set(at.book, title); }
     }
   }
   return out;

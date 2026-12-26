@@ -80,12 +80,12 @@ test('pages are handed out once, read whole, and searched by name', async () => 
 
 test('the entries are compared with what research found on the same scans before', async () => {
   const { db } = await demo();
-  const finding = (id, n, iso) => ({ id, title: id, kind: 'event', eventType: 'birth', date: { iso }, confidence: 'confirmed', sources: [{ title: 'Baptisms of Northford', url: at(n) }], images: [{ file: `${id}.jpg`, source: at(n) }] });
+  const finding = (id, n, iso) => ({ id, title: id, kind: 'event', eventType: 'birth', date: { iso }, confidence: 'confirmed', sources: [{ title: 'Baptisms of Northford 1815–1830 (unit 12), scan 055, left page, no. 3', url: at(n) }], images: [{ file: `${id}.jpg`, source: at(n) }] });
   applyChanges(db, [{ path: 'research/g0.json', bytes: JSON.stringify({ group: 'g0', summary: 'x', people: { I1: { findings: [finding('a', '001', '1820-03-03'), finding('b', '002', '1820-03-03'), finding('c', '003', '1820')] }, I2: { findings: [finding('d', '001', '1822')] } } }) }], { actor: 'agent:task-1', action: 'research.import' });
   startPages(db, { book: 1, max: 2 });
   const put = (id, date, name) => call(db, 'record_reading', { reading_id: id, found: true, entries: [{ event: 'baptism', date: { iso: date }, people: [{ name, role: 'child' }] }] });
   await put(FIRST, '1820-03-05', 'Oswin Penhale'); await put(FIRST + 1, '1826-01-01', 'Oswin Penhale');
   const c = checkBook(db, BOOK);
   assert.deepEqual([c.same, c.name, c.missing], [1, 1, 1], 'page 3 is not read, so it does not count');
-  assert.match((await call(db, 'read_books', { book: 1 })).text, /Baptisms of Northford[^]*Of 3 findings[^]*1 are among the entries, 1 with another date, and 1 are not there[^]*not there: page 001/);
+  assert.match((await call(db, 'read_books', { book: 1 })).text, /^Baptisms of Northford 1815–1830 \(unit 12\)\n[^]*Of 3 findings[^]*1 are among the entries, 1 with another date, and 1 are not there[^]*not there: page 001/);
 });
