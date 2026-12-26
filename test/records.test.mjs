@@ -52,7 +52,7 @@ test('a name finds its other spellings, and stays apart from other names', () =>
   assert.deepEqual([nearKey('volborg', 'volbrog'), nearKey('ane', 'ane'), nearKey('hans', 'volborg')], [2, 0, 3]);
 });
 
-test('a CSV is read with quotes, other separators and older letters', async () => {
+withSets('a CSV is read with quotes, other separators and older letters', async () => {
   const rows = async (text, enc) => { const out = []; for await (const r of csvRows(write('x.csv', text, enc))) out.push(r); return out; };
   assert.deepEqual(await rows('\ufeffa,b\r\n"x, ""y""","two\nlines"\r\n\r\n3,'), [['a', 'b'], ['x, "y"', 'two\nlines'], ['3', '']]);
   assert.deepEqual(await rows('a;b\n1,5;2\n'), [['a', 'b'], ['1,5', '2']]);
