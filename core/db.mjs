@@ -414,6 +414,10 @@ const MIGRATIONS = [
        status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done')), reading TEXT, read_by TEXT, created_at TEXT NOT NULL, read_at TEXT)`,
     'CREATE UNIQUE INDEX IF NOT EXISTS book_pages_page ON book_pages (book, page)',
   ] },
+  // the archives a round leaves alone (a JSON list of source ids); null for none
+  { version: 25, name: 'the archives a round leaves out', sql: [], js(db) {
+    if (!db.prepare('PRAGMA table_info(research_rounds)').all().some((c) => c.name === 'without')) db.exec('ALTER TABLE research_rounds ADD COLUMN without TEXT');
+  } },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
 

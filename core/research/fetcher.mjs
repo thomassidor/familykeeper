@@ -18,7 +18,7 @@ import dns from 'node:dns';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import net from 'node:net';
 import sharp from 'sharp';
-import { siteHost, sourceForHost, signInQuestion, upsertSource, setSourceState, addProposal, setProposalPayload, logEvent, DEFAULT_POLICY, KNOWN_SOURCES } from './store.mjs';
+import { siteHost, sourceForHost, signInQuestion, leftOut, upsertSource, setSourceState, addProposal, setProposalPayload, logEvent, DEFAULT_POLICY, KNOWN_SOURCES } from './store.mjs';
 import { fold } from '../text.mjs';
 import fs from 'node:fs';
 import { policy, browserOpens } from './policy.mjs';
@@ -132,6 +132,7 @@ function resolveSource(db, url, taskId, { browser = null } = {}) {
     addProposal(db, { kind: 'source-review', title: `New source: ${host}`, payload: { source: s.id }, fromTask: taskId });
   }
   if (s.access === 'forbidden') throw new ToolError(`${s.name} is off limits for research. Do not try to reach it another way.`);
+  if (taskId != null && leftOut(db, { task: taskId }).includes(s.id)) throw new ToolError(`${s.name} is left out of this round: open nothing there, in the browser either. If the question needs it, leave an open question that names it and what to look up.`);
   const pol = policy(db), kind = browser || browserOf(pol, taskId == null ? null : db.raw.prepare('SELECT browser FROM research_tasks WHERE id = ?').get(taskId));
   if (browser === 'own' && !browserOpens(pol, s, 'own')) throw new ToolError(`${s.name} needs a sign-in, and the owner has not signed in to it in the research browser. If it matters, leave an open question that names it and what to look up.`);
   if (!browser && (s.access === 'owner' || s.access === 'login')) {

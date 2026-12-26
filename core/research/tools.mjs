@@ -678,6 +678,8 @@ const RUNNER_PROMPT = (id, browser) => `You are a research agent. Call the famil
 const actorOf = (ctx) => ctx.actor || 'agent:claude-code';
 const runnerOf = (ctx) => ctx.runner || 'claude-code';
 const subAgents = (ctx) => ctx.subAgents !== false;
+/** A list of names, also from a client that does not know the field and sends it as text. */
+const namesOf = (x) => { let v = x; if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = v.split(','); } } return [v ?? []].flat().map((n) => String(n).trim()).filter(Boolean); };
 
 // the sub-agents a round runs with must have only their own tools (core/research/agents.mjs). The
 // remote endpoint cannot see the folder Claude Code runs in, so there the prompt says so instead.
@@ -735,11 +737,12 @@ const driverTools = [
     input: { type: 'object', properties: { max_tasks: { type: 'integer', description: 'At most this many tasks (default: the budget; always 1 without sub-agents).' },
       scheduled: { type: 'boolean', description: 'true when a schedule started this session and nobody asked for the round just now.' },
       browser: { type: 'string', enum: ['chrome', 'own', 'none'], description: 'The browser of the round\'s researchers. own: the research browser; choose it when this session has the buildbox-browser tools. chrome: Claude in Chrome. none: only what needs no browser, for when the computer with the browser is off. Left out: chrome when that is on, else none.' },
+      without: { type: 'array', items: { type: 'string' }, description: 'Archives this round leaves alone, by name: no lead is taken that needs one of them, and its researchers cannot open them.' },
       plan_used_percent: { type: 'number', description: "The highest percentage used of the Claude plan's usage limits, when you can see it." } } },
-    async run(db, { max_tasks = null, scheduled = false, browser = null, plan_used_percent = null }, ctx = {}) {
+    async run(db, { max_tasks = null, scheduled = false, browser = null, plan_used_percent = null, without = [] }, ctx = {}) {
       agentsReady(ctx);
       const parallel = subAgents(ctx);
-      const r = await O.startRound(db, { runner: runnerOf(ctx), trigger: scheduled === true ? 'schedule' : runnerOf(ctx), planUsed: Number.isFinite(plan_used_percent) ? plan_used_percent : null, max: parallel ? max_tasks : 1, browser, actor: actorOf(ctx), fetchImpl: ctx.fetchImpl });
+      const r = await O.startRound(db, { runner: runnerOf(ctx), trigger: scheduled === true ? 'schedule' : runnerOf(ctx), planUsed: Number.isFinite(plan_used_percent) ? plan_used_percent : null, max: parallel ? max_tasks : 1, browser, without: namesOf(without), actor: actorOf(ctx), fetchImpl: ctx.fetchImpl });
       if (!r.round) return { text: `${r.message}\n${r.skipped.slice(0, 12).map((s) => `- ${s.lead.id}: ${s.reason}`).join('\n')}` };
       const pol = policy(db);
       if (!parallel) {
@@ -749,7 +752,7 @@ const driverTools = [
           `When the task has finished: call verify_round (round_id ${r.round}), again for as long as it says it is still checking, and pass on what it says. Then tell the owner what was found and what waits for them. Do not decide anything in the owner's queue yourself, and start no other round unless the owner asks.`].join('\n') };
       }
       const agent = researcherAgent(r.browser);
-      return { text: [`Round ${r.round} started with ${r.tasks.length} task(s). Start one sub-agent per task now, in parallel, each as subagent_type "${agent}" (never general-purpose: that one could reach the web around the archive rules), with exactly these prompts and the model and effort given for it:${ctx.remote ? ` ${NEEDS_AGENTS}` : ''}`, '',
+      return { text: [...(r.without.length ? [`Left out of this round: ${r.without.join(', ')}.`] : []), `Round ${r.round} started with ${r.tasks.length} task(s). Start one sub-agent per task now, in parallel, each as subagent_type "${agent}" (never general-purpose: that one could reach the web around the archive rules), with exactly these prompts and the model and effort given for it:${ctx.remote ? ` ${NEEDS_AGENTS}` : ''}`, '',
         ...r.tasks.map((t) => `## Task ${t.id}: ${t.title}\n\nAgent: ${agent}. Model: ${agentModel(t.model)}. Effort: ${t.effort}.\n\n${RUNNER_PROMPT(t.id, r.browser)}\n`),
         `When all have finished: call verify_round, again for as long as it says it is still checking, and do what it says (it may ask for readers); then start one more sub-agent as subagent_type "familykeeper-planner" (model: opus, effort: high) with the prompt "${PLANNER_PROMPT(r.round)}"; ${O.tidyDue(db, { counting: 1 }) ? `when that one has answered, start another "familykeeper-planner" the same way with the prompt "${TIDY_PROMPT}", to put the whole plan in order; ` : ''}${siteLanguages(db).length > 1 ? `start one as subagent_type "familykeeper-translator" (model: sonnet) with the prompt "${TRANSLATE_PROMPT}"; ` : ''}${ctx.remote ? `record what the agents used: if the familykeeper command line is on this machine, run "familykeeper research usage --report --tasks ${r.tasks.map((t) => t.id).join(',')}" and give what it prints to record_usage; ` : 'record what the agents used (the command line: familykeeper research usage); '}then call research_status and tell the owner what was found and what waits for them. Do not research, read records, plan, or decide anything in the owner's queue yourself.`,
         ...(pol.planLimitPercent ? [`Before you start another round, look at the plan's usage limits: if any is at ${pol.planLimitPercent}% or more, start no new round, and tell the owner. Give the highest as plan_used_percent.`] : [])].join('\n') };

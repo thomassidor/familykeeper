@@ -271,6 +271,10 @@ function mentions(db, text) {
 }
 /** The registered sources a text names, by name, address or a word of their own (the name in the address counts as a whole word): ids. */
 export const sourcesNamed = (db, text) => mentions(db, text).map((x) => x.id);
+/** The sources a round leaves alone, by its task or itself: a list of ids. */
+export const leftOut = (db, { task = null, round = null }) => P((task != null
+  ? R(db).prepare('SELECT r.without FROM research_rounds r JOIN research_tasks t ON t.round_id = r.id WHERE t.id = ?').get(task)
+  : R(db).prepare('SELECT without FROM research_rounds WHERE id = ?').get(round))?.without, []);
 /** The source a lead's title names first, which is what the lead is about; null when it names none. A title cut short may end within the name. */
 export function firstNamed(db, title) {
   const first = mentions(db, title).sort((a, b) => a.at - b.at)[0]?.id;

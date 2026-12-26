@@ -11,8 +11,11 @@ import { tidyBrief } from '../core/research/review.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import { callTool } from '../core/research/tools.mjs';
 import { tmpdir } from './helpers.mjs';
+import { installAgents } from '../core/research/agents.mjs';
 import { asksPassword, canRender, silentUntil } from '../core/research/fetcher.mjs';
 
+const AGENT_DIR = tmpdir('agents');
+installAgents(AGENT_DIR);
 const POLICY = { minIntervalSec: 0.1, maxPerTask: 60, maxParallelTasks: 2, cooldownSec: 0, dailyCap: 300 };
 function plan(leads, policies = {}) {
   const db = openDb(path.join(tmpdir('pick'), 'p.fkdb'));
@@ -343,4 +346,26 @@ test('a page asks for a password when it shows a field for one, not when a docum
   assert.ok(asksPassword(`<dialog id="help">Help</dialog><form>${field}</form>`));
   assert.ok(!asksPassword(`<dialog id="passwordDialog"><input type="password" id="password" class="toolbarField"></dialog>`));
   assert.ok(!asksPassword('<div id="passwordOverlay" class="hidden"><input type="password" id="password" class="toolbarField"></div>'));
+});
+
+test('a round can leave an archive out: its leads wait, others go ahead, and its researchers cannot open it', async () => {
+  const db = plan([['n1', 1, 'north.example'], ['about', 1, 'south.example, the same book', { title: 'Read the book at the north archive' }], ['only', 1, null, { title: 'Read the register at the north archive' }], ['w3', 3, 'west.example']], { north: { maxParallelTasks: 3 } });
+  assert.deepEqual(taken(db).sort(), ['about', 'n1', 'only']);
+  db.setSetting('research.allowPrivateHosts', '1');   // made-up addresses are not looked up
+  db.setSetting('research.browser', '1');
+  const start = (without) => callTool(db, 'start_round', { without }, { agentsDir: AGENT_DIR });
+  assert.match((await start(['east archive'])).text, /no archive called "east archive"/);
+  const r = await start('["north archive"]');
+  assert.match(r.text, /^Left out of this round: north archive\.\nRound \d+ started with 2 task/);
+  const task = db.raw.prepare("SELECT id FROM research_tasks WHERE lead_id = 'about'").get().id;
+  assert.deepEqual(db.raw.prepare('SELECT lead_id FROM research_tasks ORDER BY id').all().map((x) => x.lead_id), ['about', 'w3']);
+  assert.match((await callTool(db, 'get_task', { task_id: task })).text, /north archive\*\* \(north\.example\): left out of this round/);
+  for (const [tool, args] of [['fetch_page', {}], ['browser_visit', {}], ['fetch_image', { name: 'x.jpg' }]]) {
+    const x = await callTool(db, tool, { task_id: task, url: 'https://north.example/12', ...args });
+    assert.ok(x.isError);
+    assert.match(x.text, /north archive is left out of this round/, tool);
+  }
+  assert.equal(db.raw.prepare('SELECT COUNT(*) n FROM source_requests').get().n, 0);
+  assert.match(O.selectLeads(db, { without: ['north'] }).skipped.find((x) => x.lead.id === 'n1').reason, /left out of this round/);
+  db.close();
 });

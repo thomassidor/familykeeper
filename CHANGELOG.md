@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.39.1 (2026-12-26)
+
+- A round can leave archives out (`start_round` with `without`): leads that need one of them wait, leads that name another archive as well go ahead with that, and the round's researchers cannot open the ones left out.
+
 ## 0.39.0 (2026-12-26)
 
 - **Send a finished census to the site from the browser.** Admin → Research runs → Sources shows the records kept on the site, takes a set made on your own computer with `familykeeper records import`, and takes one away again. Nobody needs access to the server's files for it.
