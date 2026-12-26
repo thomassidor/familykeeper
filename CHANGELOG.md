@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.33 (2026-12-26)
+
+- **What the research takes first is easier to find, above all on a phone.** It stood far down **Research runs**, on the *Plan* tab. A button at the top, *Choose what goes first*, now goes straight to it, and on a narrow screen the arrows stand below the name, so a long one has room.
+
 ## 0.34.32 (2026-12-26)
 
 - **Corrections that ask something first stand with the others**, by how certain they are. *Who is the other parent?* and *Maybe in the tree already* were lists of their own further down; now the question is in the row, and your answer ticks it, so they can be approved together too.

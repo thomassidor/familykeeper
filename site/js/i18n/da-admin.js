@@ -1203,6 +1203,7 @@ export default {
   // admin-research-focus.js, admin-research-pictures.js
   'Everything about {line}': 'Alt om {line}',
   'What goes first': 'Det kommer først',
+  'Choose what goes first': 'Vælg, hvad der kommer først',
   'A round takes what is ready in number 1 first, then number 2, and then the rest of the plan. When an archive rests, the round goes on with what can be done elsewhere.': 'En runde tager først det, der er klar i nummer 1, så nummer 2 og til sidst resten af planen. Når et arkiv holder pause, går runden videre med det, der kan gøres andre steder.',
   'nothing ready now': 'intet klar lige nu',
   'Move {title} up': 'Flyt {title} op',

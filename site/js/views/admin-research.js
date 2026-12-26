@@ -250,6 +250,7 @@ export async function renderAdminResearch(app, tab) {
             <button type="button" class="btn" data-act="${o.paused ? 'resume' : 'pause'}">${o.paused ? t('Resume research') : t('Pause research')}</button>
             <label>${t('Mode')} <select data-act="mode">${['manual', 'supervised', 'autonomous'].map((m) => html`<option value="${m}" ${m === o.mode ? 'selected' : ''}>${modeName(m)}</option>`)}</select></label>
             <button type="button" class="btn btn-primary" data-act="round" ${o.paused || o.round ? 'disabled' : ''}>${t('Start a round')}</button>
+            ${plan ? html`<a class="btn" href="#/admin/research/plan" data-to="rs-focus">${t('Choose what goes first')}</a>` : ''}
           </div>
         </div>
         ${o.paused && log.status?.note ? html`<p>${log.status.note}</p>` : ''}

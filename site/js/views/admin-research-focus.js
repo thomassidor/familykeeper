@@ -19,8 +19,8 @@ export function focusPanel({ focus, areas, lineName }) {
   const group = (id, list) => { const items = list.filter((a) => !chosen.has(`area:${a.id}`)); return html`<optgroup label="${id ? lineName(id) : t('Other')}">
     ${id && id !== 'all' && !chosen.has(`line:${id}`) ? html`<option value="line:${id}">${t('Everything about {line}', { line: lineName(id) })}</option>` : ''}
     ${items.map((a) => html`<option value="area:${a.id}">${a.title}</option>`)}</optgroup>`; };
-  const move = (i, to, label, sign, off) => html`<button type="button" class="btn btn-icon btn-quiet" data-focus-move="${i}" data-to="${to}" aria-label="${label}" title="${label}" ${off ? 'disabled' : ''}>${sign}</button>`;
-  return html`<section class="rs-focus" aria-labelledby="rs-focus-h">
+  const move = (i, to, label, sign, off) => html`<button type="button" class="btn btn-icon" data-focus-move="${i}" data-to="${to}" aria-label="${label}" title="${label}" ${off ? 'disabled' : ''}>${sign}</button>`;
+  return html`<section class="rs-focus" id="rs-focus" aria-labelledby="rs-focus-h">
     <h2 id="rs-focus-h">${t('What goes first')}</h2>
     <p class="muted small">${t('A round takes what is ready in number 1 first, then number 2, and then the rest of the plan. When an archive rests, the round goes on with what can be done elsewhere.')}</p>
     ${focus.length ? html`<ol class="rs-focus-list">${focus.map((f, i) => { const n = openLeads(under(f)); return html`<li><span class="rs-focus-n" aria-hidden="true">${i + 1}</span>
