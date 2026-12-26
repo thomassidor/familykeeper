@@ -137,6 +137,22 @@ test('the verifier re-opens cited pages within the limits and flags findings the
   db.close();
 });
 
+test('a finding that quotes a line of each page it cites is backed up by the pages together', async () => {
+  const db = demo();
+  const r = await O.startRound(db, { max: 1 });
+  const id = r.tasks[0].id;
+  await fetchForTask(db, { taskId: id, url: `${base}/record/12` });
+  await fetchForTask(db, { taskId: id, url: `${base}/record/13` });
+  const sources = [12, 13].map((n) => ({ title: `Page ${n}`, url: `${base}/record/${n}` }));
+  const both = { task_id: id, person_id: 'I3', kind: 'event', date: { iso: '1875' }, confidence: 'probable', sources };
+  await callTool(db, 'record_finding', { ...both, title: 'On two pages', quote: 'Carl, son of Bo Example and Anna / Maria Testdatter, widow, aged 70' });
+  await callTool(db, 'record_finding', { ...both, title: 'On neither', quote: 'Carl, son of Oswin Quarrel and Edda / Maria Testdatter, spinster, living in Farum' });
+  await callTool(db, 'finish_task', { task_id: id, summary: 'Two pages.' });
+  const v = await verifyFindings(db, { round: r.round });
+  assert.deepEqual([v.checked, v.ok, v.flagged.map((f) => [f.title, f.missing])], [2, 1, [['On neither', ['quote']]]]);
+  db.close();
+});
+
 test('verify_round answers while a long check goes on; calling again waits for the same check and opens nothing twice', async () => {
   const db = demo();
   const r = await O.startRound(db, { max: 1 });

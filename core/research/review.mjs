@@ -266,6 +266,7 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
         progress();
         out.checked++;
         let best = null, reached = 0, scan = false, signIn = false, browser = false;
+        const texts = [];
         const about = { image: (f.images || []).some((x) => x?.file), waiting: Boolean(f.pendingImages?.length) };
         for (const u of urls) {
           if (imageAddress(u) === u && !ownersOnly(u) && onlyInBrowser(doc.task, u)) { browser = true; continue; }
@@ -273,6 +274,7 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
           if (p.error) { signIn ||= Boolean(p.signIn); continue; }
           reached++;
           if (p.scan) { scan = true; continue; }
+          texts.push(p.text);
           const m = missingIn(p.text, f, tree.people[pid], tree);
           if (!best || m.length < best.length) best = m;
           if (!m.length) {
@@ -281,6 +283,8 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
             break;
           }
         }
+        // a finding that rests on several pages may quote a line of each: then no page shows it all, but together they do
+        if (best?.length && texts.length > 1) best = missingIn(texts.join('\n'), f, tree.people[pid], tree);
         const backed = best?.length === 0;
         const shown = !backed && !scan && (f.sources || []).some((s) => s.shown);
         if (shown) out.shown.push({ group: g, finding: f.id, title: f.title, person: pid, ...about });
