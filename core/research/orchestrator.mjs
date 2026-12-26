@@ -164,12 +164,14 @@ const UNKNOWN = 0.5;     // a lead that names no archive may need one that is sh
  * A lead of priority 1 never gives way.
  * Stories (gaps.mjs) come first when they had less than their share of the last tasks (research.storyShare), and after
  * everything else when they had it; one the owner set to priority 1 comes first all the same.
+ * without: archives (ids) the round leaves alone. A lead goes ahead with its others, also when it is about the one left out as
+ * long as where it looks names another that can be used.
  * Whatever its priority, a lead that a task finished in the last day waits while one of its archives cannot be used
  * for now: what could be done without that archive was done.
  * Returns { take: [{lead, sources}], skipped: [{lead, reason, until}], moreAt }: until, when the reason ends (if known);
  * moreAt, when a round that is not full now could take more.
  */
-export function selectLeads(db, { max = null, runner = 'claude-code', browser: wanted = null } = {}) {
+export function selectLeads(db, { max = null, runner = 'claude-code', browser: wanted = null, without = [] } = {}) {
   const pol = policy(db);
   const browser = browserFor(pol, runner, wanted);
   const limit = max ?? pol.budget.tasksPerRound;
@@ -198,6 +200,7 @@ export function selectLeads(db, { max = null, runner = 'claude-code', browser: w
   function standing({ lead, sources, never, about }) {
     if (never) return { why: never };
     const state = sources.map((s) => {
+      if (without.includes(s.id)) return { s, why: `${s.name}: left out of this round`, until: null, out: true, passes: false, shut: !S.sourcesNamed(db, lead.where || '').some((id) => !without.includes(id) && registry.has(id) && !room(registry.get(id)).why) };
       const r = room(s);
       if (r.why || r.left >= r.need * (tasksOn(s) + 1)) return { s, ...r };
       return { s, ...r, why: `${s.name}: this round's other tasks need the requests it has left today`, until: r.freeAt(Math.min(s.policy.dailyCap, r.need * (tasksOn(s) + 1))) };
@@ -213,6 +216,8 @@ export function selectLeads(db, { max = null, runner = 'claude-code', browser: w
     if (shut) return { why: shut.why, until: shut.until };
     // the rest of it needs the archive that is closed; one that nobody knows the end of is not waited for
     const closed = justDone.has(lead.id) && state.filter((x) => x.why && x.passes && x.until && room(x.s).why).sort((a, b) => (a.until < b.until ? -1 : 1))[0];
+    const out = justDone.has(lead.id) && state.find((x) => x.out);
+    if (out) return { why: `${out.why}; the rest was looked at in the last day` };
     if (closed) return { why: `${closed.why}; the rest was looked at in the last day`, until: closed.until };
     const full = usable.find((s) => tasksOn(s) >= s.policy.maxParallelTasks);
     if (full) return { why: `${full.name}: ${full.policy.maxParallelTasks} task(s) at once` };
@@ -503,6 +508,7 @@ export function writeBrief(db, { taskId, lead, group, runner = 'claude-code', br
   const tree = JSON.parse(treeJson(db).json);
   const vfs = dbVfs(db);
   const area = lead.area ? S.getArea(db, lead.area) : null;
+  const without = S.leftOut(db, { task: taskId });
   const people = (lead.people || []).filter((id) => tree.people[id]).map((id) => {
     const p = tree.people[id];
     const blocked = personBlocked(pol, p, tree);
@@ -511,6 +517,7 @@ export function writeBrief(db, { taskId, lead, group, runner = 'claude-code', br
   const sources = S.leadSources(db, lead.id).map((id) => S.getSource(db, id)).filter(Boolean)
     .map((s) => {
       const howto = S.howtoText(s.id);
+      if (without.includes(s.id)) return `- **${s.name}** (${s.domains.join(', ')}): left out of this round. Open nothing there; if the question needs it, leave an open question that names it.`;
       const now = sourceRoom(db, s, { browser });
       return `- **${s.name}** (${s.domains.join(', ')}): ${S.rulesText(s, { browser: browserOpens(pol, s, browser) && browser })}${now.why && now.passes ? `\n  Not when this task was made: ${now.why.slice(s.name.length + 2)}. Use the other sources first; a scan there can be noted with fetch_image.` : ''}${s.notes ? `\n  ${s.notes.split('\n')[0]}` : ''}${howto ? `\n${howto.split('\n').map((l) => `  - ${l}`).join('\n')}` : ''}`;
     });
@@ -547,8 +554,9 @@ export function reapStale(db, { now: at = Date.now() } = {}) {
   return out;
 }
 
-export async function startRound(db, { runner = 'claude-code', trigger = 'manual', max = null, actor = 'cli', fetchImpl, planUsed = null, browser: wanted = null } = {}) {
+export async function startRound(db, { runner = 'claude-code', trigger = 'manual', max = null, actor = 'cli', fetchImpl, planUsed = null, browser: wanted = null, without: names = [] } = {}) {
   const pol = policy(db);
+  const without = [...new Set(names.map((n) => S.getSource(db, n)?.id || S.sourcesNamed(db, n)[0] || (() => { throw new OrchestratorError(`There is no archive called "${String(n).slice(0, 80)}" here.`); })()))];
   const browser = browserFor(pol, runner, wanted);
   if (pol.paused) throw new OrchestratorError('Research is paused. Resume it on Admin → Research runs or with: familykeeper research resume');
   if (trigger === 'schedule' && pol.mode === 'manual') throw new OrchestratorError('No round is started by a schedule in manual mode: there an admin starts each one. Change the mode on Admin → Research runs.');
@@ -565,11 +573,11 @@ export async function startRound(db, { runner = 'claude-code', trigger = 'manual
 
   S.linkLeads(db);
   settleLeads(db, { by: actor });
-  const { take, skipped, budget } = selectLeads(db, { max, runner, browser });
+  const { take, skipped, budget } = selectLeads(db, { max, runner, browser, without });
   if (!take.length) return { round: null, tasks: [], skipped, checks, budget,
     message: budget.left < budget.need ? `No round now: ${budgetReason(budget)}.` : 'Nothing is ready: every ready lead waits for a source, or the plan has no ready leads.' };
 
-  const roundId = Number(db.raw.prepare('INSERT INTO research_rounds (started_at, mode, trigger, runner, status) VALUES (?, ?, ?, ?, ?)').run(now(), pol.mode, trigger, runner, 'running').lastInsertRowid);
+  const roundId = Number(db.raw.prepare('INSERT INTO research_rounds (started_at, mode, trigger, runner, status, without) VALUES (?, ?, ?, ?, ?, ?)').run(now(), pol.mode, trigger, runner, 'running', without.length ? JSON.stringify(without) : null).lastInsertRowid);
   const tasks = [];
   for (const { lead } of take) {
     const group = groupIdFor(db, lead);
@@ -583,7 +591,7 @@ export async function startRound(db, { runner = 'claude-code', trigger = 'manual
   }
   S.logEvent(db, 'round', `Round ${roundId} started (${trigger}, ${runner}): ${tasks.map((t) => t.lead).join(', ')}.`, { roundId });
   db.audit(actor, 'research.round.start', 'research_round', roundId, { tasks: tasks.map((t) => t.id) });
-  return { round: roundId, tasks, skipped, checks, browser };
+  return { round: roundId, tasks, skipped, checks, browser, without: without.map((id) => S.getSource(db, id).name) };
 }
 
 /** The brief, and mark the task running. */
