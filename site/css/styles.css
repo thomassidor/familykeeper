@@ -1918,7 +1918,9 @@ label.adm-pick { cursor: pointer; }
 .rs-focus-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .2rem .8rem; align-items: center; padding: .4rem 0; border-top: 1px solid var(--border); }
 .rs-focus-n { font-size: 1.15rem; font-weight: 700; min-width: 1.2rem; text-align: center; }
 .rs-focus-t strong { overflow-wrap: anywhere; }
-.rs-focus-b { display: flex; gap: .15rem; }
+.rs-focus { scroll-margin-top: 7.5rem; }
+.rs-focus-b { display: flex; gap: .4rem; }
+@media (max-width: 40rem) { .rs-focus-list li { grid-template-columns: auto minmax(0, 1fr); } .rs-focus-b { grid-column: 2; } }
 .rs-focus-add { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; margin-top: .6rem; }
 .rs-focus-add label { display: grid; gap: .25rem; flex: 1 1 16rem; min-width: 0; font-size: .9rem; }
 .rs-focus-add select { width: 100%; }
