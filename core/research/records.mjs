@@ -15,6 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { ToolError } from './fetcher.mjs';
 import { nameKeys, wordsOf, placeKeys, otherNames, nearKey, KEYS } from './record-names.mjs';
 
 const now = () => new Date().toISOString();
@@ -55,18 +56,44 @@ export function recordSets(db, { problems = false } = {}) {
   }).filter((s) => problems || !s.problem);
 }
 
-/** Put a set that was made elsewhere (its .fkdb file) beside this database, in the place of one of the same name. */
-export function addSet(db, file, name = null) {
+/** Put a set that was made elsewhere (its .fkdb file) beside this database, in the place of one of the same name; move: the file itself, not a copy. */
+export function addSet(db, file, name = null, { move = false } = {}) {
   if (!hasFts()) throw new Error(NO_FTS);
   let info;
   try { info = withSet(file, infoOf); } catch { throw new Error(`${file} is not a set of records made by familykeeper records import.`); }
   if (info.keys !== KEYS) throw new Error(`${file} was made by another version of familykeeper: import its CSV again.`);
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(name || info.set)) throw new Error(`"${name || info.set}" is no name for a set: use lower-case letters, digits and dashes.`);
   const dir = recordsDir(db), out = path.join(dir, `${name || info.set}.fkdb`);
   if (path.resolve(file) === path.resolve(out)) throw new Error(`${file} is in its place already.`);
   fs.mkdirSync(dir, { recursive: true });
-  fs.copyFileSync(file, `${out}.part`);
+  if (move) fs.renameSync(file, `${out}.part`); else fs.copyFileSync(file, `${out}.part`);
   putInPlace(`${out}.part`, out);
   return { ...info, set: name || info.set, file: out, bytes: fs.statSync(out).size };
+}
+
+/** The parts a browser sends a finished set in: each this long, but the last. */
+export const PART = 8 * 1048576;
+const MOST_PARTS = 1024;   // 8 GB
+/**
+ * One part of a finished set that is sent from the admin page (bytes: part n of `of`, from 0). The last one puts the set in its
+ * place. Returns the set then, else null. A part that is sent again replaces what came of it; an upload nobody finished goes after a day.
+ */
+export function takePart(db, upload, { n, of, bytes }) {
+  const no = (message) => { throw new ToolError(message); };
+  if (!hasFts()) no(NO_FTS);
+  if (!/^[a-z0-9]{16,40}$/.test(upload) || !Number.isInteger(n) || !Number.isInteger(of) || n < 0 || n >= of || of > MOST_PARTS) no('This part of the file does not fit.');
+  if (n < of - 1 ? bytes.length !== PART : !bytes.length || bytes.length > PART) no('This part of the file does not fit.');
+  const dir = recordsDir(db), file = path.join(dir, `${upload}.upload`);
+  fs.mkdirSync(dir, { recursive: true });
+  if (n === 0) for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.upload'))) { const at = path.join(dir, f); if (Date.now() - fs.statSync(at).mtimeMs > 86400e3) fs.rmSync(at, { force: true }); }
+  const has = fs.existsSync(file) ? fs.statSync(file).size : 0;
+  if (has < n * PART) no('A part of the file is missing: send it again.');
+  if (n === 0) { const { bavail, bsize } = fs.statfsSync(dir); if (bavail * bsize < of * PART + 512 * 1048576) no('There is not enough room on the disk for this file.'); }
+  const out = fs.openSync(file, has ? 'r+' : 'w');
+  try { fs.writeSync(out, bytes, 0, bytes.length, n * PART); fs.ftruncateSync(out, n * PART + bytes.length); } finally { fs.closeSync(out); }
+  if (n < of - 1) return null;
+  try { return addSet(db, file, null, { move: true }); }
+  catch (e) { fs.rmSync(file, { force: true }); throw new ToolError(e.message.replace(`${file} `, 'This file ')); }
 }
 
 /** A finished set takes the place of the one before it. */

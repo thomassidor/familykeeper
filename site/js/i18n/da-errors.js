@@ -189,4 +189,12 @@ export default {
   'There is no such role.': 'Den rolle findes ikke.',
   'Answer it under To review first.': 'Svar på den under Til gennemsyn først.',
   'A role has at most 10 sources.': 'En rolle kan højst have 10 kilder.',
+  'Only admins change the records kept on the site.': 'Kun administratorer kan ændre de kilder, der er gemt på siden.',
+  'This file': 'Filen',
+  'There is no such set of records.': 'Det sæt kilder findes ikke.',
+  'This part of the file does not fit.': 'Den del af filen passer ikke.',
+  'A part of the file is missing: send it again.': 'Der mangler en del af filen: Send den igen.',
+  'There is not enough room on the disk for this file.': 'Der er ikke plads nok på disken til filen.',
+  '{a} is not a set of records made by familykeeper records import.': '{a} er ikke et sæt kilder, der er lavet med "familykeeper records import".',
+  '{a} was made by another version of familykeeper: import its CSV again.': '{a} er lavet med en anden udgave af familykeeper: Lav den igen ud fra CSV-filen.',
 };

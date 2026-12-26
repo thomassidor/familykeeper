@@ -277,10 +277,12 @@ familykeeper records remove census-1880
   `--counties "First,Second"` keeps only those counties, and a county counts when its name contains the word.
 - **Where it is.** Each set is a file of its own in the folder `family.records` beside `family.fkdb`. The database does not grow, and an update of
   familykeeper leaves the sets alone. They are not in the backups, so keep the CSV.
-- **On a server**, two ways:
+- **On a server**, three ways:
+  - Import on your own computer (`--out <folder>` says where to) and send the finished `census-1880.fkdb` under **Admin → Research runs → Sources**.
+    It goes in small parts, so a set of hundreds of MB is fine. Keep the page open until it is there.
   - Import there. With Docker, put the CSV in the folder `import` beside `compose.yaml`, then
     `docker compose exec familykeeper familykeeper records import /import/census.csv --set census-1880`.
-  - Import on your own computer (`--out <folder>` says where to), copy the finished `census-1880.fkdb` to the server the same way, and put it in place
+  - Import on your own computer, copy the finished file to the server the same way, and put it in place
     with `familykeeper records import /import/census-1880.fkdb`.
 
   The site finds it by itself, without a restart.

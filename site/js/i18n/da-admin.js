@@ -1280,4 +1280,17 @@ export default {
   'Yes, someday': 'Ja, en anden gang',
   'Someday': 'En anden gang',
   'Take it up again': 'Tag det op igen',
+  // records kept on the site (views/admin-research-records.js)
+  'Records kept on the site': 'Kilder gemt på siden',
+  'Whole censuses and other lists that somebody has typed. The research searches them here first, without asking an archive.': 'Hele folketællinger og andre lister, som nogen har skrevet af. Forskningen søger i dem her først uden at spørge et arkiv.',
+  'It cannot be used: make it again with this version of familykeeper.': 'Den kan ikke bruges: Lav den igen med denne udgave af familykeeper.',
+  'Take it away': 'Fjern den',
+  'There are none yet.': 'Der er ingen endnu.',
+  'A finished set (a file ending in .fkdb, made with "familykeeper records import")': 'Et færdigt sæt (en fil, der ender på .fkdb, lavet med "familykeeper records import")',
+  'Send it to the site': 'Send den til siden',
+  'The file could not be sent.': 'Filen kunne ikke sendes.',
+  '{n}% sent. Keep this page open.': '{n} % er sendt. Lad siden være åben.',
+  'It is on the site. The next round searches it.': 'Den er på siden nu. Den næste runde søger i den.',
+  'Take these records off the site for good? What research found in them stays. To have them again, you must send the file once more.': 'Skal de her kilder fjernes fra siden for altid? Det, forskningen har fundet i dem, bliver. Vil du have dem igen, skal du sende filen en gang til.',
+  'They are off the site.': 'De er fjernet fra siden.',
 };

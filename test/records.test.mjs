@@ -15,7 +15,10 @@ import { pictureFor, pictureOf } from '../core/research/source-images.mjs';
 import { soundKey, nameKeys, placeKeys, otherNames, nearKey } from '../core/research/record-names.mjs';
 import { importRecords, layoutFor, mappingFrom, csvRows } from '../core/research/records-import.mjs';
 import { recordSets, findRecords, citedRecord, recordsBrief, recordsDir, removeSet, addSet, hasFts } from '../core/research/records.mjs';
-import { tmpdir } from './helpers.mjs';
+import { PART } from '../core/research/records.mjs';
+import { createAuth } from '../server/auth.mjs';
+import { loadDemo } from '../core/demo.mjs';
+import { tmpdir, startServer, signIn } from './helpers.mjs';
 
 // the oldest Node 22 has no full-text search, so there are no sets there
 const withSets = (name, fn) => test(name, { skip: !hasFts() }, fn);
@@ -233,4 +236,34 @@ withSets('the brief tells of the copy only when there is one, and a search of it
   await b.call('finish_task', { outcome: 'not-found', summary: 'Not there.' });
   assert.equal(nothing(b.db), true, 'as before');
   b.db.close();
+});
+
+withSets('a finished set is sent to the site in parts by an admin, searched at once, and taken away', async () => {
+  const dir = tmpdir('records'), file = path.join(dir, 'demo.fkdb'), db = openDb(file);
+  loadDemo(db);
+  const code = async (role) => (await createAuth(db).addUser({ name: `Demo ${role}`, role })).code, admin = await code('admin'), other = await code('contributor');
+  db.close();
+  const made = await importRecords({ file: write('census_1880_v1_cl.csv', CENSUS), set: 'census-1880', dir: path.join(dir, 'made') });
+  const bytes = fs.readFileSync(made.file), s = await startServer(file);
+  try {
+    const cookie = await signIn(s.base, admin), id = 'a1'.repeat(12);
+    const put = async (body, q, as = cookie, name = id) => { const r = await fetch(`${s.base}/api/admin/research/records/${name}?${q}`, { method: 'PUT', body, headers: { Cookie: as } }); return [r.status, (await r.json()).error || 'ok']; };
+    assert.equal((await put(bytes, 'n=0&of=1', await signIn(s.base, other)))[0], 403);
+    for (const [q, name] of [['n=1&of=1'], ['n=0'], ['n=0&of=5000'], ['n=0&of=2'], ['n=0&of=1', '..%2F..%2Fx']]) assert.equal((await put(bytes, q, cookie, name))[0], 409, q);
+    // two parts: the set, made longer than one part with empty pages at the end
+    const long = Buffer.concat([bytes, Buffer.alloc(PART)]);
+    assert.deepEqual(await put(long.subarray(PART), 'n=1&of=2'), [409, 'A part of the file is missing: send it again.']);
+    assert.deepEqual(await put(long.subarray(0, PART), 'n=0&of=2'), [200, 'ok']);
+    assert.deepEqual(recordSets(file), [], 'not there before the last part');
+    assert.deepEqual(await put(long.subarray(PART), 'n=1&of=2'), [200, 'ok']);
+    assert.deepEqual(recordSets(file).map((x) => x.set), ['census-1880']);
+    assert.deepEqual(names(findRecords(file, { name: 'Peder Esbensen', born: 1839 }).text), ['Peder Esbensen Prøvesen']);
+    assert.equal((await put(Buffer.from('not a set'), 'n=0&of=1'))[1], 'This file is not a set of records made by familykeeper records import.');
+    assert.deepEqual(fs.readdirSync(recordsDir(file)), ['census-1880.fkdb'], 'nothing is left behind');
+    const shown = (await (await fetch(`${s.base}/api/admin/research`, { headers: { Cookie: cookie } })).json()).orchestrator.recordSets;
+    assert.deepEqual(shown.map((x) => [x.set, x.records]), [['census-1880', 5]]);
+    const gone = await fetch(`${s.base}/api/admin/research/records/census-1880`, { method: 'DELETE', headers: { Cookie: cookie } });
+    assert.equal(gone.status, 200);
+    assert.deepEqual(recordSets(file), []);
+  } finally { await s.stop(); }
 });

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.39.0 (2026-12-26)
+
+- **Send a finished census to the site from the browser.** Admin → Research runs → Sources shows the records kept on the site, takes a set made on your own computer with `familykeeper records import`, and takes one away again. Nobody needs access to the server's files for it.
+
 ## 0.38.1 (2026-12-26)
 
 - A trail that the planner puts first no longer stops because its follow-ups brought nothing new, when the planner said why after the last of them. Leads that stopped that way come back by themselves.
