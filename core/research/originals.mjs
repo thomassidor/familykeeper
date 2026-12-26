@@ -43,19 +43,25 @@ const areaOf = (db, group) => {
 export function planRightPages(db, { roundId = null } = {}) {
   const out = [];
   if (policy(db).mode !== 'autonomous') return out;
-  const doc = docsOf(db);
+  const doc = docsOf(db), tree = JSON.parse(treeJson(db).json);
+  // the research such a lead led to: when its image does not show the entry either, the owner is asked after all
+  const again = new Set(db.raw.prepare("SELECT group_id FROM research_tasks WHERE lead_id IN (SELECT json_extract(payload, '$.rightPage.lead') FROM proposals WHERE kind = 'check-finding')").all().map((r) => r.group_id));
   for (const p of S.listProposals(db, 'open')) {
     const x = p.payload;
     if (p.kind !== 'check-finding' || !x?.secondReading || x.reading?.found !== false || x.reading.picture || x.rightPage || x.crosscheck?.undone || x.reopened) continue;
     if (arr(x.missing).length || arr(x.basis).length) continue;   // its web page or other findings speak against it too: for the owner
     const f = arr(doc(x.group)?.people?.[x.person]?.findings).find((y) => y.id === x.finding), area = f && areaOf(db, x.group);
-    if (!area) continue;
+    if (!area || f.kind === 'image' || again.has(x.group)) continue;
     if (out.length >= AT_ONCE) break;
+    // a fact may rest on somebody else's entry (a cousin's baptism that names a grandfather) without saying whose: then
+    // the reader looked for the wrong name, and the image may be the right one
+    const whose = f.entry || ['event', 'relative'].includes(f.kind), name = tree.people[x.person]?.name?.full || 'the person';
     const im = arr(f.images).find((y) => y?.file === x.image), from = im?.source || im?.sourceUrl;
     const where = arr(f.sources).map((s) => [s.title, s.citation, s.url].filter(Boolean).join(', ')).filter(Boolean);
-    const title = `Find the page that shows: ${f.title}`;
-    const why = `The image kept with this finding (${f.id}) does not show its entry: a second reader did not find it there. A wrong page was probably kept, often the one before or after.${x.reading.notes ? ` What the reader saw: ${x.reading.notes}` : ''}`
-      + `${from ? ` The image came from ${from}.` : ''} The finding's sources: ${where.join('; ') || 'none'}. Find the page with the entry, keep it with fetch_image, and record what it says as a finding on the same person. If the right page does not say it, record that.`;
+    const title = `${whose ? 'Find the page that shows' : 'See whether the kept image shows'}: ${f.title}`;
+    const why = `${whose ? `The image kept with this finding (${f.id}) does not show its entry: a second reader did not find it there. A wrong page was probably kept, often the one before or after.`
+      : `A second reader looked for the entry of ${name} on the image kept with this finding (${f.id}) and did not find it. The finding does not say whose entry it rests on, so the image may be the right one: compare the finding with what the reader saw.`}${x.reading.notes ? ` What the reader saw: ${x.reading.notes}` : ''}`
+      + `${from ? ` The image came from ${from}.` : ''} The finding's sources: ${where.join('; ') || 'none'}. ${whose ? 'Find the page with the entry' : 'Open the page of the entry again, or find the right one'}, keep it with fetch_image, and record what it says as a finding on the same person, with entry (whose entry it is, as written) when it is somebody else's. If the right page does not say it, record that.`;
     const id = S.addProposal(db, { kind: 'new-lead', title: `New lead: ${title}`, payload: { area, title, why, from: x.group, people: [x.person], priority: PRIORITY }, state: 'approved' });
     const q = S.getProposal(db, id), lead = O.leadIdOf(q);
     O.applyProposal(db, q, 'autonomous');

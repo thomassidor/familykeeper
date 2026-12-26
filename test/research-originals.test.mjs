@@ -107,7 +107,24 @@ test('a kept image that does not show its entry: research looks for the right pa
   assert.deepEqual([lead.area, lead.state, lead.priority, lead.people, lead.title], ['a', 'ready', 2, ['I9'], 'Find the page that shows: George had a son, Osbert']);
   assert.match(lead.why, /g1-f1.*Burials of 1883 and 1884 only\..*Census of 1880/);
   assert.deepEqual(planRightPages(db), [], 'not again');
+
+  // what that lead's research kept does not show it either: now the owner is asked
+  db.raw.prepare("INSERT INTO research_tasks (round_id, lead_id, group_id, status) VALUES (NULL, ?, 'g1', 'done')").run(lead.id);
+  const twice = check(db, 2);
+  afterRound(db);
+  assert.equal(S.getProposal(db, twice).state, 'open');
   db.close();
+
+  // a fact that does not say whose entry it rests on: the reader may have looked for the wrong name
+  const facts = stored('right-page-fact');
+  task(facts);
+  applyChanges(facts, [{ path: 'research/g1.json', bytes: JSON.stringify({ group: 'g1', people: { I9: { findings: [{ ...FINDINGS[0], kind: 'fact' }, { ...FINDINGS[1], kind: 'fact', entry: 'Edwin Hart' }, { ...FINDINGS[2], kind: 'image' }] } } }) }], { actor: 'agent:task-1', action: 'research.import' });
+  const [fact, entry, photo] = [check(facts, 1), check(facts, 2), check(facts, 3)];
+  afterRound(facts);
+  const titled = (id) => { const l = S.getProposal(facts, id).payload.rightPage?.lead; return l ? S.getLead(facts, l) : null; };
+  assert.deepEqual([fact, entry, photo].map((id) => titled(id)?.title.split(':')[0]), ['See whether the kept image shows', 'Find the page that shows', undefined]);
+  assert.match(titled(fact).why, /does not say whose entry it rests on, so the image may be the right one/);
+  facts.close();
 
   const own = stored('right-page-manual', 'manual');
   task(own);

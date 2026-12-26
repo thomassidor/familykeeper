@@ -910,7 +910,7 @@ export default {
   'It stays there until you answer it.': 'Det bliver der, til du svarer.',
   'The plan says this already.': 'Planen siger det allerede.',
   'The tree says this already.': 'Træet siger det allerede.',
-  'The picture showed another page. The research looks for the right one.': 'Billedet viste en anden side. Forskningen leder efter den rigtige.',
+  'A second reading did not find it in the picture. The research looks into it.': 'En anden læsning fandt det ikke på billedet. Forskningen ser på det.',
   'What it was about is no longer stored.': 'Det, det handlede om, er ikke længere gemt.',
   'It is about the place or the time, so the page need not name anybody.': 'Det handler om stedet eller tiden, så siden behøver ikke nævne nogen.',
   'A second reading of the picture says the same.': 'En anden læsning af billedet siger det samme.',
