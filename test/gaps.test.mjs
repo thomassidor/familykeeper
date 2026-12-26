@@ -8,6 +8,7 @@ import { dbVfs } from '../core/vfs.mjs';
 import { applyChanges } from '../core/imports.mjs';
 import { storeTree } from '../core/tree-store.mjs';
 import * as S from '../core/research/store.mjs';
+import { setFocus } from '../core/research/focus.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import { applyPlan, tidyBrief, planBrief } from '../core/research/review.mjs';
 import { saveLead, leadText } from '../core/research/leads.mjs';
@@ -94,6 +95,13 @@ test('a chain stops after two follow-ups without anything new, until somebody ta
   assert.deepEqual(settleLeads(db).again, ['hope']);
   assert.equal(state(db, 'hope'), 'ready');
   assert.deepEqual(settleLeads(db).someday, []);
+  // the same for its second ones, in the direction the owner put first only
+  lead(db, 'near', { people: ['I5'], priority: 2 });
+  task(db, 'near'); task(db, 'near');
+  S.setLeadFields(db, 'near', { plannerNote: 'Read the next book.', plannerRound: task(db, 'near').round });
+  assert.deepEqual(settleLeads(db).someday, ['near']);
+  setFocus(db, ['area:branch'], { by: 'admin' });
+  assert.deepEqual(settleLeads(db).again, ['near']);
   // the tree has it by now
   lead(db, 'late', { fills: 'I2 death' });
   assert.deepEqual(settleLeads(db).filled, ['late']);

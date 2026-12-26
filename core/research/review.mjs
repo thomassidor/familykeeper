@@ -670,7 +670,7 @@ const PLAN_TOOL = {
       lead: { type: 'string', description: 'The lead to drop.' }, into: { type: 'string', description: 'The lead that stays: the clearer one.' } }, required: ['lead', 'into'] } },
     priorities: { type: 'array', description: 'Leads whose priority should change.', items: { type: 'object', properties: {
       lead: { type: 'string' }, priority: { type: 'integer', enum: [1, 2, 3], description: '1 is taken first.' } }, required: ['lead', 'priority'] } },
-    archives: { type: 'array', description: 'For the leads listed as naming no archive: where the record is that answers them.', items: { type: 'object', properties: {
+    archives: { type: 'array', description: 'For the leads listed as naming no archive: where the record is that answers them. Also a second archive that has the same record as the one a lead names: the search then goes on while the first one cannot be used.', items: { type: 'object', properties: {
       lead: { type: 'string' }, where: { type: 'string', description: 'The archive or site by its name from the list of archives, or the address (example.org) of a site that is not on it, and the record series, parish or page when the lead gives them.' } }, required: ['lead', 'where'] } },
     leadPeople: { type: 'array', description: 'Leads linked to the wrong people of the tree, such as a namesake from another century: whom each is really about.', items: { type: 'object', properties: {
       lead: { type: 'string' }, people: { type: 'array', items: { type: 'string' }, description: 'The tree ids of everybody it is about (or a full name that only one person of the tree has): replaces the list. For somebody who is not in the tree yet, the closest relative who is.' } }, required: ['lead', 'people'] } },
@@ -1030,7 +1030,8 @@ export function applyPlan(db, round, input, { by = 'planner', model = null, usag
   const placed = [];
   for (const x of list(input.archives)) {
     const l = leads.get(x.lead), where = String(x.where || '').replace(/\s+/g, ' ').trim().slice(0, 500);
-    const why = !l ? 'no such lead' : !OPEN.has(l.state) || gone.has(l.id) ? 'it is not open' : S.leadNeeds(db, l.id).by === 'named' ? 'it names one already' : !S.sourcesNamed(db, where).length && !S.givesAddress(where) ? `"${where.slice(0, 60)}" is none of the archives listed (for another site, give its address, like example.org)` : null;
+    const state = l && S.getLead(db, l.id).state, named = l ? S.leadNeeds(db, l.id) : {};   // as this answer left it
+    const why = !l ? 'no such lead' : !(OPEN.has(state) || state === 'someday') || gone.has(l.id) ? 'it is not open' : named.by === 'named' && !S.sourcesNamed(db, where).some((s) => !named.ids.includes(s)) ? 'it names one already' : !S.sourcesNamed(db, where).length && !S.givesAddress(where) ? `"${where.slice(0, 60)}" is none of the archives listed (for another site, give its address, like example.org)` : null;
     if (why) { rejected.push(`archive of ${x.lead}: ${why}`); continue; }
     S.addLeadWhere(db, l.id, where);
     placed.push(l.id);

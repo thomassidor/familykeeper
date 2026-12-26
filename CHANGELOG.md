@@ -4,6 +4,8 @@
 
 - **Send a finished census to the site from the browser.** Admin → Research runs → Sources shows the records kept on the site, takes a set made on your own computer with `familykeeper records import`, and takes one away again. Nobody needs access to the server's files for it.
 - The check after a round no longer asks about a finding whose record is behind a sign-in only because the map it also cites does not show the record.
+- A trail in the direction you put first goes on, also with priority 2, when the planner said after the last task what to look for next.
+- The planner can name a second archive that has the same record, so a lead goes on while the first one cannot be used.
 
 ## 0.38.1 (2026-12-26)
 
