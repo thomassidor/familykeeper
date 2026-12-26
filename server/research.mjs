@@ -1,6 +1,7 @@
 // The research overview for #/admin/research: the research plan, sources, proposals and log (tables,
 // core/research/store.mjs), the orchestrator's state, and a summary of every research group file.
 
+import { gapContext, fillsOf } from '../core/research/gaps.mjs';
 import { planShape, logShape } from '../core/research/store.mjs';
 import { focusList } from '../core/research/focus.mjs';
 import { overview } from '../core/research/orchestrator.mjs';
@@ -51,7 +52,8 @@ export function researchOverview({ db, vfs, people = {}, families = {}, merged =
   }
   groups.sort((a, b) => String(a.researchedAt).localeCompare(String(b.researchedAt)) || a.group.localeCompare(b.group, undefined, { numeric: true }));
   const plan = { ...planShape(db), focus: focusList(db) };
-  const orchestrator = overview(db);
+  const orchestrator = overview(db), gapsAt = gapContext(db);
+  for (const a of plan.areas || []) for (const l of a.leads || []) if (l.fills) l.gap = fillsOf(gapsAt, l);
   // tree gaps for the people of each area
   const tree = { people };
   const gaps = {};

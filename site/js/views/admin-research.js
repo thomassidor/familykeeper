@@ -11,6 +11,7 @@ import { api, isAdmin } from '../api.js';
 import { tabBar, tabPanel, bindTabs } from '../tabs.js';
 import { researchTop } from './admin-research-overview.js';
 import { focusPanel, bindFocus, focusPlace } from './admin-research-focus.js';
+import { gapsPanel, bindGaps, gapLine } from './admin-research-gaps.js';
 import { picturesPanel, bindPictures } from './admin-research-pictures.js';
 import { queueParts, bindQueue, keepTyped, answering } from './admin-research-queue.js';
 
@@ -22,10 +23,10 @@ const STATE = {
 const PRIORITY = { 1: N_('First'), 2: N_('Next'), 3: N_('Later') };
 // research plan (research_areas / research_leads)
 const AREA = { done: [N_('Done'), 's-ok'], active: [N_('In progress'), 's-ok'], open: [N_('Not started'), 's-off'], stuck: [N_('Stuck'), 's-bad'], parked: [N_('Parked'), 's-wait'] };
-const LEAD = { ready: [N_('Ready'), 's-ok'], waiting: [N_('Waiting'), 's-wait'], blocked: [N_('Blocked'), 's-bad'], 'needs-human': [N_('Needs you'), 's-wait'], done: [N_('Done'), 's-done'], dropped: [N_('Dropped'), 's-off'] };
+const LEAD = { ready: [N_('Ready'), 's-ok'], waiting: [N_('Waiting'), 's-wait'], someday: [N_('Someday'), 's-off'], blocked: [N_('Blocked'), 's-bad'], 'needs-human': [N_('Needs you'), 's-wait'], done: [N_('Done'), 's-done'], dropped: [N_('Dropped'), 's-off'] };
 const KIND = { branch: N_('Family branch'), person: N_('Person'), event: N_('World event'), theme: N_('Theme') };
 const KIND_PLURAL = { branch: N_('Family branches'), person: N_('People'), event: N_('World events'), theme: N_('Themes') };
-const LEAD_ORDER = ['ready', 'waiting', 'needs-human', 'blocked', 'done', 'dropped'];
+const LEAD_ORDER = ['ready', 'waiting', 'needs-human', 'blocked', 'someday', 'done', 'dropped'];
 const AREA_ORDER = ['active', 'open', 'stuck', 'parked', 'done'];
 const LONG = { day: 'numeric', month: 'short', year: 'numeric' };
 const day = (iso) => { if (!iso) return ''; const d = new Date(`${iso}T12:00:00`); return Number.isNaN(+d) ? iso : d.toLocaleDateString(dateLocale(), LONG); };
@@ -92,13 +93,14 @@ export async function renderAdminResearch(app, tab) {
   const leadItem = (l, withArea = false) => html`<li><details class="rs-lead st-${l.state} p${l.priority || 3}">
     <summary>${badge(LEAD, l.state)}${l.state === 'waiting' && l.waitUntil ? html`<span class="muted small">${t('until {date}', { date: day(l.waitUntil) })}</span> ` : ''}<strong>${l.title}</strong>${['ready', 'waiting'].includes(l.state) ? html` <span class="rs-prio-tag">${t(PRIORITY[l.priority || 3])}</span>` : ''}${withArea ? html` <span class="rs-meta">· ${l.area.title}</span>` : ''}</summary>
     ${withArea ? html`<p class="rs-meta">${areaLink(l.area)}</p>` : ''}
-    ${l.why ? html`<p>${l.why}</p>` : ''}
+    ${gapLine(l.gap)}${l.why ? html`<p>${l.why}</p>` : ''}
     ${l.where ? html`<p><strong>${t('Where:')}</strong> ${l.where}</p>` : ''}${l.how ? html`<p>${l.how}</p>` : ''}
     ${l.stateNote ? html`<p class="rs-meta">${l.stateNote}</p>` : ''}
     ${l.plannerNote ? html`<p class="rs-meta">${l.plannerRound == null ? t('From comparing the findings: {note}', { note: l.plannerNote }) : t('The planner, after round {round}: {note}', { round: l.plannerRound, note: l.plannerNote })}</p>` : ''}
     ${l.comparedNote ? html`<p class="rs-meta">${t('From comparing the findings: {note}', { note: l.comparedNote })}</p>` : ''}
     ${l.people?.length ? html`<p class="rs-people">${l.people.map(person)}</p>` : ''}
     ${l.from ? html`<p class="rs-meta">${th('From {groups}', { groups: String(l.from).split(/[\s,;]+/).filter(Boolean).map((g, i) => html`${i ? ', ' : ''}${groupLink(g)}`) })}</p>` : ''}
+    ${l.state === 'someday' ? html`<p><button type="button" class="btn btn-quiet" data-lead-ready="${l.id}">${t('Take it up again')}</button></p>` : ''}
   </details></li>`;
   const focus = plan?.focus || [], placeOf = focusPlace(focus);
   const areaCard = (a) => {
@@ -182,6 +184,7 @@ export async function renderAdminResearch(app, tab) {
       ${plan.updated ? html`<div class="muted small">${t('Plan updated {date}', { date: day(plan.updated) })}</div>` : ''}
     </div>
     ${focusPanel({ focus, areas, lineName })}
+    ${gapsPanel({ blanks: o.blanks, leads: allLeads, share: o.storyShare })}
     <h2>${t('All areas')}</h2>
     <div class="rs-filters" role="group" aria-label="${t('Show areas')}">
       <button type="button" class="chip" data-kind="" aria-pressed="true">${t('All')}</button>
@@ -310,6 +313,7 @@ export async function renderAdminResearch(app, tab) {
   const act = answering(app, () => renderAdminResearch(app, currentTab));
   bindQueue(app.querySelector('.rs'), act);
   bindFocus(app, focus, act);
+  bindGaps(app, act);
   bindPictures(app.querySelector('.rs-pictures'), { round: Boolean(o.round), paused: o.paused });
   // the limits, the mode and the sources are the admins' to change
   if (!isAdmin()) {

@@ -4,6 +4,9 @@
 import { N_ } from './i18n.js';
 
 export const SITE_NEWS = [
+  { version: '0.36.0', date: '2026-12-26', items: [
+    { text: N_('The research plan shows which ancestors have no known parents, and what looks for them.'), can: 'research', href: '#/admin/research/plan' },
+  ] },
   { version: '0.35.0', date: '2026-12-26', items: [
     { text: N_('Whole lines of ancestors can be added at once under To review: say yes as far up as you believe it.'), can: 'review', href: '#/review' },
   ] },

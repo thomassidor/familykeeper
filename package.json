@@ -1,6 +1,6 @@
 {
   "name": "familykeeper",
-  "version": "0.35.0",
+  "version": "0.36.0",
   "description": "A private family history website and research workbench. Everything lives in one SQLite file.",
   "type": "module",
   "private": true,

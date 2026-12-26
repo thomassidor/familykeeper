@@ -39,6 +39,7 @@ const DEFAULTS = {
   'research.staleTaskMinutes': '90',
   'research.readingsPerRound': '24',
   'research.tidyEveryRounds': '5',
+  'research.storyShare': '20',
 };
 
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -65,6 +66,7 @@ export const POLICY_HELP = {
   'research.staleTaskMinutes': 'A running task with no tool call for this many minutes is taken to have lost its agent: it is stopped and ended with what it recorded, so the round can close.',
   'research.planLimitPercent': 'For Claude Code rounds: no new round once any of the plan\'s usage limits is at this percentage or more (the session that runs the rounds checks before each one). Empty: no such check.',
   'research.readingsPerRound': 'At most this many second readings of record images after a round. 0: none.',
+  'research.storyShare': 'About this percentage of the tasks goes to stories (what an ancestor lived through: a war, a journey, a trade), the rest to blanks in the family tree. 0: stories only when nothing else can be read.',
   'research.tidyEveryRounds': 'After this many Claude Code rounds the planner also goes through the whole plan: leads that ask the same become one, leads get a priority, and what is not research goes to the owner. 0: never by itself.',
 };
 
@@ -111,6 +113,7 @@ export function policy(db) {
     staleTaskMinutes: num('research.staleTaskMinutes'),
     readingsPerRound: count('research.readingsPerRound'),
     tidyEveryRounds: count('research.tidyEveryRounds'),
+    storyShare: Math.min(100, count('research.storyShare')),
   };
 }
 

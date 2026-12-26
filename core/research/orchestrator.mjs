@@ -34,6 +34,7 @@ import { focusRank } from './focus.mjs';
 import { daySpend } from './usage.mjs';
 import { isAgentActor } from './agents.mjs';
 import { afterRound, answerRepeats, crossChecked, cutLine } from './crosscheck.mjs';
+import { gapContext, leadKind, fillsOf, storyTurn, settleLeads, blanks } from './gaps.mjs';
 import { subjectOfFix, addsSomebody, anchorOf, newNames } from './lines.mjs';
 import { refreshOpinions } from './opinion.mjs';
 import { queueViews } from './queue.mjs';
@@ -159,6 +160,8 @@ const UNKNOWN = 0.5;     // a lead that names no archive may need one that is sh
  * - a lead gives way to leads of the next priority when some of its archives cannot be used now, when one that rests
  *   after a round is in this round already, or when all of them have half of their day used.
  * A lead of priority 1 never gives way.
+ * Stories (gaps.mjs) come first when they had less than their share of the last tasks (research.storyShare), and after
+ * everything else when they had it; one the owner set to priority 1 comes first all the same.
  * Whatever its priority, a lead that a task finished in the last day waits while one of its archives cannot be used
  * for now: what could be done without that archive was done.
  * Returns { take: [{lead, sources}], skipped: [{lead, reason, until}], moreAt }: until, when the reason ends (if known);
@@ -180,11 +183,12 @@ export function selectLeads(db, { max = null, runner = 'claude-code', browser: w
   const busy = new Map();   // source -> tasks taken in this selection
   const tasksOn = (s) => busy.get(s.id) || 0;
 
-  const place = focusRank(db);
+  const place = focusRank(db), ctx = gapContext(db, { tree }), kind = new Map(ctx.leads.map((l) => [l.id, leadKind(ctx, l)]));
   const candidates = S.listLeads(db).filter((l) => l.state === 'ready' || (l.state === 'waiting' && l.waitUntil && l.waitUntil <= t)).map((lead, pos) => ({
     lead, pos, place: place(lead), side: (lead.people || []).some((id) => line.has(id)) ? 0 : 1,
     sources: S.leadSources(db, lead.id).map((id) => registry.get(id)).filter(Boolean), about: S.leadAbout(db, lead),
     never: (inRound.has(lead.id) ? 'a task is working on it' : null)
+      || (kind.get(lead.id) === 'filled' ? 'the tree has this now' : null)
       || (pending.has(lead.id) ? 'its last task waits for your decision (Needs you)' : null)
       || ((lead.people || []).length && lead.people.every((id) => personBlocked(pol, tree.people[id], tree)) ? 'every person in it may be living' : null) }));
 
@@ -219,11 +223,13 @@ export function selectLeads(db, { max = null, runner = 'claude-code', browser: w
   const take = [];
   let left = candidates;
   while (take.length < limit) {
+    const turn = storyTurn(ctx, { more: take.map((x) => x.lead).filter((l) => l.fills) }) ? -1 : 1;
+    const story = (c) => (c.place < 0 ? -2 : kind.get(c.lead.id) === 'story' ? turn : 0);
     let best = null;
     for (const c of left) {
       const x = standing(c);
       if (x.why) continue;
-      if (!best || (c.place - best.c.place || x.rank - best.rank || c.side - best.c.side || c.pos - best.c.pos) < 0) best = { c, ...x };
+      if (!best || (story(c) - story(best.c) || c.place - best.c.place || x.rank - best.rank || c.side - best.c.side || c.pos - best.c.pos) < 0) best = { c, ...x };
     }
     if (!best) break;
     take.push({ lead: best.c.lead, sources: best.usable });
@@ -337,7 +343,7 @@ Task id: **${x.task}** (give it to every tool). Research group: \`${x.group}\`.
 
 ${x.area ? `Area: **${x.area.title}**${x.area.question ? ` — ${x.area.question}` : ''}\n${x.area.summary ? `\nWhere it stands: ${x.area.summary}\n` : ''}` : ''}
 Lead: **${x.lead.title}**
-${x.lead.why ? `- Why: ${x.lead.why}\n` : ''}${x.lead.where ? `- Where: ${x.lead.where}\n` : ''}${x.lead.how ? `- How: ${x.lead.how}\n` : ''}${S.leadNotes(x.lead).map((n) => `- Learnt so far (${S.notedBy(n)}): ${n.note}\n`).join('')}
+${x.fills ? `- It would fill: ${x.fills}. That comes first; what else the records show is welcome when it costs no extra search.\n` : ''}${x.lead.why ? `- Why: ${x.lead.why}\n` : ''}${x.lead.where ? `- Where: ${x.lead.where}\n` : ''}${x.lead.how ? `- How: ${x.lead.how}\n` : ''}${S.leadNotes(x.lead).map((n) => `- Learnt so far (${S.notedBy(n)}): ${n.note}\n`).join('')}
 A date or a pause to wait for, written in the lead, is over: a round takes a lead only when its time has come. Do not
 put the search off because of it; the tools stop you where an archive still rests.
 
@@ -511,7 +517,8 @@ export function writeBrief(db, { taskId, lead, group, runner = 'claude-code', br
   const exceptions = pol.exceptions.length ? `\n   Exceptions, from historical records only (never present-day details): ${pol.exceptions.map((e) => `\`${e.person}\`${e.note ? ` (${e.note})` : ''}`).join(', ')}.` : '';
   const dropped = pol.droppedTopics.length ? `10. The owner asked not to pursue: ${pol.droppedTopics.join('; ')}.\n` : '';
   const usable = S.leadSources(db, lead.id).map((id) => S.getSource(db, id)).filter(Boolean);
-  return TEMPLATE({ render: canRender(db), task: taskId, lead, group, area, people, pages: pagesFor(db, lead, usable, { skip: lead.from || null }).map(pageLine), surnames: surnamesFor(db, lead, tree), waits: newNames(db, lead.people || []).map((w) => `- \`#${w.id}\` ${w.name}${w.born ? `, born ${w.born}` : ''}${w.died ? `, died ${w.died}` : ''}: ${w.as} of ${w.onFinding ? w.of : tree.people[w.of]?.name?.full || w.of} (${w.confidence || 'not rated'})`), read: alreadyRead(tree, lead.people || [], vfs, lead.from), sources, pol, browser, exceptions, dropped, familyNotes, told: ownerWords(db, lead) });
+  const blank = fillsOf({ db, tree }, lead);
+  return TEMPLATE({ render: canRender(db), fills: !blank || blank.what === 'story' ? null : blank.what === 'doubt' ? `a doubt about what the tree says of ${blank.name}` : `the ${blank.what} of ${blank.name}, which the tree lacks`, task: taskId, lead, group, area, people, pages: pagesFor(db, lead, usable, { skip: lead.from || null }).map(pageLine), surnames: surnamesFor(db, lead, tree), waits: newNames(db, lead.people || []).map((w) => `- \`#${w.id}\` ${w.name}${w.born ? `, born ${w.born}` : ''}${w.died ? `, died ${w.died}` : ''}: ${w.as} of ${w.onFinding ? w.of : tree.people[w.of]?.name?.full || w.of} (${w.confidence || 'not rated'})`), read: alreadyRead(tree, lead.people || [], vfs, lead.from), sources, pol, browser, exceptions, dropped, familyNotes, told: ownerWords(db, lead) });
 }
 
 // ---------- rounds ----------
@@ -555,6 +562,7 @@ export async function startRound(db, { runner = 'claude-code', trigger = 'manual
   }
 
   S.linkLeads(db);
+  settleLeads(db, { by: actor });
   const { take, skipped, budget } = selectLeads(db, { max, runner, browser });
   if (!take.length) return { round: null, tasks: [], skipped, checks, budget,
     message: budget.left < budget.need ? `No round now: ${budgetReason(budget)}.` : 'Nothing is ready: every ready lead waits for a source, or the plan has no ready leads.' };
@@ -794,7 +802,7 @@ export function applyProposal(db, p, by) {
   else if (p.kind === 'lead-order') { for (const o of x.order || []) if (S.getLead(db, o.lead)) S.setLeadPriority(db, o.lead, o.to); }
   else if (p.kind === 'lead-state' && x.lead && S.getLead(db, x.lead)) S.setLeadState(db, x.lead, x.state, { waitUntil: x.waitUntil || null, note: `approved by ${by}` });
   if (p.kind === 'new-lead' && x.area && S.getArea(db, x.area)) {
-    S.upsertLead(db, x.area, { id: leadIdOf(p), title: x.title, state: 'ready', priority: [1, 2, 3].includes(x.priority) ? x.priority : 3, why: x.why, from: x.from, people: x.people || [], ...(x.where ? { where: x.where } : {}) }, 999);
+    S.upsertLead(db, x.area, { id: leadIdOf(p), title: x.title, state: 'ready', priority: [1, 2, 3].includes(x.priority) ? x.priority : 3, why: x.why, from: x.from, people: x.people || [], ...(x.fills ? { fills: x.fills } : {}), ...(x.where ? { where: x.where } : {}) }, 999);
   }
   // tree-fix: decide() makes its change in the tree (applyTreeFix)
 }
@@ -1189,7 +1197,7 @@ export function overview(db) {
     unconfirmed: unconfirmed(db).map((p) => ({ id: p.id, kind: p.kind, title: p.title, state: p.state, decided_by: p.decided_by, decided_at: p.decided_at, payload: p.payload })),
     crosschecked: crossChecked(db),
     drift: S.packDrift(db),
-    leads: counts,
+    leads: counts, blanks: blanks(gapContext(db, { tree: (tree ||= JSON.parse(treeJson(db).json)) })), storyShare: pol.storyShare,
     moreAt,
     next: take.map(({ lead, sources }) => ({ id: lead.id, title: lead.title, priority: lead.priority, sources: sources.map((s) => s.id) })),
     waiting: skipped.filter((x) => x.reason !== 'round is full').slice(0, 30).map(({ lead, reason }) => ({ id: lead.id, title: lead.title, reason })),

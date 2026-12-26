@@ -65,16 +65,16 @@ const EVENT_ASK = {
 };
 const LEAD_ASK = {
   done: N_('Finished with “{lead}”?'), dropped: N_('Give up “{lead}”?'), waiting: N_('Let “{lead}” wait?'), ready: N_('Keep looking into “{lead}”?'),
-  'needs-human': N_('Take over “{lead}” yourself?'), blocked: N_('Put “{lead}” on hold?'),
+  'needs-human': N_('Take over “{lead}” yourself?'), blocked: N_('Put “{lead}” on hold?'), someday: N_('Leave “{lead}” for someday?'),
 };
 const LEAD_YES = {
   done: [N_('Yes, it is finished'), N_('No later round looks into it.')], dropped: [N_('Yes, give it up'), N_('No later round looks into it.')],
   waiting: [N_('Yes, wait'), N_('No round looks into it until then.')], ready: [N_('Yes, keep looking'), N_('A later round looks into it again.')],
-  'needs-human': [N_('Yes, I will'), N_('It moves to “Can you help?”.')], blocked: [N_('Yes, put it on hold'), N_('No round looks into it.')],
+  'needs-human': [N_('Yes, I will'), N_('It moves to “Can you help?”.')], blocked: [N_('Yes, put it on hold'), N_('No round looks into it.')], someday: [N_('Yes, someday'), N_('It stays in the plan, and no round looks into it until somebody takes it up again.')],
 };
 const LEAD_NO = {
   ready: N_('It stays ready: a later round looks into it.'), waiting: N_('It keeps waiting, as now.'), 'needs-human': N_('It stays with you, under “Can you help?”.'),
-  blocked: N_('It stays on hold.'), done: N_('It stays finished.'), dropped: N_('It stays given up.'),
+  blocked: N_('It stays on hold.'), someday: N_('It stays there, for someday.'), done: N_('It stays finished.'), dropped: N_('It stays given up.'),
 };
 const OUTCOME = {
   answered: N_('The research says its question is answered.'), partial: N_('The research answered part of it, and there is more to read.'),

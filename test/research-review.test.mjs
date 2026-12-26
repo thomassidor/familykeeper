@@ -423,8 +423,8 @@ test('the planner proposes lead states, new leads and questions; what does not f
     seen.push(p);
     return { usage: { input_tokens: 900, output_tokens: 120 }, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({
       leadStates: [{ lead: 'carl-baptism', state: 'done', why: 'The baptism is found.' }, { lead: 'nope', state: 'done', why: 'x' }, { lead: 'anna-death', state: 'waiting', waitUntil: '2027-01-01', why: 'The archive opens new scans in January.' }],
-      newLeads: [{ area: 'example-branch', title: "Carl Example's confirmation about 1889", why: 'He was baptised here, so likely confirmed here.', where: 'Demo parish archive' },
-        { area: 'example-branch', title: "Anna Example's death", why: 'duplicate' }, { area: 'example-branch', title: 'Order DNA tests for the family', why: 'x' }, { area: 'nowhere', title: 'X', why: 'x' }],
+      newLeads: [{ area: 'example-branch', title: "Carl Example's confirmation about 1889", why: 'He was baptised here, so likely confirmed here.', fills: 'story', where: 'Demo parish archive' },
+        { area: 'example-branch', title: "Anna Example's death", why: 'duplicate', fills: 'story' }, { area: 'example-branch', title: 'Order DNA tests for the family', why: 'x', fills: 'story' }, { area: 'nowhere', title: 'X', why: 'x', fills: 'story' }],
       questions: [{ question: 'Does the family have Carl\'s confirmation certificate?', only: 'has', steps: ['Look among the family papers.'], why: 'Records may not survive.' }],
     }) }] };
   });

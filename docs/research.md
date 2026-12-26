@@ -200,6 +200,14 @@ applies at once and is in the change log. What researchers and the planner come 
 - **What goes first** is on the Plan tab of **Research runs**: put areas, or whole family lines, on top in the order you want. Rounds take what is ready
   in number 1, then number 2, then the rest. Only a lead you gave priority 1 yourself goes before them, and an archive that rests is
   still left alone. The planner knows the list, and does not change it.
+- **What the tree lacks** is on the same tab: the direct ancestors whose parents are not known, and what looks for them. The plan is
+  there to fill such gaps, so each lead says which one it would fill: somebody's parents, birth, marriage or death, or a doubt about
+  what the tree says of them. A lead that fills none is a story, and stories get a share of the tasks (`research.storyShare`, 20%).
+  When a direct ancestor has no lead, the planner writes one if it can name a record. Once the tree has what a lead looked for, it is
+  done by itself.
+- **Someday** is for what no round takes: a lead whose last two follow-ups brought nothing new about its person (nothing confirmed, and
+  no correction), and an open question that fills no gap. *Take it up again* on the lead makes it ready, and its follow-ups are then
+  counted from there. A lead you gave priority 1 yourself never goes there.
 - Leads have a priority: 1 is taken first. Of two alike, the one about the root person's direct ancestors goes first.
 - When a round finds something interesting or surprising, good or bad, the planner may write a sentence for it on the start page, under *Did you know?*. Most rounds have none. For the older
   ones, ask Claude to *go through the findings for what is worth telling*: it starts the planner with `plan_round`, `facts: true`.

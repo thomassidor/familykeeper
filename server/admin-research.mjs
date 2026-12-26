@@ -17,6 +17,7 @@
 //   PUT    focus           {focus: ['area:<id>' | 'line:<id>']}  the directions of the plan that go first, in this order
 //   POST   pictures | pictures/stop       fetch the pictures of sources that older findings lack, in the background
 //   PUT    sources/:id     {state, access, policy, canary, notes}
+//   PUT    stories         {share}  the percentage of the tasks that goes to stories (core/research/gaps.mjs)
 //   PUT    leads/:id       {state, note?, answer? (what the owner tells the research about it)}
 
 import * as O from '../core/research/orchestrator.mjs';
@@ -32,7 +33,7 @@ import { policy, MODES } from '../core/research/policy.mjs';
 const BUDGET_KEYS = ['tasksPerRound', 'requestsPerRound', 'requestsPerDay', 'usdPerTask', 'usdPerRound', 'usdPerDay'];
 /** A budget value that can be saved: whole numbers for tasks and requests, any amount above 0 for dollars. */
 const okBudget = (k, v) => { const n = Number(v); return n > 0 && n <= 100000 && (k.startsWith('usd') || Number.isInteger(n)); };
-const LEAD_STATES = ['ready', 'waiting', 'blocked', 'needs-human', 'done', 'dropped'];
+const LEAD_STATES = ['ready', 'waiting', 'someday', 'blocked', 'needs-human', 'done', 'dropped'];
 const ACCESS = ['open', 'owner', 'login', 'forbidden'];
 const POLICY_KEYS = { minIntervalSec: [1, 3600], maxPerTask: [1, 2000], maxParallelTasks: [1, 10], cooldownSec: [0, 86400 * 7], dailyCap: [1, 100000] };
 
@@ -110,6 +111,12 @@ export function createResearchApi({ svc, json, readJson }) {
       O.stopTask(db, Number(b), 'stopped on the admin page');
       db.audit(actor, 'research.task.stop', 'research_task', b);
       return json(res, 200, { ok: true });
+    }
+    if (a === 'stories' && m === 'PUT') {
+      if (!Number.isInteger(body.share) || body.share < 0 || body.share > 100) return json(res, 400, { error: 'The share is a whole number from 0 to 100.' });
+      db.audit(actor, 'settings.set', 'setting', 'research.storyShare', { from: db.setting('research.storyShare'), to: String(body.share) });
+      db.setSetting('research.storyShare', String(body.share));
+      return json(res, 200, { share: body.share });
     }
     if (a === 'focus' && m === 'PUT') {
       try { return json(res, 200, { focus: setFocus(db, body.focus, { by: actor }) }); }

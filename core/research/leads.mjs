@@ -6,11 +6,12 @@
 import { treeJson } from '../materialize.mjs';
 import { fold, similarText } from '../text.mjs';
 import { policy, personBlocked } from './policy.mjs';
+import { gapContext, checkFills, fillsOf, GapError } from './gaps.mjs';
 import * as O from './orchestrator.mjs';
 import * as S from './store.mjs';
 
 /** The states a lead can be given (blocked, from older plans, can only be read). */
-export const SET_STATES = ['ready', 'waiting', 'needs-human', 'done', 'dropped'];
+export const SET_STATES = ['ready', 'waiting', 'someday', 'needs-human', 'done', 'dropped'];
 const OPEN = new Set(['ready', 'waiting', 'blocked', 'needs-human']);
 const TITLE_MAX = 140, TEXT_MAX = 3000, LIST_MAX = 30000;
 const TEXTS = ['title', 'why', 'where', 'how', 'from'];
@@ -52,6 +53,7 @@ export function leadText(db, id) {
   return [`# ${l.title}`, `lead: ${l.id}`, `area: ${l.area} (${S.getArea(db, l.area)?.title || '?'})`,
     `state: ${l.state}${l.waitUntil ? ` until ${l.waitUntil}` : ''}${l.stateNote ? ` (${l.stateNote})` : ''}`, `priority: ${l.priority} (1 is first${l.prioritySet ? '; set by the owner, so the planner leaves it' : ''})`,
     ...['why', 'where', 'how', 'from'].filter((k) => l[k]).map((k) => `${k}: ${l[k]}`),
+    `fills: ${l.fills || 'not said'}${(({ what, name }) => (what && name ? ` (${what === 'doubt' ? 'a doubt about' : `the ${what} of`} ${name})` : ''))(fillsOf({ db, tree: JSON.parse(treeJson(db).json) }, l) || {})}`,
     `people: ${(l.people || []).join(', ') || 'none'}`,
     ...S.leadNotes(l).map((n) => `learnt so far (${S.notedBy(n)}): ${n.note}`),
     `${needs.by === 'earlier' ? 'sources its earlier research used (it names none itself)' : 'sources it names'}: ${sources.map((s) => `${s.name}${s.access === 'open' ? '' : ` (${s.access})`}`).join(', ') || 'none registered'}`,
@@ -113,11 +115,16 @@ export function saveLead(db, x, { by = 'owner' } = {}) {
   const state = x.state ?? (x.waitUntil ? 'waiting' : next.state);
   if (x.waitUntil && state !== 'waiting') fail('waitUntil goes only with state "waiting".');
   if (x.waitUntil && !realDay(x.waitUntil)) fail('waitUntil is a date, YYYY-MM-DD.');
+  if (old?.state === 'someday' && state === 'ready') next.revived = S.lastTask(db);   // its follow-ups are counted from here
   if (state !== next.state) delete next.stateNote;   // it was about the state before
   next.state = state;
   if (state !== 'waiting') delete next.waitUntil; else if (x.waitUntil !== undefined) next.waitUntil = x.waitUntil || undefined;
   if (x.note !== undefined) { const v = clean(x.note, 'note'); if (v) next.stateNote = v; else delete next.stateNote; }
 
+  if (x.fills !== undefined) {
+    if (!String(x.fills || '').trim()) delete next.fills;
+    else try { next.fills = checkFills(gapContext(db), x.fills); } catch (e) { if (!(e instanceof GapError)) throw e; fail(`${e.message}.`); }
+  }
   const pol = policy(db);
   if (x.people !== undefined) {
     const tree = JSON.parse(treeJson(db).json);
@@ -139,7 +146,7 @@ export function saveLead(db, x, { by = 'owner' } = {}) {
     }
   }
 
-  const changed = ['area', ...TEXTS, 'people', 'priority', 'state', 'waitUntil', 'stateNote'].filter((k) => JSON.stringify(next[k] ?? null) !== JSON.stringify(old?.[k] ?? null)
+  const changed = ['area', ...TEXTS, 'people', 'fills', 'priority', 'state', 'waitUntil', 'stateNote'].filter((k) => JSON.stringify(next[k] ?? null) !== JSON.stringify(old?.[k] ?? null)
     || (k === 'priority' && next.prioritySet && !old?.prioritySet));
   if (!changed.length) return { id: old.id, created: false, changed };
   const id = old?.id || newId(next.title, 'lead', (x) => S.getLead(db, x));
