@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.38.1 (2026-12-26)
+
+- A trail that the planner puts first no longer stops because its follow-ups brought nothing new, when the planner said why after the last of them. Leads that stopped that way come back by themselves.
+
 ## 0.38.0 (2026-12-26)
 
 - **Whole pages of church books can be read once, and searched ever after.** Ask Claude to *read the books we have scans of*: sub-agents write down every entry on the scans that are kept, with everybody named in it. Researchers then find anybody in them by name, and open the kept scan to read the entry themselves. No archive is asked. How: *Books read whole* in [docs/research.md](docs/research.md).
