@@ -255,6 +255,14 @@ Research results go in the database. These files are how they are written and re
   page that fits `link` is the scan), `secondary` (other people's trees) and `transcription` (typed copies and indexes of
   records): `true` for the whole site, or a list of patterns for the addresses that are. All are read from the pack each time, so a newer pack takes effect without
   turning it on again.
+- `packs/records/<name>.json`: how files of transcribed records are read by [`familykeeper records import`](research.md#records-kept-on-the-site).
+  `layouts` is a list of `{ "name", "header": [columns that such a file always has], "columns": { field: column } }`; the first whose `header` fits is used. A
+  column can be a list (the first that has something), `"a + b"` (both), or `"=1880"` (the same in every row). With `"households": "runs"`, a new household starts
+  where the number in `household` changes, for files that write it only on the first line. The fields: `name` (or `given` and `surname`), `alt` (other forms of the name, only
+  searched), `id`, `source` (put before an id that is only unique within it), `household`, `year`, `event`, `sex`, `age`, `birth`, `born`, `marital`, `position`,
+  `occupation`, `birthplace`, `address`, `parish`, `district`, `county`, `page`, `link` and `note`. The pack also has `title`, `repository`, `credit`, `terms`, `address`, `link` (the page of
+  a record, with `{source}` and `{id}`), `insteadOf` (what a researcher then need not ask), `sourceByYear`, and `yearFromFileName` for rows that do not say the year.
+  Instead of layouts, a pack can have `names`: lists of first names that stand for each other in old records.
 
 ## Adapters
 

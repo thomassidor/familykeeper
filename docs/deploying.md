@@ -218,6 +218,20 @@ Then get copies off the machine, at least weekly. Any of these will do:
 Backups made with `familykeeper backup --no-secrets` leave out sign-in codes, mail passwords and
 calendar keys; use those for copies you hand to someone.
 
+## Records for research
+
+Transcribed records that research searches on the site ([what they are](research.md#records-kept-on-the-site)) are files in `family.records` beside the database: with Docker in the
+`/data` volume, on a machine with Node in the database's folder. They stay there through updates. The site runs the same without them.
+
+```sh
+# with Docker: put the file in ./import first
+docker compose exec familykeeper familykeeper records import /import/census-1880.fkdb
+# on a machine with Node, as the user the site runs as
+npx familykeeper records import /tmp/census-1880.fkdb
+```
+
+This takes a set that you made on your own computer, or a CSV with `--set <name>`. The volume needs room for them: about 170 MB for a million people.
+
 ## Updating
 
 With Docker: [setup.md](setup.md#update). With Node:

@@ -39,7 +39,7 @@ function copyHtml(c) {
     <div class="fi-lines" tabindex="0" role="group" aria-label="${t('What the page showed')}">${table
     ? html`<table>${cells.map((r, i) => html`<tr class="${hit.has(i) ? 'is-hit' : ''}">${r.length > 1 ? r.map((x) => html`<td>${x}</td>`) : html`<td colspan="20">${r[0]}</td>`}</tr>`)}</table>`
     : rows.map((l, i) => html`<p class="${hit.has(i) ? 'is-hit' : ''}">${l}</p>`)}</div></div>
-    <p class="muted small">${t('The source is only text, so there is no scan of it. The lines that match are marked.')}</p>`;
+    <p class="muted small">${c.record ? t('This is a typed copy of the record, kept on this site. The original can say something else. The line about the person is marked.') : t('The source is only text, so there is no scan of it. The lines that match are marked.')}</p>`;
 }
 
 function sourceHtml(f, more) {

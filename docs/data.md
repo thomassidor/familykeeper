@@ -175,6 +175,7 @@ familykeeper restore family-copy.fkdb         # put it in place (stop the site f
 - **Media next to the database:** a sidecar is copied along with the backup. A folder is copied, new files only, by scheduled
   backups (to `<backup.dir>/media`) and with `--with-media <dir>`. The backup you download on Admin → Data holds only the database,
   without passwords and other sign-in secrets: after restoring it, everyone needs a new invitation. The owner can also download one with them.
+- **Records kept for research** (the folder `family.records` beside the database) are not in any backup. Import them from their CSV again: [research](research.md#records-kept-on-the-site).
 - `familykeeper status`, **Admin → Data** and the Admin overview show the last backup, and warn when there is none, when it is older than twice
   the schedule, or when the last try failed.
 

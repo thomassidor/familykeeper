@@ -17,6 +17,7 @@ import { PLAN_INPUT, PLAN_FIELDS, relativeName, missingIn, subjectOf } from './r
 import { excerptOf } from './source-images.mjs';
 import { agentProblems } from './agents.mjs';
 import { findPages, pageLine } from './pages.mjs';
+import { findRecords, citedRecord, recordSets, setLine } from './records.mjs';
 import { ONLY_SCHEMA, STEPS_SCHEMA, SHOWS_SCHEMA, CHANGE_FORMS, checkQuestion, checkShows, answerFor } from './questions.mjs';
 import { recordReportedUsage } from './usage.mjs';
 import { KINDS, untranslated, saveTranslations } from './translate.mjs';
@@ -381,7 +382,7 @@ export const researcherTools = [
       change: { type: 'object', description: 'The change to the tree this record supports, for the owner to approve in one step. With conflictsWith: { fields: { birthDate, birthPlace, deathDate, deathPlace, given, surname, marriedSurname, sex, occupation, … }, spouse: "<id in the tree>" or { given, surname, sex, birthDate, birthPlace, deathDate, deathPlace }, marriage: { date, place }, family: "new" when the spouse is not the parent of the person\'s children already in the tree (a later marriage) }. Without conflictsWith: a parent or child the tree does not have, { relative: { as: "parent" or "child", person: { given, surname, sex, birthDate, birthPlace, deathDate, deathPlace } or "<id in the tree>" }, family: "new" for a child whose other parent is not in the tree }, one in each finding, never with spouse or marriage. With conflictsWith, somebody the tree has as a parent who is not: { notParents: ["<id>", …] }, alone in its change; it takes only the link away, and a right parent who is missing is a finding of their own. Dates as 1871-03-02, 1871, "about 1870", "before 1871" or "after 1869". Only what the record shows.' },
       privateDetails: { type: 'boolean' },
       facts: { type: 'array', items: { type: 'object' } }, images: { type: 'array', items: { type: 'string' } },
-      sources: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, url: { type: 'string' }, repository: { type: 'string' }, citation: { type: 'string' }, accessed: { type: 'string' }, text: { type: 'string', description: 'For a page with only text that you opened in the browser: the entry, word for word as the page shows it, with its heading (year, place). The check after the round cannot open such a page again.' } } }, minItems: 1 },
+      sources: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, url: { type: 'string' }, repository: { type: 'string' }, citation: { type: 'string' }, accessed: { type: 'string' }, record: { type: 'string', description: 'For a record from find_records: its id as shown there ("<set>/<id>"), and nothing else. The rest is filled in.' }, text: { type: 'string', description: 'For a page with only text that you opened in the browser: the entry, word for word as the page shows it, with its heading (year, place). The check after the round cannot open such a page again.' } } }, minItems: 1 },
       replaces: { type: 'string', description: REPLACES('a finding') },
     }, required: ['task_id', 'person_id', 'title', 'kind', 'confidence', 'sources'] },
     run(db, a) {
@@ -395,6 +396,8 @@ export const researcherTools = [
       if (!a.title?.trim()) throw new ToolError('A finding needs a title.');
       if (!CONF.includes(a.confidence)) throw new ToolError(`confidence must be one of ${CONF.join(', ')}.`);
       if (!Array.isArray(a.sources) || !a.sources.length) throw new ToolError('Every finding needs at least one source.');
+      // a record of the copy kept here (records.mjs): what it says is at hand, so it is filled in, and nobody has to have fetched it
+      try { a = { ...a, sources: a.sources.map((s) => (s?.record ? citedRecord(db, s.record) : s)) }; } catch (e) { throw new ToolError(`${e.message} Nothing is recorded.`); }
       if (a.sources.some((s) => !s?.url && !s?.citation)) throw new ToolError('Each source needs a url (of a page you fetched) or a citation (archive, volume, page).');
       if (a.change != null) { try { checkChange(a.change); } catch (e) { throw new ToolError(`change: ${e.message} Nothing is recorded.`); } }
       if (typeof a.change?.spouse === 'string' && !tr.people[a.change.spouse]) throw new ToolError(`change.spouse: there is no person ${a.change.spouse} in the tree. Give a new spouse as { given, surname, … }. Nothing is recorded.`);
@@ -417,12 +420,12 @@ export const researcherTools = [
       const fetched = fetchedUrls(db, t.id);
       // a viewer address counts when its image was fetched (the brief may ask to cite the viewer, not the image)
       const wasFetched = (u) => fetched.has(normUrl(u)) || fetched.has(normUrl(imageAddress(u)));
-      const unfetched = a.sources.filter((s) => s.url && !wasFetched(s.url)).map((s) => s.url);
+      const unfetched = a.sources.filter((s) => s.url && !s.record && !wasFetched(s.url)).map((s) => s.url);
       // withdrawn findings count too, so an id is never given twice
       const n = db.raw.prepare("SELECT COUNT(*) n FROM research_staging WHERE task_id = ? AND (kind = 'finding' OR (kind = 'withdrawn' AND json_extract(payload, '$.was') = 'finding'))").get(t.id).n + 1;
       const id = old ? old.payload.finding.id : `${t.group_id}-f${n}`;
       const { task_id, person_id, replaces, ...rest } = a;
-      const finding = { id, ...rest, images, sources: a.sources.map(({ shown: _, excerpt: __, ...s }) => ({ accessed: now().slice(0, 10), ...s, ...(s.text ? { text: String(s.text).slice(0, 4000) } : {}) })) };
+      const finding = { id, ...rest, images, sources: a.sources.map(({ shown: _, excerpt, ...s }) => ({ accessed: now().slice(0, 10), ...s, ...(s.record ? { excerpt } : {}), ...(s.text ? { text: String(s.text).slice(0, 4000) } : {}) })) };
       // who the change adds is who the finding is about, so they are on the list of new people until then
       const adds = a.change?.relative;
       if (adds && !a.relative && typeof adds.person === 'object') {
@@ -432,12 +435,12 @@ export const researcherTools = [
       // compared now, while the text that was read is at hand: later the page may be gone, or show something else
       const lacks = [];
       for (const s of finding.sources) {
-        const read = s.url && [normUrl(s.url), `render ${normUrl(s.url)}`].map((k) => pageCache.get(`${t.id} ${k}`)).find((x) => x?.raw != null && x.status < 400);
+        const read = s.record ? { text: s.excerpt.lines.join('\n') } : s.url && [normUrl(s.url), `render ${normUrl(s.url)}`].map((k) => pageCache.get(`${t.id} ${k}`)).find((x) => x?.raw != null && x.status < 400);
         if (!read) continue;
-        const m = missingIn(read.text, finding, person, tr);
+        const m = missingIn(read.text, finding, person, tr, { spelling: Boolean(s.record) });
         if (!m.length) s.shown = now().slice(0, 10); else lacks.push(m.join());
         // without an image, the lines it was read from are kept, for whoever looks at the finding
-        const excerpt = !images.length && !s.text && !m.includes('quote') && (!m.length || finding.quote) && excerptOf(read.text, finding, person, tr);
+        const excerpt = !s.record && !images.length && !s.text && !m.includes('quote') && (!m.length || finding.quote) && excerptOf(read.text, finding, person, tr);
         if (excerpt) s.excerpt = excerpt;
       }
       if (unfetched.length) finding.unverifiedSources = unfetched;
@@ -550,6 +553,28 @@ export const researcherTools = [
     },
   },
   {
+    name: 'find_records',
+    description: 'Search the transcribed records kept on this site (a census typed by volunteers, say), when there are any: your brief says which. Asks no archive, so it costs no request: use it before an archive\'s own search pages. Names match by sound and old spelling (Kristoffer = Christoffer, Peder = Peter, Iversdatter = Iversdtr. = Iversen), and when nobody fits, more loosely, which the answer says. Gives whole households, best first, with an id for each person to cite in record_finding.',
+    annotations: { readOnlyHint: true },
+    input: { type: 'object', properties: {
+      task_id: { type: 'integer', description: T },
+      name: { type: 'string', description: 'The name as you know it, first names first.' },
+      born: { type: 'integer', description: 'Year of birth, as far as known.' }, margin: { type: 'integer', description: 'How many years it may be off: 3 if left out. Ages in old censuses often are.' },
+      place: { type: 'string', description: 'Where they lived then: parish, town, district or county, one or more.' }, birthplace: { type: 'string', description: 'Where they were born.' },
+      year: { type: 'integer', description: 'Only records of this year, such as one census.' },
+      household: { type: 'array', items: { type: 'string' }, description: 'Names of others in the same household, such as a husband or a child: finds a family with common names.' },
+      sex: { type: 'string', enum: ['m', 'f'] }, set: { type: 'string', description: 'Only this set.' }, max: { type: 'integer', description: 'At most this many households (6 if left out, 20 at most).' },
+    }, required: ['task_id', 'name'] },
+    run(db, { task_id, ...q }) {
+      const t = activeTask(db, task_id);
+      let r;
+      try { r = findRecords(db, q); } catch (e) { throw new ToolError(e.message); }
+      // it makes no request, so this is what shows that the task looked at something (finishTask): once is enough
+      if (recordSets(db).length && !db.raw.prepare("SELECT 1 FROM research_events WHERE task_id = ? AND kind = 'records' LIMIT 1").get(t.id)) S.logEvent(db, 'records', `Task ${t.id} searched the records kept here.`, { taskId: t.id, roundId: t.round_id });
+      return { text: r.text };
+    },
+  },
+  {
     name: 'withdraw_record',
     description: 'Take back something you recorded in this task that turned out to be wrong: a finding, a note, a search or a note on pages, by the id you got when you recorded it, or an image you kept and no finding uses, by its file name (its copy is deleted for good). It is not stored as a result and proposes nothing; that it was withdrawn, and why, stays in the report. If it only needs correcting, record it again with replaces instead.',
     input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, id: { type: 'string', description: 'The id: a finding\'s, or note-…, search-… or pages-…; or the file name of an image' }, reason: { type: 'string', description: 'What was wrong, in a plain sentence, so nobody makes the same mistake again.' } }, required: ['task_id', 'id', 'reason'] },
@@ -651,6 +676,8 @@ const driverTools = [
       }
       const b = o.requests;
       lines.push(`Requests in the last 24 hours: ${b.used} of the daily budget of ${b.limit} (${b.left} left; a round needs ${b.need}).${b.enoughAt ? ` Enough are free for a round at ${utc(b.enoughAt)}.` : ''}`);
+      const kept = recordSets(db);
+      if (kept.length) lines.push(`Records kept here, which researchers search without asking an archive (find_records): ${kept.map(setLine).join('; ')}.`);
       const sp = o.spend;
       const api = Boolean(db.raw.prepare("SELECT 1 FROM research_tasks WHERE runner = 'api' LIMIT 1").get());
       // on a Claude subscription the dollars are no bill, only a measure to compare tasks by; the plan's limits pace it

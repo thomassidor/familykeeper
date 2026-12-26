@@ -10,6 +10,7 @@ by the program around the agents, not left to them.
 - [How findings are checked](#how-findings-are-checked)
 - [The plan](#the-plan)
 - [Archives and their rules](#archives-and-their-rules)
+- [Records kept on the site](#records-kept-on-the-site)
 - [A browser of its own](#a-browser-of-its-own)
 - [Rounds on a schedule](#rounds-on-a-schedule)
 - [From claude.ai, the Claude apps, or another computer](#from-claudeai-the-claude-apps-or-another-computer)
@@ -243,6 +244,72 @@ a site out of the research altogether.
 Edge, or the one `research.browserPath` names.
 
 Your own archives go in a pack: [formats.md](formats.md#packs-packs).
+
+## Records kept on the site
+
+Some archives give out whole censuses or church books as data, typed by volunteers. With such a file on the site, researchers search it there
+(`find_records`) instead of asking the archive's own search page again and again. It takes a fraction of a second, costs no requests, and shows
+the whole household each time.
+
+```sh
+familykeeper records import census.csv --set census-1880 --dry-run   # how the first rows are read; stores nothing
+familykeeper records import census.csv --set census-1880             # make the set; the same name again replaces it
+familykeeper records                                                 # the sets there are, their years and counties
+familykeeper records find "Kristoffer Iversen" --born 1840 --place Testby    # search as a researcher does
+familykeeper records remove census-1880
+```
+
+- **What it takes.** A million rows took about half a minute and 330 MB of memory on a desktop computer, and gave a file of about 170 MB.
+  `--counties "First,Second"` keeps only those counties, and a county counts when its name contains the word.
+- **Where it is.** Each set is a file of its own in the folder `family.records` beside `family.fkdb`. The database does not grow, and an update of
+  familykeeper leaves the sets alone. They are not in the backups, so keep the CSV.
+- **On a server**, two ways:
+  - Import there. With Docker, put the CSV in the folder `import` beside `compose.yaml`, then
+    `docker compose exec familykeeper familykeeper records import /import/census.csv --set census-1880`.
+  - Import on your own computer (`--out <folder>` says where to), copy the finished `census-1880.fkdb` to the server the same way, and put it in place
+    with `familykeeper records import /import/census-1880.fkdb`.
+
+  The site finds it by itself, without a restart.
+- **Names are matched by sound and old spelling.** Kristoffer finds Christoffer, Lauritz finds Laurids, Iversdatter finds Iversdtr. and Iversen, and Aarhus finds Århus.
+  First names that stood for each other (Peder, Peter, Per) are in lists, `packs/records/names-*.json`. When nobody fits, the search tries names a
+  letter or two off, then the first name alone or without the place, and says so.
+- **What a finding may say.** The record counts as a typed copy, so a finding that rests on it alone is at most *probable* until somebody sees the
+  original. The finding keeps the reference and the household. The check after a round compares it with the record here and asks no archive.
+- **Links between records** that a program made, such as life courses, are not imported. Researchers are told they are hints, never proof.
+- **Whose data it is.** The credit line, the terms and the address are kept with the set, and shown wherever a record is cited. Read the terms
+  first: some data is for private use and research only, and a site others can see may be something else. familykeeper downloads nothing itself.
+
+After updating to the version that brought this, run `familykeeper research agents` and start a new Claude Code session: the researchers get the
+new tool that way.
+
+### Danish censuses from Link-Lives
+
+Link-Lives has the Danish censuses of 1787, 1801, 1834, 1840, 1845, 1850, 1860, 1880, 1885 and 1901 as far as volunteers have typed them, 13.6 million rows in all.
+The columns are known to familykeeper from the guide to release 2. They have not been tried on the files themselves, so look at `--dry-run` first.
+
+1. Read the page of the data, <https://doi.org/10.5279/dk-ra-14001>, and the terms in section 2.7 of its guide. Downloading means that you agree to them.
+2. Download the data and unpack it. The censuses are in the folder `main_datasets`, two files for each year: `census_1880_v1_cl.csv` as it was
+   typed, and `census_1880_v1_std.csv` with standard values.
+3. Import the first with the second beside it, one set for each year:
+
+   ```sh
+   familykeeper records import census_1880_v1_cl.csv --with census_1880_v1_std.csv --set census-1880
+   ```
+
+   What is shown is then what was typed. The second file gives the households and years of birth, and more names to find somebody by. What
+   only it has is shown in [ ]. One file alone works too.
+
+### Any other file
+
+A CSV with a header row will do, with commas, semicolons, tabs or `|` between the columns. When the columns are not known, say which is what:
+
+```sh
+familykeeper records import parish.csv --set parish-1880 --map "name=Full name,year==1880,parish=Place,age=Age,household=House no" \
+  --title "Census of Testby, typed by the local archive" --credit "Testby local archive" --terms "For private use" --address https://archive.example.org
+```
+
+`year==1880` gives every row that value. The import without `--map` lists the columns of the file and what a record can have. For more than one
+file of a kind, write the columns down as [a pack](formats.md#packs-packs). Rows that can't be read are skipped, and the import says how many and why.
 
 ## A browser of its own
 

@@ -32,6 +32,7 @@ import { ONLY_SCHEMA, STEPS_SCHEMA, NOTE_KINDS, CHANGE_FORMS, checkQuestion, sho
 import { fetchForTask, htmlToText, scriptDataText, imageAddress, scanPage, cropImage, ToolError } from './fetcher.mjs';
 import { fetchPictures, excerptOf } from './source-images.mjs';
 import { named } from './fact-person.mjs';
+import { recordText, namedAlike } from './records.mjs';
 import * as S from './store.mjs';
 import * as O from './orchestrator.mjs';
 import { isAgentActor } from './agents.mjs';
@@ -60,8 +61,9 @@ const words = (s) => norm(s).split(' ').filter((w) => w.length >= 3);
  * What a page's text does not show of a finding: [] when it backs it up. A context finding is about the place or the
  * time, so its page need not name the person, as long as it gives a quote or a year to look for. A finding that rests
  * on somebody else's entry (entry), or is about a relative, is backed up by a page that names them instead (subjectOf).
+ * spelling: the text is a record that find_records found by the sound of a name, so its old spelling (Christoffer for Kristoffer) will do.
  */
-export function missingIn(text, finding, person, tree = null) {
+export function missingIn(text, finding, person, tree = null, { spelling = false } = {}) {
   const page = ` ${norm(text)} `;
   const has = (w) => page.includes(` ${w} `) || (w.length >= 5 && page.includes(w));
   const missing = [];
@@ -73,7 +75,7 @@ export function missingIn(text, finding, person, tree = null) {
   const names = [...new Set([person, subjectOf(finding, person, tree)])].flatMap((p) => [p?.name?.given?.split(/\s+/)[0], p?.name?.surname, ...(p?.name?.marriedSurnames || [])]).filter(Boolean).flatMap(words);
   const year = String(finding.date?.iso || finding.date?.raw || '').match(/\b(1[0-9]{3}|20[0-9]{2})\b/)?.[1];
   const nameless = finding.kind === 'context' && (finding.quote || year);
-  if (names.length && !nameless && !names.some(has)) missing.push('name');
+  if (names.length && !nameless && !names.some(has) && !(spelling && namedAlike(text, names))) missing.push('name');
   if (year && !page.includes(year)) missing.push('year');
   return missing;
 }
@@ -249,8 +251,10 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
   };
 
   const docs = groupsOf(db, { round, group }).filter((g) => vfs.exists(`research/${g}.json`)).map((g) => [g, vfs.json(`research/${g}.json`)]);
-  const urlsOf = (f) => (f.sources || []).map((s) => s.url).filter((u) => /^https?:/.test(u || ''));
-  const todo = docs.flatMap(([, doc]) => Object.values(doc.people || {}).flatMap((p) => (p.findings || []).map(urlsOf))).filter((u) => u.length);
+  // a record of the copy kept here is read there (records.mjs): its address is never opened, so no archive is asked
+  const recordsIn = (f) => (f.sources || []).filter((s) => s.record);
+  const urlsOf = (f) => (f.sources || []).filter((s) => !s.record).map((s) => s.url).filter((u) => /^https?:/.test(u || ''));
+  const todo = docs.flatMap(([, doc]) => Object.values(doc.people || {}).flatMap((p) => p.findings || [])).filter((f) => urlsOf(f).length || recordsIn(f).length).map(urlsOf);
   const progress = () => {
     if (!onProgress) return;
     const left = new Set(todo.slice(out.checked).flat().filter((u) => !pages.has(u) && imageAddress(u) === u));
@@ -262,13 +266,15 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
     for (const [pid, { findings = [] }] of Object.entries(doc.people || {})) {
       for (const f of findings) {
         const urls = urlsOf(f);
-        if (!urls.length) { out.notChecked++; continue; }
+        const local = recordsIn(f).map((s) => recordText(db, s)).filter(Boolean);
+        if (!urls.length && !local.length) { out.notChecked++; continue; }
         progress();
         out.checked++;
         let best = null, reached = 0, scan = false, signIn = false, browser = false;
-        const texts = [];
+        const texts = [...local];
+        for (const text of local) { reached++; const m = missingIn(text, f, tree.people[pid], tree, { spelling: true }); if (!best || m.length < best.length) best = m; }
         const about = { image: (f.images || []).some((x) => x?.file), waiting: Boolean(f.pendingImages?.length) };
-        for (const u of urls) {
+        for (const u of best?.length === 0 ? [] : urls) {
           if (imageAddress(u) === u && !ownersOnly(u) && onlyInBrowser(doc.task, u)) { browser = true; continue; }
           const p = await page(u);
           if (p.error) { signIn ||= Boolean(p.signIn); continue; }
@@ -284,7 +290,7 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
           }
         }
         // a finding that rests on several pages may quote a line of each: then no page shows it all, but together they do
-        if (best?.length && texts.length > 1) best = missingIn(texts.join('\n'), f, tree.people[pid], tree);
+        if (best?.length && texts.length > 1) best = missingIn(texts.join('\n'), f, tree.people[pid], tree, { spelling: local.length > 0 });
         const backed = best?.length === 0;
         const shown = !backed && !scan && (f.sources || []).some((s) => s.shown);
         if (shown) out.shown.push({ group: g, finding: f.id, title: f.title, person: pid, ...about });
@@ -303,7 +309,7 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
           }
           continue;
         }
-        const item = { group: g, finding: f.id, title: f.title, person: pid, missing: best, urls };
+        const item = { group: g, finding: f.id, title: f.title, person: pid, missing: best, urls: [...urls, ...recordsIn(f).map((s) => s.url).filter(Boolean)] };
         out.flagged.push(item);
         if (!open) {
           const what = best.map((m) => ({ quote: 'its quote', name: 'the name', year: 'the year' })[m]).join(', ');

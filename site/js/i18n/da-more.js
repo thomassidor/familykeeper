@@ -772,6 +772,7 @@ export default {
   'What the page showed · kept {date}': 'Det stod der på siden · gemt {date}',
   'What the page showed': 'Det stod der på siden',
   'The source is only text, so there is no scan of it. The lines that match are marked.': 'Kilden er kun tekst, så der er ingen scanning af den. De linjer, der passer, er markeret.',
+  'This is a typed copy of the record, kept on this site. The original can say something else. The line about the person is marked.': 'Det er en indtastet afskrift af kilden, som ligger her på siden. Originalen kan sige noget andet. Linjen om personen er markeret.',
   'Press to enlarge': 'Tryk for at forstørre',
   'No single record says this': 'Ingen enkelt kilde siger dette',
   'It follows from several findings together. Open them to see the records.': 'Det følger af flere fund tilsammen. Åbn dem for at se kilderne.',
