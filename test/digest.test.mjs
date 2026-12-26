@@ -120,6 +120,23 @@ test('news: findings by person, upkeep as one line a day, wrong findings left ou
   } finally { db.close(); }
 });
 
+test("news is in the reader's language, and a finding with no translation yet is only counted", async () => {
+  const { whatsNew } = await import('../core/whats-new.mjs');
+  const { createHash } = await import('node:crypto');
+  const db = openDb(path.join(tmpdir('news-da'), 'n.fkdb'));
+  try {
+    const at = '2026-06-10T12:00:00.000Z', titles = { f1: 'He was a miller at the old mill in 1880', f2: 'She was the sister of the miller', f3: 'Anna Hartwell, 1880' };
+    db.raw.prepare("INSERT INTO research_tasks (id, status, ended_at) VALUES (1, 'done', ?)").run(at);
+    for (const [id, title] of Object.entries(titles)) db.raw.prepare("INSERT INTO research_staging (task_id, kind, payload, created_at) VALUES (1, 'finding', ?, ?)").run(JSON.stringify({ person: 'A', finding: { id, title } }), at);
+    db.raw.prepare("INSERT INTO translations (id, language, text, by, at) VALUES (?, 'da', 'Han var møller på den gamle mølle i 1880', 'x', ?)").run(createHash('sha256').update(titles.f1).digest('hex').slice(0, 16), at);
+    const tree = { people: { A: { id: 'A', research: { findings: Object.entries(titles).map(([id, title]) => ({ id, title })) } } } };
+    const read = (language) => { const [x] = whatsNew(db, { since: '2026-06-01', tree, language }); return [x.count, x.titles]; };
+    assert.deepEqual(read('da'), [3, ['Han var møller på den gamle mølle i 1880', titles.f3]]);
+    assert.deepEqual(read('en'), [3, Object.values(titles)]);
+    assert.deepEqual(read(null), [3, Object.values(titles)]);
+  } finally { db.close(); }
+});
+
 test('the weekly e-mail, What\'s new, Your account and the calendar link', async (t) => {
   const file = path.join(tmpdir('digest'), 'demo.fkdb');
   const db = openDb(file);

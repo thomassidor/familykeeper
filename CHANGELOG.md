@@ -4,6 +4,7 @@
 
 - **Research first sees whether the kept picture is the right one.** Some findings rest on somebody else's entry, such as a cousin's baptism that names a grandfather. When such a finding did not say whose entry it was, the second reader looked for the wrong name, and research was sent to find another page. It is now told to compare the finding with what the reader saw first. When its new picture does not show the entry either, you are asked after all.
 
+- **What's new is in your language.** The titles of what the research found were shown as the researcher wrote them, on the start page, on What's new and in the weekly e-mail, though they had a translation. They now use it. A finding that is not translated yet is counted, and its title follows when it is.
 - **A document viewer is not taken for a page with a password.** Many archives show documents in a viewer that has a closed box for locked documents. Researchers were told that such a page asks for a password.
 
 ## 0.34.29 (2026-12-26)

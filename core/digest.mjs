@@ -8,6 +8,7 @@
 
 import { comingUp } from '../site/js/days.js';
 import { whatsNew } from './whats-new.mjs';
+import { languageCode } from './languages.mjs';
 import { treeJson } from './materialize.mjs';
 import { nameOf } from './tree-edit.mjs';
 import { sendMail, mailSettings } from './smtp.mjs';
@@ -43,7 +44,7 @@ export function digestFor(db, { tree, user, now = new Date(), actorName = (a) =>
   const url = (db.setting('site.url') || '').replace(/\/$/, '');
   const name = (id) => nameOf(tree.people?.[tree.merged?.[id] || id]) || null;
   const soon = comingUp(tree, { from: now, days });
-  const news = whatsNew(db, { since: new Date(now - days * 864e5).toISOString(), until: now.toISOString(), tree, actorName, personName: name, limit: 40 });
+  const news = whatsNew(db, { since: new Date(now - days * 864e5).toISOString(), until: now.toISOString(), tree, language: languageCode(user.language || db.setting('site.locale')) || 'en', actorName, personName: name, limit: 40 });
   const lines = [W.hello(user.name), '', W.thisWeek(title)];
   if (soon.length) {
     lines.push('', W.comingUp, '');
