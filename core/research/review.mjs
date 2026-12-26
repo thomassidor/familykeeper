@@ -41,7 +41,7 @@ import { afterRound, sameQuestions } from './crosscheck.mjs';
 import { refreshOpinions } from './opinion.mjs';
 import { focusList } from './focus.mjs';
 import { gapContext, checkFills, leadKind, blanks, settleLeads, GapError } from './gaps.mjs';
-import { newNames } from './lines.mjs';
+import { newNames, subjectOfFix } from './lines.mjs';
 import { treeNotes, sortNotes } from './tree-notes.mjs';
 import { saveTold, SAYS, TELL_RULES, TELL_ROUND } from './tell.mjs';
 import { roundRoles, suggestRoles, ROLE_ITEM } from './role-material.mjs';
@@ -385,7 +385,12 @@ export function queueReadings(db, { round, saved = [], max = policy(db).readings
   const waits = new Map(fixes.map((p) => [p.payload.finding, p.payload.change ? -2 : -1]));
   for (const id of saved) if (!waits.has(id)) waits.set(id, -0.5);
   const own = groupsOf(db, { round });
-  const items = [], again = [];
+  const items = [], again = [], tree = JSON.parse(treeJson(db).json);
+  // a reader who was asked for somebody else than the finding is now about, and found nobody: asked once more, by the right name
+  const wrongName = (r, f, pid) => {
+    const was = r.status === 'done' && getReading(db, r.id);
+    return was && was.reading?.found === false && !was.result?.picture && fold(nameOf(readFor(db, f, tree.people[pid], tree))) !== fold(was.result?.asked || nameOf(subjectOf(f, tree.people[pid], tree)));
+  };
   for (const g of new Set([...own, ...fixes.map((p) => p.payload.group), ...saved.map((id) => id.replace(/-f\d+$/, ''))])) {
     const doc = vfs.exists(`research/${g}.json`) ? vfs.json(`research/${g}.json`) : null;
     for (const [pid, { findings = [] }] of Object.entries(doc?.people || {})) {
@@ -393,6 +398,7 @@ export function queueReadings(db, { round, saved = [], max = policy(db).readings
         const im = (f.images || []).find((x) => x?.file && vfs.exists(`research/${x.file}`));
         const before = have.get(f.id);
         if (!im || !READ_KINDS.has(f.kind) || !(own.includes(g) || waits.has(f.id))) continue;
+        if (before && waits.has(f.id) && wrongName(before, f, pid)) { again.push({ id: before.id, rank: waits.get(f.id), anew: true }); continue; }
         if (before) { if (before.status === 'open' && before.round_id !== round && waits.has(f.id)) again.push({ id: before.id, rank: waits.get(f.id) }); continue; }
         const rank = waits.get(f.id) ?? (f.change || f.conflictsWith ? 0 : f.confidence === 'confirmed' ? 1 : f.confidence === 'probable' ? 2 : 3);
         items.push({ rank, g, pid, f, image: im.file });
@@ -403,7 +409,7 @@ export function queueReadings(db, { round, saved = [], max = policy(db).readings
   const left = Math.max(0, max - db.raw.prepare('SELECT COUNT(*) n FROM research_readings WHERE round_id = ?').get(round).n);
   const ins = db.raw.prepare('INSERT INTO research_readings (round_id, group_id, finding, person, image, created_at) VALUES (?, ?, ?, ?, ?, ?)');
   const move = db.raw.prepare('UPDATE research_readings SET round_id = ? WHERE id = ?');
-  for (const x of queued.slice(0, left)) { if (x.id) move.run(round, x.id); else ins.run(round, x.g, x.f.id, x.pid, x.image, new Date().toISOString()); }
+  for (const x of queued.slice(0, left)) { if (x.anew) db.raw.prepare("UPDATE research_readings SET status = 'open' WHERE id = ?").run(x.id); if (x.id) move.run(round, x.id); else ins.run(round, x.g, x.f.id, x.pid, x.image, new Date().toISOString()); }
   // findings that show the same entry share a reader, who reads it for the one about the event itself: that gives the
   // relatives and their details too. What this does not settle keeps its reading open (recordReading), and is next
   const open = db.raw.prepare("SELECT * FROM research_readings WHERE round_id = ? AND status = 'open' ORDER BY id").all(round).map((r) => ({ ...r, f: findingOf(db, r) }));
@@ -440,6 +446,19 @@ export function subjectOf(finding, person, tree = null) {
   return { name: { full, given: words.slice(0, -1).join(' ') || words[0], surname: words.length > 1 ? words.at(-1) : '' } };
 }
 
+/**
+ * Whose entry a reading of a finding looks for: subjectOf, but a step of a line (draw-lines.mjs) may rest on the entry of somebody
+ * the finding is not filed on, as when a death entry names the parents of an ancestor. Then it is the one whose parent the step adds.
+ */
+export function readFor(db, finding, person, tree) {
+  const step = !String(finding?.entry || '').trim() && S.listProposals(db, 'open').find((p) => p.kind === 'tree-fix' && p.payload?.step && p.payload.finding === finding?.id);
+  const who = step && subjectOfFix(db, step.payload, { tree }), added = who?.waits?.payload?.change?.relative?.person;
+  if (who?.person) return tree.people[who.person];
+  if (added?.given || added?.surname) return { name: { full: relativeName(added), given: added.given || '', surname: added.surname || '' } };
+  return subjectOf(finding, person, tree);
+}
+const nameOf = (p) => p?.name?.full || [p?.name?.given, p?.name?.surname].filter(Boolean).join(' ');
+
 const getReading = (db, id) => { const r = db.raw.prepare('SELECT * FROM research_readings WHERE id = ?').get(Number(id)); return r && { ...r, reading: P(r.reading), result: P(r.result) }; };
 
 /** The reader's job: the image and what to read, without the finding; with crop, that part of the image up close. Returns { text, image }. */
@@ -449,8 +468,8 @@ export async function readingJob(db, id, { crop = null, page = false } = {}) {
   if (r.status !== 'open') throw new ToolError(`Reading ${id} is done already.`, { stop: true });
   const tree = JSON.parse(treeJson(db).json);
   const f = dbVfs(db).json(`research/${r.group_id}.json`)?.people?.[r.person]?.findings?.find((x) => x.id === r.finding);
-  const p = subjectOf(f, tree.people[r.person], tree);
-  const name = p?.name?.full || [p?.name?.given, p?.name?.surname].filter(Boolean).join(' ') || 'the person named in the task';
+  const p = readFor(db, f, tree.people[r.person], tree);
+  const name = nameOf(p) || 'the person named in the task';
   const kept = (f?.images || []).find((x) => x?.file === r.image)?.page;
   const whole = kept && dbVfs(db).exists(`research/${kept}`) ? kept : null;
   if (page && !whole) throw new ToolError(`The whole page of reading ${id} was not kept: read the image as it is.`);
@@ -579,7 +598,7 @@ export function recordReading(db, id, reading, { by = 'agent:reader' } = {}) {
   if (r.status !== 'open') throw new ToolError(`Reading ${id} is done already.`, { stop: true });
   const f = findingOf(db, r);
   const tree = JSON.parse(treeJson(db).json);
-  const compare = (y) => compareReading(y, subjectOf(y, tree.people[r.person], tree), reading);
+  const compare = (y) => ({ ...compareReading(y, readFor(db, y, tree.people[r.person], tree), reading), asked: nameOf(readFor(db, y, tree.people[r.person], tree)) });
   // another person's finding on the same record: only when the reading names them, with a given name and a surname
   const compareOther = (x, y) => {
     const who = subjectOf(y, tree.people[x.person], tree);
@@ -617,7 +636,7 @@ export function recompareReadings(db, round, { by = 'cli' } = {}) {
   for (const r of readingsOf(db, round).filter((x) => x.status === 'done')) {
     const f = findingOf(db, r);
     if (!f) continue;
-    const result = compareReading(f, subjectOf(f, tree.people[r.person], tree), r.reading || {});
+    const result = compareReading(f, readFor(db, f, tree.people[r.person], tree), r.reading || {});
     db.raw.prepare('UPDATE research_readings SET result = ? WHERE id = ?').run(JSON.stringify(result), r.id);
     readingToCheck(db, r, f, r.reading || {}, result);
     out.push({ id: r.id, finding: r.finding, before: Boolean(r.result?.agree), agree: result.agree, differs: result.differs });

@@ -18,6 +18,7 @@ import { excerptOf } from './source-images.mjs';
 import { agentProblems } from './agents.mjs';
 import { findPages, pageLine } from './pages.mjs';
 import { findRecords, citedRecord, recordSets, setLine } from './records.mjs';
+import { isPage, pageJob, recordPage, findEntries, startPages, booksText, wholeScan } from './books.mjs';
 import { ONLY_SCHEMA, STEPS_SCHEMA, SHOWS_SCHEMA, CHANGE_FORMS, checkQuestion, checkShows, answerFor } from './questions.mjs';
 import { recordReportedUsage } from './usage.mjs';
 import { KINDS, untranslated, saveTranslations } from './translate.mjs';
@@ -247,7 +248,8 @@ export const researcherTools = [
       const exists = db.raw.prepare("SELECT id, sha256 FROM research_staging WHERE task_id = ? AND kind IN ('image', 'page') AND json_extract(payload, '$.name') = ?").get(t.id, name);
       if (exists?.sha256) throw new ToolError(`An image named ${name} is kept already in this task: choose another name.`);
       const direct = imageAddress(url);
-      const had = recentScan(db, t.id, direct);
+      let had = recentScan(db, t.id, direct);
+      if (!had) { const body = wholeScan(db, direct); if (body) had = { url: direct, contentType: 'image/jpeg', body: Buffer.from(body) }; }   // kept here already, by whichever task
       let r = had;
       if (!r) try { r = await fetchForTask(db, { taskId: t.id, url: direct, kind: 'image', fetchImpl: ctx.fetchImpl, alias: direct !== url ? url : null }); }
       catch (e) {
@@ -375,7 +377,10 @@ export const researcherTools = [
       const md = vfs.text(`research/${String(group).replace(/[^a-z0-9-]/gi, '')}.md`);
       const json = vfs.json(`research/${String(group).replace(/[^a-z0-9-]/gi, '')}.json`);
       if (!md && !json) throw new ToolError(`There is no research group ${group}.`);
-      return { text: await inPart(md || JSON.stringify(json, null, 1), part, 'This report', (n) => `get_group, group ${group}, part ${n}`, 30000) };
+      // whose parent or child a finding's new person is, when that is somebody another finding adds
+      const all = Object.values(json?.people || {}).flatMap((p) => p?.findings || []).filter((f) => f?.change), adds = (id) => { const p = all.find((f) => f.id === id)?.change?.relative?.person; return [p?.given, p?.surname].filter(Boolean).join(' ') || null; };
+      const chain = all.filter((f) => f.on).map((f) => `- ${f.id}: ${adds(f.id) || f.title} is a ${f.change.relative?.as || 'relative'} of ${adds(f.on) ? `${adds(f.on)}, whom ${f.on} adds` : `the person ${f.on} adds`}`);
+      return { text: await inPart(`${md || JSON.stringify(json, null, 1)}${md && chain.length ? `\n## New people of a line\n\n${chain.join('\n')}\n` : ''}`, part, 'This report', (n) => `get_group, group ${group}, part ${n}`, 30000) };
     },
   },
   {
@@ -504,7 +509,7 @@ export const researcherTools = [
       if (!images.length && !secondary && !copy && ['event', 'fact', 'relative'].includes(a.kind) && a.confidence !== 'possible') notes.push('it keeps no image, so nobody can read the record a second time. If the page shows a scan, keep it with fetch_image (view "none" when you have read it already) and record the finding again with replaces and images; if there is only text, leave it: the lines you read are kept');
       if (old) restage(db, old.id, { person: person_id, finding });
       else stage(db, t.id, 'finding', { person: person_id, finding });
-      return { text: `${old ? 'Corrected' : 'Recorded'} ${id}.${notes.length ? ` Note: ${notes.join('; ')}.` : ''}${unfetched.length ? ` WARNING: not fetched in this task, so flagged for the owner: ${unfetched.join(', ')}. Cite pages you opened with fetch_page or fetch_image.` : ''}` };
+      return { text: `${old ? 'Corrected' : 'Recorded'} ${id}${a.on ? `, on the person ${a.on} adds` : ''}.${notes.length ? ` Note: ${notes.join('; ')}.` : ''}${unfetched.length ? ` WARNING: not fetched in this task, so flagged for the owner: ${unfetched.join(', ')}. Cite pages you opened with fetch_page or fetch_image.` : ''}` };
     },
   },
   {
@@ -589,9 +594,10 @@ export const researcherTools = [
       const t = activeTask(db, task_id);
       let r;
       try { r = findRecords(db, q); } catch (e) { throw new ToolError(e.message); }
+      const inBooks = q.set ? { text: '' } : findEntries(db, q);
       // it makes no request, so this is what shows that the task looked at something (finishTask): once is enough
-      if (recordSets(db).length && !db.raw.prepare("SELECT 1 FROM research_events WHERE task_id = ? AND kind = 'records' LIMIT 1").get(t.id)) S.logEvent(db, 'records', `Task ${t.id} searched the records kept here.`, { taskId: t.id, roundId: t.round_id });
-      return { text: r.text };
+      if ((recordSets(db).length || inBooks.text) && !db.raw.prepare("SELECT 1 FROM research_events WHERE task_id = ? AND kind = 'records' LIMIT 1").get(t.id)) S.logEvent(db, 'records', `Task ${t.id} searched the records kept here.`, { taskId: t.id, roundId: t.round_id });
+      return { text: !inBooks.text ? r.text : recordSets(db).length ? `${r.text}\n\n${inBooks.text}` : inBooks.text };
     },
   },
   {
@@ -1043,6 +1049,17 @@ const roleTools = [
 
 const compareTools = [
   {
+    name: 'read_books',
+    description: 'Have whole pages of church books and the like read into an index, every entry on them, so that find_records finds anybody in them later. Only scans that are kept here already: it asks no archive. Without book: the books, with how many scans are kept and read. With book alone: how far it is, and how the entries compare with what research found on the same pages before. With book and max: hands out so many pages, and gives a prompt for each familykeeper-reader sub-agent. Only when the owner asked for it.',
+    input: { type: 'object', properties: { book: { type: 'integer', description: 'The number of the book in the list.' }, max: { type: 'integer', description: 'Hand out this many pages (at most 200).' } } },
+    run(db, { book = null, max = null }) {
+      if (book == null || max == null) return { text: booksText(db, book) };
+      const r = startPages(db, { book, max });
+      if (!r.pages.length) return { text: `Every scan that is kept of this book is read or handed out already.\n\n${booksText(db, book)}` };
+      return { text: `${r.pages.length} pages of ${r.book.title || r.book.book}, for ${r.prompts.length} sub-agents. Start one familykeeper-reader for each prompt, a few at a time, and give it exactly this:\n\n${r.prompts.map((p, i) => `${i + 1}. ${p}`).join('\n\n')}\n\nDo not read the scans yourself. When all are done: read_books with book ${book} and without max.` };
+    },
+  },
+  {
     name: 'crosscheck_material',
     description: "Everything the research found about the people of one area of the plan, with its open leads and the questions that wait, to see what the findings answer together, what follows from several of them, and where they contradict each other. Without area: the areas, with how much is new in each since it was last compared. A long material comes in parts. For the familykeeper-crosschecker sub-agent, and only when the owner asked for it. Answer with propose_crosscheck.",
     annotations: { readOnlyHint: true },
@@ -1126,6 +1143,7 @@ const readerTools = [
       crop: { type: 'object', properties: { left: { type: 'number' }, top: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' } }, description: 'Only this part of the image, as fractions (0–1) of its width and height.' },
       page: { type: 'boolean', description: 'The whole page the image was cut from, when it was kept: for its headings, the year and the parish. With crop: that part of the page.' } }, required: ['reading_id'] },
     async run(db, { reading_id, crop = null, page = false }) {
+      if (isPage(reading_id)) return pageJob(db, reading_id, { crop });
       const { readingJob } = await import('./review.mjs');
       return readingJob(db, reading_id, { crop, page });
     },
@@ -1140,8 +1158,14 @@ const readerTools = [
       otherDates: { type: 'array', description: 'Every other date in the entry (a birth with a baptism, a burial with a death, …).', items: { type: 'object', properties: { what: { type: 'string' }, raw: { type: 'string' }, iso: { type: 'string' } } } },
       place: { type: 'string', description: 'Where the event took place (church or parish), as written.' }, residence: { type: 'string', description: 'Where they lived, as written.' }, relatives: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, relation: { type: 'string' } } } },
       transcription: { type: 'string' }, notes: { type: 'string' },
+      entries: { type: 'array', description: 'Only when get_reading gave you a whole page: every entry on it, in order.', items: { type: 'object', properties: { no: { type: 'string' }, event: { type: 'string' }, date: { type: 'object', properties: { raw: { type: 'string' }, iso: { type: 'string' } } }, place: { type: 'string' }, people: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, role: { type: 'string' }, age: { type: 'string' } }, required: ['name'] } }, note: { type: 'string' } }, required: ['event', 'people'] } },
+      kind: { type: 'string', description: 'With entries: what they are.' }, years: { type: 'string', description: 'With entries: the years of the page.' }, complete: { type: 'boolean', description: 'With entries: false when some could not be read.' },
     }, required: ['reading_id', 'found'] },
     async run(db, { reading_id, ...reading }) {
+      if (isPage(reading_id)) {
+        const r = recordPage(db, reading_id, reading);
+        return { text: `Recorded: ${r.entries} entries${r.without ? `, and ${r.without} left out as they name nobody` : ''}. Go on with the next page you were given; when that was the last, you are done.` };
+      }
       const { recordReading } = await import('./review.mjs');
       // text from a client that read the tools before this field was there
       recordReading(db, reading_id, { ...reading, ...(reading.picture == null ? {} : { picture: String(reading.picture) === 'true' }) });

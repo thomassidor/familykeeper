@@ -15,6 +15,8 @@ import { queueViews } from '../core/research/queue.mjs';
 import { crossCheck } from '../core/research/crosscheck.mjs';
 import { whoIs, linesOf, newNames } from '../core/research/lines.mjs';
 import { lineMaterial, applySteps } from '../core/research/draw-lines.mjs';
+import sharp from 'sharp';
+import { queueReadings } from '../core/research/review.mjs';
 import { callTool } from '../core/research/tools.mjs';
 import { tmpdir } from './helpers.mjs';
 
@@ -130,7 +132,10 @@ test('a researcher goes on from somebody found in the same task, or waiting from
   const record = (more) => callTool(db, 'record_finding', { task_id: 1, person_id: who, kind: 'relative', confidence: 'probable', entry: 'Oswin', sources: src, ...more });
   const first = await record({ title: 'Oswin was a son of Tobias Quarrel', on: `#${a}`, change: parent('Tobias', 'Quarrel', 'M') });
   assert.match(first.text, /Recorded older-1-f1/);
-  assert.match((await record({ title: 'Tobias was a son of Jory Quarrel', on: 'older-1-f1', change: parent('Jory', 'Quarrel', 'M') })).text, /Recorded older-1-f2/);
+  assert.match((await record({ title: 'Tobias was a son of Jory Quarrel', on: 'older-1-f1', change: parent('Jory', 'Quarrel', 'M') })).text, /Recorded older-1-f2, on the person older-1-f1 adds/);
+  const found = (id, on, given) => ({ id, on, title: id, confidence: 'probable', change: parent(given, 'Quarrel', 'M') });
+  dbVfs(db).write('research/line.md', '# line\n'); dbVfs(db).write('research/line.json', JSON.stringify({ people: { [who]: { findings: [found('line-f1', undefined, 'Oswin'), found('line-f2', 'line-f1', 'Tobias'), found('line-f3', '#7', 'Jory')] } } }));
+  assert.match((await callTool(db, 'get_group', { group: 'line' })).text, /line-f2: Tobias Quarrel is a parent of Oswin Quarrel, whom line-f1 adds\n- line-f3: Jory Quarrel is a parent of the person #7 adds/);
   assert.match((await record({ title: 'x', on: 'older-1-f1', change: { fields: { birthDate: '1740' } } })).text, /adds a new parent, and nothing else/);
   assert.match((await record({ title: 'x', on: 'nobody-f1', change: parent('Jory', 'Quarrel', 'M') })).text, /adds nobody who waits/);
   // what others hang on stays until they are taken back
@@ -141,4 +146,23 @@ test('a researcher goes on from somebody found in the same task, or waiting from
   const lines = linesOf(S.listProposals(db, 'open'));
   assert.deepEqual(lines.map((l) => l.steps.length), [3]);
   assert.ok(!crossCheck(db, { dryRun: true }).items.some((x) => x.rule === 'line-cut'));
+});
+
+test('a second reading looks for the person whose parents the entry names, not the one the finding is filed on', async () => {
+  const { db, who } = stored('lines-reading');
+  const img = await sharp({ create: { width: 60, height: 60, channels: 3, background: '#887755' } }).jpeg().toBuffer();
+  dbVfs(db).write('research/g1-img/death.jpg', img);
+  const doc = dbVfs(db).json('research/g1.json');
+  // no entry is named in this one, as in older findings
+  doc.people[who].findings.push({ id: 'g1-f5', title: 'The death of 1820', kind: 'event', eventType: 'death', confidence: 'confirmed', quote: 'Oswin Quarrel, son of Tobias Quarrel and Wenna Pask', sources: src, images: [{ file: 'g1-img/death.jpg' }] });
+  dbVfs(db).write('research/g1.json', JSON.stringify(doc));
+  const [a, b] = steps(who);
+  assert.equal(applySteps(db, 'mill', [a, { ...b, finding: 'g1-f5' }]).proposals.length, 2);
+  const round = Number(db.raw.prepare("INSERT INTO research_rounds (status, trigger, runner, mode, started_at) VALUES ('done', 'manual', 'claude-code', 'autonomous', '2026-01-01')").run().lastInsertRowid);
+  // read before, by a reader who was asked for the wrong person: once more, by the right name
+  const old = Number(db.raw.prepare("INSERT INTO research_readings (round_id, group_id, finding, person, image, status, reading, result, created_at) VALUES (0, 'g1', 'g1-f5', ?, 'g1-img/death.jpg', 'done', '{\"found\":false}', '{\"agree\":false,\"differs\":[\"not found\"]}', '2026-01-01')").run(who).lastInsertRowid);
+  assert.deepEqual(queueReadings(db, { round }).map((r) => r.id), [old]);
+  assert.match((await callTool(db, 'get_reading', { reading_id: old })).text, /Find the entry about \*\*Oswin Quarrel\*\*/);
+  await callTool(db, 'record_reading', { reading_id: old, found: false });
+  assert.deepEqual(queueReadings(db, { round }), [], 'asked by the right name, and only once');
 });
