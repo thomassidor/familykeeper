@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.34 (2026-12-26)
+
+- **Researchers can save pages from Polona, the digital library of Poland.** Its viewer gives no address for a picture, so several finds in old Polish newspapers were kept without one. Every task that uses Polona now says how to get the scan, and what its search does and does not show.
+
 ## 0.34.33 (2026-12-26)
 
 - **What the research takes first is easier to find, above all on a phone.** It stood far down **Research runs**, on the *Plan* tab. A button at the top, *Choose what goes first*, now goes straight to it, and on a narrow screen the arrows stand below the name, so a long one has room.
