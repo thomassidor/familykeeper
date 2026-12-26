@@ -89,6 +89,16 @@ test('a word that is a place names no site of that name', () => {
   db.close();
 });
 
+test('a site is known by the name in front of a shared address, where a text writes it as a name', () => {
+  const db = plan([['named', 1, 'North archive, index', { title: 'Does the death book on the Scanhouse site show her?' }], ['first', 1, 'Scanhouse, unit 12'], ['word', 1, 'letters about the resistance'], ['start', 1, 'the town hall', { title: 'Resistance in the town: who took part?' }]]);
+  S.upsertSource(db, { id: 'scans', name: 'scanhouse.society.example', domains: ['scanhouse.society.example'], state: 'ok' });
+  S.upsertSource(db, { id: 'war', name: 'resistance.museum.example', domains: ['resistance.museum.example'], state: 'ok' });
+  S.linkLeads(db);
+  assert.deepEqual(['named', 'first', 'word', 'start'].map((id) => S.leadNeeds(db, id).ids.sort()), [['north', 'scans'], ['scans'], [], []]);
+  assert.equal(S.firstNamed(db, S.getLead(db, 'named').title), 'scans', 'what the lead is about');
+  db.close();
+});
+
 test('a lead waits while the archive its title is about is blocked, though another it names is open', () => {
   const db = plan([['about', 1, 'south.example', { title: 'North archive: read the page a tree at the south archive names' }], ['other', 1, 'north.example', { title: 'South archive: her baptism' }]]);
   assert.equal(taken(db, 1)[0], 'about');
