@@ -109,7 +109,7 @@ export function sourceRoom(db, s, { browser = false } = {}) {
   const silent = silentUntil(db, s);
   if (silent) return { ...no(`does not answer; tried again from ${utc(silent)}`, silent), shut: true };
   const rest = restUntil(db, s);
-  if (rest) return no(`resting until ${rest.slice(11, 16)} UTC`, rest);
+  if (rest) { const x = no(`resting until ${rest.slice(11, 16)} UTC`, rest); return { ...x, shut: x.shut || Date.parse(rest) - Date.now() > SOON }; }
   if (!day.left) return no(`its ${s.policy.dailyCap} requests a day are used up${day.freeAt(need) ? `; enough for a task (about ${need}) are free at ${utc(day.freeAt(need))}` : ''}`, day.freeAt(need));
   if (day.left < need) return no(`${day.left} of its ${s.policy.dailyCap} requests a day are left, and a task needs about ${need}; enough are free at ${utc(day.freeAt(need))}`, day.freeAt(need));
   return { ...base, why: null, until: null, passes: true };
@@ -140,6 +140,7 @@ export function directLine(tree) {
   return out;
 }
 
+const SOON = 5 * 60e3;   // a pause that ends while a task is still reading its brief
 const HALF = 0.5;        // an archive with this much of its day used is spared
 const GIVES_WAY = 1.5;   // so that it comes after the next priority, and before the one after that
 const UNKNOWN = 0.5;     // a lead that names no archive may need one that is short: after the others of its priority
@@ -152,7 +153,8 @@ const UNKNOWN = 0.5;     // a lead that names no archive may need one that is sh
  * - a lead waits while none of its archives can be used, or has fewer requests left than a task usually needs
  *   (what the round's other tasks will need counts as used);
  * - a lead waits while the archive it is about (the first its title names, or the only one its reason tells to use) is
- *   blocked, signed out or used up for the day, whatever else it names (one that only rests is back within the hour or so);
+ *   blocked, signed out, used up for the day or resting for more than a few minutes, whatever else it names: a task is
+ *   done long before a pause of an hour ends;
  * - a lead gives way to leads of the next priority when some of its archives cannot be used now, when one that rests
  *   after a round is in this round already, or when all of them have half of their day used.
  * A lead of priority 1 never gives way.
