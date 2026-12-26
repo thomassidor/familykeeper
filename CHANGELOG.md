@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.25 (2026-12-26)
+
+- **A lead knows a site by the name people use for it.** A site such as scanhouse.society.example is called Scanhouse, but a lead that wrote only the name was not linked to it, and could wait for another archive it also mentioned. The name in front of a shared address now counts where a text writes it as a name.
+
 ## 0.34.24 (2026-12-26)
 
 - **Putting the plan in order can also put right whom a lead is about.** The planner that tidies the whole plan saw people by name only, but had to give their ids, so most of its corrections were turned down. It now gets the ids with names and years, and a full name that only one person has is taken as it is.

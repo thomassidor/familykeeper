@@ -143,7 +143,7 @@ export function upsertLead(db, areaId, l, pos = null) {
     ON CONFLICT(id) DO UPDATE SET area_id = excluded.area_id, state = excluded.state, priority = excluded.priority,
       wait_until = excluded.wait_until, data = excluded.data${pos == null ? '' : ', pos = excluded.pos'}`)
     .run(id, areaId, state, Number(priority) || 2, waitUntil || null, pos ?? 0, J(rest));
-  linkLeadSources(db, id, `${rest.where || ''} ${rest.how || ''} ${rest.title || ''}`);
+  linkLeadSources(db, id, `${rest.where || ''}\n${rest.how || ''}\n${rest.title || ''}`);
 }
 
 /** A lead's row's `data`: the lead without what has a column of its own. Throws when there is no such lead. */
@@ -178,7 +178,7 @@ export function addLeadWhere(db, id, where) {
   const data = leadData(db, id);
   const all = [data.where, where].filter(Boolean).join('; ');
   setLeadFields(db, id, { where: all });
-  linkLeadSources(db, id, `${all} ${data.how || ''} ${data.title || ''}`);
+  linkLeadSources(db, id, `${all}\n${data.how || ''}\n${data.title || ''}`);
 }
 
 export function setLeadState(db, id, state, { waitUntil = null, note = null } = {}) {
@@ -216,7 +216,20 @@ export const givesAddress = (text) => (String(text || '').match(/(?<![\w.@-])(?:
 // words in a site's address that say nothing about which site it is
 const PLAIN = new Set(['archive', 'archives', 'library', 'museum', 'history', 'genealogy', 'family', 'families', 'records', 'digital', 'national', 'search', 'online']);
 /** The name in a site's address, as people write it: "wikitree" of www.wikitree.com; null when it is short or an ordinary word. */
-const siteWord = (domain) => { const w = String(domain).toLowerCase().split('.').at(-2) || ''; return /^[a-z][a-z0-9]{5,}$/.test(w) && !PLAIN.has(w) ? w : null; };
+const ownWord = (w) => (/^[a-z][a-z0-9]{5,}$/.test(w || '') && !PLAIN.has(w) ? w : null);
+const siteWord = (domain) => ownWord(String(domain).toLowerCase().split('.').at(-2));
+/** The name in front of a shared address, which is what people call the site: "scanhouse" of scanhouse.society.example; or null. */
+const frontWord = (domain) => { const parts = String(domain).toLowerCase().split('.'); return parts.length > 2 ? ownWord(parts[0]) : null; };
+/** The words a text writes as names, with where: a capital that is not just the start of a sentence ("on the Scanhouse site", "Scanhouse, book 3"; not "Resistance grew in 1943"). */
+function nameWords(text) {
+  const out = new Map();
+  for (const m of text.matchAll(/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{N}]{5,}/gu)) {
+    const w = m[0].toLowerCase(), end = m.index + m[0].length, before = text.slice(Math.max(0, m.index - 6), m.index).replace(/["“”'( ]+$/, '');
+    const starts = !before || /[.!?:;\n]$/.test(before);
+    if (!out.has(w) && (!starts || /^ ?[,:(]/.test(text.slice(end, end + 2)))) out.set(w, m.index);
+  }
+  return out;
+}
 
 /** Where a text has a name of a site that begins a word there, or -1: a short one must be a whole word ("Geni" is not in "Eugenius" or "genitive"). */
 function nameAt(t, name) {
@@ -232,6 +245,7 @@ function mentions(db, text) {
   // an address in the text is matched as an address: the words in it name no other site
   const words = new Map();
   for (const m of t.replace(/[\w-]+(?:\.[\w-]+)+/g, (x) => ' '.repeat(x.length)).matchAll(/[\p{L}\p{N}]+/gu)) if (!words.has(m[0])) words.set(m[0], m.index);
+  const called = nameWords(String(text).replace(/[\w-]+(?:\.[\w-]+)+/g, (x) => ' '.repeat(x.length)));
   // a site called after a place (the site of a town) is not meant when a text names the place
   const isPlace = (w) => R(db).prepare("SELECT name FROM places WHERE name LIKE '%' || ? || '%'").all(w).some((p) => p.name.toLowerCase().split(/[^\p{L}\p{N}]+/u).includes(w));
   // an address registered as a site of its own before it was known to belong to another one names nothing
@@ -242,6 +256,8 @@ function mentions(db, text) {
   return all.filter((s) => !joined(s)).map((s) => {
     const at = [by.get(s.id) ?? -1, ...[s.name, ...s.domains, ...(KNOWN_SOURCES.find((k) => k.id === s.id)?.match || [])].filter(Boolean).map((w) => nameAt(t, w))];
     for (const w of new Set(s.domains.map(siteWord))) if (w && words.has(w) && !isPlace(w)) at.push(words.get(w));
+    // the name in front may be an ordinary word (resistance.museum.example), so it counts only where it is written as a name
+    for (const w of new Set(s.domains.map(frontWord))) if (w && called.has(w) && !isPlace(w)) at.push(called.get(w));
     return { id: s.id, at: Math.min(...at.filter((n) => n >= 0)) };
   }).filter((x) => Number.isFinite(x.at));
 }
@@ -262,7 +278,7 @@ function linkLeadSources(db, leadId, text) {
 
 /** Match the open leads to the archives known now: a site met since a lead was written may be the one it names. */
 export function linkLeads(db) {
-  for (const l of listLeads(db)) if (l.state === 'ready' || l.state === 'waiting') linkLeadSources(db, l.id, `${l.where || ''} ${l.how || ''} ${l.title || ''}`);
+  for (const l of listLeads(db)) if (l.state === 'ready' || l.state === 'waiting') linkLeadSources(db, l.id, `${l.where || ''}\n${l.how || ''}\n${l.title || ''}`);
 }
 
 // ---------- proposals, events, notes ----------
