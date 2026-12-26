@@ -1,7 +1,7 @@
 // Talks to the family-tree server (server/server.mjs). When the site is opened from a plain
 // static server there is no API: then everything works read-only, without sign-in or admin pages.
 
-import { t, N_, sayError } from './i18n.js';
+import { t, N_, sayError, language } from './i18n.js';
 
 let me = { role: null }, server = false;
 
@@ -14,7 +14,7 @@ export const at = (path) => path.replace(/^\/+/, '') || './';
 export async function api(path, { method = 'GET', body } = {}) {
   const res = await fetch(at(path), {
     method,
-    headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+    headers: { 'Accept-Language': language(), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
     credentials: 'same-origin',
   });

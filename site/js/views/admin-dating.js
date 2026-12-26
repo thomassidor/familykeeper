@@ -6,6 +6,7 @@ import { photoNeedsReview } from '../life.js';
 import { html, t, tn, cap } from '../util.js';
 import { N_ } from '../i18n.js';
 import * as D from '../data.js';
+import { basisWords } from '../photo-words.js';
 import { api } from '../api.js';
 
 const NOW = new Date().getFullYear();
@@ -162,7 +163,7 @@ export async function renderPhotoDates(app, params, { head = '', line = null, li
       const c = conf(ph);
       const e = ph.estimate;
       const href = `#/admin/photo/${encodeURIComponent(ph.key)}`;
-      const tip = e ? `${e.label} (${e.from}–${e.to}), ${CONF_WORD[e.confidence] ? t(CONF_WORD[e.confidence]) : e.confidence}: ${e.basis}` : ph.status === 'not-a-photo' ? t('Not a photograph') : t('No estimate yet');
+      const tip = e ? `${e.label} (${e.from}–${e.to}), ${CONF_WORD[e.confidence] ? t(CONF_WORD[e.confidence]) : e.confidence}: ${basisWords(e.basis)}` : ph.status === 'not-a-photo' ? t('Not a photograph') : t('No estimate yet');
       return html`<li class="adm-row c-${c}${picked.has(ph.key) ? ' picked' : ''}">
         ${decidable(ph) ? html`<label class="adm-pick"><input type="checkbox" value="${ph.key}" ${picked.has(ph.key) ? 'checked' : ''} aria-label="${t('Select {photo}, {date}', { photo: who, date: e.label })}"></label>` : html`<span class="adm-pick"></span>`}
         <a class="adm-label" href="${href}">

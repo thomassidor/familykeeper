@@ -6,6 +6,7 @@ import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 import { api, helps, isGuest } from '../api.js';
 import { openLightbox } from '../lightbox.js';
+import { noteWords, labelWords } from '../photo-words.js';
 
 /**
  * The face in box [x, y, w, h] (fractions of the photo) as a cropped picture. The box is in fractions,
@@ -61,9 +62,9 @@ export async function renderFaces(app) {
       <button type="button" class="fc-face" aria-label="${t('Show the whole photo')}"><span class="fc-n" aria-hidden="true">${n}</span></button>
       <div class="fc-body">${done ? html`<p class="dt-ok">${done}</p><p><button type="button" class="btn btn-small" data-undo>${t('Undo')}</button></p>` : html`
         ${f.person ? html`<p>${th('Suggested: {name}', { name: nameLink(f.person, f.name) })}</p>
-          ${f.answers.length ? html`<p class="small">${f.answers.map((a) => html`${t('{who} says {name}.', { who: a.by, name: a.name })} `)}</p>` : f.note ? html`<p class="muted small">${f.note}</p>` : ''}
+          ${f.answers.length ? html`<p class="small">${f.answers.map((a) => html`${t('{who} says {name}.', { who: a.by, name: a.name })} `)}</p>` : f.note ? html`<p class="muted small">${noteWords(f)}</p>` : ''}
           ${state.canName ? html`<p class="fc-actions"><button type="button" class="btn btn-small btn-primary" data-pick="${f.person}">${t('Yes, that is right')}</button> <button type="button" class="btn btn-small" data-no="${f.person}">${t('No')}</button></p>` : ''}`
-        : f.label ? html`<p class="muted small">${t('Marked as: {label}', { label: f.label })}</p>` : ''}
+        : f.label ? html`<p class="muted small">${t('Marked as: {label}', { label: labelWords(f.label) })}</p>` : ''}
         ${state.canAnswer ? html`${names.length ? html`<ul class="fc-likely">${names.map((x) => html`<li><button type="button" class="btn btn-small${f.strong && x === names[0] && !f.person ? ' btn-primary' : ''}" data-pick="${x.id}">${x.name}${years(x)}</button>
             <span class="muted small">${reason(x.reasons[0])}</span>
             <button type="button" class="linkish small" data-no="${x.id}" aria-label="${t('It is not {name}', { name: x.name })}">${t('Not them')}</button></li>`)}</ul>` : ''}
