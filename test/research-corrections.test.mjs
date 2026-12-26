@@ -4,8 +4,10 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import http from 'node:http';
+import sharp from 'sharp';
 import { openDb } from '../core/db.mjs';
 import { dbVfs } from '../core/vfs.mjs';
+import { mediaStore } from '../core/media-store.mjs';
 import * as S from '../core/research/store.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import { callTool, plainLetters } from '../core/research/tools.mjs';
@@ -44,7 +46,9 @@ const GED = `0 HEAD
 
 let server, base;
 before(async () => {
+  const scan = await sharp({ create: { width: 400, height: 300, channels: 3, background: { r: 230, g: 220, b: 200 } } }).png().toBuffer();
   server = http.createServer((req, res) => {
+    if (req.url === '/scan/12.png') { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(scan); }
     if (req.url !== '/record/12') { res.writeHead(404); return res.end('not found'); }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end('<main><h1>Baptisms 1875</h1><p>No. 12: Carl, son of Anna Example, baptised 2 May 1875.</p></main>');
@@ -117,6 +121,37 @@ test('notes and searches have ids and are corrected in place', async () => {
   assert.deepEqual(s.filter((x) => x.kind === 'note').map((x) => x.payload), [{ kind: 'open_question', text: 'Try the 1880 census.' }]);
   assert.deepEqual(s.filter((x) => x.kind === 'no_result').map((x) => x.payload.query), ['Example 1880']);
   db.close();
+});
+
+test('an image no finding uses is removed for good, also after the task; one a finding shows stays', async () => {
+  const { db, id, call, finding, group } = await task();
+  const keep = (name, crop) => call('fetch_image', { url: `${base}/scan/12.png`, name, description: 'Names somebody.', view: 'none', ...(crop ? { crop } : {}) });
+  const half = (left) => ({ left, top: 0, width: 0.4, height: 0.5 });
+  ok(await keep('one.png', half(0))); ok(await keep('two.png', half(0.5))); ok(await keep('shown.png', half(0.2)));
+  ok(await finding({ images: ['shown.jpg'] }));
+  const shas = () => db.raw.prepare("SELECT json_extract(payload, '$.name') n, sha256 s FROM research_staging WHERE task_id = ? AND sha256 IS NOT NULL").all(id);
+  const page = shas().find((x) => x.n === 'one-page.jpg').s;
+  const remove = (name, reason = 'It shows what the archive covers.') => call('withdraw_record', { id: name, reason });
+  assert.match((await remove('one.jpg', ' ')).text, /Say in reason/);
+  assert.match((await remove('none.jpg')).text, /kept no image none\.jpg \(it has one-page\.jpg, one\.jpg/);
+  assert.match((await remove('shown.jpg')).text, new RegExp(`The finding ${group}-f1 shows shown\\.jpg`));
+  assert.match((await remove('one-page.jpg')).text, /withdraw that, and the page goes too/);
+  assert.equal(ok(await remove('one.jpg')), 'Removed one.jpg for good.', 'the page stays for the others');
+  assert.ok(mediaStore(db).has(page));
+  ok(await call('finish_task', { outcome: 'answered', summary: 'Found the baptism.' }));
+  assert.equal(ok(await remove('two.jpg')), 'Removed two.jpg for good.');
+  assert.match((await remove('shown.jpg')).text, /shows shown/);
+  assert.deepEqual(shas().map((x) => x.n).sort(), ['one-page.jpg', 'shown.jpg']);
+  assert.doesNotMatch(JSON.stringify(O.staging(db, id).filter((r) => r.kind === 'withdrawn')), /Names somebody/);
+  assert.ok(db.auditLog(20).some((a) => a.action === 'research.image.withdraw'));
+  db.close();
+
+  // the last image cut from a page takes the page with it
+  const b = await task();
+  ok(await b.call('fetch_image', { url: `${base}/scan/12.png`, name: 'only.png', view: 'none', crop: half(0) }));
+  assert.equal(ok(await b.call('withdraw_record', { id: 'only.jpg', reason: 'Covered by the archive.' })), 'Removed only.jpg and the whole page only-page.jpg for good.');
+  assert.equal(b.db.raw.prepare('SELECT COUNT(*) n FROM research_staging WHERE sha256 IS NOT NULL').get().n, 0);
+  b.db.close();
 });
 
 test('a withdrawn finding is no result, proposes nothing and is not checked; that it was withdrawn stays', async () => {

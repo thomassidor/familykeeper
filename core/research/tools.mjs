@@ -43,6 +43,31 @@ function keepScan(db, task, url, { url: from, contentType, body }) {
   scans.set(db, list.filter((x, i) => { bytes += x.r.body.length; return i === 0 || bytes <= SCAN_BYTES; }));
 }
 
+/**
+ * Take back an image of a task by its file name: its bytes go for good, and so do those of the whole page it was cut from
+ * when no other image is cut from it. Also after the task has ended, as nobody sees an image no finding uses; one that a
+ * finding uses stays. What stays is that it was taken back, and why, without what the image was said to show.
+ */
+function withdrawImage(db, taskId, name, reason) {
+  const t = O.getTask(db, Number(taskId));
+  if (!t) throw new ToolError(`There is no research task ${taskId}. Use the task id from your brief.`);
+  if (!['done', 'failed', 'stopped'].includes(t.status)) activeTask(db, t.id);
+  const rows = O.staging(db, t.id), kept = rows.filter((r) => r.kind === 'image' || r.kind === 'page'), row = kept.find((r) => r.payload.name === name);
+  if (!row) throw new ToolError(`This task kept no image ${name}${kept.length ? ` (it has ${kept.slice(-20).map((r) => r.payload.name).join(', ')})` : ''}.`);
+  const uses = (n) => rows.find((r) => r.kind === 'finding' && (r.payload.finding.images || []).includes(n));
+  const cut = kept.filter((r) => r.kind === 'image' && r !== row && r.payload.page === (row.kind === 'page' ? name : row.payload.page));
+  if (row.kind === 'page' && cut.length) throw new ToolError(`${cut.map((r) => r.payload.name).join(', ')} was cut from ${name}: withdraw that, and the page goes too.`);
+  if (uses(name)) throw new ToolError(`The finding ${uses(name).payload.finding.id} shows ${name}. Correct it with replaces, without the image, or withdraw it first.`);
+  const page = row.payload.page && !cut.length ? kept.find((r) => r.kind === 'page' && r.payload.name === row.payload.page) : null;
+  for (const r of [row, page].filter(Boolean)) {
+    db.raw.prepare("UPDATE research_staging SET kind = 'withdrawn', payload = ?, sha256 = NULL WHERE id = ?").run(JSON.stringify({ id: r.payload.name, was: 'image', title: `The image ${r.payload.name}`, reason, at: now() }), r.id);
+    if (r.sha256) mediaStore(db).drop(r.sha256);
+  }
+  scans.set(db, (scans.get(db) || []).filter((x) => x.task !== t.id));
+  db.audit(`agent:task-${t.id}`, 'research.image.withdraw', 'research_task', t.id, { image: name, ...(page ? { page: page.payload.name } : {}), reason });
+  return `Removed ${name}${page ? ` and the whole page ${page.payload.name}` : ''} for good.`;
+}
+
 const VIEWS = { full: 1600, small: 800, none: 0 };   // the long side of the copy fetch_image shows
 
 const tree = (db) => JSON.parse(treeJson(db).json);
@@ -526,11 +551,12 @@ export const researcherTools = [
   },
   {
     name: 'withdraw_record',
-    description: 'Take back something you recorded in this task that turned out to be wrong: a finding, a note, a search or a note on pages, by the id you got when you recorded it. It is not stored as a result and proposes nothing; that it was withdrawn, and why, stays in the report. If it only needs correcting, record it again with replaces instead.',
-    input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, id: { type: 'string', description: 'The id: a finding\'s, or note-…, search-… or pages-…' }, reason: { type: 'string', description: 'What was wrong, in a plain sentence, so nobody makes the same mistake again.' } }, required: ['task_id', 'id', 'reason'] },
+    description: 'Take back something you recorded in this task that turned out to be wrong: a finding, a note, a search or a note on pages, by the id you got when you recorded it, or an image you kept and no finding uses, by its file name (its copy is deleted for good). It is not stored as a result and proposes nothing; that it was withdrawn, and why, stays in the report. If it only needs correcting, record it again with replaces instead.',
+    input: { type: 'object', properties: { task_id: { type: 'integer', description: T }, id: { type: 'string', description: 'The id: a finding\'s, or note-…, search-… or pages-…; or the file name of an image' }, reason: { type: 'string', description: 'What was wrong, in a plain sentence, so nobody makes the same mistake again.' } }, required: ['task_id', 'id', 'reason'] },
     run(db, { task_id, id, reason }) {
-      const t = activeTask(db, task_id);
+      const image = NAME.test(String(id)), t = image ? null : activeTask(db, task_id);
       if (!String(reason || '').trim()) throw new ToolError('Say in reason what was wrong with it. Nothing is withdrawn.');
+      if (image) return { text: withdrawImage(db, task_id, String(id), String(reason).trim()) };
       const row = recorded(db, t.id, id);
       const payload = { id, was: row.kind, title: labelOf(row), ...(row.payload.person ? { person: row.payload.person } : {}), reason: String(reason).trim(), at: now(), record: row.payload };
       db.raw.prepare("UPDATE research_staging SET kind = 'withdrawn', payload = ? WHERE id = ?").run(JSON.stringify(payload), row.id);
