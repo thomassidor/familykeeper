@@ -53,10 +53,25 @@ test('the planner puts right whom a lead is about', async () => {
   assert.deepEqual([r.relinked, r.proposals], [['b'], []], 'only what changes, and nothing to decide');
   assert.match(r.rejected.join('; '), /people of c: not in the tree: I9; people of nope: no such lead/);
   assert.deepEqual([S.getLead(db, 'b').people, S.getLead(db, 'c').people], [['I3'], ['I2']]);
+  // the tidying planner sees leads with names only: the brief gives the ids, and a name that is one person's will do
+  assert.match(tidyBrief(db).text, /\n### People of the tree the open leads[^\n]*\nI2: Bo Example \(1848–1899\)\nI3: Carl Example \(1875–1940\)\n\n/, 'nobody else');
+  assert.deepEqual(applyPlan(db, null, { leadPeople: [{ lead: 'c', people: ['Anna Example', 'I2'] }] }, { tidy: true }).relinked, ['c']);
+  assert.deepEqual(S.getLead(db, 'c').people, ['I1', 'I2']);
   // a client that shows the tool as it was before
+  S.setLeadFields(db, 'c', { people: ['I2'] });
   const old = await callTool(db, 'propose_plan', { tidy: true, leadStates: [{ lead: 'c', state: 'ready', why: 'People: {"people":["I1","I2"]}' }] });
   assert.match(old.text, /Put right whom 1 lead\(s\) are about/);
   assert.deepEqual(S.getLead(db, 'c').people, ['I1', 'I2']);
+  db.close();
+});
+
+test('of several people with one name, the planner is told their ids and years', () => {
+  const db = demo();
+  dbVfs(db).write('sources/family.ged', GED.replace('0 TRLR', `${indi('I4', 'Carl /Example/', 1790, 1850)}0 TRLR`));
+  assert.match(tidyBrief(db).text, /\nI3: Carl Example \(1875–1940\)\nI4: Carl Example \(1790–1850\)\n/);
+  const r = applyPlan(db, null, { leadPeople: [{ lead: 'b', people: ['Carl Example', 'Nobody Known'] }] }, { tidy: true });
+  assert.deepEqual([r.relinked, S.getLead(db, 'b').people], [[], ['I1']]);
+  assert.match(r.rejected.join(), /not in the tree: Nobody Known; 2 people are called Carl Example, give the id: I3 Carl Example \(1875–1940\), I4 Carl Example \(1790–1850\)/);
   db.close();
 });
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.24 (2026-12-26)
+
+- **Putting the plan in order can also put right whom a lead is about.** The planner that tidies the whole plan saw people by name only, but had to give their ids, so most of its corrections were turned down. It now gets the ids with names and years, and a full name that only one person has is taken as it is.
+
 ## 0.34.23 (2026-12-26)
 
 - **A finding that quotes two pages is no longer sent back to you by mistake.** The check after a round looked for the whole quote on one page at a time. A finding that rests on two pages, with a line quoted from each, was then put under To review as not backed up. Now the pages it cites are also read together.

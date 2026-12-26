@@ -643,7 +643,7 @@ const PLAN_TOOL = {
     archives: { type: 'array', description: 'For the leads listed as naming no archive: where the record is that answers them.', items: { type: 'object', properties: {
       lead: { type: 'string' }, where: { type: 'string', description: 'The archive or site by its name from the list of archives, or the address (example.org) of a site that is not on it, and the record series, parish or page when the lead gives them.' } }, required: ['lead', 'where'] } },
     leadPeople: { type: 'array', description: 'Leads linked to the wrong people of the tree, such as a namesake from another century: whom each is really about.', items: { type: 'object', properties: {
-      lead: { type: 'string' }, people: { type: 'array', items: { type: 'string' }, description: 'The tree ids of everybody it is about: replaces the list. For somebody who is not in the tree yet, the closest relative who is.' } }, required: ['lead', 'people'] } },
+      lead: { type: 'string' }, people: { type: 'array', items: { type: 'string' }, description: 'The tree ids of everybody it is about (or a full name that only one person of the tree has): replaces the list. For somebody who is not in the tree yet, the closest relative who is.' } }, required: ['lead', 'people'] } },
     sameQuestions: { type: 'array', description: 'Questions that wait for the owner and ask the same as another that waits, or that its answer would settle: each leaves their list, and the answer to the other counts for both.', items: { type: 'object', properties: {
       question: { type: 'integer', description: 'The id of the question to take off the list.' }, as: { type: 'integer', description: 'The id of the one that stays: the easier one to answer (only: knows before has, has before pays), never one that sends them to an archive or asks for money instead of one about what they know or have; else the one whose answer settles both.' } }, required: ['question', 'as'] } },
     treeNotes: { type: 'array', description: 'What each of the notes about the tree listed as not sorted yet is, so that somebody can answer it.', items: { type: 'object', properties: {
@@ -800,6 +800,14 @@ export function planBrief(db, round, { tool = 'propose' } = {}) {
   return { system: planInstructions(tool), text };
 }
 
+/** The full name of somebody in the tree with their years, as one tells namesakes apart. */
+const nameAndYears = (tree, id) => { const p = personFacts(tree, id); return `${p.name || '(no name)'}${p.years ? ` (${p.years})` : ''}`; };
+/** The part of the tidying planner's brief that gives the tree ids of the people its open leads are linked to or name, all namesakes: leads show names only, and leadPeople takes ids. */
+function planPeople(tree, leads) {
+  const linked = new Set(leads.flatMap((l) => l.people || [])), text = ` ${norm(leads.flatMap((l) => [l.title, l.why]).filter(Boolean).join(' '))} `;
+  const ids = Object.keys(tree.people).filter((id) => { if (linked.has(id)) return true; const n = norm(tree.people[id].name?.full); return n.includes(' ') && text.includes(` ${n} `); });
+  return ids.length ? ['### People of the tree the open leads are linked to or name (tree id: name and years; for leadPeople)', ...ids.map((id) => `${id}: ${nameAndYears(tree, id)}`), ''] : [];
+}
 /** What the planner reads to tidy the whole plan: { system, text }, one JSON item per line as in planBrief. */
 export function tidyBrief(db, { tool = 'propose_plan' } = {}) {
   const pol = policy(db);
@@ -817,6 +825,7 @@ export function tidyBrief(db, { tool = 'propose_plan' } = {}) {
     ...putFirst(db),
     ...unnamedLeads(db),
     ...deadEnds(db),
+    ...planPeople(tree, S.listLeads(db).filter((l) => OPEN.has(l.state))),
     `### Dropped topics: ${pol.droppedTopics.length ? pol.droppedTopics.join(', ') : '(none)'}`].join('\n');
   return { system: tidyInstructions(tool), text };
 }
@@ -952,9 +961,13 @@ export function applyPlan(db, round, input, { by = 'planner', model = null, usag
   const relinked = [];
   if (list(input.leadPeople).length) {
     const tree = JSON.parse(treeJson(db).json);
+    // somebody given by name is taken when only one person of the tree has it; namesakes are told apart by the planner
+    const isId = (x) => Object.hasOwn(tree.people, x), called = (name) => Object.keys(tree.people).filter((id) => norm(tree.people[id].name?.full) === norm(name));
     for (const x of list(input.leadPeople)) {
-      const l = leads.get(x.lead), people = [...new Set(list(x.people).map(String))], unknown = people.filter((id) => !Object.hasOwn(tree.people, id));
-      const why = !l ? 'no such lead' : !people.length ? 'nobody is given' : unknown.length ? `not in the tree: ${unknown.join(', ')}` : null;
+      const l = leads.get(x.lead), given = list(x.people).map((p) => (isId(p) ? [p] : norm(p) ? called(p) : [])), asked = list(x.people).map(String);
+      const people = [...new Set(given.filter((g) => g.length === 1).flat())], unknown = asked.filter((_, i) => !given[i].length);
+      const several = asked.flatMap((n, i) => (given[i].length > 1 ? [`${given[i].length} people are called ${n}, give the id: ${given[i].slice(0, 12).map((id) => `${id} ${nameAndYears(tree, id)}`).join(', ')}`] : []));
+      const why = !l ? 'no such lead' : !asked.length ? 'nobody is given' : [...(unknown.length ? [`not in the tree: ${unknown.join(', ')}`] : []), ...several].join('; ');
       if (why) { rejected.push(`people of ${x.lead}: ${why}`); continue; }
       if ([...people].sort().join() === [...(l.people || [])].sort().join()) continue;
       S.setLeadFields(db, l.id, { people });
