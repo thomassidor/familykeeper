@@ -1,7 +1,7 @@
 // The cross-check of the needs-you queue: plain rules, no model, that take off the list what the tree,
 // the plan or a second reading has answered already. It runs after a round (when the round closes, when
 // its last second reading is in, and when the planner has answered) and on demand (`familykeeper
-// research crosscheck`, or the button on Admin → Research runs). It never changes the tree.
+// research crosscheck`). It never changes the tree.
 //
 //   crossCheck(db, { by, dryRun, roundId })   the items it answers: [{ id, kind, title, state, rule, reason, … }]
 //   afterRound(db, roundId)                   the same, logged instead of thrown when it fails

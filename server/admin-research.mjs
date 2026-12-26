@@ -14,7 +14,6 @@
 //   POST   together        {items: [{id, stamp}]}  approve the tree fixes the owner ticked, as the page showed them
 //   POST   certain         {ids}          approve the tree fixes the plain rules are certain of (those the page showed)
 //   POST   confirm         {ids}          confirm several decisions of an agent
-//   POST   crosscheck      {dryRun?}      take off the queue what is answered already (crosscheck.mjs)
 //   PUT    focus           {focus: ['area:<id>' | 'line:<id>']}  the directions of the plan that go first, in this order
 //   POST   pictures | pictures/stop       fetch the pictures of sources that older findings lack, in the background
 //   PUT    sources/:id     {state, access, policy, canary, notes}
@@ -25,7 +24,7 @@ import * as S from '../core/research/store.mjs';
 import { addAnswerPhoto, questionToLead } from '../core/research/questions.mjs';
 import { ToolError } from '../core/research/fetcher.mjs';
 import { uploadKind } from '../core/media-edit.mjs';
-import { crossCheck, undoCrossCheck, isCrossChecked } from '../core/research/crosscheck.mjs';
+import { undoCrossCheck, isCrossChecked } from '../core/research/crosscheck.mjs';
 import { startPictures, stopPictures, pictureJob } from '../core/research/source-images.mjs';
 import { setFocus } from '../core/research/focus.mjs';
 import { policy, MODES } from '../core/research/policy.mjs';
@@ -121,7 +120,6 @@ export function createResearchApi({ svc, json, readJson }) {
       else { try { startPictures(db, { by: actor }); } catch (e) { return json(res, 409, { error: e.message }); } }
       return json(res, 200, { job: pictureJob(db) });
     }
-    if (a === 'crosscheck' && m === 'POST') return json(res, 200, crossCheck(db, { by: actor, dryRun: body.dryRun === true }));
     if (a === 'together' && !b && m === 'POST') {
       const items = Array.isArray(body.items) ? body.items.filter((x) => Number.isInteger(x?.id) && typeof x.stamp === 'string') : [];
       if (!items.length || items.length > 100) return json(res, 400, { error: 'items: the corrections to make, at most 100' });

@@ -215,13 +215,11 @@ test('the site and the command line: run it, see what it answered, put one back'
   db.close();
   const fk = (...args) => execFileSync(process.execPath, [path.join(import.meta.dirname, '..', 'bin', 'familykeeper.mjs'), 'research', ...args, '--db', file], { encoding: 'utf8' });
   assert.match(fk('crosscheck', '--dry-run'), /2 item\(s\) would be taken off the queue; 0 left\. Dry run/);
+  assert.match(fk('crosscheck'), /2 item\(s\)/);
   const srv = await startServer(file);
   t.after(() => srv.stop());
   const Cookie = await signIn(srv.base, code);
   const call = async (p, method = 'GET', body = null) => { const r = await fetch(`${srv.base}/api/admin/research${p}`, { method, headers: { Cookie, 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }); return [r.status, await r.json()]; };
-  assert.equal((await call('/crosscheck', 'POST', { dryRun: true }))[1].items.length, 2);
-  assert.equal((await call(''))[1].orchestrator.proposals.length, 2);
-  assert.equal((await call('/crosscheck', 'POST', {}))[1].items.length, 2);
   const [, d] = await call('');
   assert.deepEqual([d.orchestrator.proposals.length, d.orchestrator.crosschecked.map((p) => p.id).sort()], [0, [a, b].sort()]);
   assert.ok(d.queue.cards.I1, 'with who it is about');

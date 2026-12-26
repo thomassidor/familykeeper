@@ -532,8 +532,6 @@ export function queueParts(data, { review = false, only = null } = {}) {
     ${review ? '' : html`<p>${th('Corrections, questions and records to look at are on {page} ({n}).', { page: html`<a href="#/review">${t('To review')}</a>`, n: ORDER.reduce((n, k) => n + (REVIEWED.has(k) ? by[k].length : 0), 0) })}</p>`}
     ${count ? '' : html`<p class="muted">${only ? t('Nothing waits here.') : t('Nothing waits for you.')}</p>`}
     ${todo.length > 1 ? html`<p class="rs-jump">${todo.map(([k, label, n]) => html`<a class="chip" href="#q-${k}" data-to="q-${k}">${t(label)} <span class="muted">${n}</span></a>`)}</p>` : ''}
-    ${!review && arr(o.proposals).length ? html`<div class="q-tidy"><div class="q-answers">${button('crosscheck', '', t('Take off what is answered already'),
-      html`${t('What the tree, the plan or a second reading has answered. The tree does not change, and you can put each item back.')}${o.mode === 'autonomous' ? html` ${t('Older suggestions and plan changes go into the plan.')}` : ''}`)}</div></div>` : ''}
     ${todo.map(([k, label, n]) => html`<section class="rs-qgroup" id="q-${k}"><h2${only ? html` class="sr-only"` : ''}>${t(label)} <span class="muted small">${n}</span></h2>
       ${together[k] ? html`<div class="q-tidy">${answers(together[k])}</div>` : ''}${k === 'new-lead' ? byArea(by[k]) : k === 'tree-fix' ? treeFixes(by[k]) : html`<ul class="q-list">${by[k].map((x) => (k === 'human' ? row(`q-l-${x.id}`, k, human(x)) : k === 'agent' ? row(`q-p${x.id}`, k, byAgent(x, views[x.id] || none), badge(views[x.id]?.certainty)) : item(x)))}</ul>`}</section>`)}
     ${closed.length ? html`<details class="q-closed" id="q-closed"><summary>${t('Answered without you ({n})', { n: closed.length })}</summary>
@@ -696,7 +694,6 @@ export function bindQueue(root, act, { base = '/api/admin/research' } = {}) {
     else if (a === 'confirm') go(() => decide(id, 'confirm'), t('Confirmed.'));
     else if (a === 'certain') go(async () => { const r = await api('/api/admin/research/certain', { method: 'POST', body: { ids: many } }); await reloadData(); return r; }, MADE);
     else if (a === 'confirm-all') go(() => api('/api/admin/research/confirm', { method: 'POST', body: { ids: many } }), (r) => (r.left.length ? tn(r.left.length, 'One is still on the list: look at it yourself.', '{n} are still on the list: look at them yourself.') : t('Confirmed.')));
-    else if (a === 'crosscheck') go(() => api('/api/admin/research/crosscheck', { method: 'POST', body: {} }), (r) => (r.items.length ? tn(r.items.length, 'One item is off the list. You find it at the bottom.', '{n} items are off the list. You find them at the bottom.') : t('Nothing on the list is answered already.')));
     else if (a === 'reopen') go(() => post(id, 'reopen'), t('It is back on the list, for you to answer.'));
     else if (a === 'lead-done') go(() => lead(id, { state: 'ready', ...(text ? { answer: text } : {}) }), t('Saved. A later round carries on with it.'));
     else if (a === 'lead-drop') go(() => lead(id, { state: 'dropped' }), t('Dropped. The plan no longer includes it.'));
