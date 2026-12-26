@@ -15,6 +15,7 @@ import { dbVfs } from '../vfs.mjs';
 import { treeJson } from '../materialize.mjs';
 import { policy, personBlocked } from './policy.mjs';
 import { whoIs } from './lines.mjs';
+import { focusList, focusRank } from './focus.mjs';
 import * as S from './store.mjs';
 
 export class GapError extends Error {}
@@ -30,7 +31,8 @@ export function gapContext(db, { tree = JSON.parse(treeJson(db).json) } = {}) {
   const parentsOf = (id) => [...new Set((tree.people[id]?.childOf || []).flatMap((f) => [tree.families[f]?.husband, tree.families[f]?.wife]))].filter((x) => tree.people[x]);
   let row = root && tree.people[root] ? [root] : [];
   for (let n = 0; row.length; n++) { row = row.filter((id) => !far.has(id)); row.forEach((id) => far.set(id, n)); row = row.flatMap(parentsOf); }
-  return { db, tree, far, parentsOf, leads: S.listLeads(db), vfs: dbVfs(db), docs: new Map() };
+  const place = focusRank(db), put = focusList(db).length > 0;   // first: is a lead in the direction the owner put first?
+  return { db, tree, far, parentsOf, first: (l) => put && place(l) === 0, leads: S.listLeads(db), vfs: dbVfs(db), docs: new Map() };
 }
 
 const parse = (s) => { const m = String(s || '').trim().match(/^(\S+)\s+([a-z]+)$/i); return m ? { person: m[1], what: m[2].toLowerCase() } : null; };
@@ -131,8 +133,11 @@ export function followUps(ctx, lead) {
   return n;
 }
 
-/** Does the planner want this lead first, and did it say why after the last task before it? Then a promising trail goes on, though nothing is proved yet. */
-const vouched = (ctx, l) => l.priority === 1 && l.plannerNote && l.plannerRound != null && trail(ctx, l).line.every((t) => t.round_id <= l.plannerRound);
+/**
+ * Does the planner want this lead first (or second, in the direction the owner put first), and did it say why after the last task
+ * before it? Then a promising trail goes on, though nothing is proved yet.
+ */
+const vouched = (ctx, l) => l.priority <= (ctx.first(l) ? 2 : 1) && l.plannerNote && l.plannerRound != null && trail(ctx, l).line.every((t) => t.round_id <= l.plannerRound);
 const STOPPED = 'follow-ups in a row brought nothing new';
 
 export function settleLeads(db, { by = 'cli', ctx = gapContext(db) } = {}) {

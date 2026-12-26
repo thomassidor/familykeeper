@@ -12,6 +12,7 @@ import { tabBar, tabPanel, bindTabs } from '../tabs.js';
 import { researchTop } from './admin-research-overview.js';
 import { focusPanel, bindFocus, focusPlace } from './admin-research-focus.js';
 import { gapsPanel, bindGaps, gapLine } from './admin-research-gaps.js';
+import { recordsPanel, bindRecords } from './admin-research-records.js';
 import { picturesPanel, bindPictures } from './admin-research-pictures.js';
 import { queueParts, bindQueue, keepTyped, answering } from './admin-research-queue.js';
 
@@ -231,7 +232,8 @@ export async function renderAdminResearch(app, tab) {
         <label class="wide">${t('The answer must contain (pattern)')} <input name="canaryMatch" value="${(s.canary?.mustMatch || []).join(' ')}"></label>
         <button class="btn btn-quiet">${t('Save')}</button>
       </form></details>
-    </li>`; })}</ul>`;
+    </li>`; })}</ul>
+    ${recordsPanel(o.recordSets)}`;
 
   const logPanel = html`<div class="rs-cols">
     ${log.decisions?.length ? html`<section><h2>${t('Decisions')}</h2><ul class="rs-log">${log.decisions.map((d) => html`<li><span class="rs-date">${day(d.date)}</span> ${d.text}</li>`)}</ul></section>` : ''}
@@ -314,6 +316,7 @@ export async function renderAdminResearch(app, tab) {
   bindQueue(app.querySelector('.rs'), act);
   bindFocus(app, focus, act);
   bindGaps(app, act);
+  bindRecords(app, act);
   bindPictures(app.querySelector('.rs-pictures'), { round: Boolean(o.round), paused: o.paused });
   // the limits, the mode and the sources are the admins' to change
   if (!isAdmin()) {

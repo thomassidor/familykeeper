@@ -24,6 +24,7 @@ import * as O from '../core/research/orchestrator.mjs';
 import * as S from '../core/research/store.mjs';
 import { addAnswerPhoto, questionToLead } from '../core/research/questions.mjs';
 import { ToolError } from '../core/research/fetcher.mjs';
+import { recordSets, removeSet, takePart, PART } from '../core/research/records.mjs';
 import { uploadKind } from '../core/media-edit.mjs';
 import { undoCrossCheck, isCrossChecked } from '../core/research/crosscheck.mjs';
 import { startPictures, stopPictures, pictureJob } from '../core/research/source-images.mjs';
@@ -55,6 +56,26 @@ export function createResearchApi({ svc, json, readJson }) {
         if (!up.size) throw new ToolError('The file is empty.');
         return json(res, 200, { files: db.transaction(() => addAnswerPhoto(db, Number(b), { name, sha: up.sha, by: actor })) });
       } catch (e) { svc.vfs.store.dropOrphans(); if (e instanceof ToolError) return json(res, 409, { error: e.message }); throw e; }
+    }
+    // records kept on the site: a finished set comes in parts, the body is the part (core/research/records.mjs)
+    if (a === 'records' && b && (m === 'PUT' || m === 'DELETE')) {
+      if (who.role !== 'admin') return json(res, 403, { error: 'Only admins change the records kept on the site.' });
+      try {
+        if (m === 'DELETE') {
+          if (!recordSets(db, { problems: true }).some((s) => s.set === b)) return json(res, 404, { error: 'There is no such set of records.' });
+          removeSet(db, b);
+          db.audit(actor, 'research.records.remove', 'records', b);
+          return json(res, 200, { removed: b });
+        }
+        const q = new URL(req.url, 'http://x').searchParams, parts = [];
+        let size = 0;
+        for await (const x of req) { size += x.length; if (size > PART) return json(res, 413, { error: 'This part of the file does not fit.' }); parts.push(x); }
+        const set = takePart(db, b, { n: Number(q.get('n') || NaN), of: Number(q.get('of') || NaN), bytes: Buffer.concat(parts) });
+        if (!set) return json(res, 200, { more: true });
+        db.audit(actor, 'research.records.add', 'records', set.set, { records: set.records, bytes: set.bytes });
+        S.logEvent(db, 'records', `${set.title}: ${set.records} people are kept on the site now.`);
+        return json(res, 200, { set: set.set });
+      } catch (e) { if (e instanceof ToolError) return json(res, 409, { error: e.message }); throw e; }
     }
     const body = given || (m === 'POST' || m === 'PUT' ? await readJson(req).catch(() => ({})) : {});
 

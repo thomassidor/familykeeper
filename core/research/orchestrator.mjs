@@ -39,7 +39,7 @@ import { subjectOfFix, addsSomebody, anchorOf, newNames } from './lines.mjs';
 import { refreshOpinions } from './opinion.mjs';
 import { queueViews } from './queue.mjs';
 import { pagesFor, pageLine, surnamesFor } from './pages.mjs';
-import { recordsBrief } from './records.mjs';
+import { recordsBrief, recordSets } from './records.mjs';
 import { booksBrief } from './books.mjs';
 import { needsTestQuery, testQueries } from './test-query.mjs';
 import { peopleNamed } from './fact-person.mjs';
@@ -1211,6 +1211,7 @@ export function overview(db) {
     sources: S.listSources(db).map((s) => ({ ...s, rules: S.rulesText(s, { browser: pol.browser && 'chrome' }), ...(({ why, need, until }) => ({ unavailable: why, needs: need, usableAt: why ? until : null }))(sourceRoom(db, s, { browser: pol.browser })), restUntil: restUntil(db, s), silentUntil: silentUntil(db, s), ...suggested(s),
       // when enough for a task are free: they free up one by one, and the first of them starts nothing
       ...(({ used, left, freeAt }) => ({ requestsToday: used, requestsLeft: left, freeAt: left ? null : freeAt(usualUse(db, s)) }))(requestUse(db, { sourceId: s.id, limit: s.policy.dailyCap })) })),
+    recordSets: recordSets(db, { problems: true }).map((s) => ({ set: s.set, title: s.title, records: s.records, bytes: s.bytes, problem: s.problem })),
     events: S.listEvents(db, 30),
   };
 }
