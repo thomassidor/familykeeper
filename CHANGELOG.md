@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.37.0 (2026-12-26)
+
+- **Research can search whole censuses on your own site.** Import a file of transcribed records, such as the Danish censuses from Link-Lives, with `familykeeper records import`, and the researchers search it without asking any archive. Old spellings find each other, and each answer shows the whole household.
+- Such a record is a **typed copy**: a finding that rests on it alone is at most probable, the check after a round compares it, and the source says whose data it is and on what terms.
+- You download the file yourself, as you have to accept its terms. How: *Records kept on the site* in [docs/research.md](docs/research.md). After updating, run `familykeeper research agents` and start a new Claude Code session.
+
 ## 0.36.0 (2026-12-26)
 
 - **The research is planned from what the tree lacks.** Each lead now says which gap it would fill: the parents, birth, marriage or death of somebody, or a doubt about what the tree says. **Admin → Research runs → Plan** shows the direct ancestors without known parents, and what looks for them. After each round the planner goes through those nobody looks for.

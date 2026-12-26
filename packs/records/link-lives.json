@@ -1,0 +1,66 @@
+{
+ "pack": "link-lives",
+ "title": "Link-Lives release 2: Danish censuses typed by volunteers",
+ "note": "Made from the codebooks in the Link-Lives Release 2 Guide (sections 5.7, 12.1 and 12.4, table 9). Not tried on the files themselves yet: look at the first rows with familykeeper records import <file> --dry-run.",
+ "repository": "Rigsarkivet (the Danish National Archives)",
+ "credit": "Link-Lives. (2025) Link-Lives release 2, DOI: 10.5279/dk-ra-14001",
+ "terms": "For personal use, education and research, not for any commercial activity. Credit Link-Lives, with the release number, when it is used.",
+ "address": "https://doi.org/10.5279/dk-ra-14001",
+ "insteadOf": "the search pages for Danish censuses (Dansk Demografisk Database, Folk i Fortiden, link-lives.dk, Danish Family Search)",
+ "link": "https://link-lives.dk/soeg/pa/{source}-{id}",
+ "sourceByYear": { "1787": "0", "1801": "1", "1834": "2", "1840": "3", "1845": "4", "1850": "5", "1860": "6", "1880": "7", "1885": "8", "1901": "9" },
+ "yearFromFileName": true,
+ "layouts": [
+  {
+   "name": "as typed (census_…_cl.csv)",
+   "header": ["pa_id", "navn", "Husstands_familienr", "Sogn", "Amt"],
+   "households": "runs",
+   "columns": {
+    "id": "pa_id",
+    "source": "source_id",
+    "year": "Kilde",
+    "event": "=census",
+    "name": "navn",
+    "sex": "køn",
+    "age": "Alder",
+    "birth": "fødselsdato",
+    "born": ["fødselsdato", "fødeaar", "faarb"],
+    "marital": "Civilstand",
+    "position": "Stilling_i_husstanden",
+    "occupation": "Erhverv",
+    "birthplace": "fødested",
+    "address": "Stednavn + Matr_nr_adresse + Adresse + gadenr",
+    "page": "Kildehenvisning",
+    "household": "Indtastningsnr + Husstands_familienr",
+    "note": "Kommentarer",
+    "parish": "Sogn",
+    "district": "Herred",
+    "county": "Amt"
+   }
+  },
+  {
+   "name": "standard values (…_std.csv)",
+   "header": ["pa_id", "name_cl", "event_year", "event_parish", "household_id"],
+   "columns": {
+    "id": "pa_id",
+    "source": "source_id",
+    "year": ["event_year", "event_date"],
+    "event": "event_type",
+    "name": ["name_cl", "name"],
+    "alt": "name + first_names + patronyms + family_names + maiden_names + all_patronyms + all_family_names",
+    "sex": "sex",
+    "age": "age",
+    "birth": "birth_date",
+    "born": ["birth_year", "birth_date"],
+    "marital": "marital_status",
+    "position": ["household_position", "role"],
+    "birthplace": ["birth_place_cl", "birth_place"],
+    "address": "event_location",
+    "parish": ["event_parish", "event_town"],
+    "district": "event_district",
+    "county": "event_county",
+    "household": "household_id"
+   }
+  }
+ ]
+}

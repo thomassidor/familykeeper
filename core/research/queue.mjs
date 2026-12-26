@@ -72,7 +72,7 @@ export function certaintyOf(f, x = {}, reading = null) {
   else if (partly) { if (partly === 'reading-partly') add('-', partly); } else if (agrees) add(arr(reading.compared).length ? '+' : '-', arr(reading.compared).length ? 'reading-agrees' : 'reading-silent', { what: arr(reading.compared) });
   else if (f && !reading && !copy) add('-', arr(f.images).length ? 'no-reading' : 'no-image');
   if (follows) { /* its findings are counted above */ } else if (fields.length) { const n = Math.min(...fields.map((o) => o.records || 0)); add(n > 1 ? '+' : n ? '-' : '!', 'records', { n }); }
-  else if (arr(f?.sources).length) add('-', 'sources', { n: new Set(f.sources.map((s) => s.url || s.title)).size });
+  else if (arr(f?.sources).length) add('-', 'sources', { n: new Set(f.sources.map((s) => s.record || s.url || s.title)).size });
   const order = '!+-';
   return { level: doubt ? 'doubt' : claimed || 'unsure', claimed, checks: checks.sort((a, b) => order.indexOf(a.sign) - order.indexOf(b.sign)) };
 }
@@ -128,7 +128,7 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
     const images = arr(f.images).map((im) => ({ ...im, local: `research/${String(im?.file || '').replace(/^\.?\/?(data\/)?(research\/)?/, '')}` })).filter((im) => im.file && vfs.exists(im.local));
     return { id: f.id, title: f.title, kind: f.kind || null, eventType: f.eventType || null, date: f.date || null, place: f.place || null, description: f.description || null, quote: f.quote || null,
       confidence: f.confidence || null, secondaryOnly: Boolean(f.secondaryOnly), copyOnly: restsOnCopy(db, f), originalPlanned: ['ready', 'waiting', 'needs-human'].includes(x.original?.lead && getLead(db, x.original.lead)?.state), notOpened: arr(f.unverifiedSources).length > 0, conflictsWith: f.conflictsWith || null,
-      sources: arr(f.sources).map(({ title, url, citation, repository, finding, quote }) => ({ title, url, citation, repository, ...(finding ? { finding, quote } : {}) })),
+      sources: arr(f.sources).map(({ title, url, citation, repository, finding, quote, credit, creditUrl, terms }) => ({ title, url, citation, repository, ...(credit || terms ? { credit, creditUrl, terms } : {}), ...(finding ? { finding, quote } : {}) })),
       images: images.map(({ local, page, caption, kind, sourceUrl, rights }) => ({ local, ...(page && vfs.exists(`research/${page}`) ? { pageLocal: `research/${page}` } : {}), caption, kind, sourceUrl, rights })) };
   };
 

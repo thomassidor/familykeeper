@@ -81,11 +81,12 @@ export function pictureOf(f, ctx) {
   const copy = arr(f.sources).find((s) => arr(s?.excerpt?.lines).length) || arr(f.sources).find((s) => s?.text);
   const link = urlsOf(f).find((u) => scanKey(u) && ctx.kept.has(scanKey(u)));
   if (link) return { state: 'link', url: link };
-  if (copy) return { state: 'copy', source: copy };
-  if (arr(f.pendingImages).some((x) => (x.tries || 0) < TRIES)) return { state: 'waiting' };
   const open = urlsOf(f).filter((u) => ctx.access(u) === 'open'), lost = f.noPicture?.final || (f.noPicture?.tries || 0) >= TRIES;
-  const scan = open.find(scanKey);
-  if (!lost && scan) return { state: 'scan', url: scan };
+  const scan = lost ? null : open.find(scanKey);
+  // a record of the copy kept here (records.mjs) does not stand in for a scan cited beside it
+  if (copy && !(copy.record && scan)) return { state: 'copy', source: copy };
+  if (arr(f.pendingImages).some((x) => (x.tries || 0) < TRIES)) return { state: 'waiting' };
+  if (scan) return { state: 'scan', url: scan };
   if (!lost && open.length) return { state: 'page', url: open[0] };
   if (lost || arr(f.pendingImages).length) return { state: 'lost' };
   const why = urlsOf(f).map(ctx.access);
@@ -161,8 +162,8 @@ export function pictureFor(db, group, id) {
   if (!f) return null;
   const p = pictureOf(f, context(db, docs, vfs));
   if (p.state !== 'copy') return { state: p.state };
-  const { excerpt, text, title, url, accessed } = p.source;
-  return { state: 'copy', title: title || null, url: url || null, ...(excerpt || { lines: String(text).split('\n').map(plain).filter(Boolean), hit: [], kept: accessed || null }) };
+  const { excerpt, text, title, url, accessed, record } = p.source;
+  return { state: 'copy', title: title || null, url: url || null, ...(record ? { record } : {}), ...(excerpt || { lines: String(text).split('\n').map(plain).filter(Boolean), hit: [], kept: accessed || null }) };
 }
 
 /** { total, <state>: n, scans, pages (different addresses to fetch), findings: how many could still get a picture }. */

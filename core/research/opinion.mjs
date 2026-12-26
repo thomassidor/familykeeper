@@ -137,8 +137,8 @@ function outOfOrder(f, field, to, id) {
 function recordOf(f) {
   const whose = f.kind === 'relative' ? f.relative?.inTreeId || fold(f.relative?.name) || 'relative' : f.person;
   const type = TYPE[f.eventType] || f.eventType || f.kind;
-  const urls = arr(f.sources).map((s) => s.url).filter(Boolean);
-  return { what: `${whose} ${type}`, year: ['birth', 'death'].includes(type) ? '' : dateValue(f.date)?.iso.slice(0, 4) || null, first: arr(f.sources)[0]?.url || null, urls };
+  const urls = arr(f.sources).map((s) => s.url || s.record).filter(Boolean);
+  return { what: `${whose} ${type}`, year: ['birth', 'death'].includes(type) ? '' : dateValue(f.date)?.iso.slice(0, 4) || null, first: arr(f.sources)[0]?.url || arr(f.sources)[0]?.record || null, urls };
 }
 const sameRecord = (a, b) => (a.what === b.what && (a.year === b.year || a.year == null || b.year == null))
   || Boolean(a.first && b.urls.includes(a.first)) || Boolean(b.first && a.urls.includes(b.first));

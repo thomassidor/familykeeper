@@ -84,7 +84,7 @@ function sourceItem(s) {
   }
   const title = s.title || s.repository || s.url || t('Source');
   const bits = [s.repository && s.repository !== title ? s.repository : null, s.citation, s.accessed ? t('accessed {date}', { date: s.accessed }) : null].filter(Boolean);
-  return html`<li>${s.url ? html`<a href="${s.url}" target="_blank" rel="noopener noreferrer">${title}</a>` : html`<span>${title}</span>`}${bits.length ? html` <span class="muted">— ${bits.join(' · ')}</span>` : ''}</li>`;
+  return html`<li>${s.url ? html`<a href="${s.url}" target="_blank" rel="noopener noreferrer">${title}</a>` : html`<span>${title}</span>`}${bits.length ? html` <span class="muted">— ${bits.join(' · ')}</span>` : ''}${s.credit || s.terms ? html`<br><small class="muted">${s.credit && /^https?:/.test(s.creditUrl || '') ? html`<a href="${s.creditUrl}" target="_blank" rel="noopener noreferrer">${s.credit}</a>` : s.credit || ''} ${s.terms || ''}</small>` : ''}</li>`;
 }
 
 export function sourcesList(sources) {

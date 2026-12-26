@@ -101,6 +101,17 @@
 //   familykeeper research requests [--limit N]   the request log (what every task fetched, when)
 //   familykeeper mcp                             the research tools as an MCP server (stdio) for Claude Code
 //
+//   familykeeper records [list]                  transcribed records kept here, which research searches without asking an archive
+//   familykeeper records import <file.csv> --set <name> [--with <file2.csv>] [--counties "A,B"] [--year Y] [--dry-run]
+//                                                make a set from a CSV (docs/research.md), in the folder <database>.records;
+//                                                the same name again replaces it. --with: a second file about the same records;
+//                                                --dry-run: show how the first rows are read; --out <dir>: another folder
+//                     [--map "name=Column,…" | --map <file.json>] [--title …] [--credit …] [--terms …] [--address …]
+//                                                for a file whose columns are not known; whose data it is, and the terms
+//   familykeeper records import <set.fkdb>       put a set that was made on another computer in place
+//   familykeeper records find "<name>" [--born Y] [--place P] [--year Y] [--set <name>]   search them, as a researcher does
+//   familykeeper records remove <name>
+//
 //   familykeeper places [list] [--missing]       the place names of the tree and where they are on the map
 //   familykeeper places geocode [--scope new|missing|all] [--limit N]   find them: Claude reads the names, then
 //                                                OpenStreetMap looks each one up (one a second); hand-set ones stay
@@ -137,7 +148,8 @@ import { cliActor as actorFor } from '../core/research/agents.mjs';
 const argv = process.argv.slice(2);
 const flags = new Set(argv.filter((a) => a.startsWith('--')));
 const VALUE_FLAGS = ['--undo', '--base', '--trust-proxy', '--user', '--take', '--db', '--port', '--host', '--out', '--born-before', '--limit', '--key', '--people', '--note', '--group', '--into',
-  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--login', '--as', '--of', '--by', '--family', '--scope', '--kind', '--to-dir', '--keep', '--transcripts', '--tasks', '--question', '--lists', '--remote'];
+  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--login', '--as', '--of', '--by', '--family', '--scope', '--kind', '--to-dir', '--keep', '--transcripts', '--tasks', '--question', '--lists', '--remote',
+  '--set', '--with', '--counties', '--year', '--map', '--title', '--credit', '--terms', '--address', '--born', '--place'];
 const words = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && VALUE_FLAGS.includes(argv[i - 1])));
 const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : null; };
 // who the change log names for a change made here: "Command line", or with --by <name> that name; a
@@ -257,6 +269,9 @@ switch (cmd) {
     const bs = backupState(d);
     console.log(`backups    ${bs.configured ? `every ${bs.everyHours} h to ${bs.dir}, keeping ${bs.keep}` : 'not scheduled (familykeeper config set backup.dir <folder on another disk>)'}`);
     console.log(`           ${bs.last ? `last ${bs.last.at.slice(0, 16).replace('T', ' ')} (${bs.last.action})` : 'none yet'}${bs.warning ? `. ${bs.warning}` : ''}`);
+    const { recordSets } = await import('../core/research/records.mjs');
+    const sets = recordSets(d);
+    if (sets.length) console.log(`records    ${sets.length} ${sets.length === 1 ? 'set' : 'sets'} of transcribed records for research, ${mb(sets.reduce((s, x) => s + x.bytes, 0))}, not in the backups (familykeeper records)`);
     const users = d.raw.prepare("SELECT COUNT(*) n, SUM(role = 'admin') admins FROM users WHERE disabled_at IS NULL").get();
     console.log(`sign-in    ${users.n ? `${users.n} ${users.n === 1 ? 'person' : 'people'} (${users.admins || 0} admin)` : 'no one yet (familykeeper serve shows the link to set the site up)'}`);
     break;
@@ -572,6 +587,8 @@ switch (cmd) {
     break;
   }
 
+  case 'records': await recordsCommand(rest); break;
+
   case 'places': {
     const P = await import('../core/places.mjs');
     const { treeJson } = await import('../core/materialize.mjs');
@@ -708,6 +725,51 @@ switch (cmd) {
   default:
     if (cmd && cmd !== 'help') { console.error(`There is no command "${cmd}": familykeeper alone lists them all.`); process.exitCode = 1; break; }
     console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('//')).map((l) => l.slice(3)).join('\n'));
+}
+
+/** Transcribed records beside the database (core/research/records.mjs). Needs no database: a set can be made on another computer than the site's. */
+async function recordsCommand([sub = 'list', a]) {
+  const R = await import('../core/research/records.mjs');
+  const count = (n) => Number(n).toLocaleString('en');
+  if (sub === 'import' && /\.fkdb$/i.test(a || '')) {
+    const s = R.addSet(config.db, path.resolve(a), opt('set'));
+    console.log(`${R.setLine(s)}\n  ${s.file}, ${mb(s.bytes)}`);
+    return;
+  }
+  if (sub === 'import' && a) {
+    const { importRecords, mappingFrom, SKIPPED } = await import('../core/research/records-import.mjs');
+    const year = opt('year') ? Number(opt('year')) : null;
+    const dir = opt('out') ? path.resolve(opt('out')) : R.recordsDir(config.db);
+    const about = Object.fromEntries(['title', 'credit', 'terms', 'address'].map((k) => [k, opt(k)]).filter(([, v]) => v));
+    const r = await importRecords({ file: path.resolve(a), set: opt('set'), dir, second: opt('with') && path.resolve(opt('with')), map: opt('map') && mappingFrom(opt('map')), counties: opt('counties')?.split(',').map((x) => x.trim()).filter(Boolean) || null, year, about, dryRun,
+      onProgress: (p) => console.log(p.step === 'second' ? 'reading the second file …' : p.step === 'index' ? 'making the index …' : `${count(p.rows)} rows read, ${count(p.kept)} kept (${Math.round(p.part * 100)}%, ${Math.round(p.seconds)} s)`) });
+    if (dryRun) {
+      console.log(`Read as: ${r.title || 'your own mapping'}${r.layout ? `, ${r.layout}` : ''}\nThe first ${r.sample.length} rows:\n`);
+      for (const x of r.sample) console.log(`${Object.entries(x).filter(([, v]) => v != null && v !== '').map(([k, v]) => `  ${k.padEnd(11)} ${v}`).join('\n')}\n`);
+      console.log('Nothing is stored. Is something in the wrong place? Say which column is what with --map.');
+      return;
+    }
+    console.log(`\n${r.set}: ${count(r.kept)} of ${count(r.rows)} rows, in ${count(r.households)} households. ${mb(r.bytes)}, ${Math.round(r.seconds)} s.\n  ${r.file}`);
+    if (r.years.length) console.log(`  years: ${r.years.slice(0, 20).map((y) => `${y.year} (${count(y.n)})`).join(', ')}${r.years.length > 20 ? ' …' : ''}`);
+    if (r.counties.length) console.log(`  counties: ${r.counties.slice(0, 40).map((c) => `${c.county} (${count(c.n)})`).join(', ')}${r.counties.length > 40 ? ' …' : ''}`);
+    for (const [why, x] of Object.entries(r.skipped)) console.log(`  skipped ${count(x.n)}: ${SKIPPED[why]} (the first is row ${count(x.first)} after the header)`);
+    if (r.from.length > 1) console.log(`  the second file knew ${count(r.matched)} of the records${r.matched ? '' : ': do both have the same ids?'}`);
+    if (r.noYear) console.log(`  ${count(r.noYear)} records have no year${year ? '' : ' (--year 1880 gives those rows one)'}`);
+    if (r.noHousehold) console.log(`  ${count(r.noHousehold)} records say no household: a search shows the lines around them instead`);
+    if (r.twice) console.log(`  ${count(r.twice)} records had an id that an earlier one has: they got one of their own`);
+    if (r.noId) console.log('  the file has no ids, so records are cited by their row: findings that cite them keep what they say, but import the same file if you do it again');
+    console.log(r.credit || r.terms ? `  ${[r.credit, r.terms, r.address].filter(Boolean).join('\n  ')}` : '  Whose data is it, and on what terms? Say so with --credit, --terms and --address, and it is shown wherever it is cited.');
+    return;
+  }
+  if (sub === 'find' && a) {
+    console.log(R.findRecords(config.db, { name: a, born: opt('born'), place: opt('place') || '', year: opt('year'), set: opt('set'), max: opt('limit') || undefined }).text);
+    return;
+  }
+  if (sub === 'remove' && a) { const s = R.removeSet(config.db, a); console.log(`Removed ${s.set} (${s.file}). Findings that cite it keep what they say.`); return; }
+  if (sub !== 'list') throw new Error('usage: familykeeper records [list] | import <file.csv> --set <name> | find "<name>" | remove <name>');
+  const sets = R.recordSets(config.db, { problems: true });
+  if (!sets.length) { console.log(`No records in ${R.recordsDir(config.db)}. Make a set with: familykeeper records import <file.csv> --set <name>`); return; }
+  for (const s of sets) console.log(s.problem ? `${s.set}: ${s.problem}` : `${R.setLine(s)}. ${mb(s.bytes)}, imported ${s.importedAt.slice(0, 10)}`);
 }
 
 async function researchCommand(d, [sub, a, b, ...more]) {

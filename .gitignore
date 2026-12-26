@@ -13,6 +13,7 @@ dist/
 *.fkdb-wal
 *.fkdb-shm
 *.media/
+*.records/
 *.media.json
 
 # where your database is (see familykeeper.example.json)

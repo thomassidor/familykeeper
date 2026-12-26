@@ -500,11 +500,12 @@ function inPack(s, key, url) {
 /** Does finding `f` follow from other findings (compare.mjs), so that no record says it itself? */
 export const isConclusion = (f) => Array.isArray(f?.sources) && f.sources.length > 0 && f.sources.every((s) => s?.finding);
 
-/** Does finding `f` rest only on typed copies: no picture of the record, and no page among its sources that is anything else? (Other people's trees do not count.) */
+/** Does finding `f` rest only on typed copies (pages that are, or records of the copy on this machine, records.mjs): no picture of the record, and no page among its sources that is anything else? (Other people's trees do not count.) */
 export function restsOnCopy(db, f) {
   const list = (x) => (Array.isArray(x) ? x : []);
   if (list(f?.images).length || list(f?.pendingImages).length || !list(f?.sources).length) return false;
   const kinds = f.sources.map((s) => {
+    if (s?.record) return 'copy';
     try { const src = sourceForHost(db, new URL(s.url).hostname); return isSecondary(src, s.url) ? 'tree' : isTranscription(src, s.url) ? 'copy' : 'other'; } catch { return 'other'; }
   });
   return kinds.includes('copy') && !kinds.includes('other');

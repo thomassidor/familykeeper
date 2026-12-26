@@ -31,15 +31,19 @@ const NONE = {
   closed: N_('The source has no address that can be opened, such as a book.'),
 };
 
+/** The headings of a household in a typed copy (core/research/records.mjs COLUMNS), and what is added to an age, in the reader's language. */
+const HEADS = [N_('Name'), N_('Sex'), N_('Age'), N_('Status'), N_('Position'), N_('Occupation'), N_('Born in'), N_('Comment')];
+const recordCell = (x, row) => (row === 1 && HEADS.includes(x) ? t(x) : x.replace(/\(born about (\d{4})\)$/, (_, year) => t('(born about {year})', { year })).replace(/\(born (\d{4})\)$/, (_, year) => t('(born {year})', { year })));
+
 /** The lines a page of text showed, the ones that match marked: a table where the page had one. */
 function copyHtml(c) {
   const rows = arr(c.lines), hit = new Set(arr(c.hit)), cells = rows.map((l) => l.split(/\s*\|\s*/).filter((x, i, all) => x || i < all.length - 1));
   const table = rows.filter((l) => l.includes(' | ')).length > 1;
-  return html`<div class="fi-copy" lang="und"><p class="fi-kept">${c.kept ? t('What the page showed · kept {date}', { date: dayOf(c.kept) }) : t('What the page showed')}</p>
+  return html`<div class="fi-copy" lang="und"><p class="fi-kept">${c.record ? t('The household, as it was typed') : c.kept ? t('What the page showed · kept {date}', { date: dayOf(c.kept) }) : t('What the page showed')}</p>
     <div class="fi-lines" tabindex="0" role="group" aria-label="${t('What the page showed')}">${table
-    ? html`<table>${cells.map((r, i) => html`<tr class="${hit.has(i) ? 'is-hit' : ''}">${r.length > 1 ? r.map((x) => html`<td>${x}</td>`) : html`<td colspan="20">${r[0]}</td>`}</tr>`)}</table>`
+    ? html`<table>${cells.map((r, i) => html`<tr class="${hit.has(i) ? 'is-hit' : ''}">${r.length > 1 ? r.map((x) => html`<td>${c.record ? recordCell(x, i) : x}</td>`) : html`<td colspan="20">${r[0]}</td>`}</tr>`)}</table>`
     : rows.map((l, i) => html`<p class="${hit.has(i) ? 'is-hit' : ''}">${l}</p>`)}</div></div>
-    <p class="muted small">${t('The source is only text, so there is no scan of it. The lines that match are marked.')}</p>`;
+    <p class="muted small">${c.record ? t('This is a typed copy of the record, kept on this site. The original can say something else. The line about the person is marked.') : t('The source is only text, so there is no scan of it. The lines that match are marked.')}</p>`;
 }
 
 function sourceHtml(f, more) {

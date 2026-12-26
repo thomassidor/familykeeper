@@ -11,6 +11,7 @@ my-family/                  your private repository
   data/family.fkdb          the database: never in git
   adapters/                 your own sources
   packs/sources/            your own archives for research
+  packs/records/            how your own files of transcribed records are read
   leak-check/               words that must not be published
   fk.mjs                    runs familykeeper with these settings
 ```

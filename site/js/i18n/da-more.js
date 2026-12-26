@@ -752,6 +752,14 @@ export default {
   'Drag to give the photos or the events more room. Double-click puts it back.': 'Træk for at give billederne eller begivenhederne mere plads. Dobbeltklik sætter den tilbage.',
 
   // finding.js
+  'Age': 'Alder',
+  'Status': 'Civilstand',
+  'Position': 'Stilling i hjemmet',
+  'Born in': 'Født i',
+  'Comment': 'Bemærkning',
+  '(born about {year})': '(født omkring {year})',
+  '(born {year})': '(født {year})',
+  'The household, as it was typed': 'Husstanden, som den er tastet ind',
   'No, it is wrong': 'Nej, det er forkert',
   'What is wrong?': 'Hvad er forkert?',
   'Write what the record says, word for word if you can read it, or what you know yourself. A researcher looks into it in a later round. You can also leave it empty.': 'Skriv, hvad der står i kilden, gerne ord for ord, hvis du kan læse det, eller hvad du selv ved. En researcher ser på det i en senere runde. Du kan også lade feltet stå tomt.',
@@ -772,6 +780,7 @@ export default {
   'What the page showed · kept {date}': 'Det stod der på siden · gemt {date}',
   'What the page showed': 'Det stod der på siden',
   'The source is only text, so there is no scan of it. The lines that match are marked.': 'Kilden er kun tekst, så der er ingen scanning af den. De linjer, der passer, er markeret.',
+  'This is a typed copy of the record, kept on this site. The original can say something else. The line about the person is marked.': 'Det er en indtastet afskrift af kilden, som ligger her på siden. Originalen kan sige noget andet. Linjen om personen er markeret.',
   'Press to enlarge': 'Tryk for at forstørre',
   'No single record says this': 'Ingen enkelt kilde siger dette',
   'It follows from several findings together. Open them to see the records.': 'Det følger af flere fund tilsammen. Åbn dem for at se kilderne.',

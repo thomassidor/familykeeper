@@ -39,6 +39,7 @@ import { subjectOfFix, addsSomebody, anchorOf, newNames } from './lines.mjs';
 import { refreshOpinions } from './opinion.mjs';
 import { queueViews } from './queue.mjs';
 import { pagesFor, pageLine, surnamesFor } from './pages.mjs';
+import { recordsBrief } from './records.mjs';
 import { needsTestQuery, testQueries } from './test-query.mjs';
 import { peopleNamed } from './fact-person.mjs';
 import { schedulePrompt } from './schedule.mjs';
@@ -369,7 +370,7 @@ ${x.pages.join('\n')}
 ## Sources for this lead and their limits (enforced by the tools)
 
 ${x.sources.join('\n') || '- none registered: any site you open gets cautious limits (one request every 10 s, 30 per task)'}
-
+${x.records}
 ## Methods
 
 - A page that looks empty without JavaScript usually has its data in its scripts: fetch_page shows that data
@@ -518,7 +519,7 @@ export function writeBrief(db, { taskId, lead, group, runner = 'claude-code', br
   const dropped = pol.droppedTopics.length ? `10. The owner asked not to pursue: ${pol.droppedTopics.join('; ')}.\n` : '';
   const usable = S.leadSources(db, lead.id).map((id) => S.getSource(db, id)).filter(Boolean);
   const blank = fillsOf({ db, tree }, lead);
-  return TEMPLATE({ render: canRender(db), fills: !blank || blank.what === 'story' ? null : blank.what === 'doubt' ? `a doubt about what the tree says of ${blank.name}` : `the ${blank.what} of ${blank.name}, which the tree lacks`, task: taskId, lead, group, area, people, pages: pagesFor(db, lead, usable, { skip: lead.from || null }).map(pageLine), surnames: surnamesFor(db, lead, tree), waits: newNames(db, lead.people || []).map((w) => `- \`#${w.id}\` ${w.name}${w.born ? `, born ${w.born}` : ''}${w.died ? `, died ${w.died}` : ''}: ${w.as} of ${w.onFinding ? w.of : tree.people[w.of]?.name?.full || w.of} (${w.confidence || 'not rated'})`), read: alreadyRead(tree, lead.people || [], vfs, lead.from), sources, pol, browser, exceptions, dropped, familyNotes, told: ownerWords(db, lead) });
+  return TEMPLATE({ records: recordsBrief(db), render: canRender(db), fills: !blank || blank.what === 'story' ? null : blank.what === 'doubt' ? `a doubt about what the tree says of ${blank.name}` : `the ${blank.what} of ${blank.name}, which the tree lacks`, task: taskId, lead, group, area, people, pages: pagesFor(db, lead, usable, { skip: lead.from || null }).map(pageLine), surnames: surnamesFor(db, lead, tree), waits: newNames(db, lead.people || []).map((w) => `- \`#${w.id}\` ${w.name}${w.born ? `, born ${w.born}` : ''}${w.died ? `, died ${w.died}` : ''}: ${w.as} of ${w.onFinding ? w.of : tree.people[w.of]?.name?.full || w.of} (${w.confidence || 'not rated'})`), read: alreadyRead(tree, lead.people || [], vfs, lead.from), sources, pol, browser, exceptions, dropped, familyNotes, told: ownerWords(db, lead) });
 }
 
 // ---------- rounds ----------
@@ -608,7 +609,7 @@ function reportMd(group, summary, s, extra) {
     for (const { payload: { person, finding: f } } of findings) {
       lines.push(`- **${f.title}** (${f.confidence}) — person \`${person}\`${f.date?.raw ? `, ${f.date.raw}` : ''}${f.place ? `, ${f.place}` : ''}`);
       if (f.description) lines.push(`  ${f.description}`);
-      for (const src of f.sources || []) lines.push(`  - ${src.title || 'source'}${src.citation ? `, ${src.citation}` : ''}${src.url ? ` — [link](${src.url})` : ''}`);
+      for (const src of f.sources || []) lines.push(`  - ${src.title || 'source'}${src.citation ? `, ${src.citation}` : ''}${src.url ? ` — [link](${src.url})` : ''}${src.credit ? ` (${src.credit})` : ''}`);
       if (f.conflictsWith) lines.push(`  - Differs from the tree: ${f.conflictsWith}`);
       if (f.change) lines.push(`  - Proposed correction: ${describeChange(f.change)}`);
     }
@@ -728,7 +729,8 @@ export function finishTask(db, taskId, { summary = '', openQuestions = [], repor
   refreshOpinions(db);
   // a task that made no request and recorded no finding (a limit stopped it at once) read nothing: its
   // lead stays as it is, ready for a later round, and its notes (which only restate the lead) propose nothing
-  const researched = findings.length > 0 || Boolean(db.raw.prepare('SELECT 1 FROM source_requests WHERE task_id = ? LIMIT 1').get(taskId));
+  // (a search of the records kept here makes no request, but it is research)
+  const researched = findings.length > 0 || Boolean(db.raw.prepare('SELECT 1 FROM source_requests WHERE task_id = ? LIMIT 1').get(taskId)) || Boolean(db.raw.prepare("SELECT 1 FROM research_events WHERE task_id = ? AND kind = 'records' LIMIT 1").get(taskId));
   if (lead && !researched) S.logEvent(db, 'task', `Task ${taskId} (${lead.id}) researched nothing; the lead stays ${lead.state}.`, { taskId, roundId: t.round_id });
   if (lead && researched) {
     const { state: next, why } = nextLeadState(outcome, t.status === 'stopped');
