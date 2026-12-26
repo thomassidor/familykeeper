@@ -89,3 +89,27 @@ test('the entries are compared with what research found on the same scans before
   assert.deepEqual([c.same, c.name, c.missing], [1, 1, 1], 'page 3 is not read, so it does not count');
   assert.match((await call(db, 'read_books', { book: 1 })).text, /^Baptisms of Northford 1815–1830 \(unit 12\)\n[^]*Of 3 findings[^]*1 are among the entries, 1 with another date, and 1 are not there[^]*not there: page 001/);
 });
+
+test('a Polish name finds the Latin of the book, and a woman under her form of the surname', async () => {
+  const { db } = await demo();
+  startPages(db, { book: 1, max: 1 });
+  const entry = (iso, ...people) => ({ event: 'death', date: { iso }, people: people.map(([name, role]) => ({ name, role })) });
+  await call(db, 'record_reading', { reading_id: FIRST, found: true, entries: [
+    entry('1841-02-11', ['Adalbertus Kowal', 'deceased'], ['Josephi Kowal', 'father']),
+    entry('1842-03-02', ['Agnes Kowalowa?', 'deceased']),
+    entry('1842-03-04', ['Catharina Dudkówna', 'deceased'], ['Joannis Dudek', 'father']),
+    entry('1842-03-05', ['Marianna Tokarzowa', 'deceased']),
+    entry('1842-03-09', ['Thecla Nowicka', 'deceased']),
+  ] });
+  const dates = (name) => { const t = findEntries(db, { name }).text; return [...t.matchAll(/^- death, (\S+)/gm)].map((m) => m[1].replace(',', '')).sort(); };
+  assert.deepEqual(dates('Wojciech Kowal'), ['1841-02-11']);
+  assert.deepEqual(dates('Józef Kowal'), ['1841-02-11'], 'a father in the genitive');
+  assert.deepEqual(dates('Agnieszka Kowal'), ['1842-03-02']);
+  assert.deepEqual(dates('Kowalówna'), ['1841-02-11', '1842-03-02']);
+  assert.deepEqual(dates('Jan Dudek'), ['1842-03-04']);
+  assert.deepEqual(dates('Katarzyna Dudek'), ['1842-03-04']);
+  assert.deepEqual(dates('Maria Tokarz'), ['1842-03-05']);
+  assert.deepEqual(dates('Tekla Nowicki'), ['1842-03-09']);
+  assert.deepEqual(dates('Nowak'), [], 'another surname that begins like it');
+  assert.deepEqual(dates('Jakub Dudek'), [], 'another first name');
+});

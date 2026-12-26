@@ -5,7 +5,9 @@
 //   nameKeys(text)       the keys of a name: "n" and the key for each word, or for a patronymic "p" and the key of the
 //                        father's name, so Iversdatter, Iversdtr., Iversen and Iverssøn are one
 //   placeKeys(text)      the keys of a place, without the words for parish, county and so on
-//   otherNames(key)      the keys of names that stand for the same one (packs/records/names-*.json: Peder, Peter, Per)
+//   otherNames(key, use) the keys of names that stand for the same one (packs/records/names-*.json: Peder, Peter, Per);
+//                        use 'books': also the lists that are only for the books read whole (Wojciech, Adalbertus)
+//   sameFamily(a, b)     are two keys one surname, a woman's form beside a man's: Kowalowa, Kowalówna and Kowal, Nowicka and Nowicki
 //   wordsOf(text)        the words of a name or a place, in small letters
 //   nearKey(a, b)        letters that differ between two keys, 3 when they are further apart
 //
@@ -61,18 +63,30 @@ export function placeKeys(text) {
   return [...new Set((own.length ? own : all).map(soundKey))];
 }
 
-let same = null;
+const same = {};
 /** The keys that stand for the same name as this one ("npeder": itself, "npeter", "nper" …), itself first. */
-export function otherNames(key) {
-  if (!same) {
-    same = new Map();
-    for (const list of recordPacks().flatMap((p) => p.names || [])) {
+export function otherNames(key, use = 'records') {
+  if (!same[use]) {
+    const all = same[use] = new Map();
+    for (const list of recordPacks().filter((p) => !p.only || p.only === use).flatMap((p) => p.names || [])) {
       const keys = [...new Set(list.map((n) => soundKey(n)))];
-      for (const k of keys) same.set(k, [...new Set([...(same.get(k) || []), ...keys])]);
+      for (const k of keys) all.set(k, [...new Set([...(all.get(k) || []), ...keys])]);
     }
   }
   const kind = key[0], k = key.slice(1);
-  return [key, ...(same.get(k) || []).filter((x) => x !== k).map((x) => `${kind}${x}`)];
+  return [key, ...(same[use].get(k) || []).filter((x) => x !== k).map((x) => `${kind}${x}`)];
+}
+
+// what a Polish surname gets for a wife (-owa, -ka, -icha) or a daughter (-ówna), as soundKey writes it
+const WOMAN = ['ovne', 'ove', 'ike', 'ke'];
+/** Two keys of one surname, a woman's form beside a man's or another woman's. The key of the first kind only, never a patronymic's. */
+export function sameFamily(a, b) {
+  if (a[0] !== 'n' || b[0] !== 'n' || a === b) return false;
+  if (a.length > 5 && a.slice(0, -1) === b.slice(0, -1) && /k[ei]$/.test(a) && /k[ei]$/.test(b)) return true;   // -ska, -ski; -cka, -cki
+  const men = (k) => [k, `${k}s`, k.replace(/e$/, ''), k.replace(/ek$/, 'k')];   // Tokarz (soundKey drops the end), Tokarzowa; Sikora, Sikorowa; Dudek, Dudkowa
+  const women = (k) => WOMAN.filter((x) => k.endsWith(x) && k.length - x.length >= 4).map((x) => k.slice(0, -x.length));
+  const [wa, wb] = [women(a), women(b)];
+  return wa.some((x) => men(b).includes(x) || wb.includes(x)) || wb.some((x) => men(a).includes(x));
 }
 
 export function nearKey(a, b, max = 2) {

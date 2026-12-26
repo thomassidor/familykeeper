@@ -23,7 +23,7 @@ import { treeJson } from '../materialize.mjs';
 import { cropImage, ToolError } from './fetcher.mjs';
 import { policy } from './policy.mjs';
 import { subjectOf } from './review.mjs';
-import { nameKeys, placeKeys, otherNames, nearKey, wordsOf } from './record-names.mjs';
+import { nameKeys, placeKeys, otherNames, sameFamily, nearKey, wordsOf } from './record-names.mjs';
 import * as S from './store.mjs';
 
 export const FIRST = 1000001;
@@ -183,7 +183,7 @@ function nameFit(keys, name) {
   const has = nameKeys(name.replace(/\?/g, ''));
   let sum = 0;
   for (const key of keys) {
-    const same = has.includes(key) ? 1 : otherNames(key).some((k) => has.includes(k)) ? 0.8 : 0;
+    const same = has.includes(key) ? 1 : otherNames(key, 'books').some((k) => has.includes(k)) ? 0.8 : has.some((k) => sameFamily(key, k)) ? 0.7 : 0;
     // one letter in five may be read wrong; a patronymic stays one, and a first name does not become another short one
     const near = same || (key.length > 5 && has.some((k) => k[0] === key[0] && nearKey(k, key, 2) <= (key.length > 8 ? 2 : 1)) ? 0.6 : 0);
     if (!near) return 0;
