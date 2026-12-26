@@ -130,7 +130,10 @@ test('a researcher goes on from somebody found in the same task, or waiting from
   const record = (more) => callTool(db, 'record_finding', { task_id: 1, person_id: who, kind: 'relative', confidence: 'probable', entry: 'Oswin', sources: src, ...more });
   const first = await record({ title: 'Oswin was a son of Tobias Quarrel', on: `#${a}`, change: parent('Tobias', 'Quarrel', 'M') });
   assert.match(first.text, /Recorded older-1-f1/);
-  assert.match((await record({ title: 'Tobias was a son of Jory Quarrel', on: 'older-1-f1', change: parent('Jory', 'Quarrel', 'M') })).text, /Recorded older-1-f2/);
+  assert.match((await record({ title: 'Tobias was a son of Jory Quarrel', on: 'older-1-f1', change: parent('Jory', 'Quarrel', 'M') })).text, /Recorded older-1-f2, on the person older-1-f1 adds/);
+  const found = (id, on, given) => ({ id, on, title: id, confidence: 'probable', change: parent(given, 'Quarrel', 'M') });
+  dbVfs(db).write('research/line.md', '# line\n'); dbVfs(db).write('research/line.json', JSON.stringify({ people: { [who]: { findings: [found('line-f1', undefined, 'Oswin'), found('line-f2', 'line-f1', 'Tobias'), found('line-f3', '#7', 'Jory')] } } }));
+  assert.match((await callTool(db, 'get_group', { group: 'line' })).text, /line-f2: Tobias Quarrel is a parent of Oswin Quarrel, whom line-f1 adds\n- line-f3: Jory Quarrel is a parent of the person #7 adds/);
   assert.match((await record({ title: 'x', on: 'older-1-f1', change: { fields: { birthDate: '1740' } } })).text, /adds a new parent, and nothing else/);
   assert.match((await record({ title: 'x', on: 'nobody-f1', change: parent('Jory', 'Quarrel', 'M') })).text, /adds nobody who waits/);
   // what others hang on stays until they are taken back

@@ -5,6 +5,7 @@
 - **Whole pages of church books can be read once, and searched ever after.** Ask Claude to *read the books we have scans of*: sub-agents write down every entry on the scans that are kept, with everybody named in it. Researchers then find anybody in them by name, and open the kept scan to read the entry themselves. No archive is asked. How: *Books read whole* in [docs/research.md](docs/research.md).
 - It shows how good the reading is, by comparing the entries with what research found on the same pages before.
 - A scan that is kept here is never fetched again, also when another task wants it.
+- A report of earlier research (`get_group`) says which new person a further one is the parent of.
 
 ## 0.37.0 (2026-12-26)
 

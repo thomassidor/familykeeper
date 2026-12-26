@@ -377,7 +377,10 @@ export const researcherTools = [
       const md = vfs.text(`research/${String(group).replace(/[^a-z0-9-]/gi, '')}.md`);
       const json = vfs.json(`research/${String(group).replace(/[^a-z0-9-]/gi, '')}.json`);
       if (!md && !json) throw new ToolError(`There is no research group ${group}.`);
-      return { text: await inPart(md || JSON.stringify(json, null, 1), part, 'This report', (n) => `get_group, group ${group}, part ${n}`, 30000) };
+      // whose parent or child a finding's new person is, when that is somebody another finding adds
+      const all = Object.values(json?.people || {}).flatMap((p) => p?.findings || []).filter((f) => f?.change), adds = (id) => { const p = all.find((f) => f.id === id)?.change?.relative?.person; return [p?.given, p?.surname].filter(Boolean).join(' ') || null; };
+      const chain = all.filter((f) => f.on).map((f) => `- ${f.id}: ${adds(f.id) || f.title} is a ${f.change.relative?.as || 'relative'} of ${adds(f.on) ? `${adds(f.on)}, whom ${f.on} adds` : `the person ${f.on} adds`}`);
+      return { text: await inPart(`${md || JSON.stringify(json, null, 1)}${md && chain.length ? `\n## New people of a line\n\n${chain.join('\n')}\n` : ''}`, part, 'This report', (n) => `get_group, group ${group}, part ${n}`, 30000) };
     },
   },
   {
@@ -506,7 +509,7 @@ export const researcherTools = [
       if (!images.length && !secondary && !copy && ['event', 'fact', 'relative'].includes(a.kind) && a.confidence !== 'possible') notes.push('it keeps no image, so nobody can read the record a second time. If the page shows a scan, keep it with fetch_image (view "none" when you have read it already) and record the finding again with replaces and images; if there is only text, leave it: the lines you read are kept');
       if (old) restage(db, old.id, { person: person_id, finding });
       else stage(db, t.id, 'finding', { person: person_id, finding });
-      return { text: `${old ? 'Corrected' : 'Recorded'} ${id}.${notes.length ? ` Note: ${notes.join('; ')}.` : ''}${unfetched.length ? ` WARNING: not fetched in this task, so flagged for the owner: ${unfetched.join(', ')}. Cite pages you opened with fetch_page or fetch_image.` : ''}` };
+      return { text: `${old ? 'Corrected' : 'Recorded'} ${id}${a.on ? `, on the person ${a.on} adds` : ''}.${notes.length ? ` Note: ${notes.join('; ')}.` : ''}${unfetched.length ? ` WARNING: not fetched in this task, so flagged for the owner: ${unfetched.join(', ')}. Cite pages you opened with fetch_page or fetch_image.` : ''}` };
     },
   },
   {
