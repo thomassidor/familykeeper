@@ -151,8 +151,10 @@ const COLUMNS = ['Name', 'Sex', 'Age', 'Status', 'Position', 'Occupation', 'Born
 const line = (r) => [r.name || '(no name)', r.sex, [r.birth || r.age, r.born && !r.birth ? `(born ${r.age ? 'about ' : ''}${r.born})` : ''].filter(Boolean).join(' '), r.marital, r.position, r.occupation, r.birthplace, r.note].map((x) => String(x || '').replace(/\|/g, '/')).join(' | ');
 
 const placeOf = (d, r) => d.prepare('SELECT * FROM places WHERE id = ?').get(r.place) || {};
+/** "Demo" as "Demo county"; what says it itself, in any language, as it is ("Demo Amt"). */
+const unit = (name, kind) => name && (/\b(amt|len|county|herred|birk|district)\b/i.test(name) ? name : `${name} ${kind}`);
 /** "1880 census, Testby parish, Nørre district, Demo county", as far as the data says. */
-const whereOf = (p) => [[p.year, p.event || 'record'].filter(Boolean).join(' '), p.parish, p.district && `${p.district} district`, p.county && `${p.county} county`].filter(Boolean).join(', ');
+const whereOf = (p) => [[p.year, p.event || 'record'].filter(Boolean).join(' '), p.parish, unit(p.district, 'district'), unit(p.county, 'county')].filter(Boolean).join(', ');
 const referenceOf = (rows, r) => [r.address || rows.find((x) => x.address)?.address, r.page && `reference ${r.page}`].filter(Boolean).join(', ');
 const linkOf = (info, r) => {
   if (r.link) return /^https?:\/\//i.test(r.link) ? r.link : null;
