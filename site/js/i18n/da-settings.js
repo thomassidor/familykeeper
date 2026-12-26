@@ -43,6 +43,7 @@ export default {
   'research.staleTaskMinutes': 'En opgave, hvor der ikke er sket noget i så mange minutter, regnes for at have mistet sin hjælper. Den stoppes og afsluttes med det, den har skrevet ned, så runden kan lukkes.',
   'research.planLimitPercent': 'For runder i Claude Code: ingen ny runde, når en af abonnementets grænser er på denne procent eller mere (den session, der kører runderne, ser efter før hver). Tom: det ses der ikke efter.',
   'research.readingsPerRound': 'Højst så mange anden-læsninger af scanninger efter en runde. 0: ingen.',
+  'research.storyShare': 'Omtrent så mange procent af opgaverne går til historier (hvad en ane oplevede: en krig, en rejse, et håndværk). Resten går til det, der mangler i slægtstræet. 0: kun historier, når intet andet kan læses.',
   'research.tidyEveryRounds': 'Efter så mange runder i Claude Code går planlæggeren også hele planen igennem: Spor, der spørger om det samme, bliver til ét, spor får en prioritet, og det, der ikke er forskning, går til ejeren. 0: aldrig af sig selv.',
   'backup.dir': 'En mappe til sikkerhedskopier efter en fast plan, på en anden disk eller i en mappe, der synkroniseres. Tom: ingen faste sikkerhedskopier.',
   'backup.everyHours': 'Hvor tit serveren laver en fast sikkerhedskopi, i timer (standard 24).',

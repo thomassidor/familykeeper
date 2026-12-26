@@ -183,9 +183,13 @@ export function addLeadWhere(db, id, where) {
   linkLeadSources(db, id, `${all}\n${data.how || ''}\n${data.title || ''}`);
 }
 
+export const lastTask = (db) => R(db).prepare('SELECT MAX(id) id FROM research_tasks').get().id || 0;
+
 export function setLeadState(db, id, state, { waitUntil = null, note = null } = {}) {
   const data = leadData(db, id);
   if (note) data.stateNote = note;
+  // somebody takes up a lead that led nowhere: its follow-ups are counted from here (gaps.mjs)
+  if (state === 'ready' && getLead(db, id).state === 'someday') data.revived = lastTask(db);
   R(db).prepare('UPDATE research_leads SET state = ?, wait_until = ?, data = ? WHERE id = ?').run(state, waitUntil, J(data), id);
 }
 export const setLeadPriority = (db, id, priority) => R(db).prepare('UPDATE research_leads SET priority = ? WHERE id = ?').run(priority, id);
