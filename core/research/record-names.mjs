@@ -7,7 +7,7 @@
 //   placeKeys(text)      the keys of a place, without the words for parish, county and so on
 //   otherNames(key, use) the keys of names that stand for the same one (packs/records/names-*.json: Peder, Peter, Per);
 //                        use 'books': also the lists that are only for the books read whole (Wojciech, Adalbertus)
-//   sameFamily(a, b)     are two keys one surname, a woman's form beside a man's: Kowalowa, Kowalówna and Kowal, Nowicka and Nowicki
+//   sameFamily(a, b)     are two keys one surname in Polish: Kowalowa, Kowalówna, Kowalów and Kowal, Nowicka, Nowickich and Nowicki
 //   wordsOf(text)        the words of a name or a place, in small letters
 //   nearKey(a, b)        letters that differ between two keys, 3 when they are further apart
 //
@@ -77,15 +77,16 @@ export function otherNames(key, use = 'records') {
   return [key, ...(same[use].get(k) || []).filter((x) => x !== k).map((x) => `${kind}${x}`)];
 }
 
-// what a Polish surname gets for a wife (-owa, -ka, -icha) or a daughter (-ówna), as soundKey writes it
-const WOMAN = ['ovne', 'ove', 'ike', 'ke'];
-/** Two keys of one surname, a woman's form beside a man's or another woman's. The key of the first kind only, never a patronymic's. */
+// what a Polish surname gets for a wife (-owa, -ka, -icha), a daughter (-ówna) or a couple (-ów), as soundKey writes it
+const ENDINGS = ['ovne', 'ove', 'ike', 'ke', 'ov'];
+/** Two keys of one surname, one with such an ending beside the plain one or another. The key of the first kind only, never a patronymic's. */
 export function sameFamily(a, b) {
   if (a[0] !== 'n' || b[0] !== 'n' || a === b) return false;
-  if (a.length > 5 && a.slice(0, -1) === b.slice(0, -1) && /k[ei]$/.test(a) && /k[ei]$/.test(b)) return true;   // -ska, -ski; -cka, -cki
+  const adjective = (k) => k.match(/^(.{4,}k)(?:[ei]|ik)$/)?.[1];   // -ski, -ska, -skich; -cki, -cka, -ckich
+  if (adjective(a) && adjective(a) === adjective(b)) return true;
   const men = (k) => [k, `${k}s`, k.replace(/e$/, ''), k.replace(/ek$/, 'k')];   // Tokarz (soundKey drops the end), Tokarzowa; Sikora, Sikorowa; Dudek, Dudkowa
-  const women = (k) => WOMAN.filter((x) => k.endsWith(x) && k.length - x.length >= 4).map((x) => k.slice(0, -x.length));
-  const [wa, wb] = [women(a), women(b)];
+  const plain = (k) => ENDINGS.filter((x) => k.endsWith(x) && k.length - x.length >= 4).map((x) => k.slice(0, -x.length));
+  const [wa, wb] = [plain(a), plain(b)];
   return wa.some((x) => men(b).includes(x) || wb.includes(x)) || wb.some((x) => men(a).includes(x));
 }
 

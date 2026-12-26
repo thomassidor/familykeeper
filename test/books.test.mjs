@@ -100,6 +100,8 @@ test('a Polish name finds the Latin of the book, and a woman under her form of t
     entry('1842-03-04', ['Catharina Dudkówna', 'deceased'], ['Joannis Dudek', 'father']),
     entry('1842-03-05', ['Marianna Tokarzowa', 'deceased']),
     entry('1842-03-09', ['Thecla Nowicka', 'deceased']),
+    entry('1842-04-01', ['Paulus Dudkow', 'deceased'], ['Petri et Evae Dudkow', 'parents']),
+    entry('1842-04-02', ['Rochus Nowickich', 'deceased']),
   ] });
   const dates = (name) => { const t = findEntries(db, { name }).text; return [...t.matchAll(/^- death, (\S+)/gm)].map((m) => m[1].replace(',', '')).sort(); };
   assert.deepEqual(dates('Wojciech Kowal'), ['1841-02-11']);
@@ -110,6 +112,8 @@ test('a Polish name finds the Latin of the book, and a woman under her form of t
   assert.deepEqual(dates('Katarzyna Dudek'), ['1842-03-04']);
   assert.deepEqual(dates('Maria Tokarz'), ['1842-03-05']);
   assert.deepEqual(dates('Tekla Nowicki'), ['1842-03-09']);
+  assert.deepEqual(dates('Paweł Dudek'), ['1842-04-01'], 'the surname of a couple');
+  assert.deepEqual(dates('Nowicki'), ['1842-03-09', '1842-04-02']);
   assert.deepEqual(dates('Nowak'), [], 'another surname that begins like it');
   assert.deepEqual(dates('Jakub Dudek'), [], 'another first name');
 });
