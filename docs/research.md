@@ -301,15 +301,15 @@ new tool that way.
 ### Danish censuses from Link-Lives
 
 Link-Lives has the Danish censuses of 1787, 1801, 1834, 1840, 1845, 1850, 1860, 1880, 1885 and 1901 as far as volunteers have typed them, 13.6 million rows in all.
-The columns are known to familykeeper from the guide to release 2. They have not been tried on the files themselves, so look at `--dry-run` first.
+The columns are known to familykeeper, and were tried on the files of 1880; look at `--dry-run` first for another year.
 
 1. Read the page of the data, <https://doi.org/10.5279/dk-ra-14001>, and the terms in section 2.7 of its guide. Downloading means that you agree to them.
-2. Download the data and unpack it. The censuses are in the folder `main_datasets`, two files for each year: `census_1880_v1_cl.csv` as it was
-   typed, and `census_1880_v1_std.csv` with standard values.
+2. Download the data (one zip file of 1.6 GB with everything) and unpack it. The censuses are in the folder `main_datasets`, two files for each year: `census_1880__v1__cl.csv` as it was
+   typed, and `census_1880__v1__std.csv` with standard values.
 3. Import the first with the second beside it, one set for each year:
 
    ```sh
-   familykeeper records import census_1880_v1_cl.csv --with census_1880_v1_std.csv --set census-1880
+   familykeeper records import census_1880__v1__cl.csv --with census_1880__v1__std.csv --set census-1880
    ```
 
    What is shown is then what was typed. The second file gives the households and years of birth, and more names to find somebody by. What

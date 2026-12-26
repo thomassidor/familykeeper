@@ -28,7 +28,7 @@ const STD = 'pa_id,name_cl,name,first_names,patronyms,family_names,all_patronyms
 const CENSUS = `${CL}
 1,T1,FT-1880,s. 1,Prøvegaard,1,Peder Esbensen Prøvesen,41,Gift,Gaardmand,Husfader,"Testby Sogn, Demo Amt",M,1839,Testby,Demo Amt,Nørre Herred,7
 2,T1,FT-1880,s. 1,Prøvegaard,,Ane Iversdatter,38,Gift,,Hans Kone,Her i Sognet,K,1842,Testby,Demo Amt,Nørre Herred,7
-3,T1,FT-1880,s. 1,Prøvegaard,,Karl Prøvesen,5,Ugift,,Barn,Her i Sognet,M,1875,Testby,Demo Amt,Nørre Herred,7
+3,T1,FT-1880,s. 1,Prøvegaard,,Karl Prøvesen,5,Ugift,-,Barn,Her i Sognet,M,1875,Testby,Demo Amt,Nørre Herred,7
 4,T1,FT-1880,s. 1,Lillehus,2,"Lauritz ""Smed"" Povlsen",60,Enkemand,Smed,Husfader,Kjøbelev,M,1820,Testby,Demo Amt,Nørre Herred,7
 5,T2,FT-1880,s. 1,Østhuset,1,Christoffer Truelsen,8 mdr.,Ugift,,Plejebarn,Østrup,M,,Østrup,Andet Amt,Sønder Herred,7
 `;
@@ -68,7 +68,7 @@ withSets('a CSV is read with quotes, other separators and older letters', async 
 });
 
 withSets('a known layout is made into a set: households, ages, credit; and what is skipped is said', async () => {
-  const { db, made: [r] } = await sets([{ file: write('census_1880_v1_cl.csv', `${CENSUS}6,T2,too,few\n7,T2,FT-1880,,,,,,,,,,,,Østrup,Andet Amt,,7\n1,T9,FT-1880,s. 9,,1,Bo Prøve,30,,,,,M,1850,Testby,Demo Amt,,7\n`), set: 'census-1880' }]);
+  const { db, made: [r] } = await sets([{ file: write('census_1880__v1__cl.csv', `${CENSUS}6,T2,too,few\n7,T2,FT-1880,,,,,,,,,,,,Østrup,Andet Amt,,7\n1,T9,FT-1880,s. 9,,1,Bo Prøve,30,,,,,M,1850,Testby,Demo Amt,,7\n`), set: 'census-1880' }]);
   assert.deepEqual([r.rows, r.kept, r.skipped], [8, 6, { columns: { n: 1, first: 6 }, empty: { n: 1, first: 7 } }]);
   assert.deepEqual([r.years, r.counties.map((c) => c.county), r.twice], [[{ year: 1880, n: 6 }], ['Demo Amt', 'Andet Amt'], 1]);
   assert.match(r.credit, /Link-Lives/);
@@ -79,6 +79,7 @@ withSets('a known layout is made into a set: households, ages, credit; and what 
   // the number of the household is written on its first line only
   assert.match(hit.text, /7-2 \| Ane Iversdatter .*\n.*7-3 \| Karl Prøvesen/);
   assert.doesNotMatch(hit.text, /Lauritz/);
+  assert.doesNotMatch(hit.text, /\| -|- \|/, 'a dash alone is an empty field');
   assert.match(hit.text, /such as "census-1880\/7-1".*typed copies[^\n]*\nCredit: Link-Lives.*Terms: .*doi\.org/s);
   assert.equal(citedRecord(db, 'census-1880/7-5').excerpt.lines[2].split(' | ')[2], '8 mdr. (born about 1880)', 'months are not years');
   assert.equal(citedRecord(db, 'census-1880/7-1').excerpt.lines[2].split(' | ')[0], 'Peder Esbensen Prøvesen', 'the first of two with one id keeps it');
@@ -243,7 +244,7 @@ withSets('a finished set is sent to the site in parts by an admin, searched at o
   loadDemo(db);
   const code = async (role) => (await createAuth(db).addUser({ name: `Demo ${role}`, role })).code, admin = await code('admin'), other = await code('contributor');
   db.close();
-  const made = await importRecords({ file: write('census_1880_v1_cl.csv', CENSUS), set: 'census-1880', dir: path.join(dir, 'made') });
+  const made = await importRecords({ file: write('census_1880__v1__cl.csv', CENSUS), set: 'census-1880', dir: path.join(dir, 'made') });
   const bytes = fs.readFileSync(made.file), s = await startServer(file);
   try {
     const cookie = await signIn(s.base, admin), id = 'a1'.repeat(12);
