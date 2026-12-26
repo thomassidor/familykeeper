@@ -260,6 +260,27 @@ test('one verdict on how certain an item is, and what speaks for and against it'
   assert.equal(look(db).views[lead].certainty, undefined, 'a question has none');
 });
 
+test('a child whose other parent is not said, and somebody like one in the tree, are approved together with the answer', async () => {
+  const db = stored('queue-asks'), t0 = tree(db);
+  const [id, f] = Object.entries(t0.people).map(([x, p]) => [x, t0.families[p.spouseIn?.[0]], p]).find(([, f, p]) => p.spouseIn?.length === 1 && f?.husband && f.wife && f.children?.length);
+  const child = (given, more = {}) => add(db, 'tree-fix', { person: id, confidence: 'confirmed', change: { relative: { as: 'child', person: { given, surname: 'Quill', sex: 'F' } }, ...more } });
+  const namesake = fieldsOf(t0.people[f.husband === id ? f.wife : f.husband]);
+  const one = child('Ada'), two = child('Bea'), apart = child('Cleo', { family: 'new' }), wrong = child('Dora'), silent = child('Edna'), third = child('Fay'), fourth = child('Gwen'), last = child('Hope');
+  const like = add(db, 'tree-fix', { person: id, confidence: 'confirmed', change: { family: f.id, relative: { as: 'child', person: { given: namesake.given, surname: namesake.surname, sex: 'F' } } } });
+  const { views } = look(db), item = (x, more = {}) => ({ id: x, stamp: views[x].stamp, ...more });
+  assert.deepEqual([one, apart, like].map((x) => views[x].asks), [['family'], ['family'], ['alike']]);
+  const r = await O.decideTogether(db, [item(one, { family: f.id }), item(two, { family: f.id }), item(wrong, { family: 'F999' }), item(silent), item(apart, { family: 'new' }), item(third, { family: f.id }), item(fourth, { family: 'new' }), item(like)], { by: 'user:1' });
+  assert.deepEqual(r.done.map((x) => x.id), [one, two, apart, third], 'the second child too, though the first is in the family by then');
+  assert.deepEqual(r.left.map((x) => [x.id, x.why]), [wrong, silent, fourth, like].map((x) => [x, 'it asks something first']), 'a second one outside the tree may belong with the first');
+  const now = tree(db), called = (fam) => fam.children.map((c) => now.people[c].name.given);
+  assert.ok(called(now.families[f.id]).includes('Ada') && called(now.families[f.id]).includes('Bea') && !called(now.families[f.id]).includes('Cleo'));
+  assert.equal((await O.decideTogether(db, [item(like, { other: true })], { by: 'user:1' })).done.length, 1);
+  const cleo = look(db).views[fourth].change.families.find((x) => !x.partner);
+  assert.equal((await O.decideTogether(db, [item(fourth, { family: cleo.id }), item(last, { family: 'other' })], { by: 'user:1' })).done.length, 2);
+  const then = tree(db), solo = then.people[id].spouseIn.map((x) => then.families[x]).filter((x) => !(x.husband && x.wife)).map((x) => x.children.length);
+  assert.deepEqual(solo.sort(), [1, 2], 'one with the first, one in a family of her own');
+});
+
 test('the owner approves the tree fixes they ticked together; what would do something else by then stays', async (t) => {
   const file = path.join(tmpdir('queue-together'), 'demo.fkdb');
   const db = stored('queue-together', file);

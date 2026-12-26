@@ -76,16 +76,22 @@ export function certaintyOf(f, x = {}, reading = null) {
   return { level: doubt ? 'doubt' : claimed || 'unsure', claimed, checks: checks.sort((a, b) => order.indexOf(a.sign) - order.indexOf(b.sign)) };
 }
 
-/**
- * Can a tree fix be approved from the list, with others? Not when it is in doubt, asks for a choice (whose child, whose
- * parent), may be somebody the tree has already, or is a text to read first.
- */
-const plainYes = (c, certainty) => Boolean(c) && !c.same && !c.families.length && !c.relative?.alike?.length && ['sure', 'strong', 'unsure'].includes(certainty?.level)
+/** Can a tree fix be approved from the list, with others? Not when it is in doubt or is a text to read first. */
+const plainYes = (c, certainty) => Boolean(c) && !c.same && ['sure', 'strong', 'unsure'].includes(certainty?.level)
   && !c.fields.some((x) => ['story', 'about'].includes(x.field)) && Boolean(c.fields.length || c.spouse || c.marriage || c.relative);
 
-/** The change as the page showed it, without who else is a parent or child: that differs once the mother is added after the father. */
+/**
+ * What the owner has to say with a yes: 'family' (whose child, whose parent) and 'alike' (that it is not the person like
+ * them the tree has already).
+ */
+export const asksOf = (c) => [...(c?.families?.length ? ['family'] : []), ...(c?.relative?.alike?.length ? ['alike'] : [])];
+
+/**
+ * The change as the page showed it, without who else is a parent or child: that differs once the mother is added after
+ * the father. Nor the families to choose from: the answer names one, and it is looked up again (decideTogether).
+ */
 export function stampOf(c) {
-  const { relative, ...rest } = c || {};
+  const { relative, families, ...rest } = c || {};
   return createHash('sha256').update(JSON.stringify([rest, relative ? { ...relative, now: undefined } : null])).digest('hex').slice(0, 16);
 }
 
@@ -222,7 +228,7 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
     const change = x.change && !applied ? changeOf(x.person, x.change) : null;
     // stamp: it can be approved with others, and what the page showed then (decideTogether in orchestrator.mjs)
     const ready = p.kind === 'tree-fix' && plainYes(change, certainty);
-    views[p.id] = { people: ids, finding, ...(certainty ? { certainty } : {}), ...(p.kind === 'question' && shownWith(x).length ? { shows: shownWith(x) } : {}), change, ...(p.kind === 'tree-fix' && !applied ? { size: sizeOf(change) } : {}), ...(ready ? { stamp: stampOf(change) } : {}), ...(p.kind === 'same-person' && !applied ? { pair: pairOf(x) } : {}), ...(applied ? { changed: changedBy(p) } : {}) };
+    views[p.id] = { people: ids, finding, ...(certainty ? { certainty } : {}), ...(p.kind === 'question' && shownWith(x).length ? { shows: shownWith(x) } : {}), change, ...(p.kind === 'tree-fix' && !applied ? { size: sizeOf(change) } : {}), ...(ready ? { stamp: stampOf(change), ...(asksOf(change).length ? { asks: asksOf(change) } : {}) } : {}), ...(p.kind === 'same-person' && !applied ? { pair: pairOf(x) } : {}), ...(applied ? { changed: changedBy(p) } : {}) };
   }
   // several tree fixes about the same thing are one item on the page: the fullest, with the others in it
   for (const [first, ...others] of repeats(proposals.filter((p) => p.kind === 'tree-fix' && p.state === 'open'))) {

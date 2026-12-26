@@ -1052,22 +1052,27 @@ export async function decideCertain(db, { by, ids = null, dryRun = false } = {})
 
 /**
  * The owner approves, in one go, tree fixes they saw on the list: items [{ id, stamp }], the stamp being that of its view
- * (queueViews). Each is looked at again right before, as the ones before it change the tree: one that would no longer
- * do what the page showed, that asks for a choice now, or that the tree refuses, stays in the queue.
+ * (queueViews), with what that view asks: family (a family's id, 'new', or 'other': new too, though a child of theirs is there
+ * without its other parent) and other: true (not the person like them in the tree). Each is looked at again right before, as the ones before it change the tree: one that would no longer
+ * do what the page showed, that asks something nobody answered, or that the tree refuses, stays in the queue.
  * Returns { done: [{ id, title, lines }], left: [{ id, title, why }] }.
  */
 export async function decideTogether(db, items, { by }) {
   if (isAgentActor(by)) throw new OrchestratorError('Only the owner approves tree fixes together, on the admin page.');
   const done = [], left = [];
-  for (const { id, stamp } of items) {
+  for (const { id, stamp, family = null, other = false } of items) {
     await breathe();
     const p = S.getProposal(db, Number(id)), title = p?.title || '';
     if (p?.kind !== 'tree-fix' || p.state !== 'open') { left.push({ id: Number(id), title, why: 'it is not on the list any more' }); continue; }
     const tree = JSON.parse(treeJson(db).json);
     const view = queueViews(db, { vfs: dbVfs(db), people: tree.people, families: tree.families, merged: tree.merged || {}, proposals: [p] }).views[p.id];
     if (!view.stamp || view.stamp !== stamp) { left.push({ id: p.id, title, why: 'the tree says something else than when the list was shown' }); continue; }
+    const asks = view.asks || [], whose = asks.includes('family');
+    // 'new' for two children in a row: the second may belong with the first, so it is asked again
+    const alone = view.change.relative ? view.change.families.some((f) => !f.partner) : false;
+    if ((whose && !(family === 'other' || (family === 'new' && !alone)) && !view.change.families.some((f) => f.id === family)) || (asks.includes('alike') && other !== true)) { left.push({ id: p.id, title, why: 'it asks something first' }); continue; }
     try {
-      const r = decide(db, p.id, true, { by, note: 'approved with others on the list' });
+      const r = decide(db, p.id, true, { by, ...(whose ? { family: family === 'other' ? 'new' : family } : {}), note: 'approved with others on the list' });
       done.push({ id: p.id, title, lines: r.applied?.lines || [] });
     } catch (e) { if (!(e instanceof OrchestratorError)) throw e; left.push({ id: p.id, title, why: e.message }); }
   }
