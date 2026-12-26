@@ -294,6 +294,12 @@ test('a finding citing a page the task never fetched is flagged', async () => {
   assert.doesNotMatch(viewer.text, /WARNING/);
   const other = await callTool(db, 'record_finding', { task_id: id, person_id: 'I3', title: 'Burial', kind: 'event', confidence: 'confirmed', sources: [{ url: 'https://arkivalieronline.rigsarkivet.dk/da/billedviser?bsid=111#111,222334' }] });
   assert.match(other.text, /WARNING: not fetched/, 'another image of the same volume is not covered');
+  // a scan the site had already was opened without a request
+  const kept = (sha) => db.raw.prepare("INSERT INTO research_staging (task_id, kind, payload, sha256, created_at) VALUES (?, 'image', ?, ?, ?)").run(id, JSON.stringify({ name: `s${sha}.jpg`, url: `${base}/scan/${sha}` }), sha, new Date().toISOString());
+  kept('7'); kept(null);
+  const scan = (n) => callTool(db, 'record_finding', { task_id: id, person_id: 'I3', title: 'Marriage', kind: 'event', confidence: 'probable', sources: [{ url: `${base}/scan/${n}` }] });
+  assert.doesNotMatch((await scan(7)).text, /WARNING/);
+  assert.match((await scan(null)).text, /WARNING: not fetched/, 'one that is only noted was not seen');
   const none = await callTool(db, 'record_finding', { task_id: id, person_id: 'I3', title: 'No source', kind: 'event', confidence: 'possible', sources: [] });
   assert.ok(none.isError);
   db.close();
