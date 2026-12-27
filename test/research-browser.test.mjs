@@ -9,7 +9,9 @@ import { fileURLToPath } from 'node:url';
 import * as S from '../core/research/store.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import { ownBrowserKey } from '../core/research/fetcher.mjs';
-import { callTool } from '../core/research/tools.mjs';
+import sharp from 'sharp';
+import { callTool, keepShown } from '../core/research/tools.mjs';
+import { isPicturePath, offerPicture, takeOffer } from '../core/research/shown-picture.mjs';
 import { AGENTS, installAgents } from '../core/research/agents.mjs';
 import { openDb } from '../core/db.mjs';
 import { dbVfs } from '../core/vfs.mjs';
@@ -57,6 +59,7 @@ test('a round with the research browser takes only sites the owner is signed in 
   const task_id = tasks[0].id, brief = (await callTool(db, 'get_task', { task_id })).text;
   assert.match(brief, /You have the research browser/);
   assert.match(brief, /new results in the same page\*\* counts as a page too/);
+  assert.match(brief, /from_browser: true, and give the pass it returns to \*\*look\*\* as/);
   assert.match(brief, /\*\*A PDF\*\* is fetched once[^]*\*\*act\*\* clicks/);
   assert.doesNotMatch(brief, /Claude in Chrome/);
 
@@ -70,6 +73,45 @@ test('a round with the research browser takes only sites the owner is signed in 
   await callTool(db, 'report_block', { task_id, url: 'https://signedin.example/login', what: 'a sign-in page', signed_out: true });
   const asked = db.raw.prepare("SELECT payload FROM proposals WHERE id = ?").get(S.signInQuestion(db, 'signedin'));
   assert.match(JSON.parse(asked.payload).question, /in the research browser/);
+  db.close();
+});
+
+test('a scan in a viewer without an image address is kept as the browser shows it, once and only for its own task', async () => {
+  const db = family(), site = 'https://family.example', url = 'https://papers.example/page/7?q=a b', jpeg = await sharp({ create: { width: 900, height: 400, channels: 3, background: '#eee' } }).jpeg().toBuffer();
+  db.setSetting('research.ownBrowser', '1');
+  db.setSetting('research.ownBrowserSites', 'signedin.example');
+  S.upsertSource(db, { ...S.getSource(db, 'signedin'), id: 'papers', name: 'The papers', url: 'https://papers.example/', domains: ['papers.example'], access: 'open' });
+  const r = await O.startRound(db, { browser: 'own', max: 1 }), task_id = r.tasks[0].id;
+  const ask = (more = {}, ctx = { site }) => callTool(db, 'fetch_image', { task_id, url, name: 'notice.jpg', description: 'A notice', from_browser: true, ...more }, ctx);
+
+  assert.match((await ask()).text, /has not opened that page in the browser/);
+  await callTool(db, 'browser_visit', { task_id, url });
+  assert.match((await ask({}, {})).text, /only be kept when the research goes through the site/);
+  assert.match((await ask({ name: 'notice.png' })).text, /end the name in \.jpg/);
+  assert.match((await ask({ crop: { left: 0, top: 0, width: 1, height: 1 } })).text, /Leave out crop/);
+  // what the owner sees with a sign-in of their own is not kept
+  await callTool(db, 'browser_visit', { task_id, url: 'https://signedin.example/tree' });
+  assert.match((await ask({ url: 'https://signedin.example/tree' })).text, /shows this to the owner only/);
+
+  const pass = /^keep: (\S+)$/m.exec((await ask()).text)[1], { k, u, p, d } = JSON.parse(Buffer.from(pass.split('.')[0], 'base64url').toString());
+  assert.deepEqual([k, p, d], ['keep', new URL(url).href, undefined]);
+  opened(ownBrowserKey(db), pass);
+  const at = new URL(u).pathname;
+  assert.ok(u.startsWith(`${site}/shown/`) && isPicturePath(at));
+  const offer = takeOffer(db, at);
+  assert.equal(takeOffer(db, at), null, 'an address works once');
+  await assert.rejects(keepShown(db, offer, Buffer.from('<html>')), /did not return an image/);
+  assert.match(await keepShown(db, offer, jpeg), /^Kept as notice\.jpg \(900×400\)/);
+  await assert.rejects(keepShown(db, offer, jpeg), /kept already/);
+  const said = await callTool(db, 'record_finding', { task_id, person_id: 'I1', title: 'Anna in the paper', kind: 'event', description: 'A notice names her.', quote: 'Anna Example', confidence: 'probable', images: ['notice.jpg'], sources: [{ title: 'The paper', url }] });
+  assert.match(said.text, /^Recorded/, said.text);
+  assert.doesNotMatch(said.text, /keeps no image/);
+
+  const old = offerPicture(db, { task: task_id, name: 'x.jpg', url }, Date.now() - 6 * 60_000);
+  assert.equal(takeOffer(db, old), null, 'and only for a few minutes');
+  // the owner's Chrome has no such pass
+  db.raw.prepare('UPDATE research_tasks SET browser = NULL WHERE id = ?').run(task_id);
+  assert.match((await ask({ name: 'other.jpg' })).text, /for rounds with the research browser/);
   db.close();
 });
 

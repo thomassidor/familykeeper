@@ -61,7 +61,7 @@ export const KNOWN_SETTINGS = {
   ...Object.assign({}, ...adapters().map((a) => a.settings || {})),
 };
 
-function readRaw(req, limit = MAX_UPLOAD) {
+export function readRaw(req, limit = MAX_UPLOAD) {
   return new Promise((resolve, reject) => {
     if (Number(req.headers['content-length']) > limit) return reject(Object.assign(new Error(`larger than ${limit / 1048576} MB`), { status: 413 }));
     let size = 0; const chunks = [];

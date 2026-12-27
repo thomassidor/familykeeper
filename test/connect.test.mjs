@@ -10,6 +10,7 @@ import { openDb } from '../core/db.mjs';
 import { loadDemo } from '../core/demo.mjs';
 import { createAuth } from '../server/auth.mjs';
 import http from 'node:http';
+import sharp from 'sharp';
 import * as S from '../core/research/store.mjs';
 import { startServer, tmpdir } from './helpers.mjs';
 
@@ -200,6 +201,25 @@ test('a PDF that a site sends as a download is shown to the owner\'s Chrome by t
       assert.match(text, /which this tool cannot read\. If your brief allows the browser, open it there \(browser_visit first\) and read it on screen; otherwise leave an open question that names it\.$/);
       assert.doesNotMatch(text, /reading/);
     }
+
+    // the research browser sends a picture of what it shows to an address made for it, without a sign-in; the archive is not asked
+    const own = task('own'), tool = async (name, args) => (await (await rpc(t.access_token, 'tools/call', { name, arguments: { task_id: own, ...args } }, 9)).json()).result.content[0].text;
+    await tool('browser_visit', { url });
+    const keep = /^keep: (\S+)$/m.exec(await tool('fetch_image', { url, name: 'page.jpg', from_browser: true }))[1];
+    const to = JSON.parse(Buffer.from(keep.split('.')[0], 'base64url').toString()).u, before = asked;
+    assert.ok(to.startsWith(`${base}/shown/`), to);
+    const jpeg = await sharp({ create: { width: 600, height: 300, channels: 3, background: '#ddd' } }).jpeg().toBuffer();
+    const post = (address) => fetch(address, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: jpeg });
+    assert.equal((await fetch(to)).status, 401, 'nothing is shown there');
+    const done = await post(to);
+    assert.deepEqual([done.status, /^Kept as page\.jpg \(600×300\)/.test(await done.text())], [200, true]);
+    const twice = await post(to);
+    assert.deepEqual([twice.status, /used already/.test(await twice.text())], [404, true]);
+    assert.equal((await post(`${base}/shown/${'A'.repeat(22)}`)).status, 404);
+    const late = JSON.parse(Buffer.from(/^keep: (\S+)$/m.exec(await tool('fetch_image', { url, name: 'late.jpg', from_browser: true }))[1].split('.')[0], 'base64url').toString()).u;
+    db.raw.prepare("UPDATE research_tasks SET status = 'done' WHERE id = ?").run(own);
+    assert.equal((await post(late)).status, 409, 'the task has ended');
+    assert.equal(asked, before);
     for (const x of (await (await admin(ada, '/api/admin/connections')).json()).apps) await admin(ada, `/api/admin/connections/${x.id}/disconnect`, { method: 'POST', body: {} });
   } finally { db.close(); archive.close(); }
 });

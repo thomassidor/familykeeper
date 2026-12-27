@@ -372,6 +372,9 @@ Claude Code runs. You sign in to the archives in it yourself, from your phone.
 - **It opens only pages that were counted.** `browser_visit` gives a signed pass for one page, good once and for three minutes. Without one
   the browser opens nothing: a link, a form or a script that leads elsewhere is stopped.
 - **Only sites you name are read with a sign-in.** Others that need one are left out of its rounds.
+- **It can send a picture of what it shows**, for a scan in a viewer that no address gives, such as a newspaper page. `fetch_image` with
+  `from_browser` makes an address on your site for that one picture, good once and for a few minutes. Nothing is kept so from a site that
+  needs your sign-in. It takes a browser from 27 December 2026 or later, and research through the site (`research.remote`).
 
 To set it up:
 

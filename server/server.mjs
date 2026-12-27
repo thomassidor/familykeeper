@@ -37,10 +37,13 @@ import { isStored, startEmptyTree } from '../core/tree-store.mjs';
 import { explain, folderProblem } from '../core/explain.mjs';
 import { createSetupApi, setupOpen, siteUrlFromEnv } from './setup.mjs';
 import { isReadingPath, readingCopy } from '../core/research/reading-copy.mjs';
+import { isPicturePath, takeOffer, MAX_BYTES } from '../core/research/shown-picture.mjs';
+import { keepShown } from '../core/research/tools.mjs';
+import { ToolError } from '../core/research/fetcher.mjs';
 import { createUsersApi } from './admin-users.mjs';
 import { resolveConfig } from '../core/config.mjs';
 import { offerCount, offeredBy } from '../core/offers.mjs';
-import { createDataApi } from './admin-data.mjs';
+import { createDataApi, readRaw } from './admin-data.mjs';
 import { cleanRel } from '../core/vfs.mjs';
 import { siteConfig } from '../core/site-config.mjs';
 import { languageCode } from '../core/languages.mjs';
@@ -919,6 +922,15 @@ const server = http.createServer(async (req, res) => {
       if (!copy) return send(res, 404, 'This copy is no longer kept. Call fetch_page again.');
       res.writeHead(200, { ...BASE_HEADERS, 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline', 'Content-Length': copy.body.length, 'Cache-Control': 'no-store' });
       return void res.end(req.method === 'HEAD' ? undefined : copy.body);
+    }
+    // a picture that the research browser shows a researcher: no sign-in, the address was made for this one picture
+    if (isPicturePath(rawPath) && req.method === 'POST') {
+      const offer = takeOffer(svc.db, rawPath), text = { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' };
+      if (!offer) return send(res, 404, 'This pass was used already or has run out. Call fetch_image again for a new one.', text);
+      try { return send(res, 200, await keepShown(svc.db, offer, await readRaw(req, MAX_BYTES)), text); } catch (e) {
+        if (!(e instanceof ToolError)) throw e;
+        return send(res, 409, e.message, text);
+      }
     }
     if (PUBLIC.has(urlPath) || PUBLIC_FONT.test(urlPath)) return sendFile(req, res, urlPath);
     if (!role) {

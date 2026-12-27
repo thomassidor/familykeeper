@@ -22,7 +22,8 @@ import { siteHost, sourceForHost, signInQuestion, leftOut, upsertSource, setSour
 import { fold } from '../text.mjs';
 import fs from 'node:fs';
 import { policy, browserOpens } from './policy.mjs';
-import { newKey, publicOf, signPass } from './pass.mjs';
+import { newKey, publicOf, signPass, signKeep } from './pass.mjs';
+import { offerPicture } from './shown-picture.mjs';
 import { mediaStore } from '../media-store.mjs';
 
 const USER_AGENT = 'familykeeper-research/0.1 (family history research; paced requests)';
@@ -586,6 +587,21 @@ export async function claimForBrowser(db, { taskId, url }) {
   if (browser !== 'own') return { source, pass: null };
   ownBrowserKey(db);
   return { source, pass: signPass(db.setting(OWN_KEY), { url: u.href, domains: source.domains }) };
+}
+
+/**
+ * A pass to keep a picture of a page that a task has open in the research browser (shown-picture.mjs). site: this site's address,
+ * where the browser sends it. Only of a page the task claimed, and not from a site that needs the owner's sign-in: what it
+ * shows is for the owner alone.
+ */
+export function passToKeep(db, { taskId, url, site, ...picture }) {
+  if (browserFor(db, taskId) !== 'own') throw new ToolError('from_browser is for rounds with the research browser. Without it, cite the page and give its text as quote.');
+  if (!site) throw new ToolError('A picture from the browser can only be kept when the research goes through the site (research.remote). Cite the page and give its text as quote.');
+  const u = webAddress(url), source = sourceForHost(db, u.hostname);
+  if (!db.raw.prepare("SELECT 1 FROM source_requests WHERE task_id = ? AND kind = 'browser' AND url = ?").get(taskId, u.href)) throw new ToolError('This task has not opened that page in the browser. Give the address exactly as you gave it to browser_visit.');
+  if (source && source.access !== 'open') throw new ToolError(`${source.name} shows this to the owner only, so no picture of it is kept from the browser. Cite the page and give its text as quote. A scan with an address of its own may still be fetched, if the brief allows it.`);
+  ownBrowserKey(db);
+  return signKeep(db.setting(OWN_KEY), { page: u.href, to: site + offerPicture(db, { ...picture, task: taskId, url: u.href }) });
 }
 
 /** The researcher saw a refusal in the browser (a CAPTCHA, "too many requests", a block page). */
