@@ -250,3 +250,39 @@ test('before and after say on which side a date is, not that it is close', () =>
     assert.equal(datesApart(b, a), apart, `${b} / ${a}`);
   }
 });
+
+// what is kept between two calls needs a Node that tells whether a transaction runs (core/change-stamp.mjs)
+const KEEPS = (() => { const db = openDb(path.join(tmpdir('op-keeps'), 'demo.fkdb')), r = db.raw.isTransaction === false; db.close(); return r; })();
+/** How many times the table of sources is read while f runs. */
+function sourceReads(db, f) {
+  const prepare = db.raw.prepare;
+  let n = 0;
+  db.raw.prepare = function (sql) { if (/FROM sources ORDER/.test(sql)) n++; return prepare.call(this, sql); };
+  try { f(); } finally { delete db.raw.prepare; }
+  return n;
+}
+
+test('many findings do not read the sources again for each address', { skip: !KEEPS }, () => {
+  const many = Array.from({ length: 60 }, (_, i) => ({ ...INDEX, id: `g1-f${i + 10}`, sources: src(400 + i) }));
+  const db = stored('op-many', [SCAN, INDEX, CENSUS, ...many]);
+  reading(db);
+  fix(db);
+  const n = sourceReads(db, () => assert.equal(refreshOpinions(db, { strict: true }), 1));
+  assert.ok(n > 0 && n <= 3, `read ${n} times`);
+  db.close();
+});
+
+test('opinions are worked out again when something was written, and only then', { skip: !KEEPS }, () => {
+  const db = stored('op-again');
+  reading(db);
+  const id = fix(db);
+  assert.equal(refreshOpinions(db), 1);
+  assert.equal(refreshOpinions(db), 0);
+  assert.equal(sourceReads(db, () => refreshOpinions(db)), 0, 'nothing is read for what stands');
+  const was = S.getProposal(db, id).payload.opinion;
+  assert.equal(was.sure, true);
+  db.raw.exec('DELETE FROM research_readings');
+  assert.equal(refreshOpinions(db), 1);
+  assert.equal(S.getProposal(db, id).payload.opinion.sure, false);
+  db.close();
+});

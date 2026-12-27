@@ -31,6 +31,7 @@ import { queueViews, fixRows } from './queue.mjs';
 import { isAgentActor } from './agents.mjs';
 import { sharesName } from './review.mjs';
 import { policy } from './policy.mjs';
+import { changeStamp } from '../change-stamp.mjs';
 import * as S from './store.mjs';
 
 const P = (s) => { try { return JSON.parse(s); } catch { return null; } };
@@ -242,26 +243,37 @@ const bare = (o) => (o ? JSON.stringify([o.sure, o.parts]) : null);
  * Returns how many did. It never stops what called it: an opinion that fails is logged (strict: thrown).
  */
 export function refreshOpinions(db, { id = null, strict = false } = {}) {
+  const all = id == null, year = new Date().getFullYear();   // who may be living depends on the year
+  // nothing was written since they were all worked out: they stand
+  if (all && !strict && isSame(workedOut.get(db), changeStamp(db), year)) return 0;
   try {
-    const open = S.listProposals(db, 'open').filter((p) => p.kind === 'tree-fix' && p.payload?.person && p.payload.change && (id == null || p.id === Number(id)));
-    if (!open.length) return 0;
-    const tree = P(treeJson(db).json), ev = evidence(db, tree);
-    const { views } = queueViews(db, { vfs: dbVfs(db), people: tree.people, families: tree.families, merged: tree.merged || {}, proposals: open });
-    let n = 0;
-    for (const p of open) {
-      const c = views[p.id]?.change;
-      const o = judge(ev, p.payload, { skip: c ? [...c.fields.filter((x) => x.same).map((x) => x.field), ...FAMILY_PARTS.filter((k) => c[k]?.same)] : [] });
-      if (bare(o) === bare(p.payload.opinion)) continue;
-      // only this key, and only while it waits: a decision keeps the opinion it was made with
-      db.raw.prepare("UPDATE proposals SET payload = json_set(payload, '$.opinion', json(?)) WHERE id = ? AND state = 'open'").run(JSON.stringify(o && { at: new Date().toISOString(), ...o }), p.id);
-      n++;
-    }
+    const n = workOut(db, id);
+    if (all) workedOut.set(db, { stamp: changeStamp(db), year });
     return n;
   } catch (e) {
     if (strict) throw e;
     S.logEvent(db, 'opinion', `The opinion on tree fixes failed: ${e.message}`);
     return 0;
   }
+}
+const workedOut = new WeakMap();
+const isSame = (was, stamp, year) => stamp != null && was?.stamp === stamp && was.year === year;
+
+function workOut(db, id) {
+  const open = S.listProposals(db, 'open').filter((p) => p.kind === 'tree-fix' && p.payload?.person && p.payload.change && (id == null || p.id === Number(id)));
+  if (!open.length) return 0;
+  const tree = P(treeJson(db).json), ev = evidence(db, tree);
+  const { views } = queueViews(db, { vfs: dbVfs(db), people: tree.people, families: tree.families, merged: tree.merged || {}, proposals: open });
+  let n = 0;
+  for (const p of open) {
+    const c = views[p.id]?.change;
+    const o = judge(ev, p.payload, { skip: c ? [...c.fields.filter((x) => x.same).map((x) => x.field), ...FAMILY_PARTS.filter((k) => c[k]?.same)] : [] });
+    if (bare(o) === bare(p.payload.opinion)) continue;
+    // only this key, and only while it waits: a decision keeps the opinion it was made with
+    db.raw.prepare("UPDATE proposals SET payload = json_set(payload, '$.opinion', json(?)) WHERE id = ? AND state = 'open'").run(JSON.stringify(o && { at: new Date().toISOString(), ...o }), p.id);
+    n++;
+  }
+  return n;
 }
 
 // ---------- the opinions next to the decisions ----------

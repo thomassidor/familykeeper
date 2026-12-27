@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { resolveConfig, APP_ROOT } from '../config.mjs';
 import { similarText } from '../text.mjs';
+import { changeStamp } from '../change-stamp.mjs';
 
 const R = (db) => db.raw || db;
 const now = () => new Date().toISOString();
@@ -53,14 +54,31 @@ function rowToSource(r) {
   if (!r) return null;
   return { ...r, domains: addresses(r), policy: { ...DEFAULT_POLICY, ...P(r.policy, {}) }, canary: P(r.canary), match: addresses(r) };
 }
-export const listSources = (db) => R(db).prepare('SELECT * FROM sources ORDER BY name').all().map(rowToSource);
+const readSources = (db) => R(db).prepare('SELECT * FROM sources ORDER BY name').all().map(rowToSource);
+// the sources, and the one of each host asked for, kept until the database changes: judging the findings asks for
+// the source of every address in them, thousands of times for one page
+const kept = new WeakMap();
+function sourcesNow(db) {
+  const stamp = changeStamp(db), m = kept.get(R(db));
+  if (stamp != null && m?.stamp === stamp) return m;
+  const fresh = { stamp, list: readSources(db), byHost: new Map() };
+  if (stamp != null) kept.set(R(db), fresh);
+  return fresh;
+}
+/** A copy, for a caller to change as it likes. */
+const own = (s) => s && { ...s, domains: [...s.domains], match: [...s.match], policy: { ...s.policy }, canary: structuredClone(s.canary) };
+export const listSources = (db) => sourcesNow(db).list.map(own);
 export const getSource = (db, id) => rowToSource(R(db).prepare('SELECT * FROM sources WHERE id = ?').get(id));
 
 /** One service under many countries' addresses (google.dk, books.google.co.uk) is one site, with one set of limits: its .com address. So are its addresses for programs. */
 export const siteHost = (host) => String(host || '').toLowerCase().replace(/^www\./, '').replace(/(^|\.)google\.(?:[a-z]{2}|com?\.[a-z]{2})$/, '$1google.com').replace(/^(books\.)?googleapis\.com$/, 'google.com');
 
 /** The source a URL belongs to (longest matching domain; on a tie, a source from a pack over one added automatically), or null. */
-export const sourceForHost = (db, host) => homeOf(listSources(db), host);
+export function sourceForHost(db, host) {
+  const { list, byHost } = sourcesNow(db);
+  if (!byHost.has(host)) byHost.set(host, homeOf(list, host));
+  return own(byHost.get(host));
+}
 function homeOf(sources, host) {
   host = siteHost(host);
   let best = null, len = 0;
