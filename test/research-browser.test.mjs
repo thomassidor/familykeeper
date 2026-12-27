@@ -56,6 +56,7 @@ test('a round with the research browser takes only sites the owner is signed in 
   assert.deepEqual(tasks.map((t) => [t.lead_id, t.browser]), [['lead-signedin', 'own']]);
   const task_id = tasks[0].id, brief = (await callTool(db, 'get_task', { task_id })).text;
   assert.match(brief, /You have the research browser/);
+  assert.match(brief, /new results in the same page\*\* counts as a page too/);
   assert.match(brief, /\*\*A PDF\*\* is fetched once[^]*\*\*act\*\* clicks/);
   assert.doesNotMatch(brief, /Claude in Chrome/);
 

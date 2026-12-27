@@ -325,6 +325,10 @@ owner's sign-in (the owner is signed in there) or that the fetch tools cannot re
   types and presses keys at places in the picture, and shows how it looks afterwards. Turning to the next image counts
   as a page: call browser_visit with its address (the viewer's own when the address does not change) before you turn
   to it, and give act the pass.
+- **A search or a filter that puts new results in the same page** counts as a page too, though nothing stops it: call
+  browser_visit with the address of the search page before each one, and give click or act the pass.
+- Others use this browser at the same time, and it holds nine pages for all of you. Work in one or two tabs (**open**
+  with tab), get a pass only when you are about to open that page, and **close** a tab as soon as you are done with it.
 - A click that leads to another page is stopped, and the answer gives the address: call browser_visit with it, then
   open it with the pass, or for a form **click** again with the pass (opening it would lose what you filled in).
 - Never sign in or out, create an account, accept terms, solve a CAPTCHA, or change any setting. If a page wants any
@@ -338,7 +342,7 @@ owner's sign-in (the owner is signed in there) or that the fetch tools cannot re
 - What you see in the browser is not kept, so nobody can check it. When the page shows a scan that has an
   address of its own (a "Save image" or download link, often at another archive), give that address to
   fetch_image and name the image in the finding. Never pass on an address that needs the sign-in.
-- **close** your tabs before you finish.
+- **close** all your tabs before you finish.
 `;
 
 const TEMPLATE = (x) => `# Research task ${x.task}: ${x.lead.title}

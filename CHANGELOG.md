@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.42.1 (2026-12-27)
+
+- Researchers with the research browser claim each search that puts its results in the same page, so that an archive's daily limit counts them. They keep to one or two tabs each, as the browser is shared.
+- `research_status` says that the research browser's key it shows is the public half: rounds took it for a secret that had got out.
+
 ## 0.42.0 (2026-12-27)
 
 - **Corrections that answer the same question are one item under To review.** The parents of somebody who waits in two versions are now seen as the parents of one person, all the way up the line, so an ancestor proposed three times is there once, with the other versions inside. A father's name with less in it ("Oswin Quarrel", "Oswin Pask Quarrel") is the same father.
