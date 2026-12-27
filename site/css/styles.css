@@ -919,6 +919,31 @@ details.context[id] { scroll-margin-top: 7rem; }
   .tl-now { order: 1; flex-basis: 100%; }
 }
 
+/* ---------- tree with suggestions: who the research found, dashed, beside their family ---------- */
+.st-chart { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.st-chart > .panel { margin: 1.5rem auto; }
+.st-pick { display: inline-flex; align-items: center; gap: .3rem; min-width: 0; }
+.st-pick select { max-width: min(24rem, 52vw); }
+.st button.ftcard { font: inherit; line-height: inherit; cursor: pointer; }
+.st .ftcard.st-new { --st: var(--unsure-text); border: 2px dashed var(--st); background: color-mix(in srgb, var(--surface) 88%, var(--st)); }
+.st .ftcard.st-sure { --st: var(--sure-text); }
+.st .ftcard.st-strong { --st: var(--strong-text); }
+.st .ftcard.st-doubt { --st: var(--accent); }
+.st .st-new img { width: 34px; height: 34px; opacity: .7; }
+.st-tag { position: absolute; left: 50%; bottom: -.6rem; transform: translateX(-50%); padding: .1rem .4rem; border-radius: 1rem; background: var(--surface); border: 1px solid var(--st); color: var(--st); font-size: .64rem; line-height: 1.3; font-weight: 600; white-space: nowrap; }
+.st-n { position: absolute; right: -.45rem; top: -.45rem; min-width: 1.35rem; height: 1.35rem; padding: 0 .3rem; box-sizing: border-box; border-radius: 1rem; background: var(--accent); color: var(--accent-text); font-size: .78rem; line-height: 1.35rem; font-weight: 700; text-align: center; }
+.st .ftcard.st-mark { border-color: var(--accent); }
+.tree-lines path.st-dashed { stroke-dasharray: 6 5; }
+.st-dialog .q-list { margin: .5rem 0 0; }
+@media (max-width: 640px) {
+  /* two fingers zoom: the row has room for whose family it is */
+  .st-controls [data-zoom="in"], .st-controls [data-zoom="out"] { display: none; }
+  .st-controls .st-pick { flex: 1 1 auto; }
+  .st-pick label { flex: 1 1 auto; min-width: 0; }
+  .st-pick select { width: 100%; max-width: none; }
+  .st .tree-hint { display: block; padding: .35rem .75rem; font-size: .76rem; }
+}
+
 /* ---------- research images ---------- */
 .finding-image { display: flex; flex-direction: column; gap: .2rem; width: 140px; padding: .3rem; border: 1px solid var(--border); border-radius: var(--radius-sm);
   background: var(--bg); color: var(--text); font: .75rem/1.25 var(--sans); text-align: left; cursor: zoom-in; }

@@ -84,6 +84,10 @@ hints at, questions for the family, what the research cannot do itself, records 
 Research runs**, has what is about the research plan. Each opens to who it is about, the record, the tree's value next to the record's,
 and what each answer does.
 
+**Research → Tree with suggestions** has the same corrections as a tree: the people the research found as dashed cards where they would
+come, one family at a time, and a number on those in the tree with a correction waiting. Press one for the record and the same answers.
+The families with nothing waiting are left out.
+
 - **A tree fix** changes the tree when you approve it, with the same checks and change log as an edit on the site. You can correct it
   first.
 - **The same person?** shows two people side by side. A yes makes them one, with the details you choose; undo it under History on their page.

@@ -358,7 +358,8 @@ export function setupPanZoom(vp, canvas, centerPos, size, opts = {}) {
     else if (b.dataset.zoom === 'out') zoomAt(0.8, r.width / 2, r.height / 2);
     else fit();
   }));
-  return { centerOn, fit, get k() { return k; } };
+  const zoom = (factor) => { const r = vp.getBoundingClientRect(); zoomAt(factor, r.width / 2, r.height / 2); };
+  return { centerOn, fit, zoom, get k() { return k; } };
 }
 
 

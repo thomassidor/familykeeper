@@ -7,7 +7,8 @@ import { setupPanZoom } from './tree.js';
 import { toTiles, tileStyle, tileView } from '../tiles.js';
 import { isDirect, directLine, lineOf } from '../history.js';
 
-const W = 100, H = 108, GX = 10, GY = 80, UNIT_GAP = 22, SGAP = 10;
+export const W = 100, H = 108;
+const GX = 10, GY = 80, UNIT_GAP = 22, SGAP = 10;
 const SLOT = W + GX;
 const arr = (x) => (Array.isArray(x) ? x : []);
 const birthYear = (p) => D.birthEvent(p)?.date?.year ?? null;
@@ -15,30 +16,40 @@ const birthYear = (p) => D.birthEvent(p)?.date?.year ?? null;
 let cached = null;
 
 function computeLayout() {
-  if (cached && cached.version === D.version()) return cached;
-  const rootId = D.rootId();
+  if (cached?.version !== D.version()) cached = { ...layoutOf({ ...D, root: D.rootId() }), version: D.version() };
+  return cached;
+}
+
+/**
+ * Places for the people of a tree: { nodes, paths, labels, minX, gens }. `G` is the tree, asked as data.js is: root (a
+ * person's id), person, allPeople, allFamilies, parentFamilies, spouseFamilies and spouseIn. So a part of the tree, or
+ * one with people who are not in it yet, is drawn like the whole (suggested-tree.js).
+ * A path: { id, d, ids, couple, to }; couple: the line between the parents, to: child -> the line from the parents to that child alone.
+ */
+export function layoutOf(G) {
+  const rootId = G.root;
 
   // ----- generation of every person, by walking out from the root -----
   const gen = new Map([[rootId, 0]]);
   const found = [rootId];
   for (let qi = 0; qi < found.length; qi++) {
-    const id = found[qi], p = D.person(id), g = gen.get(id);
+    const id = found[qi], p = G.person(id), g = gen.get(id);
     const nb = [];
-    for (const f of D.spouseFamilies(p)) {
-      const s = D.spouseIn(f, p); if (s) nb.push([s.id, g]);
+    for (const f of G.spouseFamilies(p)) {
+      const s = G.spouseIn(f, p); if (s) nb.push([s.id, g]);
       for (const c of arr(f.children)) nb.push([c, g + 1]);
     }
-    for (const f of D.parentFamilies(p)) {
+    for (const f of G.parentFamilies(p)) {
       for (const pid of [f.husband, f.wife]) if (pid) nb.push([pid, g - 1]);
       for (const c of arr(f.children)) nb.push([c, g]);
     }
-    for (const [n, ng] of nb) if (D.person(n) && !gen.has(n)) { gen.set(n, ng); found.push(n); }
+    for (const [n, ng] of nb) if (G.person(n) && !gen.has(n)) { gen.set(n, ng); found.push(n); }
   }
   // anyone not connected to the root: place by birth year next to the closest generation
-  const loose = D.allPeople().filter((p) => !gen.has(p.id));
+  const loose = G.allPeople().filter((p) => !gen.has(p.id));
   if (loose.length) {
     const med = new Map();
-    for (const [id, g] of gen) { const y = birthYear(D.person(id)); if (y) (med.get(g) || med.set(g, []).get(g)).push(y); }
+    for (const [id, g] of gen) { const y = birthYear(G.person(id)); if (y) (med.get(g) || med.set(g, []).get(g)).push(y); }
     const genYears = [...med].map(([g, ys]) => [g, ys.sort((a, b) => a - b)[ys.length >> 1]]);
     for (const p of loose) {
       const y = birthYear(p) ?? 1900;
@@ -50,18 +61,18 @@ function computeLayout() {
 
   // ----- stacks: unmarried, childless siblings go in a column under their parents -----
   const stackOf = new Map();
-  for (const f of D.allFamilies()) {
-    const kids = arr(f.children).filter((c) => D.person(c) && !arr(D.person(c).spouseIn).length && !stackOf.has(c));
+  for (const f of G.allFamilies()) {
+    const kids = arr(f.children).filter((c) => G.person(c) && !arr(G.person(c).spouseIn).length && !stackOf.has(c));
     const g = gen.get(kids[0]);
     const same = kids.filter((c) => gen.get(c) === g);
     if (same.length < 2) continue;
-    same.sort((a, b) => (birthYear(D.person(a)) ?? 9999) - (birthYear(D.person(b)) ?? 9999));
+    same.sort((a, b) => (birthYear(G.person(a)) ?? 9999) - (birthYear(G.person(b)) ?? 9999));
     const st = { members: same };
     for (const c of same) stackOf.set(c, st);
   }
 
   // ----- units: a person and their spouses in the same generation, or a stack -----
-  const spousesOf = (id) => D.spouseFamilies(D.person(id)).map((f) => D.spouseIn(f, D.person(id))).filter((s) => s && gen.get(s.id) === gen.get(id)).map((s) => s.id);
+  const spousesOf = (id) => G.spouseFamilies(G.person(id)).map((f) => G.spouseIn(f, G.person(id))).filter((s) => s && gen.get(s.id) === gen.get(id)).map((s) => s.id);
   const unitOf = new Map();
   const units = [];
   for (const id of found) {
@@ -71,7 +82,7 @@ function computeLayout() {
       const cols = ms.length > 4 ? 2 : 1, rowsN = Math.ceil(ms.length / cols);
       const u = { members: ms, g: gen.get(id), x: 0, stack: { cols, rowsN } };
       u.width = cols * SLOT - GX; u.height = rowsN * H + (rowsN - 1) * SGAP;
-      u.minBirth = Math.min(...ms.map((m) => birthYear(D.person(m)) ?? 9999));
+      u.minBirth = Math.min(...ms.map((m) => birthYear(G.person(m)) ?? 9999));
       u.seq = Math.min(...ms.map((m) => order.get(m)));
       for (const m of ms) unitOf.set(m, u);
       units.push(u);
@@ -79,9 +90,9 @@ function computeLayout() {
     }
     const comp = []; const st = [id]; const seen = new Set([id]);
     while (st.length) { const x = st.pop(); comp.push(x); for (const s of spousesOf(x)) if (!seen.has(s)) { seen.add(s); st.push(s); } }
-    const u = { members: orderMembers(comp, spousesOf), g: gen.get(id), x: 0 };
+    const u = { members: orderMembers(comp, spousesOf, G), g: gen.get(id), x: 0 };
     u.width = u.members.length * SLOT - GX; u.height = H;
-    u.minBirth = Math.min(...u.members.map((m) => birthYear(D.person(m)) ?? 9999));
+    u.minBirth = Math.min(...u.members.map((m) => birthYear(G.person(m)) ?? 9999));
     u.seq = Math.min(...u.members.map((m) => order.get(m)));
     for (const m of u.members) unitOf.set(m, u);
     units.push(u);
@@ -95,12 +106,12 @@ function computeLayout() {
   for (const u of units) {
     u.up = []; u.down = [];
     for (const m of u.members) {
-      const p = D.person(m);
-      for (const f of D.parentFamilies(p)) {
+      const p = G.person(m);
+      for (const f of G.parentFamilies(p)) {
         const ps = [f.husband, f.wife].filter((x) => unitOf.get(x)?.g === u.g - 1);
         if (ps.length) u.up.push({ member: m, parents: ps });
       }
-      for (const f of D.spouseFamilies(p)) {
+      for (const f of G.spouseFamilies(p)) {
         if (f.husband && f.wife && m !== (unitOf.get(f.husband) === u ? f.husband : f.wife)) continue; // count each family once per unit
         const kids = arr(f.children).filter((c) => unitOf.get(c)?.g === u.g + 1);
         const ps = [f.husband, f.wife].filter((x) => unitOf.get(x) === u);
@@ -184,14 +195,14 @@ function computeLayout() {
   const yOf = (g) => rowTop.get(g) + H / 2;
   const nodes = [];
   for (const u of units) for (const m of u.members) {
-    nodes.push({ p: D.person(m), x: u.x + offX(u, m), y: yOf(u.g) + offRow(u, m) * (H + SGAP), g: u.g, stacked: Boolean(u.stack) });
+    nodes.push({ p: G.person(m), x: u.x + offX(u, m), y: yOf(u.g) + offRow(u, m) * (H + SGAP), g: u.g, stacked: Boolean(u.stack) });
   }
   const pos = new Map(nodes.map((n) => [n.p.id, n]));
   const paths = [];
-  D.allFamilies().forEach((f, fi) => {
+  G.allFamilies().forEach((f, fi) => {
     const ps = [f.husband, f.wife].map((id) => pos.get(id)).filter(Boolean);
     const kids = arr(f.children).map((id) => pos.get(id)).filter(Boolean);
-    let d = '';
+    let d = '', couple = '';
     let ax, ay;
     const to = new Map();   // child -> the line from the parents to that child alone
     if (ps.length === 2 && ps[0].y === ps[1].y && Math.abs(ps[0].x - ps[1].x) <= SLOT + 1) {
@@ -204,8 +215,8 @@ function computeLayout() {
       if (ps.length === 2) for (const p of ps) d += `M${p.x} ${p.y + H / 2}V${ay + 8}`;
       if (ps.length === 2) { d += `M${Math.min(ps[0].x, ps[1].x)} ${ay + 8}H${Math.max(ps[0].x, ps[1].x)}`; ay += 8; }
     }
+    couple = d;
     if (kids.length && ax != null) {
-      const couple = d;
       const top = Math.min(...kids.map((k) => k.y - H / 2));
       const busY = Math.max(ay + 10, top - GY / 2 + ((fi % 3) - 1) * 7);
       const lo = Math.min(ax, ...kids.map((k) => k.x)), hi = Math.max(ax, ...kids.map((k) => k.x));
@@ -223,7 +234,7 @@ function computeLayout() {
         d += `M${Math.min(sx, lo)} ${busY}H${Math.max(sx, hi)}M${sx} ${busY}V${sp.bottom}`;
       }
     }
-    if (d) paths.push({ id: f.id, d, ids: [f.husband, f.wife, ...arr(f.children)].filter(Boolean), to });
+    if (d) paths.push({ id: f.id, d, ids: [f.husband, f.wife, ...arr(f.children)].filter(Boolean), couple, to });
   });
 
   // row labels (their words are put in when the page is drawn, in the site's language)
@@ -234,8 +245,7 @@ function computeLayout() {
     return { g, y: yOf(g), h: rowH.get(g), years, count: nodes.filter((n) => n.g === g).length };
   });
 
-  cached = { nodes, paths, labels, minX, gens, version: D.version() };
-  return cached;
+  return { nodes, paths, labels, minX, gens };
 }
 
 /** The lines between the people of `line` (lineOf) and their parents, in every generation, as one path. */
@@ -251,9 +261,9 @@ function genName(g) {
 }
 const bornText = (ys) => (ys.length === 2 ? t('born {from}–{to}', { from: ys[0], to: ys[1] }) : ys.length ? t('born {year}', { year: ys[0] }) : '');
 
-function orderMembers(ids, spousesOf) {
+function orderMembers(ids, spousesOf, G) {
   if (ids.length === 1) return ids;
-  const P = ids.map(D.person);
+  const P = ids.map(G.person);
   if (ids.length === 2) return P[0].sex === 'F' && P[1].sex === 'M' ? [ids[1], ids[0]] : ids;
   const set = new Set(ids);
   const deg = (id) => spousesOf(id).filter((s) => set.has(s)).length;

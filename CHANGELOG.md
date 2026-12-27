@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.46.0 (2026-12-27)
+
+- **Tree with suggestions**, a page of its own under Research, for those who may review: the people the research found and nobody has said yes to yet, as dashed cards where they would come in the tree, with how certain each is. Whole lines of ancestors past the tree are drawn too. A number on somebody in the tree says how many corrections wait. Pressing a card opens the item as on To review, with the record and the same answers. One family at a time, of everyone or of one family line; the families with nothing waiting are left out.
+- Each correction on To review has a link to its place in that tree.
+
 ## 0.45.0 (2026-12-27)
 
 - **To review can be filtered** by how much a yes changes (Only adds, Small change …) and by how certain it is (Sure match, Strong match …). The choice is in the page's address, so it stays through answers, a reload and another family line. What the filter hides is never sent along with the ticked ones.

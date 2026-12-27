@@ -4,6 +4,9 @@
 import { N_ } from './i18n.js';
 
 export const SITE_NEWS = [
+  { version: '0.46.0', date: '2026-12-27', items: [
+    { text: N_('A tree with the people the research found, beside their family. Press one to see the record, and say yes or no.'), can: 'review', href: '#/suggested-tree' },
+  ] },
   { version: '0.45.0', date: '2026-12-27', items: [
     { text: N_('On To review you can choose to see only what adds something, or only the sure ones.'), can: 'review', href: '#/review' },
     { text: N_('When a correction asks you something, it shows what is likely and why. You can also leave it to the research.'), can: 'review', href: '#/review' },
