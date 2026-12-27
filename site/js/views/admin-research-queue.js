@@ -3,9 +3,10 @@
 // from the item's data and the tree as it is now (core/research/queue.mjs), so items read the same
 // whatever words an agent stored; the agent's own words are kept behind "The researcher's own notes".
 //
-//   queueParts(data, { review, only })     { html, todo: [[key, heading, count]], count } from /api/admin/research, or what
+//   queueParts(data, { review, only, onTree })     { html, todo: [[key, heading, count]], count } from /api/admin/research, or what
 //                                    the family can answer, for the Review page (review.js, from /api/review): one kind at
 //                                    a time (only), without its heading, which is the page's tab
+//                                    item(id): one item of the list by itself, with its answers (suggested-tree.js)
 //   bindQueue(root, act, { base })   the answers; act(fn, message) makes the request and draws the page again
 //   answering(app, redraw)           such an act
 //   keepTyped(root)          what is open, ticked and typed, to put back after the page is drawn again: () => {}
@@ -120,7 +121,7 @@ const button = (act, id, label, does, main = false) => html`<button type="button
 const line = (label, text) => (text ? html`<p class="q-line"><strong>${label}</strong> ${text}</p>` : '');
 const when = (iso) => (iso ? new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '');
 
-export function queueParts(data, { review = false, only = null } = {}) {
+export function queueParts(data, { review = false, only = null, onTree = false } = {}) {
   const { plan, groups, orchestrator: o, queue } = data;
   const { views = {}, cards = {} } = queue || {};
   const areas = arr(plan?.areas);
@@ -321,7 +322,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
       ${rel && c.families.length ? html`<p>${t('Say who the other parent of {relative} is.', { relative: rel.name })}</p>` : c.families.length ? html`<p>${t('{name} is the only parent of {children} in the tree. Say whether {spouse} is their other parent.', { name, children: and(c.families.flatMap((fam) => fam.children)), spouse: c.spouse.name })}</p>` : ''}
       ${sizeSection(v.size, c)}${certainty(v.certainty, c.same ? null : x.opinion)}${evidence(f, x)}${notes(conflict, ...(conclusion ? [] : [f?.description, x.why]))}
       ${answers(yes, c.same ? '' : noButton(p.id, from && !['deceased', 'about'].includes(one.field) ? t('No, keep {value}', { value: from }) : t('No, keep the tree as it is'), t('Nothing in the tree changes.')), rel?.alike.length ? button('aside', p.id, t('I don’t know whether it is the same person'), t('Nothing changes now. The research finds out, and then it comes back to the list.')) : '', c.same ? '' : button('accept-only', p.id, t('Yes, but I’ll correct it myself'), t('It leaves this list. Nothing changes until you edit the person’s page.')))}
-      <p class="q-line"><a href="${personPage}">${t('Open {name}’s page', { name })}</a></p>` };
+      <p class="q-line"><a href="${personPage}">${t('Open {name}’s page', { name })}</a>${review && !onTree ? html` · <a href="#/suggested-tree?item=${p.id}">${t('See it in the tree')}</a>` : ''}</p>` };
   };
 
   /** Two people who may be one: side by side, what speaks for it, and which details stay when they differ. */
@@ -628,7 +629,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
       ${together[k] ? html`<div class="q-tidy">${answers(together[k])}</div>` : ''}${k === 'new-lead' ? byArea(by[k]) : k === 'tree-fix' ? treeFixes(by[k]) : html`<ul class="q-list">${by[k].map((x) => (k === 'human' ? row(`q-l-${x.id}`, k, human(x)) : k === 'agent' ? row(`q-p${x.id}`, k, byAgent(x, views[x.id] || none), badge(views[x.id]?.certainty)) : item(x)))}</ul>`}</section>`)}
     ${closed.length ? html`<details class="q-closed" id="q-closed"><summary>${t('Answered without you ({n})', { n: closed.length })}</summary>
       <p class="muted small">${t('In the last 30 days. After each round, plain rules take off what is answered already.')}</p><ul class="q-list">${closed.map(closedItem)}</ul></details>` : ''}`;
-  return { html: content, todo: all, count };
+  return { html: content, todo: all, count, item: (id) => item(byId.get(id)) };
 }
 
 /** The ticked corrections the reader sees: one the filter hides keeps its tick, and is not sent. */

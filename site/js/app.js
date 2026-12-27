@@ -35,6 +35,7 @@ const VIEWS = {
   poster: { load: () => import('./views/poster.js') },
   todo: { load: () => import('./views/todo.js') },
   review: { load: () => import('./views/review.js'), admin: true },
+  suggestedTree: { load: () => withFiles(import('./views/suggested-tree.js'), import('./views/fulltree.js'), import('./views/admin-research-queue.js')), admin: true },
   whatsNew: { load: () => import('./views/whats-new.js') },
   changelog: { load: () => import('./views/changelog.js') },
   account: { load: () => import('./views/account.js') },
@@ -98,6 +99,8 @@ function page({ parts, params }) {
       : { draw: notice(t('Contributors only'), t('The to-do list is for contributors and admins.')) };
     case 'review': return API.helps() || ['review', 'research', 'tree'].some(API.may) ? { view: 'review', draw: (v) => v.renderReview(app, params, arg), title: t('To review') }
       : { draw: notice(t('To review'), t('An admin can let you review what the research found.')) };
+    case 'suggested-tree': return ['review', 'research'].some(API.may) ? { view: 'suggestedTree', draw: (v) => v.renderSuggestedTree(app, params), title: t('Tree with suggestions') }
+      : { draw: notice(t('Tree with suggestions'), t('An admin can let you review what the research found.')) };
     case 'whats-new': return { view: 'whatsNew', draw: (v) => v.renderWhatsNew(app, params), title: t("What's new") };
     case 'changelog': return { view: 'changelog', draw: (v) => v.renderChangelog(app), title: t('Changes to the site') };
     case 'my-changes': return { view: 'myChanges', draw: (v) => v.renderMyChanges(app), title: t('Your changes') };
@@ -125,7 +128,7 @@ function route() {
   let where = parseHash();
   if (where.parts[0] === 'albums') { history.replaceState(null, '', photosAddress(where)); where = parseHash(); }
   const [view, arg] = where.parts;
-  const full = ['tree', 'full-tree', 'timeline', 'cloud', 'map'].includes(view) || (view === 'review' && arg === 'photos') || (view === 'admin' && arg !== 'photo' && arg !== 'connect' && arg !== 'dating');
+  const full = ['tree', 'full-tree', 'suggested-tree', 'timeline', 'cloud', 'map'].includes(view) || (view === 'review' && arg === 'photos') || (view === 'admin' && arg !== 'photo' && arg !== 'connect' && arg !== 'dating');
   app.classList.toggle('wide', full);
   // a fixed, non-scrolling page only where the view scrolls inside itself (trees, the dating timeline)
   document.body.classList.toggle('tree-mode', full && view !== 'admin');
@@ -135,7 +138,7 @@ function route() {
   closeSuggest();
   if (document.activeElement !== input) input.value = '';   // a search typed earlier does not follow you around
   // the views drawn from people have nothing to draw in an empty tree: point to the start page
-  if (['tree', 'full-tree', 'timeline', 'cloud', 'map'].includes(view) && !D.allPeople().length) {
+  if (['tree', 'full-tree', 'suggested-tree', 'timeline', 'cloud', 'map'].includes(view) && !D.allPeople().length) {
     app.classList.remove('wide'); document.body.classList.remove('tree-mode');
     app.innerHTML = String(html`<section class="panel"><h1 tabindex="-1">${t('Nobody in the tree yet')}</h1>
       <p>${th('This page shows the people in the tree. Start on the {home} by adding the first person.', { home: html`<a href="#/">${t('start page')}</a>` })}</p></section>`);
@@ -405,7 +408,7 @@ function languageSwitch() {
   } else Header.hideBuildBadge();
   footerMeta();
   document.getElementById('footer-source').textContent = ` · ${t('Built with familykeeper')}`;
-  if (withServer) { Header.initAccount(); Header.showLivePages({ canEdit: API.helps(), isAdmin: API.isAdmin(), tree: API.may('tree'), research: API.may('research'), review: API.helps() || ['review', 'research', 'tree'].some(API.may) }); D.setMe(API.whoAmI().person); }
+  if (withServer) { Header.initAccount(); Header.showLivePages({ canEdit: API.helps(), isAdmin: API.isAdmin(), tree: API.may('tree'), research: API.may('research'), review: API.helps() || ['review', 'research', 'tree'].some(API.may), findings: ['review', 'research'].some(API.may) }); D.setMe(API.whoAmI().person); }
   addEventListener('hashchange', route);
   route();
   // pictures in research findings open in the lightbox, on any page that shows them
