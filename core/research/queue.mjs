@@ -17,10 +17,10 @@ import { FAMILY_PARTS, relativeLike, sameName } from '../tree-edit.mjs';
 import { personFacts, comparePeople } from '../merge-people.mjs';
 import { isStored, readTree } from '../tree-store.mjs';
 import { getLead, restsOnCopy, isConclusion } from './store.mjs';
-import { repeats } from './crosscheck.mjs';
 import { shownIn, groupOf } from './questions.mjs';
 import { sizeOf } from './change-size.mjs';
 import { subjectOfFix, linesOf } from './lines.mjs';
+import { versionsOf, withinOf } from './versions.mjs';
 
 const DATES = new Set(['birthDate', 'deathDate']);
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -77,9 +77,9 @@ export function certaintyOf(f, x = {}, reading = null) {
   return { level: doubt ? 'doubt' : claimed || 'unsure', claimed, checks: checks.sort((a, b) => order.indexOf(a.sign) - order.indexOf(b.sign)) };
 }
 
-/** Can a tree fix be approved from the list, with others? Not when it is in doubt or is a text to read first. */
+/** Can a tree fix be approved from the list, with others? Not when it is in doubt, is a text to read first, or adds a second father or mother. */
 const plainYes = (c, certainty) => Boolean(c) && !c.same && ['sure', 'strong', 'unsure'].includes(certainty?.level)
-  && !c.fields.some((x) => ['story', 'about'].includes(x.field)) && Boolean(c.fields.length || c.spouse || c.marriage || c.relative);
+  && !c.relative?.second && !c.fields.some((x) => ['story', 'about'].includes(x.field)) && Boolean(c.fields.length || c.spouse || c.marriage || c.relative);
 
 /**
  * What the owner has to say with a yes: 'family' (whose child, whose parent) and 'alike' (that it is not the person like
@@ -176,6 +176,7 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
       const there = relativeLike(get, p, as, known || who);
       out.relative = { as, id: known, name: known ? nameOf(k, known) : [who.given, who.surname].filter(Boolean).join(' '), sex: (known ? k?.sex : who.sex) || 'U',
         born: known ? k?.birth?.date || null : who.birthDate ? safeDate(who.birthDate) : null, died: known ? k?.death?.date || null : who.deathDate ? safeDate(who.deathDate) : null, same: Boolean(there),
+        second: as === 'parent' && !there ? nameOf([...new Set(arr(p.childOf).map((x) => families[x]).filter(Boolean).flatMap((f) => [f.husband, f.wife]))].map((x) => people[x]).find((q) => ['M', 'F'].includes(q?.sex) && q.sex === (known ? k?.sex : who.sex))) : null,
         now: [...new Set((as === 'parent' ? arr(p.childOf) : arr(p.spouseIn)).map((x) => families[x]).filter(Boolean).flatMap((f) => (as === 'parent' ? [f.husband, f.wife] : arr(f.children))))].filter((x) => people[x]).map((x) => nameOf(people[x], x)),
         alike: known || there ? [] : Object.entries(people).filter(([x, q]) => x !== id && sameName(fieldsOf(q), who)).slice(0, 3).map(([x, q]) => ({ id: x, name: nameOf(q, x), born: q.birth?.date?.year || null, died: q.death?.date?.year || null })) };
       // whose child, when the person has families: with which partner, or somebody who is not in the tree
@@ -234,14 +235,22 @@ export function queueViews(db, { vfs, people = {}, families = {}, merged = {}, p
     const ready = p.kind === 'tree-fix' && plainYes(change, certainty);
     views[p.id] = { people: ids, finding, ...(on ? { on } : {}), ...(certainty ? { certainty } : {}), ...(p.kind === 'question' && shownWith(x).length ? { shows: shownWith(x) } : {}), change, ...(p.kind === 'tree-fix' && !applied ? { size: sizeOf(change) } : {}), ...(ready ? { stamp: stampOf(change), ...(asksOf(change).length ? { asks: asksOf(change) } : {}) } : {}), ...(p.kind === 'same-person' && !applied ? { pair: pairOf(x) } : {}), ...(applied ? { changed: changedBy(p) } : {}) };
   }
-  // several tree fixes about the same thing are one item on the page: the fullest, with the others in it
-  for (const [first, ...others] of repeats(proposals.filter((p) => p.kind === 'tree-fix' && p.state === 'open'))) {
-    views[first].repeats = others;
-    for (const id of others) { views[id].repeatOf = first; delete views[id].stamp; }
+  // tree fixes that answer the same question are one item on the page: the one that says the most, with the others in it
+  const fixes = proposals.filter((p) => p.kind === 'tree-fix' && p.state === 'open' && !views[p.id].on?.gone);
+  const versions = versionsOf(fixes, {
+    subject: (p) => { const on = views[p.id].on; return on ? on.person || `#${on.waits}` : p.payload.person ? alias(p.payload.person) : null; },
+    sexOf: (p) => views[p.id].change?.relative?.sex,
+  });
+  for (const { ids: [first, ...rest], others, elsewhere } of versions) {
+    if (rest.length) views[first].repeats = rest;
+    // only one of them can be right, so it is for the reader to choose, not to tick with others
+    if (others.length) views[first].others = others;
+    if (elsewhere.length) views[first].elsewhere = elsewhere.map((id) => ({ id, name: views[id].change?.relative?.name || null }));
+    for (const id of rest) views[id].repeatOf = first;
   }
   // a line past the tree is one item too: the step nearest to the tree, with the others in it
-  const kept = new Map(Object.entries(views).filter(([, v]) => v.repeatOf).map(([id, v]) => [Number(id), v.repeatOf]));
-  for (const { root, steps } of linesOf(proposals, kept)) {
+  const hidden = new Set(versions.flatMap((v) => v.others));
+  for (const { root, steps } of linesOf(proposals, withinOf(versions), { hidden, waits: (p) => Boolean(views[p.id]?.on?.waits) })) {
     views[root].line = steps;
     for (const { id } of steps.slice(1)) views[id].lineOf = root;
   }

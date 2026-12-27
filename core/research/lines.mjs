@@ -18,6 +18,7 @@ import * as S from './store.mjs';
 import { dbVfs } from '../vfs.mjs';
 import { treeJson } from '../materialize.mjs';
 import { relativeLike } from '../tree-edit.mjs';
+import { versionsOf, withinOf } from './versions.mjs';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
 const P = (s) => { try { return JSON.parse(s); } catch { return null; } };
@@ -45,14 +46,20 @@ export function whoIs(db, finding, { tree = null, seen = new Set() } = {}) {
   if (seen.has(finding)) return { gone: true };
   seen.add(finding);
   const fix = fixOf(db, finding);
-  if (fix?.state === 'open') return { waits: fix };
   tree ||= JSON.parse(treeJson(db).json);
+  const get = { person: (id) => tree.people[id] || null, family: (id) => tree.families[id] || null };
+  if (fix?.state === 'open') {
+    // a parent who came into the tree another way (another version of the same finding was approved) is there already
+    const r = fix.payload.change.relative, base = r.as === 'parent' && subjectOfFix(db, fix.payload, { tree, seen: new Set(seen) }).person;
+    const there = base && relativeLike(get, tree.people[base], 'parent', r.person);
+    return there ? { person: there.id } : { waits: fix };
+  }
   const alias = (id) => (tree.people[id] ? id : tree.merged?.[id]);
   const there = alias(fix?.payload.applied?.relative) || alias(findingOf(db, finding)?.f.relative?.inTreeId);
   if (there) return { person: there };
   // the family added them by hand, or the tree had them already
   const base = fix && fix.state !== 'rejected' && subjectOfFix(db, fix.payload, { tree, seen: new Set(seen) }).person;
-  const like = base && relativeLike({ person: (id) => tree.people[id] || null, family: (id) => tree.families[id] || null }, tree.people[base], fix.payload.change.relative.as, fix.payload.change.relative.person);
+  const like = base && relativeLike(get, tree.people[base], fix.payload.change.relative.as, fix.payload.change.relative.person);
   if (like) return { person: like.id };
   // another finding says the same with more in it, and that one stayed on the list
   const other = fix?.state === 'withdrawn' && fix.payload.crosscheck?.like?.id && S.getProposal(db, fix.payload.crosscheck.like.id);
@@ -76,12 +83,15 @@ export function anchorOf(db, finding, seen = new Set()) {
 /** What a tree fix is about, as one word: two are about the same person only when this is the same. */
 export const subjectKey = (x) => (x?.on ? `on ${x.on}` : String(x?.person || ''));
 
-/** kept: what the page shows as one item with another is that one (Map of id -> id, repeats in crosscheck.mjs). */
-export function linesOf(proposals, kept = new Map()) {
-  const all = proposals.filter((p) => p.kind === 'tree-fix' && p.state === 'open').sort((a, b) => a.id - b.id), open = all.filter((p) => !kept.has(p.id)), byId = new Map(all.map((p) => [p.id, p]));
+/**
+ * kept: what the page shows as one item with another is that one (Map of id -> id, withinOf in versions.mjs). hidden: the
+ * fixes that stand inside another as another answer. waits(p): is the person it hangs on still to be added?
+ */
+export function linesOf(proposals, kept = new Map(), { hidden = new Set(), waits = () => true } = {}) {
+  const all = proposals.filter((p) => p.kind === 'tree-fix' && p.state === 'open').sort((a, b) => a.id - b.id), open = all.filter((p) => !kept.has(p.id) && !hidden.has(p.id)), byId = new Map(all.map((p) => [p.id, p]));
   const adds = new Map(all.filter((p) => addsSomebody(p.payload?.change)).flatMap((p) => { const one = byId.get(kept.get(p.id)) || p; return [[`#${p.id}`, one], ...(p.payload.finding && !p.payload.step ? [[p.payload.finding, one]] : [])]; }));
   const above = new Map();   // the id of a fix -> those that hang on the person it adds
-  for (const p of open) { const base = p.payload?.on && adds.get(p.payload.on); if (base) (above.get(base.id) || above.set(base.id, []).get(base.id)).push(p); }
+  for (const p of open) { const base = p.payload?.on && waits(p) && adds.get(p.payload.on); if (base) (above.get(base.id) || above.set(base.id, []).get(base.id)).push(p); }
   const out = [], used = new Set();
   const walk = (p, on, depth, steps) => {
     if (used.has(p.id)) return;
@@ -91,7 +101,7 @@ export function linesOf(proposals, kept = new Map()) {
   };
   // a line starts at a fix that hangs on nothing open and that something hangs on
   for (const p of open) {
-    if ((p.payload?.on && adds.has(p.payload.on)) || !above.has(p.id)) continue;
+    if ((p.payload?.on && waits(p) && adds.has(p.payload.on)) || !above.has(p.id)) continue;
     const steps = [];
     walk(p, null, 0, steps);
     out.push({ root: p.id, steps });
@@ -111,11 +121,13 @@ export function lineBelow(db, id) {
   return out;
 }
 
-/** The people who wait to be added in a line from one of these people: { id, finding, name, as, of, born, died, confidence }. */
+/** The people who wait to be added in a line from one of these people, each once, in the version that says the most: { id, finding, name, as, of, born, died, confidence }. */
 export function newNames(db, people, cap = 40) {
   const near = new Set(people), open = S.listProposals(db, 'open').filter((p) => p.kind === 'tree-fix' && near.has(p.payload?.person) && addsSomebody(p.payload.change));
   const byRef = new Map(open.flatMap((p) => [[`#${p.id}`, p.payload], ...(p.payload.finding && !p.payload.step ? [[p.payload.finding, p.payload]] : [])]));
-  return open.slice(0, cap).map(({ id, payload: x }) => {
+  // research goes on from one version, not from each of them
+  const within = withinOf(versionsOf(S.listProposals(db, 'open').filter((p) => p.kind === 'tree-fix')));
+  return open.filter((p) => !within.has(p.id)).slice(0, cap).map(({ id, payload: x }) => {
     const r = x.change.relative, below = x.on && byRef.get(x.on);
     return { id, finding: x.finding || null, name: named(r.person), as: r.as, of: below ? named(below.change.relative.person) : x.person, onFinding: x.on || null, born: r.person.birthDate || null, died: r.person.deathDate || null, confidence: x.confidence || null };
   });

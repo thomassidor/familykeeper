@@ -9,10 +9,11 @@ import { loadDemo } from '../core/demo.mjs';
 import { treeJson } from '../core/materialize.mjs';
 import { storeTree } from '../core/tree-store.mjs';
 import { applyChanges } from '../core/imports.mjs';
-import { covers, repeats, crossCheck, sameQuestions, undoCrossCheck, crossChecked, sameLead } from '../core/research/crosscheck.mjs';
+import { covers, crossCheck, sameQuestions, undoCrossCheck, crossChecked, sameLead } from '../core/research/crosscheck.mjs';
 import { applyPlan, tidyBrief } from '../core/research/review.mjs';
 import { callTool } from '../core/research/tools.mjs';
 import { queueViews } from '../core/research/queue.mjs';
+import { versionsOf } from '../core/research/versions.mjs';
 import { dbVfs } from '../core/vfs.mjs';
 import * as O from '../core/research/orchestrator.mjs';
 import * as S from '../core/research/store.mjs';
@@ -291,6 +292,7 @@ test('a session that read the tools before an update gives the same questions as
 });
 
 test('tree fixes about the same thing are one item, and approving one takes off those with nothing more in them', () => {
+  const repeats = (fixes) => versionsOf(fixes).map((v) => v.ids);
   const child = (id, person, more = {}) => ({ id, payload: { person: 'I1', confidence: 'confirmed', change: { relative: { as: 'child', person: { given: 'Peter', surname: 'Hartwell', sex: 'M', ...person } } }, ...more } });
   assert.deepEqual(repeats([child(1, { birthDate: 'about 1866' }), child(2, { birthDate: '1865-12-30', birthPlace: 'Hillside' }), child(3, { given: 'Anna', sex: 'F' })]), [[2, 1]], 'the fullest first');
   assert.deepEqual(repeats([child(1, { birthDate: '1866-02-01' }), child(2, { birthDate: '1869-05-01' })]), [], 'a brother given the name of one who had died');

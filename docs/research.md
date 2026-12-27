@@ -98,6 +98,9 @@ and what each answer does.
   you believe it; a no takes along everybody who hangs on that step. To put ancestors found earlier in order, ask Claude
   *draw the lines for the area …*: the `familykeeper-crosschecker` sub-agent reads what was found (`crosscheck_material`
   with `lines: true`) and answers with `steps`. It looks nothing up.
+- **The same thing proposed more than once** is one item: the version that says the most, with the others inside. Where the
+  research has two answers of which the tree can hold one (two fathers, two birth dates), the item says *More than one
+  answer*. Say yes to the best one, and the others leave the list, unless they say something it does not.
 - **A life story**: ask Claude *write the life story of Thomas Hartwell*, or *who has the most to tell and no life story yet?* Claude
   writes from what the site knows alone, and puts a small number after what rests on a finding. Read it, change the words if you like,
   and put it on the page. Claude writes none about people who may be living.
