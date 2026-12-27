@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.42.2 (2026-12-27)
+
+- When several researchers want pages of the same archive at once, one may wait longer for its turn than Claude listens to a tool. `fetch_page` and `fetch_image` now say so in time, and the same call again gets the page: before, it was fetched and the answer lost ("The operation timed out"). Nothing more is asked of the archive.
+
 ## 0.42.1 (2026-12-27)
 
 - Researchers with the research browser claim each search that puts its results in the same page, so that an archive's daily limit counts them. They keep to one or two tabs each, as the browser is shared.
