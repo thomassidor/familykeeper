@@ -13,6 +13,7 @@
 import { createHash } from 'node:crypto';
 import { fieldsOf, parseDate, safeDate, dateInput, FIELD_LABEL } from '../person-fields.mjs';
 import { undoneBy } from '../revert.mjs';
+import { keptFor } from '../change-stamp.mjs';
 import { FAMILY_PARTS, relativeLike, sameName } from '../tree-edit.mjs';
 import { personFacts, comparePeople } from '../merge-people.mjs';
 import { isStored, readTree } from '../tree-store.mjs';
@@ -30,11 +31,18 @@ const typed = (s) => { try { return dateInput(parseDate(s)); } catch { return St
 const same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
 const marriageOf = (f) => arr(f?.events).find((e) => e?.type === 'marriage') || null;
 
+// what approved tree fixes did, by fix; the change log is read once for all of them, as it is long
+const loggedFor = keptFor((db) => {
+  const out = new Map();
+  for (const r of db.prepare("SELECT id, action, detail, json_extract(detail, '$.why') why FROM audit_log WHERE (action LIKE 'person.%' OR action = 'family.update') AND json_extract(detail, '$.why') LIKE 'research queue #%' ORDER BY id").all()) {
+    const fix = r.why.match(/^research queue #(\d+)(?: |$)/)?.[1];
+    if (fix) (out.get(fix) || out.set(fix, []).get(fix)).push({ id: r.id, action: r.action, detail: r.detail });
+  }
+  return out;
+});
 /** The change-log rows of what approving tree fix `id` did, and whether all of it was undone since. */
 export function fixRows(db, id) {
-  const why = `research queue #${id}`;
-  const rows = db.raw.prepare("SELECT id, action, detail FROM audit_log WHERE (action LIKE 'person.%' OR action = 'family.update') AND json_extract(detail, '$.why') LIKE ? ORDER BY id").all(`${why}%`)
-    .map((r) => ({ ...r, detail: JSON.parse(r.detail) })).filter((r) => r.detail.why === why || r.detail.why.startsWith(`${why} `));
+  const rows = (loggedFor(db).get(String(id)) || []).map((r) => ({ ...r, detail: JSON.parse(r.detail) }));
   const undone = undoneBy(db, rows.map((r) => r.id));
   return { rows, undone: rows.length > 0 && rows.every((r) => undone.has(r.id)) };
 }

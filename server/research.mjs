@@ -7,8 +7,6 @@ import { focusList } from '../core/research/focus.mjs';
 import { overview } from '../core/research/orchestrator.mjs';
 import { queueViews } from '../core/research/queue.mjs';
 
-const text = (x) => (typeof x === 'string' ? x : x && typeof x === 'object' ? [x.source, x.query, x.note, x.question, x.text].filter(Boolean).join(' — ') || JSON.stringify(x) : String(x ?? ''));
-
 const NOT_ROUNDS = new Set(['log.json', 'plan.json']);
 
 // what the tree still lacks for a person: the gaps a research area could fill
@@ -30,25 +28,15 @@ export function researchOverview({ db, vfs, people = {}, families = {}, merged =
   const groups = [];
   for (const f of vfs.list(dir).filter((f) => f.endsWith('.json') && !NOT_ROUNDS.has(f)).sort()) {
     let j; try { j = read(f); } catch (e) { groups.push({ group: f.replace(/\.json$/, ''), error: e.message }); continue; }
-    const people = [], conf = { confirmed: 0, probable: 0, possible: 0 };
-    let findings = 0, images = 0, conflicts = 0;
-    for (const [id, p] of Object.entries(j.people || {})) {
+    let findings = 0, images = 0;
+    for (const p of Object.values(j.people || {})) {
       const fs_ = p.findings || [];
       findings += fs_.length;
-      for (const x of fs_) { conf[x.confidence] = (conf[x.confidence] || 0) + 1; images += (x.images || []).length; if (x.conflictsWith) conflicts++; }
-      people.push({ id, name: nameOf(id) || id, findings: fs_.length });
+      for (const x of fs_) images += (x.images || []).length;
     }
-    people.sort((a, b) => b.findings - a.findings);
     const group = j.group || f.replace(/\.json$/, '');
-    groups.push({
-      group, line: lineOf(group), researchedAt: j.researchedAt || null, summary: j.summary || '',
-      findings, confidence: conf, images, conflicts, people,
-      openQuestions: (j.openQuestions || []).map(text),
-      searchedWithoutResult: (j.searchedWithoutResult || []).map(text),
-      pagesRead: (j.pagesRead || []).map((p) => ({ source: p.source || '', book: p.book || '', pages: p.pages || '', years: p.years || '', url: /^https?:\/\//.test(p.url || '') ? p.url : null, complete: p.complete !== false, note: p.note || '', names: (p.names || []).map((n) => (typeof n === 'string' ? n : [n?.name, n?.what].filter(Boolean).join(', '))) })),
-      duplicates: (j.duplicatesInTree || []).length,
-      report: vfs.exists(`${dir}/${group}.md`) ? `${group}.md` : null,
-    });
+    // what the page shows of it; the rest of a group is on the research pages
+    groups.push({ group, line: lineOf(group), researchedAt: j.researchedAt || null, summary: j.summary || '', findings, images });
   }
   groups.sort((a, b) => String(a.researchedAt).localeCompare(String(b.researchedAt)) || a.group.localeCompare(b.group, undefined, { numeric: true }));
   const plan = { ...planShape(db), focus: focusList(db) };

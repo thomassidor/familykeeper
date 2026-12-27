@@ -21,6 +21,7 @@
 
 import { dbVfs } from '../vfs.mjs';
 import { shortTitle, similarText } from '../text.mjs';
+import { keptFor } from '../change-stamp.mjs';
 import { mediaStore } from '../media-store.mjs';
 import { treeJson } from '../materialize.mjs';
 import { applyChanges, ChangeRejected } from '../imports.mjs';
@@ -86,14 +87,20 @@ function restUntil(db, s) {
   return until > Date.now() ? new Date(until).toISOString() : null;
 }
 
+// what each task asked of each source, the latest first, and whether it asked no other more; read once for all the sources
+const tasksAt = keptFor((db) => {
+  const out = new Map();
+  for (const { id, n, main } of db.prepare(`SELECT source_id id, n, n = most main FROM (SELECT task_id, source_id, COUNT(*) n, MAX(COUNT(*)) OVER (PARTITION BY task_id) most
+    FROM source_requests WHERE task_id IS NOT NULL GROUP BY task_id, source_id) ORDER BY task_id DESC`).all()) (out.get(id) || out.set(id, []).get(id)).push({ n, main });
+  return out;
+});
 /**
  * How many requests a task usually makes to a source: the middle of the last 20 tasks that made most of theirs there (one
  * that only looked something up says nothing of what a lead about it needs); until there are 5, what all but a quarter of
  * those that used it managed with, as most only looked something up; or a fifteenth of its day until 5 have. Never more than a task may make, or a quarter of the day.
  */
 export function usualUse(db, s) {
-  const all = db.raw.prepare(`SELECT n, n = most main FROM (SELECT task_id, source_id, COUNT(*) n, MAX(COUNT(*)) OVER (PARTITION BY task_id) most
-    FROM source_requests WHERE task_id IS NOT NULL GROUP BY task_id, source_id) WHERE source_id = ? ORDER BY task_id DESC`).all(s.id);
+  const all = tasksAt(db).get(s.id) || [];
   const main = all.filter((r) => r.main), few = main.length < 5, n = (few ? all : main).slice(0, 20).map((r) => r.n).sort((a, b) => a - b);
   const { maxPerTask, dailyCap } = s.policy;
   return Math.max(1, Math.min(n.length < 5 ? Math.ceil(dailyCap / 15) : n[few ? Math.floor(n.length * 0.75) : n.length >> 1], maxPerTask, Math.ceil(dailyCap / 4)));
@@ -190,10 +197,10 @@ export function selectLeads(db, { max = null, runner = 'claude-code', browser: w
 
   const served = servedBy(db);
   const place = focusRank(db), ctx = gapContext(db, { tree }), kind = new Map(ctx.leads.map((l) => [l.id, leadKind(ctx, l)]));
-  const candidates = S.listLeads(db).filter((l) => l.state === 'ready' || (l.state === 'waiting' && l.waitUntil && l.waitUntil <= t)).map((lead, pos) => ({
+  const candidates = S.listLeads(db).filter((l) => l.state === 'ready' || (l.state === 'waiting' && l.waitUntil && l.waitUntil <= t)).map((lead, pos) => ({ lead, pos, ids: S.leadSources(db, lead.id) })).map(({ lead, pos, ids }) => ({
     lead, pos, place: place(lead), side: (lead.people || []).some((id) => line.has(id)) ? 0 : 1,
-    sources: S.leadSources(db, lead.id).map((id) => registry.get(id)).filter(Boolean), about: S.leadAbout(db, lead),
-    kept: served(lead, S.leadSources(db, lead.id)),
+    sources: ids.map((id) => registry.get(id)).filter(Boolean), about: S.leadAbout(db, lead),
+    kept: served(lead, ids),
     never: (inRound.has(lead.id) ? 'a task is working on it' : null)
       || (kind.get(lead.id) === 'filled' ? 'the tree has this now' : null)
       || (pending.has(lead.id) ? 'its last task waits for your decision (Needs you)' : null)
@@ -1202,13 +1209,20 @@ function hintFor(p, approve, apply) {
 
 // ---------- overview ----------
 
-export function overview(db) {
+/** The round that runs, with how far each task is, or null: what the page asks for every few seconds. */
+export function roundNow(db) {
   reapStale(db);
+  const round = runningRound(db);
+  return round && { ...round, tasks: roundTasks(db, round.id).map((t) => ({ id: t.id, lead: t.lead_id, group: t.group_id, status: t.status, error: t.error, last_tool: t.last_tool, last_tool_at: t.last_tool_at,
+    requests: db.raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE task_id = ?').get(t.id).n, recorded: db.raw.prepare("SELECT COUNT(*) n FROM research_staging WHERE task_id = ? AND kind = 'finding'").get(t.id).n })) };
+}
+
+export function overview(db) {
+  const round = roundNow(db);
   refreshOpinions(db);   // the tree may have been edited by hand since
   const pol = policy(db);
   const leads = S.listLeads(db);
   const counts = leads.reduce((m, l) => ((m[l.state] = (m[l.state] || 0) + 1), m), {});
-  const round = runningRound(db);
   const { take, skipped, budget, moreAt } = selectLeads(db);
   let tree = null;
   const suggested = (s) => (needsTestQuery(s) ? { testQueries: testQueries(db, s, { tree: (tree ||= JSON.parse(treeJson(db).json)) }) } : {});
@@ -1224,8 +1238,7 @@ export function overview(db) {
     moreAt,
     next: take.map(({ lead, sources }) => ({ id: lead.id, title: lead.title, priority: lead.priority, sources: sources.map((s) => s.id) })),
     waiting: skipped.filter((x) => x.reason !== 'round is full').slice(0, 30).map(({ lead, reason }) => ({ id: lead.id, title: lead.title, reason })),
-    round: round && { ...round, tasks: roundTasks(db, round.id).map((t) => ({ id: t.id, lead: t.lead_id, group: t.group_id, status: t.status, error: t.error, last_tool: t.last_tool, last_tool_at: t.last_tool_at,
-      requests: db.raw.prepare('SELECT COUNT(*) n FROM source_requests WHERE task_id = ?').get(t.id).n, recorded: db.raw.prepare("SELECT COUNT(*) n FROM research_staging WHERE task_id = ? AND kind = 'finding'").get(t.id).n })) },
+    round,
     rounds: db.raw.prepare('SELECT id, started_at, ended_at, status, runner, trigger, report_md FROM research_rounds ORDER BY id DESC LIMIT 10').all(),
     proposals: S.listProposals(db, 'open').map((p) => (p.payload?.change ? { ...p, changeText: describeChange(p.payload.change) } : p)),
     sources: S.listSources(db).map((s) => ({ ...s, rules: S.rulesText(s, { browser: pol.browser && 'chrome' }), ...(({ why, need, until }) => ({ unavailable: why, needs: need, usableAt: why ? until : null }))(sourceRoom(db, s, { browser: pol.browser })), restUntil: restUntil(db, s), silentUntil: silentUntil(db, s), ...suggested(s),

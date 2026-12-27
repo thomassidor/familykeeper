@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { resolveConfig, APP_ROOT } from '../config.mjs';
 import { similarText } from '../text.mjs';
-import { changeStamp } from '../change-stamp.mjs';
+import { keptFor } from '../change-stamp.mjs';
 
 const R = (db) => db.raw || db;
 const now = () => new Date().toISOString();
@@ -57,14 +57,7 @@ function rowToSource(r) {
 const readSources = (db) => R(db).prepare('SELECT * FROM sources ORDER BY name').all().map(rowToSource);
 // the sources, and the one of each host asked for, kept until the database changes: judging the findings asks for
 // the source of every address in them, thousands of times for one page
-const kept = new WeakMap();
-function sourcesNow(db) {
-  const stamp = changeStamp(db), m = kept.get(R(db));
-  if (stamp != null && m?.stamp === stamp) return m;
-  const fresh = { stamp, list: readSources(db), byHost: new Map() };
-  if (stamp != null) kept.set(R(db), fresh);
-  return fresh;
-}
+const sourcesNow = keptFor((db) => registry(readSources(db)));
 /** A copy, for a caller to change as it likes. */
 const own = (s) => s && { ...s, domains: [...s.domains], match: [...s.match], policy: { ...s.policy }, canary: structuredClone(s.canary) };
 export const listSources = (db) => sourcesNow(db).list.map(own);
@@ -75,18 +68,20 @@ export const siteHost = (host) => String(host || '').toLowerCase().replace(/^www
 
 /** The source a URL belongs to (longest matching domain; on a tie, a source from a pack over one added automatically), or null. */
 export function sourceForHost(db, host) {
-  const { list, byHost } = sourcesNow(db);
-  if (!byHost.has(host)) byHost.set(host, homeOf(list, host));
-  return own(byHost.get(host));
+  const all = sourcesNow(db);
+  if (!all.byHost.has(host)) all.byHost.set(host, homeOf(all, host));
+  return own(all.byHost.get(host));
 }
-function homeOf(sources, host) {
+/** The sources, and what is looked up in them for every text and address: whose each address is, and what a text may call each. */
+function registry(list) {
+  const domains = new Map();
+  for (const s of list) for (const d of s.domains) { const was = domains.get(d); if (d && (!was || (!was.pack && s.pack))) domains.set(d, s); }
+  return { list, domains, byHost: new Map(), places: new Map(), called: null };
+}
+function homeOf({ domains }, host) {
   host = siteHost(host);
-  let best = null, len = 0;
-  for (const s of sources) for (const d of s.domains) {
-    if (!(host === d || host.endsWith(`.${d}`))) continue;
-    if (d.length > len || (d.length === len && best && !best.pack && s.pack)) { best = s; len = d.length; }
-  }
-  return best;
+  for (let i = 0; i >= 0; i = host.indexOf('.', i) + 1 || -1) { const s = domains.get(host.slice(i)); if (s) return s; }
+  return null;
 }
 
 export function upsertSource(db, s) {
@@ -141,12 +136,18 @@ export function leadNeeds(db, leadId) {
   if (givesAddress(lead.where)) return { ids: [], by: 'elsewhere' };
   const why = sourcesNamed(db, String(lead.why || '').replace(OPENED_FROM, ' '));
   if (why.length) return { ids: why, by: 'why' };
-  const used = lead.from ? R(db).prepare(`SELECT r.source_id id, COUNT(*) n FROM source_requests r JOIN research_tasks t ON t.id = r.task_id JOIN sources s ON s.id = r.source_id
-    WHERE t.group_id = ? AND s.state != 'new' AND s.access != 'forbidden' GROUP BY r.source_id ORDER BY n DESC`).all(lead.from) : [];
+  const used = (lead.from && usedBy(db).get(lead.from)) || [];
   const all = used.reduce((n, u) => n + u.n, 0);
   const ids = used.filter((u) => u.n >= all / 4).map((u) => u.id);
   return { ids, by: ids.length ? 'earlier' : null };
 }
+// the sources the research of each group asked, the most asked first; read once, as the log of requests is long
+const usedBy = keptFor((db) => {
+  const out = new Map();
+  for (const { g, id, n } of db.prepare(`SELECT t.group_id g, r.source_id id, COUNT(*) n FROM source_requests r JOIN research_tasks t ON t.id = r.task_id JOIN sources s ON s.id = r.source_id
+    WHERE s.state != 'new' AND s.access != 'forbidden' GROUP BY t.group_id, r.source_id ORDER BY n DESC, r.source_id`).all()) (out.get(g) || out.set(g, []).get(g)).push({ id, n });
+  return out;
+});
 export const leadSources = (db, leadId) => leadNeeds(db, leadId).ids;
 
 export function upsertArea(db, a, pos = null) {
@@ -264,6 +265,12 @@ function nameAt(t, name) {
 }
 // an address: the site, and what follows on it, which may have another site's name in it (a library's book kept at a web archive)
 const ADDRESS = /([\w-]+(?:\.[\w-]+)+)(?::\d+)?(?:\/[^\s<>"'“”]*)?/g;
+/** What a text may call each source: its names, and the words of its own in its addresses. */
+const calledBy = (all) => (all.called ||= all.list
+  // an address registered as a site of its own before it was known to belong to another one names nothing
+  .filter((s) => !(s.domains.length > 0 && s.domains.every((d) => { const home = homeOf(all, d); return home && home.id !== s.id; })))
+  .map((s) => ({ id: s.id, names: [s.name, ...s.domains, ...(KNOWN_SOURCES.find((k) => k.id === s.id)?.match || [])].filter(Boolean),
+    words: [...new Set(s.domains.map(siteWord))].filter(Boolean), fronts: [...new Set(s.domains.map(frontWord))].filter(Boolean) })));
 /** The registered sources a text names, with where in it: [{ id, at }]. */
 function mentions(db, text) {
   let t = String(text).toLowerCase();
@@ -273,17 +280,19 @@ function mentions(db, text) {
   for (const m of t.replace(ADDRESS, (x) => ' '.repeat(x.length)).matchAll(/[\p{L}\p{N}]+/gu)) if (!words.has(m[0])) words.set(m[0], m.index);
   const called = nameWords(String(text).replace(ADDRESS, (x) => ' '.repeat(x.length)));
   // a site called after a place (the site of a town) is not meant when a text names the place
-  const isPlace = (w) => R(db).prepare("SELECT name FROM places WHERE name LIKE '%' || ? || '%'").all(w).some((p) => p.name.toLowerCase().split(/[^\p{L}\p{N}]+/u).includes(w));
-  // an address registered as a site of its own before it was known to belong to another one names nothing
-  const all = listSources(db), joined = (s) => s.domains.length > 0 && s.domains.every((d) => { const home = homeOf(all, d); return home && home.id !== s.id; });
+  const all = sourcesNow(db), { places } = all;
+  const isPlace = (w) => {
+    if (!places.has(w)) places.set(w, R(db).prepare("SELECT name FROM places WHERE name LIKE '%' || ? || '%'").all(w).some((p) => p.name.toLowerCase().split(/[^\p{L}\p{N}]+/u).includes(w)));
+    return places.get(w);
+  };
   // an address names the one site it belongs to, not also the site whose address it ends with (papers.town.example, town.example)
   const by = new Map();
   t = t.replace(ADDRESS, (x, host, i) => { const home = homeOf(all, host); if (!home) return host.padEnd(x.length); if (!by.has(home.id)) by.set(home.id, i); return ' '.repeat(x.length); });
-  return all.filter((s) => !joined(s)).map((s) => {
-    const at = [by.get(s.id) ?? -1, ...[s.name, ...s.domains, ...(KNOWN_SOURCES.find((k) => k.id === s.id)?.match || [])].filter(Boolean).map((w) => nameAt(t, w))];
-    for (const w of new Set(s.domains.map(siteWord))) if (w && words.has(w) && !isPlace(w)) at.push(words.get(w));
+  return calledBy(all).map((s) => {
+    const at = [by.get(s.id) ?? -1, ...s.names.map((w) => nameAt(t, w))];
+    for (const w of s.words) if (words.has(w) && !isPlace(w)) at.push(words.get(w));
     // the name in front may be an ordinary word (resistance.museum.example), so it counts only where it is written as a name
-    for (const w of new Set(s.domains.map(frontWord))) if (w && called.has(w) && !isPlace(w)) at.push(called.get(w));
+    for (const w of s.fronts) if (called.has(w) && !isPlace(w)) at.push(called.get(w));
     return { id: s.id, at: Math.min(...at.filter((n) => n >= 0)) };
   }).filter((x) => Number.isFinite(x.at));
 }

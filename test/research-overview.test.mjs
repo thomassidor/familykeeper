@@ -1,92 +1,92 @@
-// The top of Admin → Research runs: when requests come back, which archives rest, and what was done through time.
+// What Admin → Research runs loads (server/research.mjs, core/research/orchestrator.mjs): it does not read the logs again
+// for every lead and archive, so it stays quick as they grow; and the round that runs has a small answer of its own.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { StatementSync } from 'node:sqlite';
 import { openDb } from '../core/db.mjs';
-import { requestsBack, requestHistory, requestUse } from '../core/research/fetcher.mjs';
-import { overview } from '../core/research/orchestrator.mjs';
-import { upsertSource } from '../core/research/store.mjs';
 import { loadDemo } from '../core/demo.mjs';
 import { storeTree } from '../core/tree-store.mjs';
-import { periods, restingSources, nextStart, researchTop } from '../site/js/views/admin-research-overview.js';
-import { tmpdir } from './helpers.mjs';
+import { overview, roundNow, usualUse } from '../core/research/orchestrator.mjs';
+import * as S from '../core/research/store.mjs';
+import { createAuth } from '../server/auth.mjs';
+import { tmpdir, startServer, signIn } from './helpers.mjs';
 
-const NOW = Date.parse('2026-03-10T12:30:00Z');
-const ago = (h) => new Date(NOW - h * 36e5).toISOString();
-const base = (name) => openDb(path.join(tmpdir(name), 'r.fkdb'));
-const ask = (db, at, n = 1, source = 'x', task = null) => { for (let i = 0; i < n; i++) db.raw.prepare("INSERT INTO source_requests (task_id, source_id, kind, url, at) VALUES (?, ?, 'page', 'https://example.org/', ?)").run(task, source, at); };
+const T = '2026-01-02T10:00:00.000Z';
+function task(db, group, asked, { status = 'done', round = null } = {}) {
+  const id = Number(db.raw.prepare('INSERT INTO research_tasks (round_id, lead_id, group_id, status, started_at, ended_at) VALUES (?, ?, ?, ?, ?, ?)').run(round, 'l0', group, status, T, status === 'done' ? T : null).lastInsertRowid);
+  for (const [source, n] of Object.entries(asked)) for (let i = 0; i < n; i++) db.raw.prepare('INSERT INTO source_requests (source_id, task_id, kind, url, at) VALUES (?, ?, ?, ?, ?)').run(source, id, 'page', `https://${source}.example/${i}`, T);
+  return id;
+}
+function setUp(name, leads) {
+  const file = path.join(tmpdir(name), 'a.fkdb'), db = openDb(file);
+  loadDemo(db);
+  storeTree(db, { actor: 'cli' });
+  for (const id of ['north', 'south', 'west']) S.upsertSource(db, { id, name: `Archive ${id}`, url: `https://${id}.example/`, domains: [`${id}.example`] });
+  S.upsertArea(db, { id: 'a', title: 'An area' });
+  for (let i = 0; i < leads; i++) S.upsertLead(db, 'a', { id: `l${i}`, title: `Lead ${i}`, state: 'ready', priority: 2, from: `g${i}` });
+  return { file, db };
+}
+/** How often `make` runs a query that reads one of the logs. */
+function logReads(make) {
+  const was = {}; let n = 0;
+  for (const k of ['all', 'get']) { was[k] = StatementSync.prototype[k]; StatementSync.prototype[k] = function (...a) { if (/source_requests r JOIN|PARTITION BY task_id|FROM audit_log/.test(this.sourceSQL)) n++; return was[k].apply(this, a); }; }
+  try { make(); } finally { Object.assign(StatementSync.prototype, was); }
+  return n;
+}
 
-test('used requests come back in the hour they turn 24 hours old, and the sum is what was used', () => {
-  const db = base('back');
-  assert.deepEqual(requestsBack(db, { limit: 10, now: NOW }), []);
-  ask(db, ago(30), 5);              // free already
-  ask(db, ago(23.75), 2);           // back at 12:45
-  ask(db, ago(20), 3);              // back at 16:30
-  const back = requestsBack(db, { limit: 10, now: NOW });
-  assert.deepEqual(back.map((b) => [b.at.slice(11, 16), b.n]), [['13:00', 2], ['14:00', 0], ['15:00', 0], ['16:00', 0], ['17:00', 3]]);
-  assert.equal(requestUse(db, { limit: 10, now: NOW }).freeAt(10), new Date(NOW + 4 * 36e5).toISOString());
-  // a limit that was lowered below what is used: the oldest free nothing
-  assert.equal(requestsBack(db, { limit: 3, now: NOW }).reduce((n, b) => n + b.n, 0), 3);
-  assert.deepEqual(requestHistory(db), { requests: 10, days: [{ day: '2026-03-09', requests: 10 }] });
-  db.close?.();
+test('the logs are read as often for forty leads as for two', () => {
+  const [few, many] = [2, 40].map((n) => {
+    const { db } = setUp(`overview-${n}`, n);
+    for (let i = 0; i < n; i++) task(db, `g${i}`, { north: 3, south: 1 });
+    overview(db);
+    db.setSetting('site.title', 'Changed');   // nothing kept from before
+    const reads = logReads(() => overview(db));
+    db.close();
+    return reads;
+  });
+  assert.equal(many, few);
+  assert.ok(few > 0, 'they were counted');
 });
 
-test('the overview gives the page its numbers', () => {
-  const db = base('overview');
-  loadDemo(db); storeTree(db, { actor: 'cli' });
-  ask(db, new Date(Date.now() - 36e5).toISOString(), 4);
-  const o = overview(db);
-  assert.equal(o.requests.limit - o.requests.left, o.requests.back.reduce((n, b) => n + b.n, 0));
-  assert.ok(Date.parse(o.requests.allAt) > Date.now());
-  assert.ok(o.history.requests >= 4);
-  const page = String(researchTop(o, [{ findings: 1234, images: 2, researchedAt: new Date().toISOString().slice(0, 10) }]));
-  assert.match(page, /1,234/);
-  assert.match(page, /Findings a day/);
-  assert.ok(!/undefined|NaN|Invalid/.test(page));
-  db.close?.();
+test('the archives of a lead are those its research asked most, also after more was asked', () => {
+  const { db } = setUp('overview-used', 2);
+  const g0 = () => S.leadNeeds(db, 'l0');
+  assert.deepEqual(g0(), { ids: [], by: null });
+  task(db, 'g0', { north: 8, south: 3, west: 1 });
+  task(db, 'g1', { west: 9 });
+  assert.deepEqual(g0(), { ids: ['north', 'south'], by: 'earlier' }, 'one asked for less than a quarter is not one it needs');
+  assert.deepEqual(S.leadNeeds(db, 'l1').ids, ['west']);
+  task(db, 'g0', { west: 20 });
+  assert.deepEqual(g0().ids, ['west', 'north']);
+  db.close();
 });
 
-test('an archive that rests is back when the last of its reasons ends', () => {
-  const s = (id, x) => ({ id, name: id, access: 'open', state: 'ok', ...x });
-  const later = (h) => new Date(NOW + h * 36e5).toISOString();
-  const rest = restingSources([s('a', { restUntil: later(3) }), s('b', { restUntil: later(1), freeAt: later(5) }), s('c', {}), s('f', { silentUntil: later(9) }), s('d', { state: 'blocked', blocked_until: later(2) }), s('e', { state: 'blocked', blocked_until: ago(1) })], NOW);
-  assert.deepEqual(rest.map((r) => [r.id, r.why, r.until]), [['d', 'blocked', later(2)], ['a', 'rest', later(3)], ['b', 'cap', later(5)], ['f', 'silent', later(9)]]);
-  const o = { requests: { enoughAt: null }, next: [], waiting: [{}], paused: false, round: null };
-  assert.match(nextStart(o, rest), /first archive is back/);
-  assert.match(nextStart({ ...o, waiting: [] }, rest), /No ready lead/);
-  assert.match(nextStart({ ...o, next: [{}] }, rest), /can start now/);
-  assert.match(nextStart({ ...o, next: [{}], requests: { enoughAt: later(1) } }, rest), /next round can start/);
-  assert.match(nextStart({ ...o, next: [{}], paused: true }, rest), /paused/);
-  assert.match(nextStart({ ...o, round: { id: 7 } }, rest), /Round 7/);
-  assert.match(nextStart({ ...o, next: [{}], moreAt: later(2) }, rest), /start now, with one lead\. More are ready/);
-  assert.match(nextStart({ ...o, next: [{}, {}], moreAt: later(2) }, rest), /with 2 leads/);
+test('what a task usually asks of an archive follows the log', () => {
+  const { db } = setUp('overview-usual', 1), use = (id) => usualUse(db, S.getSource(db, id));
+  const before = use('north');
+  for (const n of [4, 5, 6, 7, 8]) task(db, 'g0', { north: n, south: 1 });
+  assert.equal(use('north'), 6, 'the middle of the five');
+  assert.equal(use('south'), 1);
+  assert.notEqual(before, 6);
+  db.close();
 });
 
-test('the overview shows what each archive that was used today has left', () => {
-  const db = base('room');
-  loadDemo(db); storeTree(db, { actor: 'cli' });
-  upsertSource(db, { id: 'made-up', name: 'Made-up archive', url: 'https://made-up.example/', domains: ['made-up.example'], state: 'ok', policy: { minIntervalSec: 10, maxPerTask: 30, maxParallelTasks: 1, cooldownSec: 0, dailyCap: 300 } });
-  const s = overview(db).sources.find((x) => x.id === 'made-up');
-  ask(db, new Date(Date.now() - 36e5).toISOString(), s.policy.dailyCap - 1, s.id);
-  const page = String(researchTop(overview(db), []));
-  assert.match(page, /What each archive has left today/);
-  assert.match(page, new RegExp(`1 of ${s.policy.dailyCap.toLocaleString('en')} left`));
-  assert.match(page, /too few for a task/);
-  assert.ok(!/undefined|NaN|Invalid/.test(page));
-  db.close?.();});
-
-test('through time: days, then weeks, months and years, quiet ones included', () => {
-  const g = (researchedAt, findings) => ({ researchedAt, findings });
-  assert.equal(periods([], [], '2026-03-10'), null);
-  assert.equal(periods([g(null, 3)], [], '2026-03-10'), null);
-  const d = periods([g('2026-03-08', 3), g('2026-03-08T10:00:00Z', 2)], [{ day: '2026-03-10', requests: 9 }], '2026-03-10');
-  assert.equal(d.unit, 'day'); assert.equal(d.rows.length, 14);
-  assert.deepEqual(d.rows.slice(-3).map((r) => [r.from, r.findings, r.requests]), [['2026-03-08', 5, 0], ['2026-03-09', 0, 0], ['2026-03-10', 0, 9]]);
-  for (const [first, unit] of [['2026-01-01', 'week'], ['2024-11-30', 'month'], ['2015-05-05', 'year']]) {
-    const p = periods([g(first, 1), g('2026-03-10', 4)], [], '2026-03-10');
-    assert.equal(p.unit, unit);
-    assert.equal(p.rows.reduce((n, r) => n + r.findings, 0), 5);
-    assert.ok(p.rows[0].from <= first && p.rows.at(-1).to >= '2026-03-10');
-    for (let i = 1; i < p.rows.length; i++) assert.equal(Date.parse(p.rows[i].from) - Date.parse(p.rows[i - 1].to), 864e5);
-  }
+test('the round that runs is there by itself, for who sees the research', async () => {
+  const { file, db } = setUp('overview-round', 1);
+  assert.equal(roundNow(db), null);
+  const auth = createAuth(db), admin = (await auth.addUser({ name: 'Ada', role: 'admin' })).code, viewer = (await auth.addUser({ name: 'Vera', role: 'viewer' })).code;
+  const round = Number(db.raw.prepare("INSERT INTO research_rounds (started_at, status, runner) VALUES (?, 'running', 'claude-code')").run(new Date().toISOString()).lastInsertRowid);
+  const id = task(db, 'g0', { north: 2 }, { status: 'running', round });
+  db.raw.prepare('UPDATE research_tasks SET started_at = ?, last_tool_at = ? WHERE id = ?').run(new Date().toISOString(), new Date().toISOString(), id);
+  assert.deepEqual(overview(db).round, roundNow(db));
+  db.close();
+  const { base, stop } = await startServer(file);
+  try {
+    const get = async (code, url) => { const r = await fetch(base + url, { headers: { cookie: await signIn(base, code) } }); return { status: r.status, body: await r.json() }; };
+    const { status, body } = await get(admin, '/api/admin/research/round');
+    assert.equal(status, 200);
+    assert.deepEqual([Object.keys(body), body.round.id, body.round.tasks.map((x) => [x.id, x.lead, x.requests])], [['round'], round, [[id, 'l0', 2]]]);
+    assert.ok([403, 404].includes((await get(viewer, '/api/admin/research/round')).status));
+  } finally { await stop(); }
 });
