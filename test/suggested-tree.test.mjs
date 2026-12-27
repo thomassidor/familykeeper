@@ -82,3 +82,13 @@ test('somebody who is in the tree already gets a new link, not a second card', (
   assert.equal(familyOf(c, 'far').wife, 'alone');
   assert.deepEqual([c.people.far.items, c.people.alone.items], [[1], [1]]);
 });
+
+test('a long row of families is several charts, each small enough to look through, and nothing is left out', () => {
+  const people = {}, families = {}, items = {};
+  for (let i = 0; i < 200; i++) { people[`p${i}`] = { id: `p${i}`, sex: 'M', name: { full: `p${i}` }, childOf: i ? [`f${i - 1}`] : [], spouseIn: i < 199 ? [`f${i}`] : [] }; if (i < 199) families[`f${i}`] = { id: `f${i}`, husband: `p${i}`, wife: null, children: [`p${i + 1}`], events: [] }; items[i + 1] = [`p${i}`, i % 2 ? { fields: [], families: [] } : rel('parent', `Mother ${i}`, 'F')]; }
+  const { charts, left } = build(items, { people, families, merged: {} });
+  assert.equal(left, 0);
+  assert.ok(charts.length > 8 && charts.every((c) => c.fresh + c.marks <= 24 && Object.keys(c.people).length < 60), `${charts.length} charts`);
+  assert.equal(charts.reduce((n, c) => n + c.fresh, 0), 100);
+  assert.deepEqual([...new Set(charts.flatMap((c) => Object.values(c.people).flatMap((p) => p.items)))].length, 200);
+});

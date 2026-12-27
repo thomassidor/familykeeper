@@ -132,10 +132,9 @@ export async function renderSuggestedTree(app, params) {
         const root = model.charts[now].root, was = zoom;
         work();
         // the same family, as far as it is still there; else the next one
-        const again = [id, root].map((x) => model.charts.findIndex((c) => c.people[x])).find((i) => i >= 0);
-        const same = again !== undefined;
-        if (same) now = again;
-        draw(same ? { focus: model.charts[now].people[id] ? id : root, k: was } : {});
+        const { charts } = model, again = [(c) => c.root === root, (c) => c.people[id], (c) => c.people[root]].map((is) => charts.findIndex(is)).find((i) => i >= 0);
+        if (again !== undefined) now = again;
+        draw(again === undefined ? {} : { focus: charts[now].people[id] ? id : root, k: was });
         remember(model.charts[now]?.root);
         refreshInbox(true);
       }), { base: '/api/review' });

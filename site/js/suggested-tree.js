@@ -3,7 +3,7 @@
 //
 //   suggestedTree({ people, families, merged }, { proposals, views })   from the tree and /api/review
 //     -> { charts: [{ root, people: { id: person }, families: { id: family }, fresh, marks }], left }
-//          root       the person in the tree with the most waiting; the largest chart comes first
+//          root       the person in the tree with the most waiting; the chart with the most new people comes first
 //          person     as in the tree, with only the families of this chart; and
 //                       items: [proposal id]   what waits for an answer about them, or adds them
 //                       fresh: true            not in the tree yet; `level`: how certain it is; `choose`: there is another answer
@@ -14,6 +14,8 @@
 // Nothing here decides anything: where it is not known who the other parent is, somebody is drawn with the one parent.
 // Works on copies, and changes nothing in the tree. No browser and no texts in here, so it is tested alone.
 
+/** So many people with something waiting are enough for one chart, on a phone too. */
+const LARGEST = 24;
 const arr = (x) => (Array.isArray(x) ? x : []);
 const uniq = (xs) => [...new Set(xs)];
 const plain = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -136,14 +138,28 @@ export function suggestedTree({ people = {}, families = {}, merged = {} }, { pro
   };
   const heads = uniq([...mark.keys(), ...ties.flat()]), up = new Map(heads.map((id) => [id, id]));
   const find = (id) => { while (up.get(id) !== id) id = up.get(id); return id; };
-  const tie = (a, b) => { const x = find(a), y = find(b); if (x !== y) up.set(y, x); };
-  ties.forEach(([a, b]) => tie(a, b));
+  for (const [a, b] of ties) { const x = find(a), y = find(b); if (x !== y) up.set(y, x); }
   const around = new Map(heads.map((id) => [id, near(id)]));
-  for (const [id, list] of around) for (const x of list) if (up.has(x)) tie(id, x);
+  // who hangs together stays together; close families join them until the chart is large enough to look through
+  const bunches = new Map();
+  for (const id of heads) { const k = find(id); if (!bunches.has(k)) bunches.set(k, []); bunches.get(k).push(id); }
+  const adds = (ids) => ids.filter((id) => person(id).fresh).length, taken = new Set(), groups = [];
+  for (const [k, first] of [...bunches].sort((a, b) => adds(b[1]) - adds(a[1]))) {
+    if (taken.has(k)) continue;
+    taken.add(k);
+    const ids = [...first];
+    for (let i = 0; i < ids.length; i++) for (const x of around.get(ids[i])) {
+      const n = up.has(x) ? find(x) : null;
+      if (n === null || taken.has(n) || ids.length + bunches.get(n).length > LARGEST) continue;
+      taken.add(n); ids.push(...bunches.get(n));
+    }
+    groups.push(ids);
+  }
 
-  const groups = new Map();
-  for (const id of heads) { const k = find(id); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(id); }
-  const charts = [...groups.values()].map((ids) => {
+  const waits = new Map();   // person -> how much waits there; who would get family counts before who has a detail to correct
+  for (const id of heads) waits.set(id, arr(mark.get(id)).length);
+  for (const [a] of ties) waits.set(a, waits.get(a) + 2);
+  const charts = groups.map((ids) => {
     const inIt = new Set(ids.flatMap((id) => [id, ...around.get(id)])), out = { people: {}, families: {} };
     for (const fid of uniq([...inIt].flatMap((id) => [...arr(person(id).childOf), ...arr(person(id).spouseIn)]))) {
       const f = family(fid), has = (id) => (inIt.has(id) ? id : null);
@@ -152,9 +168,9 @@ export function suggestedTree({ people = {}, families = {}, merged = {} }, { pro
       if ([g.husband, g.wife, ...g.children].filter(Boolean).length > 1) out.families[fid] = g;
     }
     for (const id of inIt) { const p = person(id), here = (x) => arr(x).filter((fid) => out.families[fid]); out.people[id] = { ...p, childOf: here(p.childOf), spouseIn: here(p.spouseIn), items: mark.get(id) || [] }; }
-    const all = Object.values(out.people), weight = (id) => (mark.get(id) || []).length + 2 * ties.filter(([a]) => a === id).length;   // who would get family before who has a detail to correct
-    const root = ids.filter((id) => !person(id).fresh).sort((a, b) => weight(b) - weight(a))[0];
-    return { root, ...out, fresh: all.filter((p) => p.fresh).length, marks: all.filter((p) => !p.fresh && p.items.length).length };
+    const root = ids.filter((id) => !person(id).fresh).sort((a, b) => waits.get(b) - waits.get(a))[0];
+    // somebody at the edge can belong to the next chart: they are shown in both, and counted in their own
+    return { root, ...out, fresh: adds(ids), marks: ids.filter((id) => !person(id).fresh && mark.has(id)).length };
   });
   charts.sort((a, b) => b.fresh - a.fresh || b.marks - a.marks);
   return { charts, left };
