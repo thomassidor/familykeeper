@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.45.0 (2026-12-27)
+
+- **To review can be filtered** by how much a yes changes (Only adds, Small change …) and by how certain it is (Sure match, Strong match …). The choice is in the page's address, so it stays through answers, a reload and another family line. What the filter hides is never sent along with the ticked ones.
+- **What a correction asks comes with what is likely, and why.** Whose child somebody is: whether the record names that partner or somebody else, whether the records of the other children name the same one, and whether the years fit. Whether somebody new is in the tree already: the years and parents of the one who is, and what tells them apart. An answer that the records give is chosen beforehand; the family still says yes.
+- **"I don't know" is an answer.** Who the other parent is: the child is added with the one parent, and a lead in the plan finds out. Whether it is somebody the tree has already: nothing changes, the correction leaves the list, and it comes back when the lead is finished. Nobody who may be living is looked into.
+- When the other parent of a child is found, and the two have a family in the tree already, the child joins that family. The couple stood in the tree twice before.
+- Researchers give the name of a child's other parent with the child they propose (`otherParent` in a finding's `change`), whenever a record says it.
+
 ## 0.44.0 (2026-12-27)
 
 - **Rounds with the research browser keep pictures of scans in a viewer.** A newspaper page is shown in hundreds of tiles, so there was no picture to fetch: such findings had only the text the researcher copied, and nobody could read the entry a second time. `fetch_image` with `from_browser: true` now gives a pass, and the browser sends the picture it shows to this site, which keeps it with the finding. The archive is asked for nothing. Nothing is kept so from sites that need the owner's sign-in. The browser has to be updated too ([buildbox](https://github.com/thomassidor/buildbox/tree/main/browser#readme)).

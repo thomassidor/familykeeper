@@ -871,7 +871,6 @@ export default {
   'Who is the other parent?': 'Hvem er den anden forælder?',
   'Answer the question first': 'Svar først på spørgsmålet',
   'Some ask you something first: your answer ticks them.': 'Nogle spørger om noget først: dit svar sætter hakket.',
-  'This is somebody else': 'Det er en anden person',
   'Is {spouse} the other parent of the children?': 'Er {spouse} den anden forælder til børnene?',
   'The same as for {children}, who is not in the tree': 'Den samme som for {children}, og som ikke er i træet',
   'Not in the tree': 'Er ikke i træet',

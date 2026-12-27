@@ -340,12 +340,13 @@ export function setFamilyEvent(ed, familyId, type, e, { why = null, reverts = nu
  *     marriage: { date?, place? },                                                     the couple's marriage
  *     family:   'new' | '<family id>' }   where a spouse goes: a family of their own, or that family
  *                                         of the person's, as the other parent of its children
+ *     otherParent: '<name>',      with a child: the other parent as the record names them, whoever that is in the tree
  *     notParents: ['<id>', …] }   people the tree has as their parents by mistake: the link goes, everyone stays
  * Every part is optional. Throws (status 400) when a part cannot be used.
  */
 export function checkChange(change) {
   if (!change || typeof change !== 'object' || Array.isArray(change)) throw bad('A change is an object: { fields, spouse, marriage, relative, notParents }.');
-  const known = ['fields', 'spouse', 'marriage', 'relative', 'notParents', 'family'];
+  const known = ['fields', 'spouse', 'marriage', 'relative', 'notParents', 'family', 'otherParent'];
   const other = Object.keys(change).filter((k) => !known.includes(k));
   if (other.length) throw bad(`A change has only ${known.join(', ')}; not ${other.join(', ')}.`);
   const fieldNames = Object.keys(FIELD_LABEL);
@@ -390,6 +391,10 @@ export function checkChange(change) {
     if (typeof change.family !== 'string' || !change.family.trim()) throw bad('family is "new" or the id of a family of the person.');
     if (change.spouse == null && change.relative == null) throw bad('family goes with a spouse or a relative: it says which family they join.');
   }
+  if (change.otherParent != null) {
+    if (typeof change.otherParent !== 'string' || !change.otherParent.trim() || change.otherParent.length > 120) throw bad('otherParent is the name of the child\'s other parent, as the record writes it.');
+    if (change.relative?.as !== 'child') throw bad('otherParent goes with a child: it says who the other parent is.');
+  }
   if (!change.fields && change.spouse == null && change.marriage == null && change.relative == null && change.notParents == null) throw bad('The change is empty.');
   return change;
 }
@@ -406,6 +411,7 @@ export function describeChange(change) {
     const { as, person } = change.relative;
     parts.push(typeof person === 'string' ? `${as}: ${person}` : `new ${as}: ${[person.given, person.surname].filter(Boolean).join(' ')}${lifeOf(person)}`);
   }
+  if (change.otherParent) parts.push(`the other parent is ${change.otherParent}`);
   if (change.notParents) parts.push(`not the parents: ${change.notParents.join(', ')}`);
   if (change.marriage) parts.push(`married: ${[change.marriage.date, change.marriage.place].filter(Boolean).join(', ') || '(none)'}`);
   if (change.family) parts.push(change.family === 'new' ? 'in a family of their own' : `joining family ${change.family}`);
@@ -422,6 +428,17 @@ export function relativeLike(get, p, as, who) {
   const ids = [...new Set(fams.map((id) => get.family(id)).filter(Boolean).flatMap((f) => (as === 'parent' ? [f.husband, f.wife] : f.children || [])))].filter(Boolean);
   if (typeof who === 'string') return ids.includes(who) ? get.person(who) : null;
   return ids.map((id) => get.person(id)).filter(Boolean).find((q) => sameName(fieldsOf(q), who)) || null;
+}
+
+/** Where p is a child of one parent only, who has a family with `other`: { from: that of the one parent, to: theirs }, or null. */
+function coupleOf(ed, p, other) {
+  for (const from of p.childOf) {
+    const f = ed.family(from), only = f && !(f.husband && f.wife) ? f.husband || f.wife : null;
+    if (!only || only === other || p.parentKinds?.[from]) continue;
+    const to = ed.person(only).spouseIn.find((id) => { const g = ed.family(id); return g && [g.husband, g.wife].includes(other); });
+    if (to) return { from, to };
+  }
+  return null;
 }
 
 /** Could these two sets of fields be one person: the same surname and first given name, and birth years at most two apart? */
@@ -507,8 +524,15 @@ export function applyChange(ed, personId, change, { livingCutoff = 1926, why = n
       const list = own.map((f) => { const o = ed.person(f.husband === p.id ? f.wife : f.husband); return `family=${f.id} ${o ? `with ${nameOf(o)}` : 'with no other parent recorded'}`; });
       throw Object.assign(bad(`Say who the other parent of ${name} is: ${list.join(', ')}, or family=new for someone who is not in the tree.`), { asks: 'family' });
     }
+    // the other parent of a child who has only one, and those two have a family together: the child joins it, so that the
+    // couple does not stand in the tree twice
+    const ours = known && as === 'parent' && !change.family ? coupleOf(ed, p, known.id) : null;
+    if (ours) {
+      unlinkPerson(ed, p.id, ours.from, 'child', opts);
+      linkPerson(ed, p.id, { to: known.id, as: 'child', family: ours.to }, opts);
+    }
     const relation = { to: personId, as, ...(change.family ? { family: change.family } : {}) };
-    const r = known ? linkPerson(ed, known.id, relation, opts) : addPerson(ed, who, relation, opts);
+    const r = ours ? { id: known.id, family: ours.to } : known ? linkPerson(ed, known.id, relation, opts) : addPerson(ed, who, relation, opts);
     relative = r.id; family = r.family;
     lines.push(known ? `${name} linked as ${as} of ${nameOf(p)}` : `added ${nameOf(ed.person(r.id))} (${r.id}) as ${as} of ${nameOf(p)}`);
   }

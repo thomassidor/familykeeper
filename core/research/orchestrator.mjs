@@ -47,7 +47,7 @@ import { needsTestQuery, testQueries } from './test-query.mjs';
 import { peopleNamed } from './fact-person.mjs';
 import { schedulePrompt } from './schedule.mjs';
 import { sortNotes, settleNotes } from './tree-notes.mjs';
-import { followUp } from './follow-up.mjs';
+import { followUp, findOut } from './follow-up.mjs';
 import { WORTH_SHOWING } from './photographs.mjs';
 
 const now = () => new Date().toISOString();
@@ -479,7 +479,8 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
    Go on from somebody you found, before the family has said yes to them: for a parent of a person whom another finding
    adds, give that finding's id, or the #number in this brief, in \`on\` (person_id stays the person in the tree the line starts from). Each step needs
    its own record that says whose child this is; the same name in the right place and time alone is not enough.
-   One relative in each finding. For a child, give \`family: "new"\` when the other parent is not in the tree.
+   One relative in each finding. For a child, give \`family: "new"\` when the other parent is not in the tree, and always
+   \`otherParent\`, their name, when a record says who it was: the family sees it when they are asked whose child it is.
 5. Every finding shows its source. Save every image that belongs to it (record page, gravestone, newspaper, photo, map) with
    fetch_image, and crop the relevant entry of a large page (\`crop\`): the whole page is kept beside it, so the
    year, month and parish written elsewhere on it are not lost. Only images the public may view.
@@ -851,11 +852,18 @@ const DRY = Symbol('dry run');
  * opts: { by, note, change (a change, core/tree-edit.mjs), apply (false: only record the decision),
  * dryRun (show what it would do; nothing is stored), keep, take (two who are one person: whose record stays, and
  * which details of the other's to take; core/merge-people.mjs) }.
+ * family 'unsure': the owner does not know who the other parent is. Then it is made in a family of their own, as with
+ * 'new', and a lead finds out (findOut in follow-up.mjs).
  * Returns the proposal, with { applied: { lines, family?, spouse?, relative? } } or { hint } for a tree fix.
  */
 export function decide(db, proposalId, approve, opts = {}) {
-  const r = decideOne(db, proposalId, approve, opts);
+  const unsure = approve && opts.family === 'unsure';
+  const r = decideOne(db, proposalId, approve, unsure ? { ...opts, family: 'new' } : opts);
   if (opts.dryRun || isAgentActor(opts.by || 'admin')) return r;
+  if (unsure) {
+    const asked = findOut(db, r, 'parent', { by: opts.by || 'admin', child: r.applied?.relative || null });
+    return { ...r, asked };
+  }
   // what somebody wrote with a no is looked into (follow-up.mjs)
   const lead = followUp(db, r, approve, { by: opts.by || 'admin', note: opts.note });
   return lead ? { ...r, followUp: lead } : r;
@@ -1112,6 +1120,20 @@ export function confirmDecision(db, proposalId, { by, note = null }) {
   return S.getProposal(db, p.id);
 }
 
+/**
+ * The owner cannot say whether somebody new is the one like them in the tree: nothing changes, a lead finds out, and the
+ * tree fix is off the list until that is finished (isAside in follow-up.mjs). Returns the proposal, with { asked: the lead }.
+ */
+export function putAside(db, proposalId, { by }) {
+  if (isAgentActor(by)) throw new OrchestratorError('Only the family says that they do not know.');
+  const p = S.getProposal(db, proposalId);
+  if (p?.kind !== 'tree-fix' || p.state !== 'open') throw new OrchestratorError('It is not on the list any more.');
+  const lead = findOut(db, p, 'alike', { by });
+  if (!lead) throw new OrchestratorError('The research may not look into this, as somebody it is about may be living.');
+  S.setProposalPayload(db, p.id, { ...p.payload, aside: { at: now(), by, lead } });
+  return { ...S.getProposal(db, p.id), asked: lead };
+}
+
 /** Between two corrections each of which builds the tree again: other requests get their turn, so the site answers meanwhile. */
 const breathe = () => new Promise((r) => { setImmediate(r); });
 
@@ -1141,13 +1163,14 @@ export async function decideCertain(db, { by, ids = null, dryRun = false } = {})
 /**
  * The owner approves, in one go, tree fixes they saw on the list: items [{ id, stamp }], the stamp being that of its view
  * (queueViews), with what that view asks: family (a family's id, 'new', or 'other': new too, though a child of theirs is there
- * without its other parent) and other: true (not the person like them in the tree). Each is looked at again right before, as the ones before it change the tree: one that would no longer
+ * without its other parent, or 'unsure': as 'new', and a lead finds out) and other: true (not the person like them in the
+ * tree) or 'unsure' (nothing is changed until a lead has found out). Each is looked at again right before, as the ones before it change the tree: one that would no longer
  * do what the page showed, that asks something nobody answered, or that the tree refuses, stays in the queue.
- * Returns { done: [{ id, title, lines }], left: [{ id, title, why }] }.
+ * Returns { done: [{ id, title, lines, asked?: a lead }], left: [{ id, title, why }], aside: [{ id, title, lead }] }.
  */
 export async function decideTogether(db, items, { by }) {
   if (isAgentActor(by)) throw new OrchestratorError('Only the owner approves tree fixes together, on the admin page.');
-  const done = [], left = [];
+  const done = [], left = [], aside = [];
   for (const { id, stamp, family = null, other = false } of items) {
     await breathe();
     const p = S.getProposal(db, Number(id)), title = p?.title || '';
@@ -1156,15 +1179,19 @@ export async function decideTogether(db, items, { by }) {
     const view = queueViews(db, { vfs: dbVfs(db), people: tree.people, families: tree.families, merged: tree.merged || {}, proposals: [p] }).views[p.id];
     if (!view.stamp || view.stamp !== stamp) { left.push({ id: p.id, title, why: 'the tree says something else than when the list was shown' }); continue; }
     const asks = view.asks || [], whose = asks.includes('family');
+    if (asks.includes('alike') && other === 'unsure') {
+      try { aside.push({ id: p.id, title, lead: putAside(db, p.id, { by }).asked }); } catch (e) { if (!(e instanceof OrchestratorError)) throw e; left.push({ id: p.id, title, why: e.message }); }
+      continue;
+    }
     // 'new' for two children in a row: the second may belong with the first, so it is asked again
     const alone = view.change.relative ? view.change.families.some((f) => !f.partner) : false;
-    if ((whose && !(family === 'other' || (family === 'new' && !alone)) && !view.change.families.some((f) => f.id === family)) || (asks.includes('alike') && other !== true)) { left.push({ id: p.id, title, why: 'it asks something first' }); continue; }
+    if ((whose && !(['other', 'unsure'].includes(family) || (family === 'new' && !alone)) && !view.change.families.some((f) => f.id === family)) || (asks.includes('alike') && other !== true)) { left.push({ id: p.id, title, why: 'it asks something first' }); continue; }
     try {
       const r = decide(db, p.id, true, { by, ...(whose ? { family: family === 'other' ? 'new' : family } : {}), note: 'approved with others on the list' });
-      done.push({ id: p.id, title, lines: r.applied?.lines || [] });
+      done.push({ id: p.id, title, lines: r.applied?.lines || [], ...(r.asked ? { asked: r.asked } : {}) });
     } catch (e) { if (!(e instanceof OrchestratorError)) throw e; left.push({ id: p.id, title, why: e.message }); }
   }
-  return { done, left };
+  return { done, left, aside };
 }
 
 /** The owner confirms several decisions of an agent at once. Returns { done: [id], left: [{ id, why }] }. */

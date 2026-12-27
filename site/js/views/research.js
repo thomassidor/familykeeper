@@ -364,7 +364,7 @@ export function renderResearch(app, tab, params = new URLSearchParams()) {
 
   app.innerHTML = String(html`<article class="research-page">
     <header class="research-top">
-      <div class="rv-top"><h1 tabindex="-1">${t('Research')}</h1>${D.allPeople().some((p) => p.research) ? lineFilter({ chosen, to: (id) => `#/research${id ? `?line=${encodeURIComponent(id)}` : ''}` }) : ''}</div>
+      <div class="rv-top"><h1 tabindex="-1">${t('Research')}</h1>${D.allPeople().some((p) => p.research) ? lineFilter({ chosen }) : ''}</div>
       <p class="muted">${D.primaryLabel() ? t('Details found in archives and indexes that are not in the {source} data, each with its sources.', { source: D.primaryLabel() }) : t('Details found in archives and indexes that are not in the imported tree, each with its sources.')}</p>
       ${findings.length ? html`<div class="research-conf">
           <span class="rs-conf" aria-hidden="true">${['confirmed', 'probable', 'possible'].map((k) => conf[k] ? html`<span class="b-${k}" style="flex:${conf[k]}"></span>` : '')}</span>

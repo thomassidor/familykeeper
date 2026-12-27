@@ -4,7 +4,7 @@
 // research runs, its plan, and what takes money or is the owner's to decide stay on Admin → Research runs.
 //
 //   GET    [?line=<person id>]                 the list, for one family line (site/js/family-line.js)
-//   POST   proposals/:id/approve|reject        as /api/admin/research/…, for what is on the reader's own list
+//   POST   proposals/:id/approve|reject|aside  as /api/admin/research/…, for what is on the reader's own list
 //   PUT    proposals/:id/photos?name=
 //   POST   together   {items: [{id, stamp}]}
 //   GET    finding/<id>                        one finding, opened on a person's page: what its source showed, for everyone
@@ -23,6 +23,7 @@ import { queueViews } from '../core/research/queue.mjs';
 import { unasked } from '../core/research/review.mjs';
 import { pictureFor } from '../core/research/source-images.mjs';
 import { judgeFinding, lastSaid } from '../core/research/orchestrator.mjs';
+import { isAside } from '../core/research/follow-up.mjs';
 import { translator, mapProposal, mapFinding, mapLead } from '../core/research/translate.mjs';
 import { languageCode } from '../core/languages.mjs';
 import { familyLine } from '../site/js/family-line.js';
@@ -55,7 +56,7 @@ export function reviewable(db, { people = {}, families = {}, merged = {} }, who,
     return [x.person, ...(Array.isArray(x.people) ? x.people : []), ...(lead?.people || [])].filter((id) => typeof id === 'string').map(alias);
   };
   const all = may(who, 'research');
-  const proposals = S.listProposals(db, 'open').filter((p) => REVIEWED.includes(p.kind)
+  const proposals = S.listProposals(db, 'open').filter((p) => REVIEWED.includes(p.kind) && !isAside(db, p)
     && (p.kind !== 'question' || all || FAMILY.includes(p.payload?.only))
     && (!inLine || about(p).some((id) => inLine.has(id))));
   const help = all ? unasked(db).filter((l) => !inLine || (l.people || []).some((id) => inLine.has(alias(id)))) : [];
@@ -120,7 +121,7 @@ export function createReviewApi({ svc, json, readJson, researchApi }) {
     // an answer: only to what is on their own list at this moment
     const mine = new Set(reviewable(db, tr, who).proposals.map((p) => p.id));
     const gone = () => json(res, 404, { error: 'This is not on your list, or it has been answered already.' });
-    if (a === 'proposals' && ((m === 'POST' && ['approve', 'reject'].includes(c)) || (m === 'PUT' && c === 'photos'))) {
+    if (a === 'proposals' && ((m === 'POST' && ['approve', 'reject', 'aside'].includes(c)) || (m === 'PUT' && c === 'photos'))) {
       if (!mine.has(Number(b))) return gone();
       return researchApi(req, res, ['research', 'proposals', b, c], who);
     }

@@ -8,6 +8,7 @@
 //   POST   tasks/:id/stop                 stop one task
 //   POST   proposals/:id/approve|reject   the needs-you queue   {note, apply?: false (a tree fix: only record it), story?: the text as the admin wants it, family?: 'new' | id (where its spouse goes)}
 //   PUT    proposals/:id/photos?name=     a photo with the answer to a question; the body is the file
+//   POST   proposals/:id/aside            a tree fix about somebody who may be in the tree already: the research finds out first
 //   POST   proposals/:id/research         a question that is research after all: it becomes a lead
 //   POST   proposals/:id/confirm|reopen   what an agent decided: it stands, or it goes back to the queue
 //                                         (or the cross-check answered: back to the queue)
@@ -217,6 +218,10 @@ export function createResearchApi({ svc, json, readJson }) {
     }
     if (a === 'proposals' && b && c === 'reopen' && m === 'POST') {
       try { return json(res, 200, (isCrossChecked(S.getProposal(db, Number(b))) ? undoCrossCheck : O.reopenDecision)(db, Number(b), { by: actor })); }
+      catch (e) { return json(res, 409, { error: e.message }); }
+    }
+    if (a === 'proposals' && b && c === 'aside' && m === 'POST') {
+      try { return json(res, 200, O.putAside(db, Number(b), { by: actor })); }
       catch (e) { return json(res, 409, { error: e.message }); }
     }
     if (a === 'proposals' && b && c === 'research' && m === 'POST') {
