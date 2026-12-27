@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.42.4 (2026-12-27)
+
+- **To review, Research runs and the pages of people open quickly again on a site with much research.** They read the whole list of archives again for every address in every finding they weighed, so they became slower with each round, and as the server does one thing at a time, everybody else waited too. The list is now read once and kept until the database changes. On a large test database, To review went from 18 seconds to about one.
+- The opinions on the corrections that wait are not worked out again while nothing has changed.
+
 ## 0.42.3 (2026-12-27)
 
 - **A PDF that a site sends as a download can be read in Claude in Chrome.** Chrome saved such a file on the owner's computer, where it opened in another program and the researcher saw nothing. `fetch_page` now answers with an address on this site that shows the copy it has fetched already, so the archive is asked once. The address cannot be guessed and works for two hours; the copies are kept in memory, 60 MB together. This needs research from Claude to go through the site (`research.remote`). Rounds with the research browser are as before.
