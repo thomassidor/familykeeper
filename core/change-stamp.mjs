@@ -14,3 +14,15 @@ export function changeStamp(db) {
   if (!st) stmts.set(raw, st = { dv: raw.prepare('PRAGMA data_version'), tc: raw.prepare('SELECT total_changes() AS n') });
   return `${Object.values(st.dv.get())[0]}:${st.tc.get().n}`;
 }
+
+/** What `make(db)` works out from the database, kept until something is written: for what a page asks for hundreds of times. Nobody may change it. */
+export function keptFor(make) {
+  const kept = new WeakMap();
+  return (db) => {
+    const raw = db.raw || db, stamp = changeStamp(raw), was = kept.get(raw);
+    if (stamp != null && was?.stamp === stamp) return was.value;
+    const value = make(raw);
+    if (stamp != null) kept.set(raw, { stamp, value });
+    return value;
+  };
+}

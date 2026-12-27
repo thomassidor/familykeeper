@@ -200,9 +200,13 @@ function evidence(db, tree, at = null) {
   const doubted = new Set(checks.filter((c) => (at ? c.created_at <= at && (!c.decided_at || c.decided_at > at || c.state === 'rejected') : ['open', 'rejected'].includes(c.state))).map((c) => P(c.payload)?.finding));
   const secondary = (f) => f.secondaryOnly || (arr(f.sources).length > 0 && f.sources.every((s) => { try { return S.isSecondary(S.sourceForHost(db, new URL(s.url).hostname), s.url); } catch { return false; } }));
   const opened = (f) => arr(f.sources).some((s) => !arr(f.unverifiedSources).includes(s.url));
+  // both are asked for each part of each change, so they are worked out once: whom a finding is about, and whether it counts
+  const by = new Map(), counted = new Map();
+  for (const f of all) if (!f.rejected) for (const id of new Set([f.person, alias(f.relative?.inTreeId)])) by.set(id, [...(by.get(id) || []), f]);
+  const counts = (f) => ['confirmed', 'probable'].includes(f.confidence) && !doubted.has(f.id) && !S.isConclusion(f) && !secondary(f) && opened(f);
   return { tree, alias, readings,
-    about: (id) => all.filter((f) => !f.rejected && (f.person === id || alias(f.relative?.inTreeId) === id)),
-    counts: (f) => ['confirmed', 'probable'].includes(f.confidence) && !doubted.has(f.id) && !S.isConclusion(f) && !secondary(f) && opened(f) };
+    about: (id) => by.get(id) || [],
+    counts: (f) => { if (!counted.has(f)) counted.set(f, counts(f)); return counted.get(f); } };
 }
 
 function judgeField(ev, { id, person, finding, dead, from }, field, raw) {

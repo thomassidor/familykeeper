@@ -358,11 +358,11 @@ export async function renderAdminResearch(app, tab) {
     const tick = async () => {
       if (gen !== pollGen || !onPage() || !app.querySelector('.rs-run')) return;
       try {
-        const d = await api('/api/admin/research');
+        const d = await api('/api/admin/research/round');
         if (gen !== pollGen) return;
-        if (!d.orchestrator.round) { await renderAdminResearch(app, currentTab); return; }
+        if (!d.round) { await renderAdminResearch(app, currentTab); return; }
         const box = app.querySelector('.rs-run');
-        const next = String(roundBox(d.orchestrator));
+        const next = String(roundBox(d));
         if (next !== last) { box.innerHTML = next; last = next; }   // only when something changed
       } catch { /* try again */ }
       setTimeout(tick, 5000);

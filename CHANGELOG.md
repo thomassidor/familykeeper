@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.42.5 (2026-12-27)
+
+- **Research runs opens quickly on a site where much was researched.** It read the whole log of requests again for every lead and every archive, so it became slower with each round, and everybody else waited while it did. The logs are now read once. On a large test database with 20,000 requests the page's data went from about 12 seconds to one. To review and the start of a round use the same. (With Node 22.16 or later, as in the container.)
+- While a round runs, the page asks every few seconds only for how the round is going, not for everything on it.
+- The page no longer gets details of each research group that it does not show.
+
 ## 0.42.4 (2026-12-27)
 
 - **To review, Research runs and the pages of people open quickly again on a site with much research.** They read the whole list of archives again for every address in every finding they weighed, so they became slower with each round, and as the server does one thing at a time, everybody else waited too. The list is now read once and kept until the database changes. On a large test database, To review went from 18 seconds to about one.
