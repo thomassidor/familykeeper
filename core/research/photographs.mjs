@@ -4,6 +4,8 @@
 //   isPhotograph(image, finding)     what the family said, else what the researcher said, else what is written about it
 //   attachPhotographs(tree)          tree.albums.research: every one of them once, for the site and the photo catalogue
 //   photographChanges(vfs, local, yes)      the family's word, it belongs there or it does not, as changes to the research files
+//                                    (local: a picture or a list of them)
+//   WORTH_SHOWING                    which pictures are worth looking for: said to the researchers and the planner
 //
 // Nothing of it is stored with the tree: it is put together from the research files on every build.
 
@@ -11,6 +13,8 @@ import { shortTitle } from '../text.mjs';
 
 export const RESEARCH_SET = 'research';
 const arr = (x) => (Array.isArray(x) ? x : []);
+
+export const WORTH_SHOWING = "A picture that is no record (a photograph, painting, drawing or postcard) has to show somebody of the family, or what was theirs in their own time: their house, farm, street, workplace, school or ship, or an event they took part in. A general view of the region, the period, or how people lived then is not worth a search, a finding or a picture, however fine it is.";
 
 const PHOTO = /\b(?:photo(?:graph)?s?|pictures?|portraits?|snapshots?|postcards?)\b/i;
 // "a photo of the register page" is a record all the same
@@ -54,13 +58,13 @@ export function attachPhotographs(tree) {
 
 /** Everywhere the picture is used: another finding may show the same one. For applyChanges (core/imports.mjs). */
 export function photographChanges(vfs, local, yes) {
-  const file = String(local || '').replace(/^research\//, ''), changes = [];
+  const files = new Set([local].flat().map((x) => String(x || '').replace(/^research\//, ''))), changes = [];
   for (const name of vfs.list('research').filter((x) => x.endsWith('.json') && !['log.json', 'plan.json'].includes(x))) {
     let doc;
     try { doc = vfs.json(`research/${name}`); } catch { continue; }
     let hit = false;
     for (const pr of Object.values(doc?.people || {})) for (const f of arr(pr?.findings)) for (const im of arr(f.images)) {
-      if (String(im?.file || '').replace(/^\.?\/?(data\/)?(research\/)?/, '') !== file) continue;
+      if (!files.has(String(im?.file || '').replace(/^\.?\/?(data\/)?(research\/)?/, ''))) continue;
       hit = true; im.photograph = Boolean(yes);
     }
     if (hit) changes.push({ path: `research/${name}`, bytes: JSON.stringify(doc, null, 2) });

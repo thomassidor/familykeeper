@@ -23,7 +23,9 @@ says about them. You write one research group: `<group>.json`, which the site re
    Never open: {{forbiddenDomains}}.
 8. **Save the images** that belong to a finding (the page of a church book, a gravestone, a newspaper, a photo), when the public may see them:
    `images/<group>/<finding id>.jpg`. For a large page add a crop of the entry, `<finding id>-crop.jpg`, and list it first. An image that shows
-   details of anyone who may be living gets `"showsLivingPeople": true`.
+   details of anyone who may be living gets `"showsLivingPeople": true`. A picture that is no record has to show somebody of the family, or what
+   was theirs in their own time (their house, farm, street, workplace, school or ship, an event they took part in): no general views of a
+   region or a period.
 9. **Write in {{language}}**, in plain, whole sentences. Keep a record's own words in `quote`, with a translation in `description`.
    Write down searches that found nothing too: nobody has to repeat them.{{droppedTopics}}
 

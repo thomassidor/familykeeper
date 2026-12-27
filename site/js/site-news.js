@@ -4,6 +4,10 @@
 import { N_ } from './i18n.js';
 
 export const SITE_NEWS = [
+  { version: '0.43.0', date: '2026-12-27', items: [
+    { text: N_('A picture the research found says whom it has to do with when you open it.'), href: '#/photos' },
+    { text: N_('The research plan can be read in your own language, once it is translated.'), can: 'research', href: '#/admin/research/plan' },
+  ] },
   { version: '0.42.0', date: '2026-12-27', items: [
     { text: N_('Under To review, several versions of the same person are one item. Where the research has more than one answer, it says so.'), can: 'review', href: '#/review' },
   ] },

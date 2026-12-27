@@ -235,6 +235,9 @@ export function photoCaption(m, p, { page = false } = {}) {
   if (tagged.length) {
     lines.push(html`<span class="lb-tagged">${th('In this photo: {names}', { names: html`${tagged.map((x, i) => html`${i ? ', ' : ''}<a href="#/person/${encodeURIComponent(x.id)}" data-person="${x.id}">${D.displayName(x)}</a>`)}` })}${m.taggedOutsideTree ? html` <span class="muted">${t('+{n} not in this tree', { n: m.taggedOutsideTree })}</span>` : ''}</span>`);
   }
+  // a picture from the research names nobody: say whom it has to do with, as its page does (photo-origin.js)
+  const of = !page && m.found ? D.person(m.found.person) : null, found = arr(of?.research?.findings).find((f) => f.id === m.found.finding);
+  if (of && found && !D.isPrivate(of)) lines.push(html`<span class="lb-meta">${th('It came with this finding about {name}: {finding}', { name: html`<a href="#/person/${encodeURIComponent(of.id)}" data-person="${of.id}">${D.displayName(of)}</a>`, finding: found.title })}</span>`);
   // why the tags were changed is a note for the people who edit, not for every reader
   if (m.tagNote && API.helps()) lines.push(html`<span class="lb-meta muted">${t('Tags corrected: {note}', { note: m.tagNote })}</span>`);
   // contributors mark who is in it (server: /api/photos/…)

@@ -13,6 +13,7 @@ import { applyChanges } from '../core/imports.mjs';
 import { treeJson } from '../core/materialize.mjs';
 import { storeTree } from '../core/tree-store.mjs';
 import { isPhotograph } from '../core/research/photographs.mjs';
+import { callTool } from '../core/research/tools.mjs';
 import { tmpdir, startServer, signIn } from './helpers.mjs';
 
 test('a photograph is told from a scan by what is written about it, unless somebody said', () => {
@@ -72,4 +73,23 @@ test('on the site: with the photos, the way back to the finding, and taken off a
   // not in an album: albums are kept with the tree
   const { album } = await (await call('/api/albums', helper, 'POST', { title: 'Our choir' })).json();
   assert.equal((await call(`/api/albums/${album.id}`, helper, 'PATCH', { add: [local] })).status, 404);
+});
+
+test('asked by the owner, Claude lists the pictures among the photos, takes some off and puts them back', async () => {
+  const db = openDb(path.join(tmpdir('photographs-tool'), 'demo.fkdb'));
+  loadDemo(db);
+  const vfs = dbVfs(db), doc = vfs.json('research/demo-hartwell.json');
+  const [person, f] = Object.entries(doc.people).flatMap(([id, p]) => p.findings.map((x) => [id, x])).find(([, x]) => x.images?.length);
+  f.images[0] = { file: f.images[0].file, description: 'A view of the made-up hills', photograph: true };
+  applyChanges(db, [{ path: 'research/demo-hartwell.json', bytes: JSON.stringify(doc) }], { actor: 'cli' });
+  const local = `research/${f.images[0].file}`, ask = async (x = {}) => (await callTool(db, 'research_photos', x)).text;
+  const name = JSON.parse(treeJson(db).json).people[person].name.full, line = (await ask()).split('\n').find((l) => l.includes(local));
+  for (const x of ['A view of the made-up hills', name, f.title]) assert.ok(line.includes(x), x);
+  assert.match(await ask({ find: 'hills made-up' }), /^1 picture/);
+  assert.match(await ask({ off: [local, 'research/images/none.jpg'] }), /^1 taken off the photos, 0 put there\. The others/);
+  assert.equal((await ask()).includes(local), false);
+  assert.equal(dbVfs(db).json('research/demo-hartwell.json').people[person].findings.find((x) => x.id === f.id).images.length, f.images.length, 'it is still with its finding');
+  assert.match(await ask({ on: [local] }), /^0 taken off the photos, 1 put there/);
+  assert.ok((await ask()).includes(local));
+  db.close();
 });

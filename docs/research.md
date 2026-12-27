@@ -93,6 +93,8 @@ and what each answer does.
 - **Someone to add to the tree**: a parent or child the records name. For a child you say who the other parent is. You can also add them
   yourself with **Add to the tree**, on **Research → New people**, which fills in the form from the record. To have someone put on the list,
   ask Claude: *propose Oswin Quarrel as the father of …* (`propose_change`). The tree changes when you approve it.
+- **Pictures among the photos** that have little to do with the family: *Take it off the photos* on the picture's page, or for many at once ask
+  Claude: *which of the research's pictures show nobody of ours, nor their home or work?* (`research_photos`). They stay with their findings.
 - **A whole line of ancestors**: when the research goes further back than the tree, each new person is a parent of the one
   before them, who is not in the tree yet either. The line is one item, with a record for every step. Say yes as far up as
   you believe it; a no takes along everybody who hangs on that step. To put ancestors found earlier in order, ask Claude
@@ -106,7 +108,7 @@ and what each answer does.
   and put it on the page. Claude writes none about people who may be living.
 - **Several languages**: what is written on the site can be read in all of its languages (`site.languages`, see
   [data.md](data.md)). At the end of a round the `familykeeper-translator` sub-agent, on a smaller model, translates
-  what has no translation yet: findings, what waits for review, life stories, captions and occupations. What was
+  what has no translation yet: findings, what waits for review, life stories, captions, occupations and the research plan. What was
   written is kept, and is what the research goes on with. Texts about people who may be living are not sent.
   To have it done between rounds, ask Claude: *translate what is missing on the site*.
 - **A finding to check**: when you call it wrong, it is marked as wrong on the person's page, and later rounds are told.

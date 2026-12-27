@@ -44,6 +44,7 @@ import { createDataApi } from './admin-data.mjs';
 import { cleanRel } from '../core/vfs.mjs';
 import { siteConfig } from '../core/site-config.mjs';
 import { languageCode } from '../core/languages.mjs';
+import { translator } from '../core/research/translate.mjs';
 import { createThumbs, THUMBABLE } from './thumbs.mjs';
 import { backupState } from '../core/backup-schedule.mjs';
 import { createConnect } from './connect.mjs';
@@ -830,7 +831,8 @@ async function api(req, res, rawPath, who) {
   }
   if (seg[0] === 'research' && m === 'GET') {
     const R = await import('./research.mjs');
-    if (seg.length === 1) return json(res, 200, R.researchOverview({ db: svc.db, vfs: svc.vfs, people: svc.catalog.people(), families: svc.catalog.families(), merged: svc.catalog.merged(), nameOf: (id) => svc.catalog.life(id)?.name }));
+    if (seg.length === 1) return json(res, 200, R.researchOverview({ db: svc.db, vfs: svc.vfs, people: svc.catalog.people(), families: svc.catalog.families(), merged: svc.catalog.merged(), nameOf: (id) => svc.catalog.life(id)?.name,
+      say: translator(svc.db, languageCode(query.get('lang')) || 'en') }));
     if (seg[1] === 'round' && !seg[2]) { const O = await import('../core/research/orchestrator.mjs'); return json(res, 200, { round: O.roundNow(svc.db) }); }
     if (seg[1] === 'pictures' && !seg[2]) { const P = await import('../core/research/source-images.mjs'); return json(res, 200, { ...P.countPictures(svc.db), job: P.pictureJob(svc.db) }); }
     if (seg[1] === 'transcript' && seg[2]) {

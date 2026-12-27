@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.43.0 (2026-12-27)
+
+- **The research plan can be read in the site's other languages.** Its areas and leads, and the new leads that wait for a yes, were shown on Research runs as the research wrote them. They are now translated like the rest (`texts_to_translate`, kind `plan`), last in line, and the page shows them in the reader's language, with the summaries and findings on it. Of finished leads only the title is translated.
+- **Pictures have to do with the family.** Researchers and the planner are told that a picture has to show somebody of the family, or what was theirs in their own time: their house, farm, street, workplace, school or ship, or an event they took part in. General views of a region or a period are not looked for or kept any more.
+- A picture from the research says whose finding it came with when it is opened large, not only on its own page.
+- When the owner asks, Claude can list the research's pictures among the photos, take many off at once and put them back (`research_photos`). They stay with their findings.
+
 ## 0.42.5 (2026-12-27)
 
 - **Research runs opens quickly on a site where much was researched.** It read the whole log of requests again for every lead and every archive, so it became slower with each round, and everybody else waited while it did. The logs are now read once. On a large test database with 20,000 requests the page's data went from about 12 seconds to one. To review and the start of a round use the same. (With Node 22.16 or later, as in the container.)
