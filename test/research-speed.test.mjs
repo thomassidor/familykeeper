@@ -35,7 +35,10 @@ function logReads(make) {
   return n;
 }
 
-test('the logs are read as often for forty leads as for two', () => {
+// on a Node that does not tell whether a transaction runs (before 22.16) nothing is kept (core/change-stamp.mjs)
+const KEEPS = (() => { const db = openDb(path.join(tmpdir('overview-keeps'), 'a.fkdb')), r = db.raw.isTransaction === false; db.close(); return r; })();
+
+test('the logs are read as often for forty leads as for two', { skip: !KEEPS && 'nothing is kept on this Node' }, () => {
   const [few, many] = [2, 40].map((n) => {
     const { db } = setUp(`overview-${n}`, n);
     for (let i = 0; i < n; i++) task(db, `g${i}`, { north: 3, south: 1 });
