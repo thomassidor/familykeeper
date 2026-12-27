@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { treeJson } from '../materialize.mjs';
 import { dbVfs } from '../vfs.mjs';
 import { mediaStore } from '../media-store.mjs';
-import { fetchForTask, renderForTask, claimForBrowser, browserFor, ownBrowserKey, reportRefusal, reportSignedOut, imageAddress, htmlToText, scriptDataText, titleOf, storeImage, storeWholePage, ToolError, utc, AFTER_BLOCK } from './fetcher.mjs';
+import { fetchForTask, renderForTask, claimForBrowser, passToKeep, browserFor, ownBrowserKey, reportRefusal, reportSignedOut, imageAddress, htmlToText, scriptDataText, titleOf, storeImage, storeWholePage, ToolError, utc, AFTER_BLOCK } from './fetcher.mjs';
 import { policy, personBlocked, agentModel } from './policy.mjs';
 import { factPeople } from './fact-person.mjs';
 import { photographChanges, RESEARCH_SET } from './photographs.mjs';
@@ -49,6 +49,16 @@ function keepScan(db, task, url, { url: from, contentType, body }) {
   const list = [{ task, url, at: Date.now(), r: { url: from, contentType, body } }, ...(scans.get(db) || [])].slice(0, SCANS);
   let bytes = 0;
   scans.set(db, list.filter((x, i) => { bytes += x.r.body.length; return i === 0 || bytes <= SCAN_BYTES; }));
+}
+
+/** A picture that the research browser sent for an offer (shown-picture.mjs) is kept with its task. Returns what the researcher is told. */
+export async function keepShown(db, { task, name, url, description, photograph }, body) {
+  const t = activeTask(db, task);
+  if (db.raw.prepare("SELECT 1 FROM research_staging WHERE task_id = ? AND kind IN ('image', 'page') AND json_extract(payload, '$.name') = ?").get(t.id, name)) throw new ToolError(`An image named ${name} is kept already in this task: choose another name.`);
+  const im = await storeImage(db, body);
+  if (im.format !== 'jpeg') throw new ToolError('That is not a JPEG.');
+  stage(db, t.id, 'image', { name, url, meta: { source: url, description, photograph, width: im.width, height: im.height } }, im.sha);
+  return `Kept as ${name} (${im.width}×${im.height}). Refer to it in record_finding images: ["${name}"].`;
 }
 
 /** What fetch_page says of a PDF: how this task can read it. In the owner's Chrome a site's own copy may be saved instead of shown. */
@@ -258,13 +268,20 @@ export const researcherTools = [
       description: { type: 'string', description: 'What the image shows.' },
       photograph: { type: 'boolean', description: 'true for a photograph, portrait, postcard or drawing of somebody of the family, or of what was theirs (their house, farm, street, workplace, school or ship, an event they took part in): it is shown among the family\'s photos too. false for a record, a list, a page of text, or a general view.' },
       view: { type: 'string', enum: ['full', 'small', 'none'], description: 'What you get to look at: full (default, up to 1600 px), small (up to 800 px) or none (the image is only kept).' },
+      from_browser: { type: 'boolean', description: 'Only with the research browser, for a scan in a viewer that has no image address: true keeps what the browser shows. url is then the page as you gave it to browser_visit, and the answer is a pass for look.' },
     }, required: ['task_id', 'url', 'name'] },
-    async run(db, { task_id, url, name, crop = null, description = null, photograph, view = 'full' }, ctx = {}) {
+    async run(db, { task_id, url, name, crop = null, description = null, photograph, view = 'full', from_browser = false }, ctx = {}) {
       const t = activeTask(db, task_id);
       if (!Object.hasOwn(VIEWS, view)) throw new ToolError('view is full, small or none.');
       if (!NAME.test(name)) throw new ToolError('Give the image a file name of lower-case letters, digits, dots and dashes, ending in .jpg, .png, .gif, .webp or .tif.');
       const exists = db.raw.prepare("SELECT id, sha256 FROM research_staging WHERE task_id = ? AND kind IN ('image', 'page') AND json_extract(payload, '$.name') = ?").get(t.id, name);
       if (exists?.sha256) throw new ToolError(`An image named ${name} is kept already in this task: choose another name.`);
+      if (from_browser) {
+        if (crop) throw new ToolError('Leave out crop: the area you give look is what is kept.');
+        if (!/\.jpe?g$/i.test(name)) throw new ToolError('A picture from the browser is a JPEG: end the name in .jpg.');
+        const pass = passToKeep(db, { taskId: t.id, url, site: ctx.site, name, description, photograph });
+        return { text: `Go ahead: call look in the research browser on that tab with this pass as keep, and with area around the whole entry, so that every letter can be read; take the heading or the date with it when it is near. The answer says that it is kept as ${name}. The pass is good for three minutes and one picture.\n\nkeep: ${pass}` };
+      }
       const direct = imageAddress(url);
       let had = recentScan(db, t.id, direct);
       if (!had) { const body = wholeScan(db, direct); if (body) had = { url: direct, contentType: 'image/jpeg', body: Buffer.from(body) }; }   // kept here already, by whichever task
@@ -279,7 +296,7 @@ export const researcherTools = [
         return { text: `Not fetched now: ${e.stop ? 'the requests for the day are used up' : /does not answer/.test(e.message) ? 'the archive does not answer, and is left alone' : 'the archive rests'} until ${utc(e.restsUntil)}. The scan is noted as ${name}: it is fetched by itself after this round or a later one, whole, and read a second time. Do not wait for it, ask for it again, or leave it as an open question. For a record you have read already on another page (in the browser, say), refer to it in record_finding images: ["${name}"], and cite the page you opened.` };
       }
       if (/html|json|xml|text/i.test(r.contentType)) {
-        throw new ToolError(`${r.url} is a web page (${r.contentType.split(';')[0]}), not an image. Open it with fetch_page: the image addresses are in its text (![…](…)) or in its scripts' data; the source's notes in your brief may say how its images are addressed.`);
+        throw new ToolError(`${r.url} is a web page (${r.contentType.split(';')[0]}), not an image. Open it with fetch_page: the image addresses are in its text (![…](…)) or in its scripts' data; the source's notes in your brief may say how its images are addressed.${browserFor(db, t.id) === 'own' ? ' For a viewer without one: open the page in the research browser, and call fetch_image with from_browser: true to keep what it shows.' : ''}`);
       }
       const im = await storeImage(db, r.body, crop);
       if (!had) keepScan(db, t.id, direct, r);
@@ -525,7 +542,7 @@ export const researcherTools = [
       const relLiving = (relPerson && personBlocked(pol, relPerson, tr)) || (!rel.death && relBorn && relBorn >= pol.livingCutoffYear && !(relPerson && pol.exceptions.some((e) => e.person === relPerson.id)));
       if (relLiving && !finding.privateDetails) { finding.privateDetails = true; notes.push('it names a relative who may be living, so it is marked privateDetails; write nothing about their present-day life'); }
       // nothing can read a record a second time when no image of it is kept
-      if (!images.length && !secondary && !copy && ['event', 'fact', 'relative'].includes(a.kind) && a.confidence !== 'possible') notes.push('it keeps no image, so nobody can read the record a second time. If the page shows a scan, keep it with fetch_image (view "none" when you have read it already) and record the finding again with replaces and images; if there is only text, leave it: the lines you read are kept');
+      if (!images.length && !secondary && !copy && ['event', 'fact', 'relative'].includes(a.kind) && a.confidence !== 'possible') notes.push(`it keeps no image, so nobody can read the record a second time. If the page shows a scan, keep it with fetch_image (view "none" when you have read it already${browserFor(db, t.id) === 'own' ? '; from_browser: true for a viewer in the research browser' : ''}) and record the finding again with replaces and images; if there is only text, leave it: the lines you read are kept`);
       if (old) restage(db, old.id, { person: person_id, finding });
       else stage(db, t.id, 'finding', { person: person_id, finding });
       return { text: `${old ? 'Corrected' : 'Recorded'} ${id}${a.on ? `, on the person ${a.on} adds` : ''}.${notes.length ? ` Note: ${notes.join('; ')}.` : ''}${unfetched.length ? ` WARNING: not fetched in this task, so flagged for the owner: ${unfetched.join(', ')}. Cite pages you opened with fetch_page or fetch_image.` : ''}` };

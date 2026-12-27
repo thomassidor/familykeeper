@@ -324,6 +324,9 @@ owner's sign-in (the owner is signed in there) or that the fetch tools cannot re
   page, **fill** writes in fields, **click** presses something, **look** shows a picture of the page or of one part.
 - **Small writing:** call **look** with area: that part of the picture is drawn larger. Do it for every name, date and
   place you read from a scan, rather than reading them from the whole page.
+- **Keep what a finding rests on.** When a scan in a viewer (a newspaper page, say) has no image address for fetch_image, show
+  the entry large, call **fetch_image** with the page's address and from_browser: true, and give the pass it returns to **look** as
+  keep, with area around the entry. That works for a page of a PDF too, and asks the archive for nothing.
 - **A PDF** is fetched once and kept while its tab is open: claim and open the file once, then **read** gives the text of
   any page, or with find every place a word is in the whole book, and **look** with page a picture. Its pages need no
   browser_visit of their own. Give the page number in the finding. Its text was often read by a machine, with

@@ -13,8 +13,13 @@ export const newKey = () => crypto.generateKeyPairSync('ed25519').privateKey.exp
 /** The public half of a private key, as the browser takes it (43 characters). */
 export const publicOf = (key) => crypto.createPublicKey(key).export({ format: 'jwk' }).x;
 
-/** A pass for one address; domains: where a redirect may lead. */
-export function signPass(key, { url, domains = [] }) {
-  const body = b64(JSON.stringify({ u: url, d: domains, e: Date.now() + PASS_MS, n: crypto.randomUUID() }));
+const sign = (key, what) => {
+  const body = b64(JSON.stringify({ ...what, e: Date.now() + PASS_MS, n: crypto.randomUUID() }));
   return `${body}.${b64(crypto.sign(null, Buffer.from(body), key))}`;
-}
+};
+
+/** A pass for one address; domains: where a redirect may lead. */
+export const signPass = (key, { url, domains = [] }) => sign(key, { u: url, d: domains });
+
+/** A pass to keep one picture of a page that is open in the browser: it sends the picture to the address `to`. */
+export const signKeep = (key, { page, to }) => sign(key, { k: 'keep', u: to, p: page });
