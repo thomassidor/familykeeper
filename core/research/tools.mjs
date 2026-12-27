@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { treeJson } from '../materialize.mjs';
 import { dbVfs } from '../vfs.mjs';
 import { mediaStore } from '../media-store.mjs';
-import { fetchForTask, renderForTask, claimForBrowser, ownBrowserKey, reportRefusal, reportSignedOut, imageAddress, htmlToText, scriptDataText, titleOf, storeImage, storeWholePage, ToolError, utc, AFTER_BLOCK } from './fetcher.mjs';
+import { fetchForTask, renderForTask, claimForBrowser, browserFor, ownBrowserKey, reportRefusal, reportSignedOut, imageAddress, htmlToText, scriptDataText, titleOf, storeImage, storeWholePage, ToolError, utc, AFTER_BLOCK } from './fetcher.mjs';
 import { policy, personBlocked, agentModel } from './policy.mjs';
 import { factPeople } from './fact-person.mjs';
 import * as O from './orchestrator.mjs';
@@ -19,6 +19,7 @@ import { agentProblems } from './agents.mjs';
 import { findPages, pageLine } from './pages.mjs';
 import { findRecords, citedRecord, recordSets, setLine } from './records.mjs';
 import { fetchState, isFetching } from './records-fetch.mjs';
+import { keepReadingCopy, HOURS } from './reading-copy.mjs';
 import { isPage, pageJob, recordPage, findEntries, startPages, booksText, wholeScan } from './books.mjs';
 import { ONLY_SCHEMA, STEPS_SCHEMA, SHOWS_SCHEMA, CHANGE_FORMS, checkQuestion, checkShows, answerFor } from './questions.mjs';
 import { recordReportedUsage } from './usage.mjs';
@@ -46,6 +47,15 @@ function keepScan(db, task, url, { url: from, contentType, body }) {
   const list = [{ task, url, at: Date.now(), r: { url: from, contentType, body } }, ...(scans.get(db) || [])].slice(0, SCANS);
   let bytes = 0;
   scans.set(db, list.filter((x, i) => { bytes += x.r.body.length; return i === 0 || bytes <= SCAN_BYTES; }));
+}
+
+/** What fetch_page says of a PDF: how this task can read it. In the owner's Chrome a site's own copy may be saved instead of shown. */
+function pdfText(db, task, url, r, site) {
+  const is = `This address is a PDF (${r.body.length} bytes), which this tool cannot read.`;
+  if (browserFor(db, task) !== 'chrome') return `${is} If your brief allows the browser, open it there (browser_visit first) and read it on screen; otherwise leave an open question that names it.`;
+  const copy = site && r.status < 400 && keepReadingCopy(db, { task, url: r.url, body: r.body });
+  if (!copy) return `${is} Open it in the browser (browser_visit first) and read it on screen. When no page of it shows after a few seconds, the site sent it as a download: do not open it again, and leave an open question that names it.`;
+  return `${is} Read this copy of it in the browser, with screenshots:\n\n${site}${copy}\n\nIt needs no browser_visit, asks the archive for nothing, and is there for ${HOURS} hours. Add #page=12 to open it at page 12. Do not open the file's own address: the site may send it as a download. In a finding, cite the file's own address (${url}) and give the page.`;
 }
 
 /**
@@ -216,7 +226,7 @@ export const researcherTools = [
             try { text = JSON.stringify(JSON.parse(raw), null, 1); } catch { text = raw; }
           } else if (/text|javascript|ecmascript/.test(ct)) text = raw = r.body.toString('utf8');
           else if ((unread = true) && /^image\//.test(ct)) text = `This address is an image (${ct}, ${r.body.length} bytes). Use fetch_image to look at it and keep it.`;
-          else if (/pdf/.test(ct) || r.body.subarray(0, 5).toString('latin1') === '%PDF-') text = `This address is a PDF (${r.body.length} bytes), which this tool cannot read. If your brief allows the browser, open it there (browser_visit first) and read it on screen; otherwise leave an open question that names it.`;
+          else if (/pdf/.test(ct) || r.body.subarray(0, 5).toString('latin1') === '%PDF-') text = pdfText(db, t.id, url, r, ctx.site);
           else text = `This address returned ${ct || 'unknown content'} (${r.body.length} bytes), which cannot be shown as text.`;
         }
         page = { status: r.status, url: r.url, text, raw, unread, loginRequired: r.loginRequired, source: r.source.name };

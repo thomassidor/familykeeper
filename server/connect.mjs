@@ -91,7 +91,7 @@ export function createConnect({ svc, auth, trustProxy, version, json, readJson, 
     const caller = oauth.verify(req, { scope: SCOPE });
     if (!caller) return oauth.unauthorized(req, res);
     if (!adminOf(caller.subject)) { oauth.revokeAll(caller.subject); return oauth.unauthorized(req, res); }
-    await mcp.handle(req, res, { ctx: clientCtx(caller) });
+    await mcp.handle(req, res, { ctx: { ...clientCtx(caller), site: state().issuer } });
     return true;
   }
 
