@@ -3,6 +3,7 @@
 ## 0.44.0 (2026-12-27)
 
 - **Rounds with the research browser keep pictures of scans in a viewer.** A newspaper page is shown in hundreds of tiles, so there was no picture to fetch: such findings had only the text the researcher copied, and nobody could read the entry a second time. `fetch_image` with `from_browser: true` now gives a pass, and the browser sends the picture it shows to this site, which keeps it with the finding. The archive is asked for nothing. Nothing is kept so from sites that need the owner's sign-in. The browser has to be updated too ([buildbox](https://github.com/thomassidor/buildbox/tree/main/browser#readme)).
+- **On a phone, the bar at the bottom has an icon over each name**, and each name is on one line. In Danish one of them was broken over two lines, and the last ran to the edge of the screen. The dot for something new sits on its icon.
 
 ## 0.43.0 (2026-12-27)
 

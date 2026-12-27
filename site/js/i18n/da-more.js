@@ -797,6 +797,8 @@ export default {
   'When you answer that something is wrong, you can write why, or what the record really says. A researcher looks into it.': 'Når du svarer, at noget er forkert, kan du skrive hvorfor, eller hvad der faktisk står i kilden. En researcher ser på det.',
   'A picture the research found says whom it has to do with when you open it.': 'Et billede, som forskningen har fundet, siger, hvem det har med at gøre, når du åbner det.',
   'The research plan can be read in your own language, once it is translated.': 'Forskningsplanen kan læses på dit eget sprog, når den er oversat.',
+  'On a phone, the bar at the bottom has a picture for each part of the site.': 'På en telefon har bjælken nederst et billede for hver del af siden.',
+  'What the research finds in old newspapers can be kept with a picture of the notice.': 'Det, forskningen finder i gamle aviser, kan gemmes med et billede af notitsen.',
   'The photographs the research found are now among the photos.': 'De fotografier, forskningen har fundet, er nu blandt billederne.',
   'The start page shows four photos, and four others each time you open it.': 'Forsiden viser fire billeder, og fire andre hver gang du åbner den.',
   'The page of a world event has a new layout: who, what they did, and where it is known from.': 'Siden om en verdensbegivenhed er lagt om: hvem, hvad de gjorde, og hvor det vides fra.',
