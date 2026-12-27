@@ -88,6 +88,7 @@ const CLOSED = {
   'other-page': N_('A second reading did not find it in the picture. The research looks into it.'),
   'reading-agrees': N_('A second reading of the picture says the same.'), 'reading-other': N_('The second reading gave the day of another event in the record, so the two do not disagree.'), 'like-lead': N_('The plan has one like it: “{title}”.'), 'like-item': N_('One like it waits already: “{title}”.'),
   'same-question': N_('Another question asks the same, and its answer counts for both: “{title}”.'),
+  'other-answer': N_('You chose another answer to the same question: “{title}”.'),
   'findings-answer': N_('What the research has found already answers it.'),
   applied: N_('It is in the plan now. It waited from before plan changes applied at once.'), overtaken: N_('The plan was changed again later.'),
 };
@@ -234,23 +235,25 @@ export function queueParts(data, { review = false, only = null } = {}) {
       <p class="q-line"><a href="${personPage}">${t('Open {name}’s page', { name })}</a></p>`,
   });
   // ---------- lines of ancestors past the tree (core/research/lines.mjs) ----------
-  const fine = (id) => Boolean(views[id]?.stamp && !views[id].asks);
+  /** Has the research more than one answer here, of which the tree can hold one? */
+  const choose = (id) => Boolean(arr(views[id]?.others).length || arr(views[id]?.elsewhere).length);
+  const ready = (id) => Boolean(views[id]?.stamp && !views[id].asks), fine = (id) => ready(id) && !choose(id);
   /** The steps of a line from the tree up to this one. */
-  const below = (id) => { const steps = arr(views[views[id]?.lineOf || id]?.line), at = (x) => steps.find((s) => s.id === x), out = []; for (let s = at(id); s; s = s.on && at(s.on)) out.unshift(s.id); return out; };
+  const below = (id) => { const first = views[id]?.repeatOf; if (first) return [...below(first).slice(0, -1), id]; const steps = arr(views[views[id]?.lineOf || id]?.line), at = (x) => steps.find((s) => s.id === x), out = []; for (let s = at(id); s; s = s.on && at(s.on)) out.unshift(s.id); return out; };
   const lineButton = (list, label, does, main = false) => html`<button type="button" class="q-answer${main ? ' main' : ''}" data-act="line" data-id="${list[0]}" data-steps="${JSON.stringify(list.map((id) => ({ id, stamp: views[id].stamp })))}"><span>${label}</span><small>${does}</small></button>`;
   const upTo = (p, main = false) => {
     const list = below(p.id);
-    return list.every(fine) ? lineButton(list, t('Yes, everybody up to here'), tn(list.length, 'One person is added.', '{n} people are added, one after the other.'), main) : html`<p class="rs-warn">${t('Somebody before this one in the line needs an answer first.')}</p>`;
+    return list.length && list.slice(0, -1).every(fine) && ready(p.id) ? lineButton(list, t('Yes, everybody up to here'), tn(list.length, 'One person is added.', '{n} people are added, one after the other.'), main) : html`<p class="rs-warn">${t('Somebody before this one in the line needs an answer first.')}</p>`;
   };
   const wholeLine = (p, v) => {
     const steps = arr(v.line).map((s) => ({ ...s, p: byId.get(s.id), v: views[s.id] })).filter((s) => s.p), name = nameOf(p.payload.person);
     // well supported: the step itself, and all it hangs on
     const good = steps.filter((s) => below(s.id).every((id) => fine(id) && ['sure', 'strong'].includes(views[id].certainty?.level))).map((s) => s.id), rest = steps.length - good.length;
-    return { ask: t('Add {n} ancestors of {name}?', { n: steps.length, name }), sub: and(steps.slice(0, 6).map((s) => s.v.change?.relative?.name).filter(Boolean)) + (steps.length > 6 ? ' …' : ''),
+    return { ask: t('Add {n} ancestors of {name}?', { n: steps.length, name }), sub: html`${steps.some((s) => choose(s.id)) ? html`<strong>${t('More than one answer')}</strong> · ` : ''}${and(steps.slice(0, 6).map((s) => s.v.change?.relative?.name).filter(Boolean))}${steps.length > 6 ? ' …' : ''}`,
       body: html`${who([p.payload.person])}
         <p>${t('Each one is a parent of somebody before them, so a wrong step makes everybody above it wrong. Look at the records, and say yes as far up as you believe it.')}</p>
         <ol class="q-line-steps">${steps.map((s) => { const made = withRepeats(s.p, treeFix(s.p, s.v)), rel = s.v.change?.relative;
-          return html`<li style="--depth:${Math.min(s.depth, 8)}"><details class="q-card k-tree-fix" id="q-p${s.id}"><summary><span class="q-ask">${rel ? lifeText(rel) : made.ask}</span><span class="q-sub">${badge(s.v.certainty)} ${rel ? t(rel.sex === 'M' ? N_('father of {name}') : rel.sex === 'F' ? N_('mother of {name}') : N_('parent of {name}'), { name: s.v.on?.name || name }) : ''}</span></summary><div class="q-body">${made.body}</div></details></li>`; })}</ol>
+          return html`<li style="--depth:${Math.min(s.depth, 8)}"><details class="q-card k-tree-fix" id="q-p${s.id}"><summary><span class="q-ask">${rel ? lifeText(rel) : made.ask}</span><span class="q-sub">${badge(s.v.certainty)} ${choose(s.id) ? html`<strong>${t('More than one answer')}</strong> ` : ''}${rel ? t(rel.sex === 'M' ? N_('father of {name}') : rel.sex === 'F' ? N_('mother of {name}') : N_('parent of {name}'), { name: s.v.on?.name || name }) : ''}</span></summary><div class="q-body">${made.body}</div></details></li>`; })}</ol>
         ${good.length ? html`<div class="q-answers">${lineButton(good, rest ? tn(good.length, 'Yes, add the first one', 'Yes, add the {n} that are well supported') : t('Yes, add all {n}', { n: good.length }), rest ? tn(rest, 'The last one stays on the list. You can undo each one in the change log.', 'The other {n} stay on the list. You can undo each one in the change log.') : t('You can undo each one in the change log.'), true)}</div>` : ''}
         <p class="muted small">${t('To say no, open the step that is wrong: those above it leave the list with it.')}</p>
         <p class="q-line"><a href="#/person/${encodeURIComponent(cards[p.payload.person]?.id || p.payload.person)}">${t('Open {name}’s page', { name })}</a></p>` };
@@ -296,6 +299,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
     } else yes = [button('approve', p.id, one && value(one, 'to') && !['deceased', 'about'].includes(one.field) ? t(value(one, 'from') ? N_('Yes, change it to {value}') : N_('Yes, add {value}'), { value: value(one, 'to') }) : rel ? t('Yes, add {spouse}', { spouse: rel.name }) : c.spouse && !c.spouse.same ? t('Yes, add {spouse}', { spouse: c.spouse.name }) : t('Yes, correct the tree'), undo, true)];
     const from = one ? value(one, 'from') : '';
     return { ask, rows, sub: subLine, body: html`${who(about)}${compare(rows, [t('In the tree now'), wrong || conclusion ? t('After a yes') : t('The record says')])}${conclusion && f.description ? html`<p>${rich(f.description)}</p>` : ''}
+      ${rel?.second ? html`<p class="rs-warn">${t(rel.sex === 'M' ? N_('{name} has a father in the tree already: {other}. Say yes only if both are right.') : N_('{name} has a mother in the tree already: {other}. Say yes only if both are right.'), { name, other: rel.second })}</p>` : ''}
       ${rel?.alike.length ? html`<p class="rs-warn">${t('The tree has someone like this already:')} ${rel.alike.map((a, i) => html`${i ? ', ' : ''}<a href="#/person/${encodeURIComponent(a.id)}">${a.name}${a.born || a.died ? ` (${a.born || '?'}–${a.died || ''})` : ''}</a>`)}. ${t('If it is the same person, choose “Yes, but I’ll correct it myself” and link them on {name}’s page.', { name })}</p>` : ''}
       ${rel && c.families.length ? html`<p>${t('Say who the other parent of {relative} is.', { relative: rel.name })}</p>` : c.families.length ? html`<p>${t('{name} is the only parent of {children} in the tree. Say whether {spouse} is their other parent.', { name, children: and(c.families.flatMap((fam) => fam.children)), spouse: c.spouse.name })}</p>` : ''}
       ${sizeSection(v.size, c)}${certainty(v.certainty, c.same ? null : x.opinion)}${evidence(f, x)}${notes(conflict, ...(conclusion ? [] : [f?.description, x.why]))}
@@ -464,14 +468,22 @@ export function queueParts(data, { review = false, only = null } = {}) {
   /** The other proposals about the same thing, inside the fullest one: each with its own answers, for when it is the right one after all. */
   const alsoProposed = (p) => {
     const others = arr(views[p.id]?.repeats).map((id) => byId.get(id)).filter(Boolean);
-    return others.length ? html`<details class="q-notes q-repeats"><summary>${tn(others.length, 'Proposed once more, with something else in it', 'Proposed {n} times more, with something else in it')}</summary>
-      <p class="muted small">${t('This one says the most. If you approve it, the others leave the list, unless they say something it does not.')}</p>
-      ${others.map((q) => { const made = treeFix(q, views[q.id]); return html`<section><h4>${made.ask} ${sizeBadge(views[q.id].size)} ${badge(views[q.id].certainty)}</h4>${made.body}</section>`; })}</details>` : '';
+    const [another, again] = [true, false].map((is) => others.filter((q) => arr(views[p.id].others).includes(q.id) === is));
+    const each = (list) => list.map((q) => { const made = treeFix(q, views[q.id]); return html`<section><h4>${made.ask} ${sizeBadge(views[q.id].size)} ${badge(views[q.id].certainty)}</h4>${made.body}</section>`; });
+    return html`${another.length ? html`<details class="q-notes q-repeats q-another" open><summary>${tn(another.length, 'The research has another answer too', 'The research has {n} other answers too')}</summary>
+      <p class="muted small">${t('The tree can hold only one of them. Say yes to the best one, and the others leave the list, unless they say something it does not.')}</p>${each(another)}</details>` : ''}
+      ${again.length ? html`<details class="q-notes q-repeats"><summary>${tn(again.length, 'Proposed once more, with something else in it', 'Proposed {n} times more, with something else in it')}</summary>
+      <p class="muted small">${t('This one says the most. If you approve it, the others leave the list, unless they say something it does not.')}</p>${each(again)}</details>` : ''}`;
   };
   const MAKE = { 'tree-fix': treeFix, 'same-person': samePerson, 'check-finding': checkFinding, question, 'lead-state': leadState, 'lead-order': leadOrder, 'new-lead': newLead, 'source-review': sourceReview };
   const row = (id, kind, { ask, opened = null, sub, body }, sure = '') => html`<li><details class="q-card k-${kind}" id="${id}"><summary><span class="q-ask${opened ? ' q-short' : ''}">${ask}</span>${opened ? html`<span class="q-ask q-opened">${opened}</span>` : ''}${sure || sub ? html`<span class="q-sub">${sure}${sure && sub ? ' ' : ''}${sub}</span>` : ''}</summary><div class="q-body">${body}</div></details></li>`;
   const none = { people: [], finding: null, change: null };
-  const withRepeats = (p, made) => (arr(views[p.id]?.repeats).length ? { ...made, body: html`${made.body}${alsoProposed(p)}` } : made);
+  /** An answer that other people hang on stands on its own: say that there is another one. */
+  const elsewhere = (p) => {
+    const names = arr(views[p.id]?.elsewhere).map((x) => x.name).filter(Boolean);
+    return arr(views[p.id]?.elsewhere).length ? html`<p class="rs-warn">${names.length ? t('The research has another answer too, which is also on this list: {names}. Only one can be right.', { names: and(names) }) : t('The research has another answer too, which is also on this list. Only one can be right.')}</p>` : '';
+  };
+  const withRepeats = (p, made) => ({ ...made, body: html`${elsewhere(p)}${made.body}${arr(views[p.id]?.repeats).length ? alsoProposed(p) : ''}`, sub: choose(p.id) ? html`<strong>${t('More than one answer')}</strong>${made.sub ? html` · ${made.sub}` : ''}` : made.sub });
   const item = (p) => row(`q-p${p.id}`, p.kind, withRepeats(p, (MAKE[p.kind] || other)(p, views[p.id] || none)), p.kind === 'tree-fix' ? html`${sizeBadge(views[p.id]?.size)}${badge(views[p.id]?.certainty)}` : p.kind === 'check-finding' ? badge(views[p.id]?.certainty) : '');
 
   /** A tree fix that can be ticked: what changes, what the record says and how certain it is, all without opening it. */
@@ -503,6 +515,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
   };
   /** What a tree fix that cannot be ticked needs from the reader: the groups below the ones to tick, in this order. */
   const NEEDS = [
+    ['choose', N_('More than one answer'), N_('The research found different answers to the same question, such as two fathers of one person. Open it and say yes to the right one.')],
     ['link', N_('A parent who may be wrong'), N_('The research says that somebody in the tree is not the parent. After a yes only the link goes: everyone stays in the tree.')],
     ['text', N_('A text to read first'), N_('Read the text, and say yes if it can stand on the person’s page.')],
     ['doubt', N_('Not certain'), N_('The research is in doubt itself. Read what speaks for and against.')],
@@ -511,7 +524,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
   ];
   const needOf = (p) => {
     const c = views[p.id]?.change;
-    return !c ? 'self' : c.same ? 'same' : c.notParents ? 'link' : arr(c.fields).some((x) => ['story', 'about'].includes(x.field)) ? 'text' : 'doubt';
+    return choose(p.id) ? 'choose' : !c ? 'self' : c.same ? 'same' : c.notParents ? 'link' : arr(c.fields).some((x) => ['story', 'about'].includes(x.field)) ? 'text' : 'doubt';
   };
   /** The tree fixes: those to tick, the most certain first, then those that take a choice or a closer look. */
   const treeFixes = (every) => {
@@ -522,7 +535,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
   const oneByOne = (all) => {
     // those that change the least first, otherwise as they came; those that ask something after the ones that do not
     const ps = [...all].sort((a, b) => arr(views[a.id]?.asks).length - arr(views[b.id]?.asks).length || (views[a.id]?.size?.level || 0) - (views[b.id]?.size?.level || 0));
-    const ready = ps.filter((p) => views[p.id]?.stamp), rest = ps.filter((p) => !views[p.id]?.stamp);
+    const canTick = (p) => Boolean(views[p.id]?.stamp) && !choose(p.id), ready = ps.filter(canTick), rest = ps.filter((p) => !canTick(p));
     if (ready.length < 2) return html`<ul class="q-list">${ps.map(item)}</ul>`;
     const groups = ['sure', 'strong', 'unsure'].map((level) => [level, ready.filter((p) => views[p.id].certainty.level === level)]).filter(([, list]) => list.length);
     const clear = (list) => list.filter((p) => !views[p.id].asks && !views[p.id].certainty.checks.some((x) => x.sign === '!')).length;
@@ -537,7 +550,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
   /** What the cross-check answered: what it was, why it needs no answer, and the way back. */
   const closedItem = (p) => {
     const c = p.payload?.crosscheck || {}, was = (MAKE[p.kind] || other)(p, views[p.id] || none);
-    const why = CLOSED[c.rule] ? t(CLOSED[c.rule], { title: plainNames(c.like?.title || '') }) : '';
+    const why = CLOSED[c.rule] ? t(CLOSED[c.rule], { title: plainNames((c.like || c.chosen)?.title || '') }) : '';
     return row(`q-p${p.id}`, p.kind, { ask: was.ask, sub: why, body: html`${who((views[p.id] || none).people)}${c.answer ? html`<p>${rich(c.answer)}</p>` : ''}${basis(t('What the research has found:'), c.basis)}<p class="q-line muted">${t('Taken off the list {when}.', { when: when(p.decided_at) })}</p>
       ${answers(button('reopen', p.id, t('Put it back on the list'), p.state === 'approved' ? t('The plan goes back to what it was, and you answer it yourself.') : t('It stays there until you answer it.')))}` });
   };
@@ -562,7 +575,7 @@ export function queueParts(data, { review = false, only = null } = {}) {
   const closed = arr(o.crosschecked);
   // several at once: the tree fixes the plain rules are certain of, and what an agent decided
   const ids = (ps) => ps.map((p) => p.id).join(',');
-  const sure = by['tree-fix'].filter((p) => p.payload?.opinion?.sure && !views[p.id]?.change?.same);
+  const sure = by['tree-fix'].filter((p) => p.payload?.opinion?.sure && !views[p.id]?.change?.same && !choose(p.id));
   const together = {
     'tree-fix': sure.length > 1 ? button('certain', ids(sure), t('Make the {n} corrections the rules are certain of', { n: sure.length }), t('Each has two separate records and a second reading of the picture, and nothing speaks against it. You can undo each one in the change log.')) : '',
     agent: by.agent.length > 1 ? button('confirm-all', ids(by.agent), t('Agree with all {n}', { n: by.agent.length }), t('Everything stays as Claude left it, and leaves this list.')) : '',

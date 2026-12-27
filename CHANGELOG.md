@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.42.0 (2026-12-27)
+
+- **Corrections that answer the same question are one item under To review.** The parents of somebody who waits in two versions are now seen as the parents of one person, all the way up the line, so an ancestor proposed three times is there once, with the other versions inside. A father's name with less in it ("Oswin Quarrel", "Oswin Pask Quarrel") is the same father.
+- **Two answers of which the tree can hold one stand together too**, marked *More than one answer*: two fathers or two mothers of one person, or two birth dates or places. They cannot be ticked with others. A yes to one takes the others off the list, unless they say something it does not, or somebody else hangs on them.
+- When ancestors hang on both answers, each keeps an item of its own, and each names the other.
+- Adding a second father or mother to somebody who has one says so, and takes a yes of its own.
+- An ancestor whose other version was approved no longer holds up the ones above them. Research goes on from one version of somebody who waits, not from each.
+
 ## 0.41.0 (2026-12-26)
 
 - **Polish names find the Latin of the church books.** In the books that were read whole, Wojciech finds Adalbertus, Agnieszka finds Agnes, and a father in the genitive (*Josephi*) is found as Józef. A surname finds a wife's, a daughter's and a couple's form of it: Kowal finds Kowalowa, Kowalówna and Kowalów, Dudek finds Dudkowa, Nowicki finds Nowicka and Nowickich. The comparison with earlier findings uses the same, so it no longer calls people missing who are there. The names are in `packs/records/names-pl.json`; searches in typed censuses are as before.

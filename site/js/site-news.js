@@ -4,6 +4,9 @@
 import { N_ } from './i18n.js';
 
 export const SITE_NEWS = [
+  { version: '0.42.0', date: '2026-12-27', items: [
+    { text: N_('Under To review, several versions of the same person are one item. Where the research has more than one answer, it says so.'), can: 'review', href: '#/review' },
+  ] },
   { version: '0.41.0', date: '2026-12-26', items: [
     { text: N_('In church books that were read whole, Polish names find their Latin: Wojciech finds Adalbertus.'), can: 'research', href: '#/admin/research' },
   ] },
