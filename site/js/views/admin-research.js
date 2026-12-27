@@ -6,7 +6,7 @@
 // Data: /api/admin/research (server/research.mjs); changes: server/admin-research.mjs.
 import { html, plural, t, th } from '../util.js';
 import { markdown } from '../markdown.js';
-import { N_, tn, dateLocale } from '../i18n.js';
+import { N_, tn, dateLocale, language } from '../i18n.js';
 import { api, isAdmin } from '../api.js';
 import { tabBar, tabPanel, bindTabs } from '../tabs.js';
 import { researchTop } from './admin-research-overview.js';
@@ -65,7 +65,7 @@ const state = (s, extra = '') => { const [label, cls] = STATE[s] || [s, 's-off']
 
 export async function renderAdminResearch(app, tab) {
   currentTab = TABS.some(([id]) => id === tab) ? tab : 'overview';   // the address says which tab; drawing again after a change passes the current one
-  const data = await api('/api/admin/research');
+  const data = await api(`/api/admin/research?lang=${language()}`);
   const { log, plan, groups, names, gaps = {}, orchestrator: o } = data;
   const restore = keepTyped(app);   // drawn again after an answer or when a round ends: what was open and typed stays
   const person = (id) => html`<a href="#/person/${id}">${names[id] || id}</a>`;

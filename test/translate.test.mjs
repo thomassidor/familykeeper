@@ -97,3 +97,31 @@ test('the background of the research and the notes on events are translated too'
   assert.deepEqual(seen, [['Over the shop', 'story', ['A']], ['At home', 'story', ['A', 'B']]]);
   db.close();
 });
+
+test('the research plan is translated last, and Research runs shows it', async (t) => {
+  const file = path.join(tmpdir('translate-plan'), 'demo.fkdb'), db = openDb(file);
+  loadDemo(db);
+  db.raw.exec('DELETE FROM proposals; DELETE FROM research_leads; DELETE FROM research_areas');
+  db.setSetting('site.languages', 'Danish, en');
+  const people = JSON.parse(treeJson(db).json).people, [person] = Object.keys(people).filter((id) => people[id].deceased);
+  S.upsertArea(db, { id: 'a', kind: 'branch', title: 'The family of the baker', question: 'Where did they come from before the mill?', status: 'active' });
+  S.upsertLead(db, 'a', { id: 'open', title: 'Find the marriage of the baker', state: 'someday', priority: 2, why: 'It would name both of the fathers.', people: [person] });
+  S.upsertLead(db, 'a', { id: 'shut', title: 'Find the baptism of the baker', state: 'done', priority: 2, why: 'It was not known where he was born.', people: [person] });
+  const add = S.addProposal(db, { kind: 'new-lead', title: 'New lead: the will', payload: { area: 'a', title: 'Is there a will of the baker?', why: 'His children sold the shop together.' } });
+  const got = read((await callTool(db, 'texts_to_translate', { kind: 'plan', language: 'da' })).text), texts = Object.assign({}, ...got.map((x) => x.texts));
+  assert.deepEqual(Object.values(texts), ['The family of the baker', 'Where did they come from before the mill?', 'Is there a will of the baker?', 'His children sold the shop together.', 'Find the marriage of the baker', 'It would name both of the fathers.', 'Find the baptism of the baker'],
+    'of a lead that is finished only the title');
+  const danish = Object.entries(texts).map(([id, s]) => ({ id, text: `Dansk: ${s}` }));
+  assert.match((await callTool(db, 'save_translations', { translations: danish })).text, /^7 saved/);
+  assert.equal(S.getLead(db, 'open').title, 'Find the marriage of the baker', 'the lead itself is as it was');
+
+  const admin = await createAuth(db).addUser({ name: 'owner', role: 'admin' });
+  const srv = await startServer(file);
+  t.after(() => { srv.stop(); db.close(); });
+  const cookie = await signIn(srv.base, admin.code);
+  const page = async (lang) => (await fetch(`${srv.base}/api/admin/research?lang=${lang}`, { headers: { Cookie: cookie } })).json();
+  const da = await page('da'), en = await page('en'), [area] = da.plan.areas, lead = (id) => area.leads.find((l) => l.id === id);
+  assert.deepEqual([area.title, area.question, lead('open').title, lead('open').why, lead('shut').title], ['Dansk: The family of the baker', 'Dansk: Where did they come from before the mill?', 'Dansk: Find the marriage of the baker', 'Dansk: It would name both of the fathers.', 'Dansk: Find the baptism of the baker']);
+  assert.equal(da.orchestrator.proposals.find((p) => p.id === add).payload.title, 'Dansk: Is there a will of the baker?');
+  assert.equal(en.plan.areas[0].leads.find((l) => l.id === 'open').title, 'Find the marriage of the baker');
+});

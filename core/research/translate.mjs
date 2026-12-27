@@ -1,5 +1,5 @@
 // What is written on the site, in its other languages (core/languages.mjs): what waits under Research → To review,
-// the findings, life stories, captions, albums and occupations. A translation is kept beside the text and never in
+// the findings, life stories, captions, albums and occupations, and the research plan. A translation is kept beside the text and never in
 // its place: the rules that judge a finding read its words (opinion.mjs), and the next researcher reads what was
 // written. It belongs to the exact text it is of, so when that changes, the new text is shown, until it is
 // translated too. Texts about people who may be living are left out where the research may not read about them.
@@ -9,7 +9,7 @@
 //   saveTranslations(db, list, { by })   [{ id, text }] -> { saved, refused: [{ id, why }] }
 //   translator(db, language)  (text) => its translation, or the text itself
 //   treeTranslations(db, tree, language)   { text: translation } for the texts in this tree (data/texts-<language>.json)
-//   mapProposal, mapFinding, mapLead (x, f)   a copy with f used on each text the page shows
+//   mapProposal, mapFinding, mapLead, mapArea (x, f)   a copy with f used on each text the page shows
 
 import { createHash } from 'node:crypto';
 import { dbVfs } from '../vfs.mjs';
@@ -24,17 +24,20 @@ import { rolesFor, suggestedRoles } from '../roles.mjs';
 import { photoNotes } from '../photo-notes.mjs';
 
 const FIELDS = { 'tree-fix': ['conflict', 'why', 'note', 'reason'], 'same-person': ['why'], question: ['question', 'why', 'where', 'steps'], 'check-finding': ['title', 'why'] };
-export const KINDS = [...Object.keys(FIELDS), 'help', 'role', 'finding', 'story', 'photo', 'word', 'open'];
+// what waits about the plan itself, on Admin → Research runs; translated with the plan
+const PLAN_FIELDS = { 'new-lead': ['title', 'where', 'why'], 'lead-state': ['why'] };
+export const KINDS = [...Object.keys(FIELDS), 'help', 'role', 'finding', 'story', 'photo', 'word', 'open', 'plan'];
 
 const idOf = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16);
 const each = (v, f) => (typeof v === 'string' ? (v.trim() ? f(v) : v) : Array.isArray(v) ? v.map((x) => each(x, f)) : v);
 const pick = (o, keys, f) => (o ? { ...o, ...Object.fromEntries(keys.filter((k) => o[k]).map((k) => [k, each(o[k], f)])) } : o);
 export const mapFinding = (x, f) => pick(x, ['title', 'description', 'conflictsWith'], f);
 export const mapLead = (x, f) => pick(x, ['title', 'how', 'where', 'why', 'stateNote', 'plannerNote', 'comparedNote'], f);
+export const mapArea = (x, f) => pick(x, ['title', 'question', 'summary', 'established'], f);
 export function mapProposal(p, f) {
-  const x = p.payload;
-  if (!x || !FIELDS[p.kind]) return p;
-  return { ...p, payload: { ...pick(x, FIELDS[p.kind], f), ...(Array.isArray(x.also) ? { also: x.also.map((y) => pick(y, ['question'], f)) } : {}), ...(x.reading ? { reading: pick(x.reading, ['notes'], f) } : {}) } };
+  const x = p.payload, keys = FIELDS[p.kind] || PLAN_FIELDS[p.kind];
+  if (!x || !keys) return p;
+  return { ...p, payload: { ...pick(x, keys, f), ...(Array.isArray(x.also) ? { also: x.also.map((y) => pick(y, ['question'], f)) } : {}), ...(x.reading ? { reading: pick(x.reading, ['notes'], f) } : {}) } };
 }
 
 const saved = (db, language) => new Map(db.raw.prepare('SELECT id, text FROM translations WHERE language = ?').all(language).map((r) => [r.id, r.text]));
@@ -91,7 +94,29 @@ function inTree(db, tree) {
   return [...items.values()].filter((x) => x.texts.size).sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind));
 }
 
-const everything = (db) => { const tree = JSON.parse(treeJson(db).json); return [...waiting(db, tree.people), ...inTree(db, tree)]; };
+/**
+ * The research plan, last in line as only who runs the research sees it: its areas, the leads that are still open and the
+ * titles of the others, and what waits about it. Not what is only about people the research may not read about.
+ */
+function inPlan(db, tree) {
+  const pol = policy(db), people = tree.people || {}, out = [], areas = S.listAreas(db);
+  const blocked = (ids) => ids.length > 0 && ids.every((id) => people[id] && personBlocked(pol, people[id], tree));
+  const add = (ids, walk) => {
+    if (blocked(ids)) return;
+    const texts = new Map();
+    walk((s) => { texts.set(idOf(s), s); return s; });
+    // a short title is in the language of the text it stands with
+    const near = guessLanguage([...texts.values()].join('\n'));
+    if (texts.size) out.push({ kind: 'plan', about: [...new Set(ids)].map((id) => people[id]?.name?.full).filter(Boolean).slice(0, 4).join(', '), texts, language: new Map([...texts].map(([id, s]) => [id, guessLanguage(s) || near])) });
+  };
+  for (const a of areas) add(a.people || [], (keep) => mapArea(a, keep));
+  for (const p of S.listProposals(db, 'open').filter((x) => PLAN_FIELDS[x.kind])) add(p.payload?.people || [], (keep) => mapProposal(p, keep));
+  for (const l of S.listLeads(db).sort((x, y) => isShut(x) - isShut(y))) add(l.people || [], (keep) => (isShut(l) ? pick(l, ['title'], keep) : mapLead(l, keep)));
+  return out;
+}
+const isShut = (l) => ['done', 'dropped'].includes(l.state);
+
+const everything = (db) => { const tree = JSON.parse(treeJson(db).json); return [...waiting(db, tree.people), ...inTree(db, tree), ...inPlan(db, tree)]; };
 
 /** What has no translation into each language, a text once: [{ kind, language, about, texts: [[id, text]] }]. */
 function missing(db, { kind = null, language = null } = {}) {

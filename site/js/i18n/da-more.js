@@ -795,6 +795,8 @@ export default {
   'A calmer page for each person: who they were in a few lines, then family, story, photos and life events.': 'En roligere side for hver person: hvem de var i få linjer, så familie, historie, billeder og livsbegivenheder.',
   'Jobs and homes are among the life events, and each event is there once, also when a source has another date.': 'Arbejde og hjem står blandt livsbegivenhederne, og hver begivenhed står der én gang, også når en kilde har en anden dato.',
   'When you answer that something is wrong, you can write why, or what the record really says. A researcher looks into it.': 'Når du svarer, at noget er forkert, kan du skrive hvorfor, eller hvad der faktisk står i kilden. En researcher ser på det.',
+  'A picture the research found says whom it has to do with when you open it.': 'Et billede, som forskningen har fundet, siger, hvem det har med at gøre, når du åbner det.',
+  'The research plan can be read in your own language, once it is translated.': 'Forskningsplanen kan læses på dit eget sprog, når den er oversat.',
   'The photographs the research found are now among the photos.': 'De fotografier, forskningen har fundet, er nu blandt billederne.',
   'The start page shows four photos, and four others each time you open it.': 'Forsiden viser fire billeder, og fire andre hver gang du åbner den.',
   'The page of a world event has a new layout: who, what they did, and where it is known from.': 'Siden om en verdensbegivenhed er lagt om: hvem, hvad de gjorde, og hvor det vides fra.',

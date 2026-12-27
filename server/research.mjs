@@ -6,6 +6,7 @@ import { planShape, logShape } from '../core/research/store.mjs';
 import { focusList } from '../core/research/focus.mjs';
 import { overview } from '../core/research/orchestrator.mjs';
 import { queueViews } from '../core/research/queue.mjs';
+import { mapArea, mapFinding, mapLead, mapProposal } from '../core/research/translate.mjs';
 
 const NOT_ROUNDS = new Set(['log.json', 'plan.json']);
 
@@ -20,7 +21,8 @@ function gapsOf(p) {
   return g;
 }
 
-export function researchOverview({ db, vfs, people = {}, families = {}, merged = {}, nameOf = () => null }) {
+/** say: (text) => what the reader sees of it, in their language where there is a translation (translator in core/research/translate.mjs). */
+export function researchOverview({ db, vfs, people = {}, families = {}, merged = {}, nameOf = () => null, say = (s) => s }) {
   const dir = 'research';
   const read = (f) => vfs.json(`${dir}/${f}`);
   const log = logShape(db);
@@ -54,7 +56,13 @@ export function researchOverview({ db, vfs, people = {}, families = {}, merged =
   const { views, cards, card } = queueViews(db, { vfs, people, families, merged, proposals: [...orchestrator.proposals, ...orchestrator.unconfirmed, ...orchestrator.crosschecked] });
   const waiting = new Set([...orchestrator.proposals.flatMap((p) => p.payload?.lead || []), ...(plan?.areas || []).flatMap((a) => a.leads || []).filter((l) => l.state === 'needs-human').map((l) => l.id)]);
   for (const l of (plan?.areas || []).flatMap((a) => a.leads || [])) if (waiting.has(l.id)) (l.people || []).forEach(card);
-  return { log, plan, groups, names, gaps, orchestrator, queue: { views, cards } };
+  // only now, as what comes before reads the words that were written
+  for (const v of Object.values(views)) v.finding = mapFinding(v.finding, say);
+  for (const g of groups) if (g.summary) g.summary = say(g.summary);
+  const titled = (l) => ({ ...l, title: say(l.title) }), told = (list) => list.map((p) => mapProposal(p, say));
+  return { log, names, gaps, groups, queue: { views, cards },
+    plan: { ...plan, areas: (plan.areas || []).map((a) => ({ ...mapArea(a, say), leads: (a.leads || []).map((l) => mapLead(l, say)) })) },
+    orchestrator: { ...orchestrator, next: orchestrator.next.map(titled), waiting: orchestrator.waiting.map(titled), proposals: told(orchestrator.proposals), unconfirmed: told(orchestrator.unconfirmed), crosschecked: told(orchestrator.crosschecked) } };
 }
 
 /** One group's readable report (the .md), for the admin page. */

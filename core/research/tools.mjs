@@ -9,6 +9,8 @@ import { mediaStore } from '../media-store.mjs';
 import { fetchForTask, renderForTask, claimForBrowser, browserFor, ownBrowserKey, reportRefusal, reportSignedOut, imageAddress, htmlToText, scriptDataText, titleOf, storeImage, storeWholePage, ToolError, utc, AFTER_BLOCK } from './fetcher.mjs';
 import { policy, personBlocked, agentModel } from './policy.mjs';
 import { factPeople } from './fact-person.mjs';
+import { photographChanges, RESEARCH_SET } from './photographs.mjs';
+import { applyChanges } from '../imports.mjs';
 import * as O from './orchestrator.mjs';
 import * as S from './store.mjs';
 import { memoriesFor } from '../memories.mjs';
@@ -86,6 +88,7 @@ function withdrawImage(db, taskId, name, reason) {
 const VIEWS = { full: 1600, small: 800, none: 0 };   // the long side of the copy fetch_image shows
 
 const tree = (db) => JSON.parse(treeJson(db).json);
+const shownPhotos = (db) => (tree(db).albums?.[RESEARCH_SET]?.albums || []).flatMap((a) => a.photos);
 /** The registered source of an address, or null. */
 const sourceOf = (db, u) => { try { return S.sourceForHost(db, new URL(u).hostname); } catch { return null; } };
 const normUrl = (u) => { try { const x = new URL(u); x.hash = ''; return x.href.replace(/\/$/, ''); } catch { return String(u); } };
@@ -253,7 +256,7 @@ export const researcherTools = [
       name: { type: 'string', description: 'File name: lower-case letters, digits, dots, dashes; ends in .jpg, .png, .gif, .webp or .tif.' },
       crop: { type: 'object', properties: { left: { type: 'number' }, top: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' } }, description: 'Optional crop, as fractions of the image. Another part of a scan fetched a moment ago costs no new request: give the same url, another name and the crop.' },
       description: { type: 'string', description: 'What the image shows.' },
-      photograph: { type: 'boolean', description: 'true for a photograph, portrait, postcard or drawing of people, a place or a thing: it is shown among the family\'s photos too. false for a record, a list or a page of text.' },
+      photograph: { type: 'boolean', description: 'true for a photograph, portrait, postcard or drawing of somebody of the family, or of what was theirs (their house, farm, street, workplace, school or ship, an event they took part in): it is shown among the family\'s photos too. false for a record, a list, a page of text, or a general view.' },
       view: { type: 'string', enum: ['full', 'small', 'none'], description: 'What you get to look at: full (default, up to 1600 px), small (up to 800 px) or none (the image is only kept).' },
     }, required: ['task_id', 'url', 'name'] },
     async run(db, { task_id, url, name, crop = null, description = null, photograph, view = 'full' }, ctx = {}) {
@@ -978,6 +981,37 @@ const changeTools = [
       return { text: `${r.updated ? 'The item that waited for this finding now has the change' : 'It waits for the owner'}: item ${r.id} under Research → To review, about ${p.name?.full || person_id}. The tree changes only when the owner approves it there.` };
     },
   },
+  {
+    name: 'research_photos',
+    description: "The pictures from the research that are shown among the family's photos, each with the finding it came with; and to take some off there, or put them back. A picture taken off stays with its finding. Only when the owner asks for it: without off or on it only lists them, in parts.",
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    input: { type: 'object', properties: {
+      off: { type: 'array', items: { type: 'string' }, description: 'The pictures to take off, as the list names them (research/images/…).' },
+      on: { type: 'array', items: { type: 'string' }, description: 'The pictures to show there again.' },
+      find: { type: 'string', description: 'List only those with these words in what they show, where, or whose they are.' },
+      from: { type: 'integer', minimum: 0, description: 'Where to go on with the list, as the last part said.' } } },
+    run(db, { off = [], on = [], find = '', from = 0 }, ctx = {}) {
+      if (![off, on].every((x) => Array.isArray(x))) throw new ToolError('off and on are lists of pictures.');
+      if (off.length || on.length) {
+        const n = (list, yes) => {
+          if (!list.length) return 0;
+          const vfs = dbVfs(db), before = new Set(shownPhotos(db).map((x) => x.local)), changes = photographChanges(vfs, list, yes);
+          if (changes.length) applyChanges(db, changes, { actor: actorOf(ctx), action: yes ? 'research.photo.add' : 'research.photo.remove' });
+          const after = new Set(shownPhotos(db).map((x) => x.local));
+          return [...new Set(list)].filter((x) => before.has(x) !== after.has(x)).length;
+        };
+        const gone = n(off, false), back = n(on, true);
+        return { text: `${gone} taken off the photos, ${back} put there. ${gone + back < off.length + on.length ? 'The others were like that already, or the research has no such picture. ' : ''}They are all still with their findings, and it is in the change log.` };
+      }
+      const people = tree(db).people, words = fold(find).split(/\s+/).filter(Boolean);
+      const lines = shownPhotos(db).map((m) => {
+        const p = people[m.found.person], f = (p?.research?.findings || []).find((x) => x.id === m.found.finding);
+        return `- ${m.local}: ${m.caption}${m.location ? ` · ${m.location}` : ''}${m.taken?.raw ? ` · ${m.taken.raw}` : ''} · with ${p?.name?.full || m.found.person}${p ? ` (${O.lifeOf(p)})` : ''}: ${f?.title || m.found.finding}`;
+      }).filter((l) => words.every((w) => fold(l).includes(w)));
+      const part = lines.slice(from, from + 80), more = lines.length - from - part.length;
+      return { text: part.length ? `${lines.length} picture(s) from the research among the photos.\n\n${part.join('\n')}${more > 0 ? `\n\n${more} more: call it again with from ${from + part.length}.` : ''}` : 'No picture from the research is there.' };
+    },
+  },
 ];
 
 // ---------- life stories, for the owner to approve ----------
@@ -1122,10 +1156,10 @@ const TRANSLATE_PROMPT = 'Translate for familykeeper: call texts_to_translate, a
 const translateTools = [
   {
     name: 'texts_to_translate',
-    description: "The next texts on the site that lack a translation into one of its languages: what waits for review, findings, life stories, captions and occupations. For the familykeeper-translator sub-agent (model: sonnet), after a round or when the owner asks. Answer with save_translations, then call this again until nothing is left. Several sub-agents can share the work, each with a kind of its own.",
+    description: "The next texts on the site that lack a translation into one of its languages: what waits for review, findings, life stories, captions, occupations and the research plan. For the familykeeper-translator sub-agent (model: sonnet), after a round or when the owner asks. Answer with save_translations, then call this again until nothing is left. Several sub-agents can share the work, each with a kind of its own.",
     annotations: { readOnlyHint: true },
     input: { type: 'object', properties: {
-      kind: { type: 'string', enum: KINDS, description: 'Only these: corrections (tree-fix), possible doubles (same-person), questions (question), records to look at (check-finding), leads that wait for the owner (help), findings (finding), life stories and notes (story), captions and albums (photo), occupations (word), or the open questions of a research group (open).' },
+      kind: { type: 'string', enum: KINDS, description: 'Only these: corrections (tree-fix), possible doubles (same-person), questions (question), records to look at (check-finding), leads that wait for the owner (help), findings (finding), life stories and notes (story), captions and albums (photo), occupations (word), the open questions of a research group (open), or the areas and leads of the research plan (plan).' },
       language: { type: 'string', description: 'Only into this language: "da" or "en".' },
     } },
     run(db, { kind = null, language = null }) {
