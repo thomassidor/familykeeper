@@ -707,7 +707,7 @@ const driverTools = [
       const lines = [`Research is ${o.paused ? 'PAUSED' : 'active'} (${o.mode} mode, browser ${pol.browser ? 'on: researchers may also use Claude in Chrome' : 'off'}). Leads: ${Object.entries(o.leads).map(([k, v]) => `${v} ${k}`).join(', ')}.`,
         `Researchers run on ${pol.model} at ${pol.effort} effort, unless a lead names its own.${pol.planLimitPercent ? ` Claude Code rounds stop once a plan usage limit reaches ${pol.planLimitPercent}%.` : ''}`];
       if (pol.ownBrowser) {
-        lines.push(`The research browser is on: a session with the buildbox-browser tools starts its rounds with browser: "own". Signed in there: ${pol.ownBrowserSites.join(', ') || 'no site yet (the setting research.ownBrowserSites)'}. Its key for passes (BROWSER_KEYS): ${ownBrowserKey(db)}`);
+        lines.push(`The research browser is on: a session with the buildbox-browser tools starts its rounds with browser: "own". Signed in there: ${pol.ownBrowserSites.join(', ') || 'no site yet (the setting research.ownBrowserSites)'}. Its key for passes (BROWSER_KEYS; this is the public half, so it is no secret): ${ownBrowserKey(db)}`);
       }
       const b = o.requests;
       const going = fetchState(db);
