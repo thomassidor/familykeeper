@@ -1216,12 +1216,39 @@ function readLists(args, props = {}) {
   }));
 }
 
+// An archive that allows a request every 30 seconds, asked by two tasks at once, can keep one of them waiting longer
+// than the client listens to a tool (60 s over the network): the page was fetched, and its answer lost.
+const AT_ARCHIVE = new Set(['fetch_page', 'fetch_image']);
+const ANSWER_MS = 45_000, KEEP_MS = 10 * 60_000;
+const underway = new WeakMap();
+/** Runs a call to an archive, and answers in time: a call that takes longer goes on, and the same call made again gets its answer. */
+async function inTime(db, name, args, ctx, run) {
+  const calls = underway.get(db) || underway.set(db, new Map()).get(db);
+  const key = JSON.stringify([name, Object.entries(args).sort(([a], [b]) => (a < b ? -1 : 1))]);
+  let c = calls.get(key);
+  if (!c) {
+    c = { over: null };
+    calls.set(key, c);
+    const forget = () => { if (calls.get(key) === c) calls.delete(key); };
+    c.answer = run().then((r) => ({ r }), (e) => ({ e })).then((x) => { c.over = x; setTimeout(forget, KEEP_MS).unref(); return x; });
+    c.forget = forget;
+  }
+  let timer;
+  await Promise.race([c.answer, new Promise((ok) => { timer = setTimeout(ok, ctx.answerMs ?? ANSWER_MS); })]);
+  clearTimeout(timer);
+  if (!c.over) return { text: `Not here yet: this request waits for its turn at the archive, which other tasks use too. It goes on by itself, and nothing is lost. Call ${name} again with exactly the same input to get its answer; that asks nothing more of the archive.` };
+  c.forget();
+  if (c.over.e) throw c.over.e;
+  return c.over.r;
+}
+
 export async function callTool(db, name, args = {}, ctx = {}) {
   const tool = toolByName.get(name);
   if (!tool) return { text: `Unknown tool ${name}.`, isError: true };
   try {
-    const r = await tool.run(db, plainLetters(readLists(args || {}, tool.input?.properties)), ctx);
-    return r;
+    const given = plainLetters(readLists(args || {}, tool.input?.properties));
+    const run = async () => tool.run(db, given, ctx);
+    return await (AT_ARCHIVE.has(name) ? inTime(db, name, given, ctx, run) : run());
   } catch (e) {
     if (e instanceof ToolError || e instanceof O.OrchestratorError) return { text: e.message, isError: true, stop: e.stop };
     return { text: `The tool failed: ${e.message}`, isError: true };

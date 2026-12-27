@@ -733,6 +733,27 @@ test('a single 403 refuses that page only; a second within the hour blocks the s
   db.close();
 });
 
+test('a request that waits long for its turn answers in time, and the same call again gets it', async () => {
+  const db = demo();
+  const id = (await O.startRound(db, { max: 1 })).tasks[0].id;
+  let asked = 0, go;
+  const slow = new Promise((r) => { go = r; });
+  const fetchImpl = async (...a) => { asked++; await slow; return fetch(...a); };
+  const page = { task_id: id, url: `${base}/record/12` };
+  const first = await callTool(db, 'fetch_page', page, { fetchImpl, answerMs: 50 });
+  assert.ok(!first.isError);
+  assert.match(first.text, /Not here yet[^]*Call fetch_page again with exactly the same input/);
+  assert.match((await callTool(db, 'fetch_page', { url: page.url, task_id: id }, { fetchImpl, answerMs: 50 })).text, /Not here yet/);
+  go();
+  assert.match((await callTool(db, 'fetch_page', page, { fetchImpl })).text, /Carl, son of Bo Example/);
+  assert.equal(asked, 1, 'the archive was asked once');
+  // a refusal that came late is told too, and a new call is a new request
+  const no = { task_id: id, url: `${base}/nothing` };
+  const late = async (...a) => { await new Promise((r) => setTimeout(r, 150)); return fetch(...a); };
+  assert.match((await callTool(db, 'fetch_page', no, { fetchImpl: late, answerMs: 10 })).text, /Not here yet/);
+  assert.match((await callTool(db, 'fetch_page', no, { fetchImpl: late })).text, /404/);
+});
+
 test('a request that fails on a connection the server already closed is sent once more, nothing else is', async () => {
   const fail = (code) => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error(code), { code }) });
   const stub = (...outcomes) => { const calls = []; return { calls, fn: async (url, init) => { calls.push(init); const o = outcomes.shift(); if (o instanceof Error) throw o; return o; } }; };
