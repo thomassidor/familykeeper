@@ -8,7 +8,7 @@ import { html, t, th } from '../util.js';
 import { N_, tn, language } from '../i18n.js';
 import { api, may, helps, whoAmI, isAdmin } from '../api.js';
 import * as D from '../data.js';
-import { queueParts, bindQueue, keepTyped, answering } from './admin-research-queue.js';
+import { queueParts, bindQueue, keepTyped, answering, filterQuery } from './admin-research-queue.js';
 import { lineFilter, bindLineFilter } from '../line-filter.js';
 import { familyLine } from '../family-line.js';
 import { treeChecksHtml, bindTreeChecks } from './tree-checks.js';
@@ -37,7 +37,7 @@ function head(page, line, about, counts = []) {
   const tab = (id, label, many) => html`<a href="${address(id, line)}" ${id === page ? 'aria-current="page"' : ''}>${label}${many ? html` <span class="pt-n">${many}</span>` : ''}</a>`;
   // the tabs with something in them, and the one that is open
   const shown = PAGES.map(([kind, id]) => [id, counts.find(([k]) => k === kind)]).filter(([id, c]) => c || id === page).map(([id, c]) => tab(id, c ? t(c[1]) : t(LABEL[id]), c?.[2]));
-  return html`<div class="rv-top"><h1 id="rv-h" tabindex="-1">${t('To review')}</h1>${kept && person ? '' : lineFilter({ chosen, to: (id) => address(page, id) })}</div>
+  return html`<div class="rv-top"><h1 id="rv-h" tabindex="-1">${t('To review')}</h1>${kept && person ? '' : lineFilter({ chosen })}</div>
     ${kept && person ? html`<p class="rv-kept">${th('You see what is about the family of {name}: ancestors, everyone who descends from them, and their partners.', { name: html`<a href="#/person/${encodeURIComponent(person.id)}">${D.displayName(person)}</a>` })}</p>` : ''}
     <nav class="rv-tabs" aria-label="${t('What to review')}">${shown}${photos() ? tab('photos', t('Photo dates')) : ''}</nav>
     <p class="muted rv-about">${about}${!kept && person ? html` ${tn(n, 'The family is one person.', 'The family is {n} people: ancestors, everyone who descends from them, and their partners.')}` : ''}</p>`;
@@ -113,5 +113,6 @@ export async function renderReview(app, params, arg) {
     return;
   }
   bindQueue(app.querySelector('.rv'), answering(app, () => renderReview(app, params, page || arg)), { base: '/api/review' });
-  bindLineFilter(app, (id) => address(page, id));
+  // another family line keeps what was chosen to see
+  bindLineFilter(app, (id) => { const kinds = kind === 'tree-fix' ? filterQuery() : ''; return `${address(page, id)}${kinds ? `${id ? '&' : '?'}${kinds}` : ''}`; });
 }

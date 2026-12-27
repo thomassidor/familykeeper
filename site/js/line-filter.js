@@ -1,8 +1,8 @@
 // Choosing whose family a page is about (family-line.js): one choice, with the reader's own families and a
 // search for anybody else's. Used by To review and by the findings; the address keeps the choice (?line=<person>).
 //
-//   lineFilter({ chosen, to })   the choice; chosen: a person's id or null, to(id or ''): the address of that choice
-//   bindLineFilter(root, to)     what it does
+//   lineFilter({ chosen })       the choice; chosen: a person's id or null
+//   bindLineFilter(root, to)     what it does; to(id or ''): the address of that choice
 import { html, debounce, t } from './util.js';
 import * as D from './data.js';
 import { whoAmI } from './api.js';
@@ -15,13 +15,13 @@ function families() {
   return [...new Map(out.map((p) => [p.id, p])).values()].slice(0, 6);
 }
 
-export function lineFilter({ chosen = null, to }) {
+export function lineFilter({ chosen = null }) {
   const list = families(), other = D.person(chosen);
   if (other && !list.some((p) => p.id === other.id)) list.push(other);
   return html`<div class="lf">
     <label class="lf-pick"><span>${t('Family')}</span> <select id="lf-s">
-      <option value="${to('')}" ${chosen ? '' : 'selected'}>${t('Everyone')}</option>
-      ${list.map((p) => html`<option value="${to(p.id)}" ${chosen === p.id ? 'selected' : ''}>${D.displayName(p)}</option>`)}
+      <option value="" ${chosen ? '' : 'selected'}>${t('Everyone')}</option>
+      ${list.map((p) => html`<option value="${p.id}" ${chosen === p.id ? 'selected' : ''}>${D.displayName(p)}</option>`)}
       <option value="other">${t('Somebody else …')}</option></select></label>
     <span class="rv-find" hidden><label class="sr-only" for="rv-q">${t('Whose family')}</label><input id="rv-q" type="search" autocomplete="off" placeholder="${t('Whose family')}"><ul class="pe-found" role="listbox" aria-label="${t('Matching people')}"></ul></span>
   </div>`;
@@ -32,7 +32,7 @@ export function bindLineFilter(root, to) {
   if (!box) return;
   pick.addEventListener('change', () => {
     box.hidden = pick.value !== 'other';
-    if (box.hidden) location.hash = pick.value; else box.querySelector('input').focus();
+    if (box.hidden) location.hash = to(pick.value); else box.querySelector('input').focus();
   });
   box.addEventListener('input', debounce((e) => {
     const q = e.target.value.trim();

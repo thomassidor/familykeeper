@@ -1446,6 +1446,16 @@ label.adm-pick { cursor: pointer; }
 .q-choice legend { padding: 0 0 .15rem; font-weight: 600; }
 .q-choice label { display: flex; gap: .55rem; align-items: baseline; min-height: 2.25rem; padding: .3rem 0; box-sizing: border-box; cursor: pointer; }
 .q-choice input { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--accent); transform: translateY(.2rem); }
+.q-choice .q-alike, .q-choice .q-hint { display: block; }
+.q-choice .q-hint { margin-top: .1rem; }
+.q-hint { color: var(--muted); font-size: .9rem; font-weight: 400; }
+.q-hint .conf { font-size: .78rem; margin-right: .15rem; }
+.q-answer.main .q-hint { color: inherit; }
+.q-ticked[hidden], .q-level[hidden], .q-list > li[hidden] { display: none; }
+.q-filter { display: grid; gap: .5rem; margin: .9rem 0 1.1rem; }
+.q-filter > div { display: flex; flex-wrap: wrap; gap: .4rem; }
+.q-filter .chip { min-height: 2.25rem; }
+.q-filter-said { margin: 0; }
 .q-ticked:has(.q-card[open]) .q-choice { display: none; }
 .q-tick:has(input:disabled) { cursor: default; opacity: .45; }
 .q-bar { position: sticky; bottom: 1rem; z-index: 20; display: flex; flex-wrap: wrap; gap: .5rem; box-sizing: border-box; margin: 1rem 0 0; padding: .6rem; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius-sm); box-shadow: 0 4px 18px rgb(0 0 0 / .18); }

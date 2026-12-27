@@ -4,6 +4,10 @@
 import { N_ } from './i18n.js';
 
 export const SITE_NEWS = [
+  { version: '0.45.0', date: '2026-12-27', items: [
+    { text: N_('On To review you can choose to see only what adds something, or only the sure ones.'), can: 'review', href: '#/review' },
+    { text: N_('When a correction asks you something, it shows what is likely and why. You can also leave it to the research.'), can: 'review', href: '#/review' },
+  ] },
   { version: '0.44.0', date: '2026-12-27', items: [
     { text: N_('On a phone, the bar at the bottom has a picture for each part of the site.') },
     { text: N_('What the research finds in old newspapers can be kept with a picture of the notice.'), can: 'research', href: '#/admin/research' },
