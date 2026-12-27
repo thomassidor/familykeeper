@@ -551,6 +551,8 @@ export async function renderForTask(db, { taskId = null, url }) {
 
 /** The browser a task's researcher has: 'chrome', 'own', or null (a task from before that was kept: what the settings say). */
 const browserOf = (pol, task) => (task?.browser === 'none' ? null : task?.browser === 'own' ? (pol.ownBrowser ? 'own' : null) : pol.browser ? 'chrome' : null);
+/** The browser this task may use: 'chrome' (the owner's), 'own' (the research browser) or null. */
+export const browserFor = (db, taskId) => browserOf(policyNow(db), taskInfo(db, taskId));
 
 const OWN_KEY = 'research.ownBrowserKey';
 /** The public key that the research browser checks passes with; the pair is made the first time. */

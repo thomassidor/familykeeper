@@ -254,6 +254,9 @@ Claude in Chrome, in the session you already have there. The same limits hold an
 sites that are off limits stay so. That needs the computer with your Chrome to be on; the research can also have
 [a browser of its own](#a-browser-of-its-own).
 
+A **PDF** is shown to Claude in Chrome by your site, at an address that cannot be guessed and works for two hours. At their own address many
+sites send a PDF as a download, which would be saved on your computer instead.
+
 **Read the terms of an archive you sign in to.** Some forbid automated reading or AI tools, also with your own account, and may close it. `research.forbiddenDomains` keeps
 a site out of the research altogether.
 

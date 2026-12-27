@@ -9,6 +9,8 @@ import crypto from 'node:crypto';
 import { openDb } from '../core/db.mjs';
 import { loadDemo } from '../core/demo.mjs';
 import { createAuth } from '../server/auth.mjs';
+import http from 'node:http';
+import * as S from '../core/research/store.mjs';
 import { startServer, tmpdir } from './helpers.mjs';
 
 const CALLBACK = 'https://claude.ai/api/mcp/auth_callback';
@@ -164,6 +166,42 @@ test('an app is allowed for a year at most, however often it renews its access',
   assert.equal((await late.json()).error, 'invalid_grant');
   assert.equal((await rpc(t2.access_token, 'tools/list')).status, 401);
   assert.equal((await (await admin(ada, '/api/admin/connections')).json()).apps.length, 0);
+});
+
+test('a PDF that a site sends as a download is shown to the owner\'s Chrome by this site, and only to it', async () => {
+  const pdf = Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n');
+  let asked = 0;
+  const archive = http.createServer((rq, rs) => { asked++; rs.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="article.pdf"' }); rs.end(pdf); });
+  await new Promise((done) => archive.listen(0, '127.0.0.1', done));
+  const url = `http://127.0.0.1:${archive.address().port}/article/download/12/34`;
+  const db = openDb(dbFile);
+  try {
+    for (const [k, v] of [['research.remote', '1'], ['research.allowPrivateHosts', '1'], ['research.browser', '1'], ['research.ownBrowser', '1']]) db.setSetting(k, v);
+    S.upsertSource(db, { id: 'journal', name: 'The journal', url: 'http://127.0.0.1/', domains: ['127.0.0.1'], access: 'open', state: 'ok', policy: { minIntervalSec: 0, maxPerTask: 20, maxParallelTasks: 3, cooldownSec: 0, dailyCap: 100 } });
+    const round = db.raw.prepare("INSERT INTO research_rounds (started_at, status) VALUES (?, 'running')").run(new Date().toISOString()).lastInsertRowid;
+    const task = (browser) => Number(db.raw.prepare("INSERT INTO research_tasks (round_id, status, browser, started_at, last_tool_at) VALUES (?, 'running', ?, ?, ?)").run(round, browser, new Date().toISOString(), new Date().toISOString()).lastInsertRowid);
+    const ada = await signIn(codes.ada), t = await connect(ada, { name: 'Claude Code' });
+    const fetchPage = async (task_id) => (await (await rpc(t.access_token, 'tools/call', { name: 'fetch_page', arguments: { task_id, url } }, 9)).json()).result.content[0].text;
+
+    const mine = await fetchPage(task(null));
+    const link = /^(http\S+\/reading\/\S+\.pdf)$/m.exec(mine)?.[1];
+    assert.ok(link?.startsWith(`${base}/reading/`), mine);
+    assert.ok(mine.includes(`cite the file's own address (${url})`));
+    const shown = await fetch(link);   // no cookie: the address is the key
+    assert.equal(shown.status, 200);
+    assert.equal(shown.headers.get('content-type'), 'application/pdf');
+    assert.equal(shown.headers.get('content-disposition'), 'inline');
+    assert.deepEqual(Buffer.from(await shown.arrayBuffer()), pdf);
+    assert.equal(asked, 1, 'the archive was asked once');
+    assert.equal((await fetch(`${base}/reading/${'A'.repeat(22)}.pdf`)).status, 404);
+
+    for (const other of ['own', 'none']) {
+      const text = await fetchPage(task(other));
+      assert.match(text, /which this tool cannot read\. If your brief allows the browser, open it there \(browser_visit first\) and read it on screen; otherwise leave an open question that names it\.$/);
+      assert.doesNotMatch(text, /reading/);
+    }
+    for (const x of (await (await admin(ada, '/api/admin/connections')).json()).apps) await admin(ada, `/api/admin/connections/${x.id}/disconnect`, { method: 'POST', body: {} });
+  } finally { db.close(); archive.close(); }
 });
 
 test('an app stops working when its admin is no longer one; a reset sign-in ends their apps', async () => {

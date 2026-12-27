@@ -423,6 +423,9 @@ owner's sign-in (the owner is already signed in there) or that the fetch tools c
   browser", also when it goes on by itself), call **report_block** and stop using it.
 - If a site the owner is signed in to asks for a sign-in, call **report_block** with signed_out: true: the owner
   is asked to sign in again, and no round spends a task on it until then.
+- **A PDF:** call fetch_page with its address first. It answers with an address where the browser shows the file: open
+  that one, and read it with screenshots (get_page_text sees nothing in a PDF). Many sites send a PDF as a download:
+  opened at its own address it is saved on the owner's computer, and you see nothing.
 - Prefer fetch_page and fetch_image where they work: they are quicker and keep the images. For a record
   seen only in the browser, quote it in the finding and cite the visited page.
 - What you see in the browser is not kept, so nobody can check it. When the page shows a scan that has an

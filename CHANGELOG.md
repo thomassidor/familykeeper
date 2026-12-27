@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.42.3 (2026-12-27)
+
+- **A PDF that a site sends as a download can be read in Claude in Chrome.** Chrome saved such a file on the owner's computer, where it opened in another program and the researcher saw nothing. `fetch_page` now answers with an address on this site that shows the copy it has fetched already, so the archive is asked once. The address cannot be guessed and works for two hours; the copies are kept in memory, 60 MB together. This needs research from Claude to go through the site (`research.remote`). Rounds with the research browser are as before.
+
 ## 0.42.2 (2026-12-27)
 
 - When several researchers want pages of the same archive at once, one may wait longer for its turn than Claude listens to a tool. `fetch_page` and `fetch_image` now say so in time, and the same call again gets the page: before, it was fetched and the answer lost ("The operation timed out"). Nothing more is asked of the archive.

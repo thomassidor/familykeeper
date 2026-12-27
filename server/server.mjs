@@ -36,6 +36,7 @@ import { createPeopleApi } from './people.mjs';
 import { isStored, startEmptyTree } from '../core/tree-store.mjs';
 import { explain, folderProblem } from '../core/explain.mjs';
 import { createSetupApi, setupOpen, siteUrlFromEnv } from './setup.mjs';
+import { isReadingPath, readingCopy } from '../core/research/reading-copy.mjs';
 import { createUsersApi } from './admin-users.mjs';
 import { resolveConfig } from '../core/config.mjs';
 import { offerCount, offeredBy } from '../core/offers.mjs';
@@ -908,6 +909,13 @@ const server = http.createServer(async (req, res) => {
       const { familyCalendar } = await import('../core/ics.mjs');
       const ics = familyCalendar(svc.treeObject(), { name: (id) => svc.catalog.life(id)?.name || id, title: svc.db.setting('site.title') || null, url: svc.db.setting('site.url') || null, locale: auth.languageOf(u.id || cal[1]) || svc.db.setting('site.locale') });
       return send(res, 200, ics, { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'private, max-age=3600' });
+    }
+    // a PDF a researcher reads in the browser: no sign-in, the token in its address is the key
+    if (isReadingPath(rawPath) && (req.method === 'GET' || req.method === 'HEAD')) {
+      const copy = readingCopy(svc.db, rawPath);
+      if (!copy) return send(res, 404, 'This copy is no longer kept. Call fetch_page again.');
+      res.writeHead(200, { ...BASE_HEADERS, 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline', 'Content-Length': copy.body.length, 'Cache-Control': 'no-store' });
+      return void res.end(req.method === 'HEAD' ? undefined : copy.body);
     }
     if (PUBLIC.has(urlPath) || PUBLIC_FONT.test(urlPath)) return sendFile(req, res, urlPath);
     if (!role) {
