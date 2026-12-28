@@ -89,7 +89,7 @@ test('a printed book is fetched once, read, checked against its text, and search
 
   const matches = await call(db, 'read_books', { book: 1 });
   assert.match(matches, /1\. (Oswin Penhale|Cara Quarrel) \(18[^]*named with (Oswin|Cara)/);
-  assert.match(matches, /Hans Nielsen \(1805–1870\), I3: 1830 is in their lifetime; Eastwick is a place of theirs/);
+  assert.match(matches, /Hans Nielsen \(1805–1870\), I3: the years fit their life; Eastwick is a place of theirs/);
   assert.doesNotMatch(matches, /Peder Hansen \(1700/, 'he had been dead for ninety years');
   assert.doesNotMatch(matches, /I5/, 'nobody who is alive');
   assert.match(matches, /2 were left out/);
@@ -108,6 +108,29 @@ test('the matches: a residence counts, ages must fit, a patronymic is not uncomm
   const m = treeMatches(db, [row]);
   assert.deepEqual(m.map((x) => [x.person, x.entries.map((y) => y.entry.page)]), [['I1', [2, 1]]], 'once, with what fits: not at work at five; Hans Nielsen only by his name; pupils of ninety years ago may live');
   assert.match(m[0].but.join(), /married to Wilmot Trease, the tree to Cara Quarrel/);
+  db.close();
+});
+
+test('the matches of common names: other given names, another husband and the years tell people apart', () => {
+  const db = openDb(path.join(tmpdir('printed'), 'common.fkdb'));
+  const people = [['I1', 'Oluf', 'Bertelsen', 'M', 1800, 1855], ['I2', 'Sidse', 'Clausdatter', 'F', 1806, 1836], ['I3', 'Claus', 'Olufsen', 'M', 1831, 1912], ['I4', 'Karen Cathrine', 'Hansen', 'F', 1840, 1905], ['I5', 'Jens', 'Pedersen', 'M', 1838, 1900], ['I6', 'Maren', 'Hansen', 'F', 1815, 1887]];
+  const families = [['I1', 'I2', ['I3']], ['I5', 'I4', []], ['I1', 'I6', ['I4']]];
+  dbVfs(db).write('sources/family.ged', ['0 HEAD', '1 CHAR UTF-8',
+    ...people.flatMap(([id, given, surname, sex, born, died]) => [`0 @${id}@ INDI`, `1 NAME ${given} /${surname}/`, `1 SEX ${sex}`, '1 BIRT', `2 DATE ${born}`, '1 DEAT', `2 DATE ${died}`]),
+    ...families.flatMap(([h, w, c], i) => [`0 @F${i}@ FAM`, `1 HUSB @${h}@`, `1 WIFE @${w}@`, ...c.map((x) => `1 CHIL @${x}@`)]), '0 TRLR', ''].join('\n'));
+  storeTree(db, { actor: 'cli' });
+  const entry = (page, event, year, ...who) => ({ event, date: { iso: String(year) }, people: who.map(([name, role]) => ({ name, role })), quote: `q${page}`, page });
+  const entries = [
+    entry(1, 'birth', 1830, ['Claus Olufsen', 'son'], ['Oluf Bertelsen', 'father']),   // the tree says 1831
+    entry(1, 'marriage', 1837, ['Oluf Bertelsen', 'husband'], ['Bodil Nielsdatter', 'wife']),   // a second marriage, on the same page
+    entry(2, 'marriage', 1840, ['Oluf Bertelsen', 'husband'], ['Else Madsen', 'wife']),   // nothing says that it is he
+    entry(3, 'birth', 1841, ['Karen Sofie Hansen', 'child']),   // not Karen Cathrine
+    entry(4, 'marriage', 1893, ['Karen Hansen', 'bride'], ['Niels Friis', 'groom'], ['Maren Hansen', "bride's mother"]),   // another Karen, so her mother is another Maren
+    entry(5, 'birth', 1920, ['Peder Olufsen', 'son'], ['Claus Olufsen', 'father']),   // he was dead
+  ];
+  const m = treeMatches(db, [{ id: FIRST, reading: JSON.stringify({ entries }) }]);
+  assert.deepEqual(m.map((x) => [x.person, x.entries.map((y) => y.entry.quote + y.entry.event[0])]).sort(), [['I1', ['q1b', 'q1m']], ['I3', ['q1b']]]);
+  assert.match(m.find((x) => x.person === 'I1').but.join(), /married to Bodil Nielsdatter/);
   db.close();
 });
 
