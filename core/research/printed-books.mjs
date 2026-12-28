@@ -119,7 +119,7 @@ export function partJob(row, language) {
   return `# ${title}, ${span(parts)}
 
 The text of a printed book, as a program read it from the file: letters may be wrong, and columns or tables torn apart. Write down **everybody it tells something about**, so that others can find them later.
-Do not look for anybody in particular. Take those the book is about: people of the place, with a home, a job, a family, a date, an event. Leave out the authors, the printer, kings, ministers and other famous people, and whoever is only named in passing with nothing said about them. Leave out everybody who may be alive today: born less than a hundred years ago, or active in the last sixty, when the text does not say that they died.
+Do not look for anybody in particular. Take those the book is about: people of the place, with a home, a job, a family, a date, an event. Leave out the authors, the printer, kings, ministers and other famous people, and whoever is only named in passing with nothing said about them. Leave out everybody who may be alive today: born less than a hundred years ago, a child in the last ninety-five, or active in the last sixty, when the text does not say that they died. In a bare list (telephones, members, accounts), leave out the lines that have no first name or initial.
 
 Answer once with record_reading:
 - reading_id: ${row.id}; found: true when there is at least one entry
@@ -154,8 +154,7 @@ export function checkEntries(row, entries) {
     // a name nobody can find in the text is not of the text
     const people = arr(e.people).filter((p) => { const w = wordsOf(typeof p === 'string' ? p : p?.name); return w.length && w.every((x) => all.includes(letters(x))); });
     if (!people.length) return void wrong.push({ i, why: 'none of its names is in the text' });
-    // a birth in the last hundred years: whoever it is may be alive
-    if (/birth|bapti|born/i.test(e.event || '') && yearIn(e.date?.iso || e.date?.raw) > new Date().getFullYear() - 100) return;
+    if (mayLive(e)) return;
     good.push({ ...e, people, quote: clip(e.quote, 400), page: starts.filter(([s]) => s <= at).at(-1)[1] });
   });
   return { good, wrong };
@@ -164,19 +163,26 @@ export function checkEntries(row, entries) {
 // ---------- who of the tree it may be about ----------
 
 const yearIn = (s) => Number(String(s ?? '').match(/\b(1[4-9]\d\d|20\d\d)\b/)?.[1]) || null;
+/** An entry about a birth in the last hundred years, or about pupils who were six then: they may be alive, whatever the reader thought. */
+export function mayLive(e) {
+  const y = yearIn(e.date?.iso) || yearIn(e.date?.raw), event = `${e.event || ''} ${arr(e.people).map((p) => p?.role || '').join(' ')}`;
+  return Boolean(y && ((/birth|bapti|born/i.test(e.event || '') && y > new Date().getFullYear() - 100) || (/school|pupil|confirm/i.test(event) && !/teacher/i.test(event) && y > new Date().getFullYear() - 95)));
+}
+const COUPLE = /wife|husband|spouse|bride|groom/i;
 const NEEDED = 1.5;   // a name alone is not enough: too many are called Hans Nielsen
 
 /**
- * rows: read rows of a book. Returns [{ person, name, entry, page, row, score, why }], best first. For a name counts: a
- * relative named in the same entry, the year of birth or death, a place of theirs, that the year falls in their life, and
- * a surname that is no patronymic. What cannot be (a year before their birth) rules them out, and so does being alive.
+ * rows: read rows of a book. Returns [{ person, name, born, died, score, why, entries: [{ entry, row }] }], best first, once for
+ * each person. For a name counts: a relative named in the same entry, the year of birth or death, a place of theirs, that the
+ * year falls in their life, and a surname that is no patronymic. What cannot be (a year before their birth, a job as a child)
+ * rules them out, and so does being alive. What else the book says under that name comes along, when it can be them.
  */
 export function treeMatches(db, rows) {
   const tree = JSON.parse(treeJson(db).json), people = Object.values(tree.people).filter((p) => p.name?.given && p.name?.surname && !p.probablyLiving);
   const known = new Map(people.map((p) => {
     const n = p.name, surnames = [n.surname, n.marriedSurname, ...(n.marriedSurnames || [])].filter(Boolean);
     return [p.id, { p, given: nameKeys(n.given)[0], surnames: [...new Set(surnames.flatMap((s) => nameKeys(s).slice(-1)))], born: p.birth?.date?.year || null, died: p.death?.date?.year || null,
-      places: new Set((p.events || []).flatMap((e) => placeKeys(e.place || ''))) }];
+      places: new Set([...(p.events || []), ...(p.residences || [])].flatMap((e) => placeKeys(e.place || ''))) }];
   }));
   // a place that half the family comes from tells nobody apart
   const often = new Map();
@@ -191,35 +197,44 @@ export function treeMatches(db, rows) {
   const called = (name) => {
     const [given, ...rest] = nameKeys(String(name).replace(/\?/g, ''));
     if (!given || !rest.length) return [];
-    const out = new Set();
+    const out = new Map();
     for (const r of rest) {
       if (!alike.has(r)) alike.set(r, [...bySurname].filter(([s]) => same(r, s) || sameFamily(r, s)).flatMap(([, l]) => l));
-      for (const k of alike.get(r)) if (same(given, k.given)) out.add(k);
+      for (const k of alike.get(r)) if (same(given, k.given)) out.set(k, r);   // with the word of the name that is their surname
     }
     return [...out];
   };
   const kin = (p) => [...(p.childOf || []), ...(p.spouseIn || [])].flatMap((f) => { const x = tree.families[f]; return x ? [x.husband, x.wife, ...arr(x.children)] : []; }).filter((id) => id && id !== p.id);
 
-  const best = new Map();
+  const found = new Map();
   for (const row of rows) for (const e of arr(JSON.parse(row.reading || '{}').entries)) {
+    if (mayLive(e)) continue;
     const y = yearIn(e.date?.iso) || yearIn(e.date?.raw), event = String(e.event || ''), named = e.people.map((q) => called(q.name)), here = placeKeys(e.place || '').filter(telling);
     named.forEach((list, i) => {
-      for (const k of list) {
+      for (const [k, surname] of list) {
         const first = i === 0, why = [];
         let score = 0;
         if (y && k.born && y < k.born - 1) continue;
         const its = first && /birth|bapti|born|christen/i.test(event) ? k.born : first && /death|died|burial|obitu/i.test(event) ? k.died : null;
         if (y && its && Math.abs(y - its) > 2) continue;
-        const relatives = kin(k.p), with_ = [...new Set(named.flatMap((l, j) => (j === i ? [] : l.filter((o) => relatives.includes(o.p.id)).map((o) => o.p.name.full))))];
+        // nobody has a farm at ten, or goes to school at three
+        if (y && k.born && y < k.born + (/school|pupil/i.test(event) ? 5 : /home|work|member|marri|telephone|deed/i.test(event) ? 15 : 0)) continue;
+        const relatives = kin(k.p), with_ = [...new Set(named.flatMap((l, j) => (j === i ? [] : l.filter(([o]) => relatives.includes(o.p.id)).map(([o]) => o.p.name.full))))];
         if (with_.length) { score += 2; why.push(`named with ${with_.slice(0, 3).join(' and ')}`); }
         if (y && its) { score += 2; why.push(`the year ${y} is theirs`); } else if (y && k.born && y <= (k.died || k.born + 90)) { score += 0.5; why.push(`${y} is in their lifetime`); }
         if (here.some((x) => k.places.has(x))) { score += 1; why.push(`${e.place} is a place of theirs`); }
-        if (k.surnames.some((s) => s[0] === 'n')) { score += 1; why.push('an uncommon surname'); }
-        if (score < NEEDED) continue;
-        const key = `${k.p.id} ${row.id} ${e.quote}`;
-        if (!best.has(key) || best.get(key).score < score) best.set(key, { person: k.p.id, name: k.p.name.full, born: k.born, died: k.died, entry: e, page: e.page, row, score, why });
+        if (surname[0] === 'n') { score += 1; why.push('an uncommon surname'); }
+        // a wife or husband the tree does not know: another person of the name, or another marriage
+        const other = COUPLE.test(e.people[i].role || '') && !with_.length && e.people.find((q, j) => j !== i && COUPLE.test(q.role || '')), mates = (k.p.spouseIn || []).flatMap((f) => [tree.families[f]?.husband, tree.families[f]?.wife]).filter((id) => id && id !== k.p.id).map((id) => tree.people[id]?.name?.full).filter(Boolean);
+        const but = other && mates.length ? `the book has them married to ${other.name}, the tree to ${mates.join(' and ')}` : null;
+        if (!found.has(k.p.id)) found.set(k.p.id, []);
+        found.get(k.p.id).push({ k, entry: e, row, score, why, but });
       }
     });
   }
-  return [...best.values()].sort((a, b) => b.score - a.score || a.row.id - b.row.id);
+  return [...found.values()].map((list) => {
+    list.sort((a, b) => b.score - a.score || a.row.id - b.row.id);
+    const [{ k, score }] = list, buts = [...new Set(list.map((x) => x.but).filter(Boolean))];
+    return { person: k.p.id, name: k.p.name.full, born: k.born, died: k.died, score, why: [...new Set(list.filter((x) => x.score >= NEEDED).flatMap((x) => x.why))], but: buts, entries: list.map(({ entry, row }) => ({ entry, row })) };
+  }).filter((m) => m.score >= NEEDED).sort((a, b) => b.score - a.score || a.entries[0].row.id - b.entries[0].row.id);
 }
