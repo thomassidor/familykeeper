@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.47.2 (2026-12-28)
+
+- **The list of who of the tree may be in a printed book tells people with common names apart.** Another second given name (Karen Sofie, not Karen Cathrine), another wife or husband, and years after a death now speak against a person, and entries of other people with a similar name are no longer listed under them. A birth that the book has a year earlier than the tree is found.
+
 ## 0.47.1 (2026-12-28)
 
 - **The list of who of the tree may be in a printed book is better.** It counts where somebody lived, lists each person once with everything the book says under that name, leaves out what cannot be (a farm at ten), says when the book gives them another wife or husband than the tree, and no longer takes a patronymic for an uncommon surname because of the person's married name.
