@@ -878,6 +878,7 @@ export default {
   'Dashed: found by the research, not in the tree yet. Press one to see the record and answer.': 'Stiplet: fundet af forskningen, ikke i træet endnu. Tryk på en person for at se kilden og svare.',
   'One more is only on To review.': 'Én mere står kun under Til gennemsyn.',
   '{n} more are only on To review.': '{n} flere står kun under Til gennemsyn.',
+  'Claude can read a whole printed book, such as a parish history, and list who of the family may be in it.': 'Claude kan læse en hel trykt bog, for eksempel en sognehistorie, og vise, hvem fra slægten der måske står i den.',
   'A tree with the people the research found, beside their family. Press one to see the record, and say yes or no.': 'Et træ med de personer, forskningen har fundet, ved siden af deres familie. Tryk på en for at se kilden, og sig ja eller nej.',
   'In doubt': 'Tvivlsomt',
   'Not rated': 'Ikke vurderet',

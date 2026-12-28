@@ -87,7 +87,7 @@ test('a scan in a viewer without an image address is kept as the browser shows i
   assert.match((await ask()).text, /has not opened that page in the browser/);
   await callTool(db, 'browser_visit', { task_id, url });
   assert.match((await ask({}, {})).text, /only be kept when the research goes through the site/);
-  assert.match((await ask({ name: 'notice.png' })).text, /end the name in \.jpg/);
+  assert.match((await ask({ name: 'notice.png' })).text, /kept as notice\.jpg/, 'what the browser sends is a JPEG');
   assert.match((await ask({ crop: { left: 0, top: 0, width: 1, height: 1 } })).text, /Leave out crop/);
   // what the owner sees with a sign-in of their own is not kept
   await callTool(db, 'browser_visit', { task_id, url: 'https://signedin.example/tree' });

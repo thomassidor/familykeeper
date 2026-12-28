@@ -4,6 +4,9 @@
 import { N_ } from './i18n.js';
 
 export const SITE_NEWS = [
+  { version: '0.47.0', date: '2026-12-28', items: [
+    { text: N_('Claude can read a whole printed book, such as a parish history, and list who of the family may be in it.'), can: 'research', href: '#/admin/research' },
+  ] },
   { version: '0.46.0', date: '2026-12-27', items: [
     { text: N_('A tree with the people the research found, beside their family. Press one to see the record, and say yes or no.'), can: 'review', href: '#/suggested-tree' },
   ] },
