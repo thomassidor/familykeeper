@@ -119,7 +119,7 @@ export function partJob(row, language) {
   return `# ${title}, ${span(parts)}
 
 The text of a printed book, as a program read it from the file: letters may be wrong, and columns or tables torn apart. Write down **everybody it tells something about**, so that others can find them later.
-Do not look for anybody in particular. Take those the book is about: people of the place, with a home, a job, a family, a date, an event. Leave out the authors, the printer, kings, ministers and other famous people, and whoever is only named in passing with nothing said about them.
+Do not look for anybody in particular. Take those the book is about: people of the place, with a home, a job, a family, a date, an event. Leave out the authors, the printer, kings, ministers and other famous people, and whoever is only named in passing with nothing said about them. Leave out everybody who may be alive today: born less than a hundred years ago, or active in the last sixty, when the text does not say that they died.
 
 Answer once with record_reading:
 - reading_id: ${row.id}; found: true when there is at least one entry
@@ -154,6 +154,8 @@ export function checkEntries(row, entries) {
     // a name nobody can find in the text is not of the text
     const people = arr(e.people).filter((p) => { const w = wordsOf(typeof p === 'string' ? p : p?.name); return w.length && w.every((x) => all.includes(letters(x))); });
     if (!people.length) return void wrong.push({ i, why: 'none of its names is in the text' });
+    // a birth in the last hundred years: whoever it is may be alive
+    if (/birth|bapti|born/i.test(e.event || '') && yearIn(e.date?.iso || e.date?.raw) > new Date().getFullYear() - 100) return;
     good.push({ ...e, people, quote: clip(e.quote, 400), page: starts.filter(([s]) => s <= at).at(-1)[1] });
   });
   return { good, wrong };

@@ -80,11 +80,12 @@ test('a printed book is fetched once, read, checked against its text, and search
   const first = await callTool(db, 'record_reading', { reading_id: FIRST, found: true, kind: 'farm histories', entries });
   assert.ok(first.isError);
   assert.match(first.text, /2 of 6 entries are not backed up[^]*entry 5: the quote "Hans Nielsen was a wealthy man[^]*entry 6: none of its names/);
-  assert.match(await call(db, 'record_reading', { reading_id: FIRST, found: true, kind: 'farm histories', entries }), /Recorded: 4 entries, and 2 left out as the text does not have them/);
+  assert.match(await call(db, 'record_reading', { reading_id: FIRST, found: true, kind: 'farm histories', entries }), /Recorded: 3 entries, and 2 left out as the text does not have them/);
 
   const found = await call(db, 'find_records', { task_id: task, name: 'Oswyn Penhale' });
   assert.match(found, /home, 1846, Northford \| Oswin Penhale \(owner\); Cara Quarrel \(wife\)[^]*“In 1846 the farm[^]*Northford, 1950, page 3 of the file: <http:\/\/127\.0\.0\.1\/files\/northford\.pdf#page=3>/);
-  assert.match(booksBrief(db), /Northford, 1950: 4 pages, 4 entries/);
+  assert.doesNotMatch(await call(db, 'find_records', { task_id: task, name: 'Edda Penhale' }), /1995/, 'who may be alive is not kept');
+  assert.match(booksBrief(db), /Northford, 1950: 4 pages, 3 entries/);
 
   const matches = await call(db, 'read_books', { book: 1 });
   assert.match(matches, /1\. (Oswin Penhale|Cara Quarrel) \(18[^]*named with (Oswin|Cara)/);

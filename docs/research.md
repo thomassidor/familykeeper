@@ -376,7 +376,8 @@ in its PDF, such a book can be read whole too. Ask Claude to *read this book who
    pictures of the pages is refused.
 2. With the book's number and `max` it hands out pages, from page `from` if you want to skip a preface. Readers write down everybody the text
    tells something about, each with a quote.
-3. Every quote is looked up in the text. An entry whose quote or names are not there is left out, so nothing a reader made up gets in.
+3. Every quote is looked up in the text. An entry whose quote or names are not there is left out, so nothing a reader made up gets in. Readers leave out people who may be
+   living.
 4. With the book alone it lists who of your tree the entries may be about, and why: a relative named beside them, a year or a place that fits.
    A name alone is not enough, and nobody who may be living is listed. These are places to look. Say which you want looked into, and it
    becomes a lead for a round.
