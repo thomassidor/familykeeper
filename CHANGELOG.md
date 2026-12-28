@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.47.1 (2026-12-28)
+
+- **The list of who of the tree may be in a printed book is better.** It counts where somebody lived, lists each person once with everything the book says under that name, leaves out what cannot be (a farm at ten), says when the book gives them another wife or husband than the tree, and no longer takes a patronymic for an uncommon surname because of the person's married name.
+- Pupils of the last ninety-five years are left out of a printed book's index, as they may be alive.
+
 ## 0.47.0 (2026-12-28)
 
 - **A printed book can be read whole.** Give Claude the address of a parish history or a yearbook in PDF: `read_books` fetches it once, keeps its text page by page, and hands it out to readers, who write down everybody it tells something about. Each entry comes with a quote, and one whose quote is not in the text is left out. The entries are compared with the tree, which gives a list of who may be in the book and why, and later rounds find everybody else by name (`find_records`). Researchers read and cite the pages from the copy kept here, without a request.

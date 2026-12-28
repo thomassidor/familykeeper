@@ -26,7 +26,7 @@ import { cropImage, ToolError } from './fetcher.mjs';
 import { policy } from './policy.mjs';
 import { subjectOf } from './review.mjs';
 import { nameKeys, placeKeys, otherNames, sameFamily, nearKey, wordsOf } from './record-names.mjs';
-import { partJob, checkEntries, textOf, treeMatches, pageUrl } from './printed-books.mjs';
+import { partJob, checkEntries, textOf, treeMatches, mayLive, pageUrl } from './printed-books.mjs';
 import * as S from './store.mjs';
 
 export const FIRST = 1000001;
@@ -249,6 +249,7 @@ export function findEntries(db, { name, born = null, year = null, place = '', ho
   for (const r of rows) {
     const reading = JSON.parse(r.reading);
     for (const e of arr(reading.entries)) {
+      if (e.quote && mayLive(e)) continue;
       entries++;
       const fit = Math.max(...e.people.map((p) => nameFit(keys, p.name)));
       if (!fit) continue;
@@ -320,12 +321,12 @@ export function booksText(db, which = null) {
   return `${b.title || b.book}\n${b.kept} scans kept, ${b.read} read (${part} not completely), ${open} handed out, ${b.entries} entries.\n${all ? `Of ${all} findings that research made on these pages before, ${c.same} are among the entries, ${c.name} with another date, and ${c.missing} are not there.${c.list.map((x) => `\n- ${x.how === 'name' ? 'another date' : 'not there'}: page ${x.page} (reading ${x.reading}), ${x.finding}: ${x.title}`).slice(0, 40).join('')}` : 'Research made no findings on these pages before, so there is nothing to compare with.'}`;
 }
 
-const MATCHES = 40;
+const MATCHES = 40, SHOWN = 6;
 /** What read_books says of a printed book: how far it is, and who of the tree it may tell about. */
 function printedText(db, b) {
   const rows = rowsOf(db, 'book = ?', b.book), done = rows.filter((r) => r.status === 'done'), given = rows.filter((r) => r.status === 'open' && textOf(r)?.given).length;
   const says = done.map((r) => JSON.parse(r.reading)), part = says.filter((r) => r.complete === false).length, gone = says.reduce((s, r) => s + (r.gone || 0), 0);
   const all = treeMatches(db, done), years = (m) => (m.born || m.died ? ` (${m.born || '?'}–${m.died || '?'})` : '');
-  const lines = all.slice(0, MATCHES).map((m, i) => `${i + 1}. ${m.name}${years(m)}, ${m.person}: ${m.why.join('; ')}\n   ${entryLine(m.entry)}\n   “${m.entry.quote}”\n   page ${m.page} of the file: <${pageUrl(m.row.url, m.page)}>`);
+  const lines = all.slice(0, MATCHES).map((m, i) => `${i + 1}. ${m.name}${years(m)}, ${m.person}: ${m.why.join('; ')}${m.but.length ? `. But ${m.but.join('; ')}` : ''}\n${m.entries.slice(0, SHOWN).map(({ entry, row }) => `   - ${entryLine(entry)}\n     “${entry.quote}”\n     page ${entry.page} of the file: <${pageUrl(row.url, entry.page)}>`).join('\n')}${m.entries.length > SHOWN ? `\n   - and ${m.entries.length - SHOWN} more under that name (find_records)` : ''}`);
   return `${b.title || b.book}\n${b.kept} pages, ${b.read} read${part ? ` (${part} portions not completely)` : ''}, ${given} portion(s) handed out and not answered, ${b.entries} entries.${gone ? ` ${gone} were left out, as their quote is not in the text.` : ''}\n\n${!done.length ? 'Nothing is read yet.' : !all.length ? 'Nobody of the tree seems to be among the entries.' : `Who of the tree the entries may be about${all.length > MATCHES ? ` (the ${MATCHES} likeliest of ${all.length})` : ''}, by the name and what else fits:\n\n${lines.join('\n')}\n\nThese are places to look, no findings: nobody has compared them with the rest that is known. Tell the owner about the likely ones. When they want one looked into, write a lead with save_lead that names the page and its address.`}`;
 }

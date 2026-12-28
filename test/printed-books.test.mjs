@@ -11,7 +11,7 @@ import * as S from '../core/research/store.mjs';
 import { callTool } from '../core/research/tools.mjs';
 import { fetchForTask } from '../core/research/fetcher.mjs';
 import { FIRST, books, startPages, booksBrief } from '../core/research/books.mjs';
-import { addBook, portions, pdfPages, textPage } from '../core/research/printed-books.mjs';
+import { addBook, portions, pdfPages, textPage, treeMatches } from '../core/research/printed-books.mjs';
 import { tmpdir } from './helpers.mjs';
 
 const URL_ = 'http://127.0.0.1/files/northford.pdf';
@@ -93,6 +93,21 @@ test('a printed book is fetched once, read, checked against its text, and search
   assert.doesNotMatch(matches, /Peder Hansen \(1700/, 'he had been dead for ninety years');
   assert.doesNotMatch(matches, /I5/, 'nobody who is alive');
   assert.match(matches, /2 were left out/);
+  db.close();
+});
+
+test('the matches: a residence counts, ages must fit, a patronymic is not uncommon, and one person is listed once', async () => {
+  const { db } = demo();
+  const row = { id: FIRST, reading: JSON.stringify({ entries: [
+    { event: 'home', date: { iso: '1846' }, people: [{ name: 'Oswin Penhale', role: 'husband' }, { name: 'Wilmot Trease', role: 'wife' }], quote: 'a', page: 1 },
+    { event: 'death', date: { iso: '1890' }, people: [{ name: 'Oswin Penhale' }], quote: 'b', page: 2 },
+    { event: 'work', date: { iso: '1825' }, people: [{ name: 'Oswin Penhale' }], quote: 'c', page: 3 },
+    { event: 'home', date: { iso: '1840' }, people: [{ name: 'Hans Nielsen' }], quote: 'd', page: 4 },
+    { event: 'school', date: { iso: String(new Date().getFullYear() - 90) }, people: [{ name: 'Cara Quarrel', role: 'pupil' }], quote: 'e', page: 5 },
+  ] }) };
+  const m = treeMatches(db, [row]);
+  assert.deepEqual(m.map((x) => [x.person, x.entries.map((y) => y.entry.page)]), [['I1', [2, 1]]], 'once, with what fits: not at work at five; Hans Nielsen only by his name; pupils of ninety years ago may live');
+  assert.match(m[0].but.join(), /married to Wilmot Trease, the tree to Cara Quarrel/);
   db.close();
 });
 
