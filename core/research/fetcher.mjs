@@ -270,14 +270,25 @@ function taskInfo(db, taskId) {
   return t;
 }
 
+// Who waits for a slot at each source, first come, first served. Without a line, whoever happened to look first when a slot
+// came free took it, and with 30 seconds between two requests one task could be passed over until it gave up.
+const lines = new WeakMap();
+
 /** Wait for this source's next free slot and claim it. Returns the request row id. */
 async function claimSlot(db, source, task, url, kind, pol) {
+  const all = lines.get(db) || lines.set(db, new Map()).get(db), line = all.get(source.id) || all.set(source.id, []).get(source.id), me = {};
+  line.push(me);
+  try { return await claimInLine(db, source, task, url, kind, pol, line, me); } finally { line.splice(line.indexOf(me), 1); }
+}
+async function claimInLine(db, source, task, url, kind, pol, line, me) {
   const raw = db.raw;
   const p = source.policy;
   const silent = ['page', 'image', 'render'].includes(kind) && silentUntil(db, source);
   if (silent) throw new ToolError(`${source.name} does not answer: its last requests all failed. It is left alone until ${utc(silent)}. Use other sources, or finish and list what is left in openQuestions.`, { restsUntil: silent });
-  const deadline = Date.now() + pol.maxWaitSec * 1000;
+  // those before it each take a slot first
+  const deadline = Date.now() + (pol.maxWaitSec + line.indexOf(me) * p.minIntervalSec) * 1000;
   for (;;) {
+    if (line[0] !== me && Date.now() < deadline) { await sleep(Math.min(250, p.minIntervalSec * 250 + 5)); continue; }
     raw.exec('BEGIN IMMEDIATE');
     let wait = 0, id = null;
     try {
@@ -327,7 +338,7 @@ function webAddress(url) {
  * forTask ({ id, round_id }): a request made for a task after it ended (a scan it noted, see savePendingScans
  * in review.mjs). It counts as the task's, so the archive's pause, the limits and the log hold as they did.
  */
-export async function fetchForTask(db, { taskId = null, forTask = null, url, kind = 'page', fetchImpl = globalThis.fetch, maxBytes = 25 * 1048576, alias = null }) {
+export async function fetchForTask(db, { taskId = null, forTask = null, url, kind = 'page', fetchImpl = globalThis.fetch, maxBytes = 25 * 1048576, timeoutMs = 30_000, alias = null }) {
   const pol = policyNow(db);
   const u = webAddress(url);
   const task = forTask || taskInfo(db, taskId);
@@ -338,7 +349,7 @@ export async function fetchForTask(db, { taskId = null, forTask = null, url, kin
   let res, buf, hops = 0, current = u;
   try {
     for (;;) {
-      res = await outside(pol, () => fetchOnce(fetchImpl, current.href, () => ({ redirect: 'manual', headers: { 'User-Agent': USER_AGENT, Accept: kind === 'image' ? 'image/*,*/*;q=0.5' : 'text/html,application/xhtml+xml,*/*;q=0.8' }, signal: AbortSignal.timeout(30000) })));
+      res = await outside(pol, () => fetchOnce(fetchImpl, current.href, () => ({ redirect: 'manual', headers: { 'User-Agent': USER_AGENT, Accept: kind === 'image' ? 'image/*,*/*;q=0.5' : 'text/html,application/xhtml+xml,*/*;q=0.8' }, signal: AbortSignal.timeout(timeoutMs) })));
       if (res.status >= 300 && res.status < 400 && res.headers.get('location') && hops++ < 5) {
         await res.body?.cancel().catch(() => {});
         current = new URL(res.headers.get('location'), current);
@@ -354,7 +365,7 @@ export async function fetchForTask(db, { taskId = null, forTask = null, url, kin
   } catch (e) {
     if (e instanceof ToolError) { if (res) db.raw.prepare('UPDATE source_requests SET status = ?, note = ? WHERE id = ?').run(res.status, String(e.message).slice(0, 200), reqId); throw e; }
     db.raw.prepare('UPDATE source_requests SET status = 0, note = ? WHERE id = ?').run(String(e.message).slice(0, 200), reqId);
-    throw new ToolError(`Could not fetch ${u.href}: ${e.name === 'TimeoutError' ? 'no answer within 30 s' : e.message}`);
+    throw new ToolError(`Could not fetch ${u.href}: ${e.name === 'TimeoutError' ? `no answer within ${Math.round(timeoutMs / 1000)} s` : e.message}`);
   }
   const contentType = res.headers.get('content-type') || '';
   // the note keeps where a redirect led (→) and the address the agent gave, if it was rewritten (=)

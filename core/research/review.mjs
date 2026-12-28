@@ -42,6 +42,7 @@ import { refreshOpinions } from './opinion.mjs';
 import { focusList } from './focus.mjs';
 import { gapContext, checkFills, leadKind, blanks, settleLeads, GapError } from './gaps.mjs';
 import { newNames, subjectOfFix } from './lines.mjs';
+import { textPage } from './printed-books.mjs';
 import { treeNotes, sortNotes } from './tree-notes.mjs';
 import { saveTold, SAYS, TELL_RULES, TELL_ROUND } from './tell.mjs';
 import { WORTH_SHOWING } from './photographs.mjs';
@@ -217,7 +218,8 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
   const ownersOnly = (url) => { try { return ['owner', 'login'].includes(S.sourceForHost(db, new URL(url).hostname)?.access); } catch { return false; } };
   async function page(url) {
     if (pages.has(url)) return pages.get(url);
-    let r;
+    let r = textPage(db, url);   // a printed book whose text is kept here
+    if (r) { pages.set(url, r); return r; }
     try {
       const host = new URL(url).hostname;
       if (imageAddress(url) !== url || scanPage(url)) r = { scan: true };   // a viewer's address: its page only shows the scan
@@ -278,7 +280,7 @@ export async function verifyFindings(db, { round = null, group = null, fetchImpl
         for (const text of local) { reached++; const m = missingIn(text, f, tree.people[pid], tree, { spelling: true }); if (!best || m.length < best.length) best = m; }
         const about = { image: (f.images || []).some((x) => x?.file), waiting: Boolean(f.pendingImages?.length) };
         for (const u of best?.length === 0 ? [] : urls) {
-          if (imageAddress(u) === u && !ownersOnly(u) && onlyInBrowser(doc.task, u)) { browser = true; continue; }
+          if (imageAddress(u) === u && !ownersOnly(u) && !textPage(db, u) && onlyInBrowser(doc.task, u)) { browser = true; continue; }
           const p = await page(u);
           if (p.error) { signIn ||= Boolean(p.signIn); continue; }
           reached++;

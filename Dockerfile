@@ -7,6 +7,8 @@ FROM node:24-slim
 ARG CLAUDE_CODE_VERSION=2.1.353
 RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} && npm cache clean --force && claude --version
 ENV CLAUDE_CONFIG_DIR=/data/claude DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 HOME=/tmp
+# pdftotext, for the printed books that are read whole (core/research/printed-books.mjs)
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production FAMILYKEEPER_DB=/data/family.fkdb FAMILYKEEPER_CONTAINER=1
 COPY package.json package-lock.json .npmrc ./

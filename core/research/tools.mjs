@@ -22,7 +22,8 @@ import { findPages, pageLine } from './pages.mjs';
 import { findRecords, citedRecord, recordSets, setLine } from './records.mjs';
 import { fetchState, isFetching } from './records-fetch.mjs';
 import { keepReadingCopy, HOURS } from './reading-copy.mjs';
-import { isPage, pageJob, recordPage, findEntries, startPages, booksText, wholeScan } from './books.mjs';
+import { isPage, pageJob, recordPage, findEntries, startPages, booksText, wholeScan, books, FIRST } from './books.mjs';
+import { addBook, textPage } from './printed-books.mjs';
 import { ONLY_SCHEMA, STEPS_SCHEMA, SHOWS_SCHEMA, CHANGE_FORMS, checkQuestion, checkShows, answerFor } from './questions.mjs';
 import { recordReportedUsage } from './usage.mjs';
 import { KINDS, untranslated, saveTranslations } from './translate.mjs';
@@ -144,6 +145,15 @@ function hangOn(db, taskId, id) {
 const restage = (db, rowId, payload) => db.raw.prepare('UPDATE research_staging SET payload = ? WHERE id = ?').run(JSON.stringify(payload), rowId);
 
 /** URLs this task fetched or opened (requested, redirected to, and the address given before a rewrite). */
+/** A page of a printed book whose text is kept here, or its index of words: no archive is asked. */
+function printedPage(db, t, url, p, { offset, find }) {
+  S.logEvent(db, 'records', `Task ${t.id} read a printed book kept here.`, { taskId: t.id, roundId: t.round_id });
+  const head = `${url} — ${p.title}, ${p.page ? `page ${p.page} of ${p.pages}` : `${p.pages} pages`}, from the text kept here (no request)\n\n`;
+  if (find) { const f = findLines(p.text, find); return { text: `${head}${f.n ? `${f.n} line(s) contain "${find}"${f.n > 60 ? ' (the first 60; narrow the words to see others)' : ''}:\n\n${f.text}` : `No line contains "${find}".`}` }; }
+  const more = p.text.length > offset + PAGE ? `\n\n[… ${p.text.length - offset - PAGE} more characters: call fetch_page again with offset ${offset + PAGE}, or add #page=12 to the address for one page]` : '';
+  return { text: `${head}${p.text.slice(offset, offset + PAGE)}${more}` };
+}
+
 function fetchedUrls(db, taskId) {
   const out = new Set();
   for (const r of db.raw.prepare('SELECT url, note FROM source_requests WHERE task_id = ? AND status BETWEEN 200 AND 399').all(taskId)) {
@@ -220,6 +230,8 @@ export const researcherTools = [
     }, required: ['task_id', 'url'] },
     async run(db, { task_id, url, offset = 0, find = null, format = 'text', render = false }, ctx = {}) {
       const t = activeTask(db, task_id);
+      const printed = textPage(db, url);
+      if (printed) return printedPage(db, t, url, printed, { offset, find });
       const key = `${t.id} ${render ? 'render ' : ''}${normUrl(url)}`;
       let page = offset || find || format === 'source' ? pageCache.get(key) : null;
       if (!page) {
@@ -272,13 +284,14 @@ export const researcherTools = [
     }, required: ['task_id', 'url', 'name'] },
     async run(db, { task_id, url, name, crop = null, description = null, photograph, view = 'full', from_browser = false }, ctx = {}) {
       const t = activeTask(db, task_id);
+      // what the browser sends is a JPEG, whatever the name says
+      if (from_browser) name = String(name || '').replace(/\.(png|gif|webp|tiff?)$/i, '.jpg');
       if (!Object.hasOwn(VIEWS, view)) throw new ToolError('view is full, small or none.');
       if (!NAME.test(name)) throw new ToolError('Give the image a file name of lower-case letters, digits, dots and dashes, ending in .jpg, .png, .gif, .webp or .tif.');
       const exists = db.raw.prepare("SELECT id, sha256 FROM research_staging WHERE task_id = ? AND kind IN ('image', 'page') AND json_extract(payload, '$.name') = ?").get(t.id, name);
       if (exists?.sha256) throw new ToolError(`An image named ${name} is kept already in this task: choose another name.`);
       if (from_browser) {
         if (crop) throw new ToolError('Leave out crop: the area you give look is what is kept.');
-        if (!/\.jpe?g$/i.test(name)) throw new ToolError('A picture from the browser is a JPEG: end the name in .jpg.');
         const pass = passToKeep(db, { taskId: t.id, url, site: ctx.site, name, description, photograph });
         return { text: `Go ahead: call look in the research browser on that tab with this pass as keep, and with area around the whole entry, so that every letter can be read; take the heading or the date with it when it is near. The answer says that it is kept as ${name}. The pass is good for three minutes and one picture.\n\nkeep: ${pass}` };
       }
@@ -480,7 +493,7 @@ export const researcherTools = [
 
       const fetched = fetchedUrls(db, t.id);
       // a viewer address counts when its image was fetched (the brief may ask to cite the viewer, not the image)
-      const wasFetched = (u) => fetched.has(normUrl(u)) || fetched.has(normUrl(imageAddress(u)));
+      const wasFetched = (u) => Boolean(textPage(db, u)) || fetched.has(normUrl(u)) || fetched.has(normUrl(imageAddress(u)));
       const unfetched = a.sources.filter((s) => s.url && !s.record && !wasFetched(s.url)).map((s) => s.url);
       // withdrawn findings count too, so an id is never given twice
       const n = db.raw.prepare("SELECT COUNT(*) n FROM research_staging WHERE task_id = ? AND (kind = 'finding' OR (kind = 'withdrawn' AND json_extract(payload, '$.was') = 'finding'))").get(t.id).n + 1;
@@ -496,7 +509,7 @@ export const researcherTools = [
       // compared now, while the text that was read is at hand: later the page may be gone, or show something else
       const lacks = [];
       for (const s of finding.sources) {
-        const read = s.record ? { text: s.excerpt.lines.join('\n') } : s.url && [normUrl(s.url), `render ${normUrl(s.url)}`].map((k) => pageCache.get(`${t.id} ${k}`)).find((x) => x?.raw != null && x.status < 400);
+        const read = s.record ? { text: s.excerpt.lines.join('\n') } : s.url && textPage(db, s.url) || s.url && [normUrl(s.url), `render ${normUrl(s.url)}`].map((k) => pageCache.get(`${t.id} ${k}`)).find((x) => x?.raw != null && x.status < 400);
         if (!read) continue;
         const m = missingIn(read.text, finding, person, tr, { spelling: Boolean(s.record) });
         if (!m.length) s.shown = now().slice(0, 10); else lacks.push(m.join());
@@ -1122,13 +1135,18 @@ const roleTools = [
 const compareTools = [
   {
     name: 'read_books',
-    description: 'Have whole pages of church books and the like read into an index, every entry on them, so that find_records finds anybody in them later. Only scans that are kept here already: it asks no archive. Without book: the books, with how many scans are kept and read. With book alone: how far it is, and how the entries compare with what research found on the same pages before. With book and max: hands out so many pages, and gives a prompt for each familykeeper-reader sub-agent. Only when the owner asked for it.',
-    input: { type: 'object', properties: { book: { type: 'integer', description: 'The number of the book in the list.' }, max: { type: 'integer', description: 'Hand out this many pages (at most 200).' } } },
-    run(db, { book = null, max = null }) {
+    description: 'Have whole pages of church books and the like read into an index, every entry on them, so that find_records finds anybody in them later. Only scans that are kept here already: it asks no archive. Without book: the books, with how many scans are kept and read. With book alone: how far it is, and how the entries compare with what research found on the same pages before. With book and max: hands out so many pages, and gives a prompt for each familykeeper-reader sub-agent. Also for a printed book (a parish history, a yearbook) with text in its PDF: give url, the address of the file, once. The archive is asked for it one time and its text kept; then book and max as before, and book alone lists who of the tree it may tell about. Only when the owner asked for it.',
+    input: { type: 'object', properties: { book: { type: 'integer', description: 'The number of the book in the list.' }, max: { type: 'integer', description: 'Hand out this many pages (at most 200).' },
+      from: { type: 'integer', description: 'With max, for a printed book: begin at this page of the file, to leave out a preface.' }, url: { type: 'string', description: 'The address of the PDF of a printed book to add.' }, title: { type: 'string', description: 'With url: what the book is called, with its year.' } } },
+    async run(db, { book = null, max = null, from = 1, url = null, title = null }, ctx = {}) {
+      if (url) {
+        const a = await addBook(db, { url, title, first: FIRST, fetchImpl: ctx.fetchImpl, by: actorOf(ctx) }), n = books(db).findIndex((b) => b.book === a.book) + 1;
+        return { text: `${a.had ? 'The text of this book is kept already' : `Kept: ${a.title}, ${a.pages} pages, ${a.some} of them with text`}. It is number ${n} in the list. To have pages read: read_books with book ${n} and max. Begin with twenty pages or so, and tell the owner what they gave before you go on.` };
+      }
       if (book == null || max == null) return { text: booksText(db, book) };
-      const r = startPages(db, { book, max });
-      if (!r.pages.length) return { text: `Every scan that is kept of this book is read or handed out already.\n\n${booksText(db, book)}` };
-      return { text: `${r.pages.length} pages of ${r.book.title || r.book.book}, for ${r.prompts.length} sub-agents. Start one familykeeper-reader for each prompt, a few at a time, and give it exactly this:\n\n${r.prompts.map((p, i) => `${i + 1}. ${p}`).join('\n\n')}\n\nDo not read the scans yourself. When all are done: read_books with book ${book} and without max.` };
+      const r = startPages(db, { book, max, from });
+      if (!r.pages.length) return { text: `Every ${r.book.text ? 'page of' : 'scan that is kept of'} this book is read or handed out already.\n\n${booksText(db, book)}` };
+      return { text: `${r.n ?? r.pages.length} pages of ${r.book.title || r.book.book}, for ${r.prompts.length} sub-agents. Start one familykeeper-reader for each prompt, a few at a time, and give it exactly this:\n\n${r.prompts.map((p, i) => `${i + 1}. ${p}`).join('\n\n')}\n\nDo not read the pages yourself. When all are done: read_books with book ${book} and without max.` };
     },
   },
   {
@@ -1230,13 +1248,13 @@ const readerTools = [
       otherDates: { type: 'array', description: 'Every other date in the entry (a birth with a baptism, a burial with a death, …).', items: { type: 'object', properties: { what: { type: 'string' }, raw: { type: 'string' }, iso: { type: 'string' } } } },
       place: { type: 'string', description: 'Where the event took place (church or parish), as written.' }, residence: { type: 'string', description: 'Where they lived, as written.' }, relatives: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, relation: { type: 'string' } } } },
       transcription: { type: 'string' }, notes: { type: 'string' },
-      entries: { type: 'array', description: 'Only when get_reading gave you a whole page: every entry on it, in order.', items: { type: 'object', properties: { no: { type: 'string' }, event: { type: 'string' }, date: { type: 'object', properties: { raw: { type: 'string' }, iso: { type: 'string' } } }, place: { type: 'string' }, people: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, role: { type: 'string' }, age: { type: 'string' } }, required: ['name'] } }, note: { type: 'string' } }, required: ['event', 'people'] } },
+      entries: { type: 'array', description: 'Only when get_reading gave you a whole page: every entry on it, in order.', items: { type: 'object', properties: { no: { type: 'string' }, event: { type: 'string' }, date: { type: 'object', properties: { raw: { type: 'string' }, iso: { type: 'string' } } }, place: { type: 'string' }, people: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, role: { type: 'string' }, age: { type: 'string' } }, required: ['name'] } }, note: { type: 'string' }, quote: { type: 'string', description: 'For a printed book: the words of the text that say it, copied exactly.' } }, required: ['event', 'people'] } },
       kind: { type: 'string', description: 'With entries: what they are.' }, years: { type: 'string', description: 'With entries: the years of the page.' }, complete: { type: 'boolean', description: 'With entries: false when some could not be read.' },
     }, required: ['reading_id', 'found'] },
     async run(db, { reading_id, ...reading }) {
       if (isPage(reading_id)) {
         const r = recordPage(db, reading_id, reading);
-        return { text: `Recorded: ${r.entries} entries${r.without ? `, and ${r.without} left out as they name nobody` : ''}. Go on with the next page you were given; when that was the last, you are done.` };
+        return { text: `Recorded: ${r.entries} entries${r.without ? `, and ${r.without} left out as they name nobody` : ''}${r.gone ? `, and ${r.gone} left out as the text does not have them` : ''}. Go on with the next page you were given; when that was the last, you are done.` };
       }
       const { recordReading } = await import('./review.mjs');
       // text from a client that read the tools before this field was there
@@ -1309,7 +1327,7 @@ export async function callTool(db, name, args = {}, ctx = {}) {
   try {
     const given = plainLetters(readLists(args || {}, tool.input?.properties));
     const run = async () => tool.run(db, given, ctx);
-    return await (AT_ARCHIVE.has(name) ? inTime(db, name, given, ctx, run) : run());
+    return await (AT_ARCHIVE.has(name) || (name === 'read_books' && given.url) ? inTime(db, name, given, ctx, run) : run());
   } catch (e) {
     if (e instanceof ToolError || e instanceof O.OrchestratorError) return { text: e.message, isError: true, stop: e.stop };
     return { text: `The tool failed: ${e.message}`, isError: true };

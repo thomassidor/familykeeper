@@ -367,6 +367,23 @@ From then on researchers search the entries by name with `find_records`, togethe
 read. Names are matched as there, and Polish names also find their Latin (Wojciech, Adalbertus) and the woman's form of a surname (Kowal, Kowalowa). An entry is one reading that nobody has checked, so it only says where to look. The researcher opens the scan, reads the entry, and cites
 that. The scan comes from the copy kept here, so it costs no request.
 
+### Printed books
+
+A parish history, a yearbook or a list of a school's pupils names hundreds of people, and a search finds only those you thought of. With text
+in its PDF, such a book can be read whole too. Ask Claude to *read this book whole* and give the address of the PDF:
+
+1. `read_books` with `url` (and `title`) fetches the file once, within the archive's limits, and keeps its text page by page. A PDF that has only
+   pictures of the pages is refused.
+2. With the book's number and `max` it hands out pages, from page `from` if you want to skip a preface. Readers write down everybody the text
+   tells something about, each with a quote.
+3. Every quote is looked up in the text. An entry whose quote or names are not there is left out, so nothing a reader made up gets in.
+4. With the book alone it lists who of your tree the entries may be about, and why: a relative named beside them, a year or a place that fits.
+   A name alone is not enough, and nobody who may be living is listed. These are places to look. Say which you want looked into, and it
+   becomes a lead for a round.
+
+Begin with some twenty pages, and see what they give and cost before you read the rest. Everybody else in the book can be found by name in later
+rounds, which read and cite its pages from the copy kept here. The container has what this needs; elsewhere install `poppler-utils`.
+
 ## A browser of its own
 
 Rounds that need a sign-in can run on a computer at home that is always on, such as a NAS, without your own Chrome. The research browser is

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.47.0 (2026-12-28)
+
+- **A printed book can be read whole.** Give Claude the address of a parish history or a yearbook in PDF: `read_books` fetches it once, keeps its text page by page, and hands it out to readers, who write down everybody it tells something about. Each entry comes with a quote, and one whose quote is not in the text is left out. The entries are compared with the tree, which gives a list of who may be in the book and why, and later rounds find everybody else by name (`find_records`). Researchers read and cite the pages from the copy kept here, without a request.
+- The container has `poppler-utils`, which reads the text of a PDF. The database's format is as it was.
+- **Requests to one archive get their turn in the order they came.** With two tasks at an archive that allows a request every 30 seconds, one of them could be passed over until it gave up ("Try again in 30 s").
+- A picture kept from the research browser may be given any name: `.png` becomes `.jpg` instead of an error.
+
 ## 0.46.0 (2026-12-27)
 
 - **Tree with suggestions**, a page of its own under Research, for those who may review: the people the research found and nobody has said yes to yet, as dashed cards where they would come in the tree, with how certain each is. Whole lines of ancestors past the tree are drawn too. A number on somebody in the tree says how many corrections wait. Pressing a card opens the item as on To review, with the record and the same answers. One family at a time, of everyone or of one family line; the families with nothing waiting are left out.
