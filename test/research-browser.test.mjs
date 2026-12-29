@@ -76,6 +76,25 @@ test('a round with the research browser takes only sites the owner is signed in 
   db.close();
 });
 
+test('a page may go by way of the sign-in address of the site the owner named, and nowhere else', async () => {
+  const db = family();
+  db.setSetting('research.ownBrowser', '1');
+  db.setSetting('research.ownBrowserSites', 'signedin.example, agency.example');
+  for (const id of ['maps', 'data']) S.upsertSource(db, { ...S.getSource(db, 'signedin'), id, name: `The ${id}`, url: `https://${id}.agency.example/`, domains: [`${id}.agency.example`], access: 'open' });
+  const task_id = (await O.startRound(db, { browser: 'own', max: 1 })).tasks[0].id;
+  const leads = async (url) => opened(ownBrowserKey(db), /^pass: (\S+)$/m.exec((await callTool(db, 'browser_visit', { task_id, url })).text)?.[1]).domains;
+  assert.deepEqual(await leads('https://maps.agency.example/'), ['maps.agency.example', 'agency.example'], 'its sign-in is at another host of the agency');
+  assert.deepEqual(await leads('https://signedin.example/a'), ['signedin.example']);
+  // a site the owner did not name leads to its own addresses only, also when its name ends alike
+  S.upsertSource(db, { ...S.getSource(db, 'maps'), id: 'alike', name: 'The other', url: 'https://notagency.example/', domains: ['notagency.example'] });
+  assert.deepEqual(await leads('https://notagency.example/'), ['notagency.example']);
+  // part of the site is off limits: a redirect is not the way around that
+  S.upsertSource(db, { ...S.getSource(db, 'data'), access: 'forbidden' });
+  db.setSetting('research.forbiddenDomains', 'data.agency.example');
+  assert.deepEqual(await leads('https://maps.agency.example/2'), ['maps.agency.example']);
+  db.close();
+});
+
 test('a scan in a viewer without an image address is kept as the browser shows it, once and only for its own task', async () => {
   const db = family(), site = 'https://family.example', url = 'https://papers.example/page/7?q=a b', jpeg = await sharp({ create: { width: 900, height: 400, channels: 3, background: '#eee' } }).jpeg().toBuffer();
   db.setSetting('research.ownBrowser', '1');

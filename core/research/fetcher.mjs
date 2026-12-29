@@ -21,7 +21,7 @@ import sharp from 'sharp';
 import { siteHost, sourceForHost, signInQuestion, leftOut, upsertSource, setSourceState, addProposal, setProposalPayload, logEvent, DEFAULT_POLICY, KNOWN_SOURCES } from './store.mjs';
 import { fold } from '../text.mjs';
 import fs from 'node:fs';
-import { policy, browserOpens } from './policy.mjs';
+import { policy, browserOpens, redirectsTo } from './policy.mjs';
 import { newKey, publicOf, signPass, signKeep } from './pass.mjs';
 import { offerPicture } from './shown-picture.mjs';
 import { mediaStore } from '../media-store.mjs';
@@ -597,7 +597,7 @@ export async function claimForBrowser(db, { taskId, url }) {
   if (task) db.raw.prepare('UPDATE research_tasks SET last_tool = ?, last_tool_at = ? WHERE id = ?').run(`browser ${u.href}`.slice(0, 300), now(), task.id);
   if (browser !== 'own') return { source, pass: null };
   ownBrowserKey(db);
-  return { source, pass: signPass(db.setting(OWN_KEY), { url: u.href, domains: source.domains }) };
+  return { source, pass: signPass(db.setting(OWN_KEY), { url: u.href, domains: redirectsTo(pol, source) }) };
 }
 
 /**
