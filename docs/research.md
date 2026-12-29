@@ -413,6 +413,8 @@ To set it up:
 
    Use `/mcp` in Claude Code to sign in to it. Keep the names `familykeeper` and `buildbox-browser`: the agents' tools are named after them.
 4. **Name the archives** you signed in to in the setting `research.ownBrowserSites`, with commas.
+   When a site's sign-in is at another address of its own (`auth.example.org` for `maps.example.org`), name what they share,
+   `example.org`: a page may then go by way of the sign-in and back.
 
 Then ask Claude there to run a round. It starts it with the research browser; a session with your own Chrome goes on as before. When an archive
 signs you out, *To review* asks you to sign in again.

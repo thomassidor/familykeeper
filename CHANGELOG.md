@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.47.3 (2026-12-29)
+
+- **A site whose sign-in is at another address of its own opens in the research browser.** Name what the addresses share in `research.ownBrowserSites` (`example.org` for `maps.example.org` and `auth.example.org`): a page may then go by way of the sign-in and back, where it used to stop halfway. Addresses that are off limits stay so.
+
 ## 0.47.2 (2026-12-28)
 
 - **The list of who of the tree may be in a printed book tells people with common names apart.** Another second given name (Karen Sofie, not Karen Cathrine), another wife or husband, and years after a death now speak against a person, and entries of other people with a similar name are no longer listed under them. A birth that the book has a year earlier than the tree is found.
