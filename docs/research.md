@@ -380,7 +380,7 @@ familykeeper records match          # what changed since the last time
 familykeeper records match --all    # everything again
 ```
 
-It also says how many of the households that the research had found by itself came first, which tells how far to trust the rest. The list is
+It also says how often the household that the research had found by itself came first, which tells how far to trust the rest. The list is
 kept beside the sets and can be made again; your answers are in the database, and in its backups.
 
 ## Books read whole
