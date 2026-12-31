@@ -19,7 +19,7 @@ import { recordsDir, hasFts, NO_FTS } from './records.mjs';
 import { importRecords } from './records-import.mjs';
 
 const MB = 1048576;
-const stateFile = (db) => path.join(recordsDir(db), 'fetching.json');
+const stateFile = (db, name) => path.join(recordsDir(db), `${name}.json`);
 const workDir = (db) => path.join(recordsDir(db), 'fetching');
 
 /** The packs whose records can be fetched: [{ pack, title, terms, credit, address, in: { language: { title, terms } }, mb, sets: [{ set, year, mb }] }]. */
@@ -29,16 +29,18 @@ export function fetchPacks() {
 }
 
 /** How far a fetch is, or how the last one ended: { pack, sets, phase: download | make | done | failed | stopped, … }; null when there was none. */
-export function fetchState(db) {
-  try { return JSON.parse(fs.readFileSync(stateFile(db), 'utf8')); } catch { return null; }
+export const fetchState = (db) => readState(db);
+/** What a process of its own wrote about how far it is; name: another one than the fetching (census-match.mjs). */
+export function readState(db, name = 'fetching') {
+  try { return JSON.parse(fs.readFileSync(stateFile(db, name), 'utf8')); } catch { return null; }
 }
 export const isFetching = (state) => ['download', 'make'].includes(state?.phase);
 
 /** The first state, for the one who starts the process (pid) that does it: the page shows it at once. */
 export const starts = (db, { pack, sets, pid }) => writeState(db, { pack, sets, pid, phase: 'download', part: 0, startedAt: new Date().toISOString(), finished: [] });
 
-function writeState(db, state) {
-  const f = stateFile(db);
+export function writeState(db, state, name = 'fetching') {
+  const f = stateFile(db, name);
   fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.writeFileSync(`${f}.part`, JSON.stringify({ ...state, at: new Date().toISOString() }));
   // on Windows a reader may have it open just then: the next one is soon
@@ -163,7 +165,7 @@ export async function pickFromZip(chunks, want, dir, onBytes = () => {}) {
 export async function fetchRecords(db, { pack, sets, by = 'cli', fetchImpl = fetch, onState = () => {} }) {
   const wrong = fetchProblem(db, { pack, sets });
   if (wrong) throw new Error(wrong);
-  if (isFetching(fetchState(db)) && fetchState(db).pid !== process.pid && alive(fetchState(db).pid)) throw new Error('Records are being fetched already.');
+  if (isFetching(fetchState(db)) && fetchState(db).pid !== process.pid && processAlive(fetchState(db).pid)) throw new Error('Records are being fetched already.');
   const { fetch: from, title } = recordPacks().find((x) => x.pack === pack);
   const wanted = from.sets.filter((s) => sets.includes(s.set)), dir = workDir(db);
   let state = { pack, title, sets: wanted.map((s) => s.set), by, pid: process.pid, phase: 'download', part: 0, startedAt: new Date().toISOString(), finished: [] }, wrote = 0;
@@ -212,4 +214,4 @@ export async function fetchRecords(db, { pack, sets, by = 'cli', fetchImpl = fet
   }
 }
 
-function alive(pid) { try { process.kill(pid, 0); return true; } catch { return false; } }
+export function processAlive(pid) { try { process.kill(pid, 0); return true; } catch { return false; } }

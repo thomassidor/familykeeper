@@ -6,6 +6,7 @@
 //   addSet(db, file)                put a set made on another computer in place
 //   findRecords(db, { name, … })    the households with somebody who fits, best first, as text for a researcher
 //   citedRecord(db, ref)            what a finding keeps of a record it cites ("<set>/<id>"): the reference, whose it is, the household
+//   householdOf(db, ref)            the household of a record, for a page: where, the reference, and a row for each person
 //   recordText(db, source)          the words of a cited record, for the check after a round
 //   namedAlike(text, names)         does it have one of these names, in whatever spelling?
 //   servedBy(db)                    which sets here answer a lead, so that it waits for no archive
@@ -177,7 +178,7 @@ function searchSet(d, q, step) {
 }
 
 /** The people of a record's household, in the order of the file: { rows, more, together: does the data say they lived together }. */
-function householdOf(d, r) {
+function homeOf(d, r) {
   if (r.household == null) return { rows: d.prepare('SELECT * FROM records WHERE id BETWEEN ? AND ? AND place = ? ORDER BY id').all(r.id - AROUND, r.id + AROUND, r.place), more: 0, together: false };
   const n = d.prepare('SELECT COUNT(*) n FROM records WHERE household = ?').get(r.household).n;
   // of a big one the part around this person
@@ -241,7 +242,7 @@ export function findRecords(db, { name, born = null, margin = 3, place = '', bir
   let chars = 0;
   for (const h of [...homes.values()].slice(0, most)) {
     const text = withSet(h.s.file, (d) => {
-      const home = householdOf(d, h.r), link = linkOf(h.s, h.r);
+      const home = homeOf(d, h.r), link = linkOf(h.s, h.r);
       return [`## ${whereOf(placeOf(d, h.r))}`, [referenceOf(home.rows, h.r), home.together ? null : 'the data does not say who lived together: these are the lines before and after', link && `<${link}>`].filter(Boolean).join('. '),
         `Record | ${COLUMNS.join(' | ')}`, ...home.rows.map((r) => `${h.hits.has(r.id) ? '→ ' : ''}${h.s.set}/${r.rid} | ${line(r)}`), home.more ? `(and ${home.more} more in this household)` : null].filter(Boolean).join('\n');
     });
@@ -270,7 +271,7 @@ export function citedRecord(db, ref) {
   return withSet(s.file, (d) => {
     const r = d.prepare('SELECT * FROM records WHERE rid = ?').get(rid);
     if (!r) throw new Error(wrong);
-    const home = householdOf(d, r), p = placeOf(d, r), url = linkOf(s, r), where = whereOf(p);
+    const home = homeOf(d, r), p = placeOf(d, r), url = linkOf(s, r), where = whereOf(p);
     return {
       record: `${set}/${rid}`, title: `${where} (typed copy)`, ...(url ? { url } : {}), ...(s.repository ? { repository: s.repository } : {}),
       citation: [referenceOf(home.rows, r), `record ${rid}`, s.title].filter(Boolean).join(', '),
@@ -278,6 +279,20 @@ export function citedRecord(db, ref) {
       excerpt: { lines: [[where, referenceOf(home.rows, r)].filter(Boolean).join('. '), COLUMNS.join(' | '), ...home.rows.map(line)], hit: [2 + home.rows.findIndex((x) => x.id === r.id)], kept: now().slice(0, 10) },
     };
   });
+}
+
+/** The household of a record, for a page: { where, reference, url, more, credit, terms, address, rows: [{ record, name, sex, age, … }] }. */
+export function householdOf(db, ref) {
+  const at = String(ref || '').indexOf('/'), s = recordSets(db).find((x) => x.set === String(ref).slice(0, Math.max(0, at)));
+  const r = s && withSet(s.file, (d) => {
+    const own = d.prepare('SELECT * FROM records WHERE rid = ?').get(String(ref).slice(at + 1));
+    if (!own) return null;
+    const home = homeOf(d, own), { year, parish, district, county } = placeOf(d, own);
+    return { where: { year, parish, district, county }, reference: referenceOf(home.rows, own), url: linkOf(s, own), more: home.more,
+      rows: home.rows.map((x) => ({ record: `${s.set}/${x.rid}`, ...Object.fromEntries(['name', 'sex', 'age', 'birth', 'born', 'marital', 'position', 'occupation', 'birthplace', 'note'].map((k) => [k, x[k]]).filter(([, v]) => v != null)) })) };
+  });
+  if (!r) throw new ToolError(`There is no record ${ref} here.`);
+  return { ...r, title: s.title, credit: s.credit, terms: s.terms, address: s.address };
 }
 
 /** The words of a record a finding cites: from the copy as it is now, else what the finding kept of it. */

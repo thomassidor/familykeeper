@@ -112,6 +112,8 @@
 //   familykeeper records find "<name>" [--born Y] [--place P] [--year Y] [--set <name>]   search them, as a researcher does
 //   familykeeper records fetch [<pack>] [--sets "census-1880,census-1850"] [--agree]   let the archive's own file come here and
 //                                                make sets of it; without --agree: what there is, and on what terms
+//   familykeeper records match [--all]           compare the whole tree with the censuses kept here, for the page Likely in the
+//                                                censuses; only what changed since the last time, or everything (--all)
 //   familykeeper records remove <name>
 //
 //   familykeeper places [list] [--missing]       the place names of the tree and where they are on the map
@@ -785,7 +787,21 @@ async function recordsCommand([sub = 'list', a]) {
     for (const s of r.finished) console.log(`${s.set}: ${count(s.records)} people, ${mb(s.bytes)}`);
     return;
   }
-  if (sub !== 'list') throw new Error('usage: familykeeper records [list] | import <file.csv> --set <name> | fetch [<pack>] | find "<name>" | remove <name>');
+  if (sub === 'match') {
+    const M = await import('../core/research/census-match.mjs');
+    if (!M.censuses(config.db).length) throw new Error('There is no census here to compare the tree with. familykeeper records fetch gets some.');
+    if (!fs.existsSync(config.db)) throw new Error(`There is no database ${config.db}.`);
+    const d = openDb(config.db);
+    try {
+      let shown = 0;
+      const r = M.matchCensuses(d, { all: flags.has('--all'), onState: (s) => {
+        for (; shown < s.sets.length; shown++) { const x = s.sets[shown], k = x.known; console.log(`${x.set}: ${count(x.people)} people of the tree may be in it${k.n ? `; of ${k.n} whose household the research had found, ${k.first} came first and ${k.five} among the first five; ${k.sure} at 90% or more, ${k.wrong} of them wrong` : ''}`); }
+      } });
+      console.log(`Compared with ${r.sets.length} ${r.sets.length === 1 ? 'census' : 'censuses'} in ${Math.round((Date.parse(r.at || new Date()) - Date.parse(r.startedAt)) / 1000)} s.`);
+    } finally { d.close(); }
+    return;
+  }
+  if (sub !== 'list') throw new Error('usage: familykeeper records [list] | import <file.csv> --set <name> | fetch [<pack>] | match | find "<name>" | remove <name>');
   const sets = R.recordSets(config.db, { problems: true });
   if (!sets.length) { console.log(`No records in ${R.recordsDir(config.db)}. Make a set with: familykeeper records import <file.csv> --set <name>`); return; }
   for (const s of sets) console.log(s.problem ? `${s.set}: ${s.problem}` : `${R.setLine(s)}. ${mb(s.bytes)}, imported ${s.importedAt.slice(0, 10)}`);
