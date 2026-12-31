@@ -418,6 +418,14 @@ const MIGRATIONS = [
   { version: 25, name: 'the archives a round leaves out', sql: [], js(db) {
     if (!db.prepare('PRAGMA table_info(research_rounds)').all().some((c) => c.name === 'without')) db.exec('ALTER TABLE research_rounds ADD COLUMN without TEXT');
   } },
+  // what people said of the households that the tree was compared with (core/research/census-match.mjs): no (not them), or lead
+  { version: 26, name: 'answers about matches in the censuses', sql: [
+    `CREATE TABLE IF NOT EXISTS census_answers (
+       person_id TEXT NOT NULL, record TEXT NOT NULL,
+       answer TEXT NOT NULL CHECK (answer IN ('no', 'lead')), lead_id TEXT,
+       by TEXT NOT NULL, at TEXT NOT NULL,
+       PRIMARY KEY (person_id, record)) WITHOUT ROWID`,
+  ] },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
 

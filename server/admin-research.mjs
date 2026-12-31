@@ -20,6 +20,10 @@
 //   PUT    sources/:id     {state, access, policy, canary, notes}
 //   GET    records-fetch                  the records the site can fetch itself, and how far it is
 //   POST   records-fetch   {pack, sets, agree}   fetch these sets, once the terms are agreed to; DELETE stops it
+//   GET    likely                         the households that may be somebody's (core/research/census-match.mjs);
+//          likely/household?record=       one of them, with everybody in it
+//   POST   likely/run                     compare the tree with the censuses now
+//   POST   likely/lead | likely/no | likely/undo   {record, people?}  it becomes a lead; it is not them; it may be them after all
 //   PUT    stories         {share}  the percentage of the tasks that goes to stories (core/research/gaps.mjs)
 //   PUT    leads/:id       {state, note?, answer? (what the owner tells the research about it)}
 
@@ -32,6 +36,8 @@ import { addAnswerPhoto, questionToLead } from '../core/research/questions.mjs';
 import { ToolError } from '../core/research/fetcher.mjs';
 import { recordSets, removeSet, takePart, PART } from '../core/research/records.mjs';
 import { fetchPacks, fetchState, fetchProblem, interrupted, clearFetched, starts } from '../core/research/records-fetch.mjs';
+import { likely, household, answerMatch, matchToLead, censuses } from '../core/research/census-match.mjs';
+import { censusMatcher } from './census-match.mjs';
 import { APP_ROOT } from '../core/config.mjs';
 import { uploadKind } from '../core/media-edit.mjs';
 import { undoCrossCheck, isCrossChecked } from '../core/research/crosscheck.mjs';
@@ -50,6 +56,7 @@ export function createResearchApi({ svc, json, readJson }) {
   const db = svc.db;
   let running = null;   // the round the built-in runner is working on
   let fetching = null;  // the process that fetches records
+  const matcher = censusMatcher(db);
   interrupted(db);
   const fetchInfo = () => ({ packs: fetchPacks(), state: fetchState(db) });
   function startFetch({ pack, sets, actor }) {
@@ -62,6 +69,7 @@ export function createResearchApi({ svc, json, readJson }) {
     const over = () => {
       if (fetching !== child) return;
       fetching = null;
+      setTimeout(matcher.whenDue, 1000).unref();   // the tree has new censuses to be looked for in
       if (!child.stopped && said.trim()) console.warn(`records: ${said.trim()}`);
       try {
         interrupted(db, { phase: child.stopped ? 'stopped' : 'failed' });
@@ -108,6 +116,7 @@ export function createResearchApi({ svc, json, readJson }) {
         if (!set) return json(res, 200, { more: true });
         db.audit(actor, 'research.records.add', 'records', set.set, { records: set.records, bytes: set.bytes });
         S.logEvent(db, 'records', `${set.title}: ${set.records} people are kept on the site now.`);
+        setTimeout(matcher.whenDue, 1000).unref();
         return json(res, 200, { set: set.set });
       } catch (e) { if (e instanceof ToolError) return json(res, 409, { error: e.message }); throw e; }
     }
@@ -126,8 +135,16 @@ export function createResearchApi({ svc, json, readJson }) {
       const wrong = fetchProblem(db, { pack, sets });
       if (wrong) return json(res, 409, { error: wrong });
       db.audit(actor, 'research.records.fetch', 'records', pack, { sets, agreedToTerms: true });
+      matcher.stop();   // one at a time: each takes much memory
       startFetch({ pack, sets, actor });
       return json(res, 200, fetchInfo());
+    }
+    if (a === 'likely' && m === 'GET') {
+      try {
+        if (b === 'household') return json(res, 200, household(db, new URL(req.url, 'http://x').searchParams.get('record') || ''));
+        if (b === 'state') return json(res, 200, { state: matcher.state() });
+        return b ? null : json(res, 200, { ...likely(db), state: matcher.state() });
+      } catch (e) { if (e instanceof ToolError) return json(res, 404, { error: e.message }); throw e; }
     }
     const body = given || (m === 'POST' || m === 'PUT' ? await readJson(req).catch(() => ({})) : {});
 
@@ -190,6 +207,17 @@ export function createResearchApi({ svc, json, readJson }) {
       db.audit(actor, 'settings.set', 'setting', 'research.storyShare', { from: db.setting('research.storyShare'), to: String(body.share) });
       db.setSetting('research.storyShare', String(body.share));
       return json(res, 200, { share: body.share });
+    }
+    if (a === 'likely' && b === 'run' && m === 'POST') {
+      if (fetching) return json(res, 409, { error: 'Records are being fetched already.' });
+      if (!censuses(db).length) return json(res, 409, { error: 'There is no census on the site to compare the tree with.' });
+      matcher.start();
+      return json(res, 202, { state: matcher.state() });
+    }
+    if (a === 'likely' && ['lead', 'no', 'undo'].includes(b) && m === 'POST') {
+      const x = { record: String(body.record || ''), people: Array.isArray(body.people) ? body.people.map(String) : null };
+      try { return json(res, 200, b === 'lead' ? matchToLead(db, x, { by: actor }) : answerMatch(db, { ...x, no: b === 'no' }, { by: actor })); }
+      catch (e) { if (e instanceof ToolError || e instanceof O.OrchestratorError) return json(res, 409, { error: e.message }); throw e; }
     }
     if (a === 'focus' && m === 'PUT') {
       try { return json(res, 200, { focus: setFocus(db, body.focus, { by: actor }) }); }

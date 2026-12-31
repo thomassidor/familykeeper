@@ -36,6 +36,7 @@ const VIEWS = {
   todo: { load: () => import('./views/todo.js') },
   review: { load: () => import('./views/review.js'), admin: true },
   suggestedTree: { load: () => withFiles(import('./views/suggested-tree.js'), import('./views/fulltree.js'), import('./views/admin-research-queue.js')), admin: true },
+  likely: { load: () => import('./views/likely.js'), admin: true },
   whatsNew: { load: () => import('./views/whats-new.js') },
   changelog: { load: () => import('./views/changelog.js') },
   account: { load: () => import('./views/account.js') },
@@ -101,6 +102,8 @@ function page({ parts, params }) {
       : { draw: notice(t('To review'), t('An admin can let you review what the research found.')) };
     case 'suggested-tree': return ['review', 'research'].some(API.may) ? { view: 'suggestedTree', draw: (v) => v.renderSuggestedTree(app, params), title: t('Tree with suggestions') }
       : { draw: notice(t('Tree with suggestions'), t('An admin can let you review what the research found.')) };
+    case 'likely': return API.may('research') ? { view: 'likely', draw: (v) => v.renderLikely(app, params), title: t('Likely in the censuses') }
+      : { draw: notice(t('Likely in the censuses'), t('This page is for those who run the research.')) };
     case 'whats-new': return { view: 'whatsNew', draw: (v) => v.renderWhatsNew(app, params), title: t("What's new") };
     case 'changelog': return { view: 'changelog', draw: (v) => v.renderChangelog(app), title: t('Changes to the site') };
     case 'my-changes': return { view: 'myChanges', draw: (v) => v.renderMyChanges(app), title: t('Your changes') };

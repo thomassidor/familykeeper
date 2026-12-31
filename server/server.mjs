@@ -827,7 +827,7 @@ async function api(req, res, rawPath, who) {
       ...(role === 'admin' ? { backups: backupState(svc.db) } : {}),
     });
   }
-  if (seg[0] === 'research' && (m !== 'GET' || seg[1] === 'records-fetch')) {
+  if (seg[0] === 'research' && (m !== 'GET' || ['records-fetch', 'likely'].includes(seg[1]))) {
     researchApi ||= (await import('./admin-research.mjs')).createResearchApi({ svc, json, readJson });
     const handled = await researchApi(req, res, seg, who);
     if (handled !== null) return handled;
@@ -984,6 +984,9 @@ server.listen(PORT, HOST, () => {
   setTimeout(backupWhenDue, 60_000).unref();
   setInterval(backupWhenDue, 10 * 60_000).unref();
   setInterval(digestWhenDue, 15 * 60_000).unref();
+  // the tree is compared with the censuses kept here, when either is another one (server/census-match.mjs)
+  if (LIVE) import('./census-match.mjs').then(({ censusMatcher }) => { const { whenDue } = censusMatcher(svc.db); setTimeout(whenDue, 2 * 60_000).unref(); setInterval(whenDue, 10 * 60_000).unref(); })
+    .catch((e) => console.warn(`censuses: ${e.message}`));
 });
 
 /** Where to set a new site up, for whoever started it. */
