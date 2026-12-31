@@ -135,8 +135,16 @@ export function matchSet(file, people, { year, cited = new Map(), onPart = null 
     const nearOnes = memo((k) => (k.length < 6 ? [] : [...names.keys()].filter((x) => x.length >= 5 && x[0] === k[0] && x[1] === k[1] && nearKey(x, k, 1) === 1 && !spellings(k).includes(x))));
 
     const by = new Map(people.map((p) => [p.id, p])), byName = new Map();
-    const here = people.filter((p) => p.given.length && alive(p, year)).map((p) => ({ p, family: around(p, year, by), surnames: new Set(p.surnames.flatMap(spellings)), top: [] }));
-    for (const x of here) for (const g of x.p.given.slice(0, 2)) for (const k of [...spellings(g), ...nearOnes(g)]) byName.set(k, (byName.get(k) || new Set()).add(x));
+    const here = people.filter((p) => p.given.length && alive(p, year)).map((p) => ({ p, family: around(p, year, by), surnames: new Set(p.surnames.flatMap(spellings)), top: [], near: new Map() }));
+    // the most that the family could add: who is not among the best even so needs no look at the household
+    for (const x of here) x.most = Math.min(25, x.family.reduce((n, { q }) => n + Math.max(...q.given.map((g) => clamp(nameBits(g) - 1, 1, 7))) * 0.9 + 2.5, 0));
+    // who a row with this first name and year of birth may be, as [person, their name for it, bits off]: millions of rows ask
+    const add = (k, y, may) => { const of = byName.get(k) || byName.set(k, new Map()).get(k); if (of.has(y)) of.get(y).push(may); else of.set(y, [may]); };
+    for (const x of here) for (const k of uniq(x.p.given.slice(0, 2).flatMap((g) => [...spellings(g), ...nearOnes(g)]))) {
+      const { given, born, approx } = x.p, exact = given.find((g) => spellings(g).includes(k)), may = [x, exact || given.find((g) => nearOnes(g).includes(k)), exact ? 0 : 3], far = approx ? 15 : 5;
+      add(k, null, may);
+      for (let y = born - far; y <= born + far; y++) add(k, y, may);
+    }
 
     /** The family who should be there: { bits, why, but }. */
     const relatives = (x, r, home) => {
@@ -161,13 +169,12 @@ export function matchSet(file, people, { year, cited = new Map(), onPart = null 
       return { bits, why: Object.entries(found).map(([kind, k]) => `${kind}:${k}`), but };
     };
 
-    /** How well a row fits somebody: { s, why, but }, or null for another first name. */
-    const score = (x, r, home) => {
+    /** How well a row fits somebody: { s, why, but }, or null when it cannot be more than least. g: their first name that it has, off: bits less for a letter off. */
+    const score = (x, g, off, r, home, least) => {
       const { p } = x, why = [], but = [];
-      let g = p.given.find((k) => spellings(k).includes(r.keys[0])), off = 0;
-      if (!g) { g = p.given.find((k) => nearOnes(k).includes(r.keys[0])); off = 3; if (!g) return null; but.push('spelling'); }
+      if (off) but.push('spelling');
       let s = clamp(nameBits(g) - 1 - off, 0, 9) - (p.given.indexOf(g) ? 1 : 0);
-      const rest = r.keys.slice(1), second = p.given.find((k) => k !== g && rest.some((y) => spellings(k).includes(y)));
+      const rest = r.keys.slice(1), second = p.given.length > 1 && p.given.find((k) => k !== g && rest.some((y) => spellings(k).includes(y)));
       if (second) s += clamp(nameBits(second) - 1, 1, 6) * 0.7;
       const last = rest.filter((k) => k !== second), surname = last.find((k) => x.surnames.has(k));
       if (surname) { s += clamp(nameBits(surname), 2, 10); why.push('surname'); }
@@ -191,11 +198,16 @@ export function matchSet(file, people, { year, cited = new Map(), onPart = null 
         (same.length ? why : but).push('birthplace');
       }
       if (p.lived.length) {
-        const same = p.lived.flatMap((l) => l.keys.filter((k) => r.place.all.has(k)).map((k) => placeBits(k) * (l.year != null && Math.abs(l.year - year) <= 15 ? 0.8 : 0.5)));
-        s += same.length ? clamp(Math.max(...same), 0.5, 8) : -2;
-        (same.length ? why : but).push('place');
+        let bits = x.near.get(r.place);
+        if (bits === undefined) {
+          const same = p.lived.flatMap((l) => l.keys.filter((k) => r.place.all.has(k)).map((k) => placeBits(k) * (l.year != null && Math.abs(l.year - year) <= 15 ? 0.8 : 0.5)));
+          x.near.set(r.place, bits = same.length ? clamp(Math.max(...same), 0.5, 8) : -2);
+        }
+        s += bits;
+        (bits > 0 ? why : but).push('place');
       }
       if (/^(ugift|u$|unmarried|single)/i.test(r.marital) && p.married < year) { s -= 3; but.push('married'); }
+      if (s + x.most <= least) return null;
       const kin = relatives(x, r, home);
       return { s: s + kin.bits, why: [...why, ...kin.why], but: [...but, ...kin.but] };
     };
@@ -204,10 +216,10 @@ export function matchSet(file, people, { year, cited = new Map(), onPart = null 
     let home = [], now = null, rows = 0;
     const flush = () => {
       let rids = null;
-      for (const r of home) for (const x of byName.get(r.keys[0]) || []) {
-        if (!sexFits(x.p.sex, r.sex) || (r.born && Math.abs(r.born - x.p.born) > (x.p.approx ? 15 : 5))) continue;
-        const fit = score(x, r, home), { top } = x;
-        if (!fit || (top.length >= TOP && fit.s <= top.at(-1).s)) continue;
+      for (const r of home) for (const [x, g, off] of byName.get(r.keys[0])?.get(r.born || null) || []) {
+        if (!sexFits(x.p.sex, r.sex)) continue;
+        const { top } = x, least = top.length >= TOP ? top.at(-1).s : -Infinity, fit = score(x, g, off, r, home, least);
+        if (!fit || fit.s <= least) continue;
         const had = top.findIndex((c) => c.key === now);
         if (had >= 0) { if (top[had].s >= fit.s) continue; top.splice(had, 1); }
         rids ||= home.slice(0, HOME).map((m) => m.rid);
@@ -344,7 +356,7 @@ const ofCensus = (f, year) => (f.eventType === 'census' && f.date?.year === year
 
 /**
  * What the page shows: { sets, cards, state }. A card is a household with everybody of the tree whose best one it is:
- * { set, year, place, name, size, state, lead, people: [{ id, record, name, born, prob, why, but }] }. Its state:
+ * { set, year, place, size, state, lead, prob (of the surest), people: [{ id, record, name, born, prob, why, but }] }. Its state:
  *   found   the research has cited this household      lead    it is a lead already, or the plan asks for their census of that year
  *   known   the research has that census for them, from another household or an archive
  *   no      somebody said that it is not them         new     none of these
@@ -365,7 +377,7 @@ export function likely(db) {
     const put = (id, c, prob, state, lead = null) => {
       const key = `${s.set} ${c.home[0]} ${state} ${lead?.id || ''}`;
       if (!cards.has(key)) cards.set(key, { set: s.set, year: s.year, place: c.place, size: c.n, state, lead: lead && { id: lead.id, title: lead.title, state: lead.state }, people: [] });
-      cards.get(key).people.push({ id, record: `${s.set}/${c.rid}`, name: c.name, born: c.born, prob: Number(prob.toFixed(3)), why: c.why, but: c.but });
+      cards.get(key).people.push({ id, record: `${s.set}/${c.rid}`, name: c.name, born: c.born, prob: Number(prob.toFixed(3)), why: c.why, but: c.but, at: (c.home.indexOf(c.rid) + 1) || Infinity });
     };
     for (const [was, { z, top }] of Object.entries(r.people)) {
       const id = alias(was);
@@ -383,8 +395,9 @@ export function likely(db) {
     }
   }
   const list = [...cards.values()];
-  for (const c of list) c.people.sort((a, b) => b.prob - a.prob);
-  list.sort((a, b) => b.people[0].prob - a.people[0].prob || b.people.length - a.people.length || a.year - b.year);
+  // as the census has them; one who is past what is noted of a big household last
+  for (const c of list) { c.prob = Math.max(...c.people.map((p) => p.prob)); c.people.sort((a, b) => a.at - b.at); for (const p of c.people) delete p.at; }
+  list.sort((a, b) => b.prob - a.prob || b.people.length - a.people.length || a.year - b.year);
   return { sets: sets.map((s) => ({ set: s.set, year: s.year, title: s.title })), cards: list, state: matchState(db) };
 }
 

@@ -82,6 +82,7 @@ withSets('the household of a family comes first, once for all of them, with what
   const c = cardOf(db, LARS), of = (id) => c.people.find((p) => p.id === id);
   assert.deepEqual([c.set, c.year, c.state, c.size, c.place], ['census-1880', 1880, 'new', 5, 'Uppsala, Uppland']);
   assert.ok(['I5', 'I6', 'I15', 'I16'].every(of), c.people.map((p) => p.id).join());
+  assert.deepEqual(c.people.map((p) => p.record.split('/')[1]), ['a1', 'a2', 'a3', 'a4'], 'as the census has them');
   assert.ok(of(LARS).prob > 0.9, `Lars ${of(LARS).prob}`);
   assert.equal(of(LARS).record, 'census-1880/a1');
   assert.ok(['surname', 'born', 'birthplace', 'partner:1'].every((w) => of(LARS).why.includes(w)), of(LARS).why.join());

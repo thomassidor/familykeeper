@@ -372,8 +372,8 @@ of birth or the birthday, the place of birth, places where they lived, and the p
 year. A first name may be a letter off. Homes in the tree and whatever the research found are left out, as they may come from a census themselves.
 People who [may be living](#how-it-works) are never looked for.
 
-**When.** The site does it by itself when a census is added, and within a day when the tree changes, or when you press *Compare now*. It takes about a
-minute for each census and some 350 MB of memory, in a process of its own. Only sets of one year that say who lived together are used. On the command line:
+**When.** The site does it by itself when a census is added, and within a day when the tree changes, or when you press *Compare now*. It takes a minute
+or two for each census and up to 350 MB of memory, in a process of its own. Only sets of one year that say who lived together are used. On the command line:
 
 ```sh
 familykeeper records match          # what changed since the last time

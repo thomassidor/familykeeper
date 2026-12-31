@@ -25,10 +25,10 @@ const list = (words) => new Intl.ListFormat(language() === 'da' ? 'da' : 'en-GB'
 const whyWords = (codes) => list(codes.map((c) => { const [k, n] = c.split(':'); return KIN[k] ? tn(Number(n), ...KIN[k]) : t(WHY[k] || k); }));
 
 function card(c, i) {
-  const [first] = c.people, names = c.people.map((p) => nameOf(p.id));
+  const names = c.people.map((p) => nameOf(p.id));
   return html`<li><details class="q-card lk" data-i="${i}"><summary>
     <span class="q-ask">${names.length > 4 ? `${names.slice(0, 3).join(', ')} ${t('and {n} more', { n: names.length - 3 })}` : list(names)}</span>
-    <span class="q-sub">${t('Census of {year}', { year: c.year })}${c.place ? ` · ${c.place}` : ''} · <span class="lk-sure${first.prob >= 0.9 ? ' lk-high' : ''}">${t(level(first.prob))}, ${percent(first.prob)}</span></span>
+    <span class="q-sub">${t('Census of {year}', { year: c.year })}${c.place ? ` · ${c.place}` : ''} · <span class="lk-sure${c.prob >= 0.9 ? ' lk-high' : ''}">${t(level(c.prob))}, ${percent(c.prob)}</span></span>
   </summary><div class="q-body"></div></details></li>`;
 }
 
@@ -42,7 +42,7 @@ function peopleList(c) {
 /** The household as the census has it, a line for each person, with ours marked. */
 function homeHtml(h, c) {
   const ours = new Map(c.people.map((p) => [p.record, p.id])), { year, parish, district, county } = h.where;
-  const about = (r) => [r.birth || (r.age && t('age {n}', { n: r.age })), r.marital, r.position, r.occupation, r.birthplace && t('born in {place}', { place: r.birthplace }), r.note].filter(Boolean).join(' · ');
+  const about = (r) => [r.birth || (r.age ? t('age {n}', { n: r.age }) : r.born && t('born about {year}', { year: r.born })), r.marital, r.position, r.occupation, r.birthplace && t('born in {place}', { place: r.birthplace }), r.note].filter(Boolean).join(' · ');
   const others = h.people.filter((p) => p.others.length);
   return html`<h3>${t('The household in the census')}</h3>
     <p class="muted small">${[year, parish, district, county, h.reference].filter(Boolean).join(', ')}${h.url ? html` · <a href="${h.url}" target="_blank" rel="noopener">${t('See the record')} ↗</a>` : ''}</p>
@@ -92,7 +92,7 @@ export async function renderLikely(app, params) {
   const draw = () => {
     drawState();
     if (!data.sets.length) { box.innerHTML = ''; return; }
-    const mine = data.cards.filter((c) => !family || c.people.some((p) => family.has(p.id))), sure = mine.filter((c) => c.people[0].prob * 100 >= Number(want.sure));
+    const mine = data.cards.filter((c) => !family || c.people.some((p) => family.has(p.id))), sure = mine.filter((c) => c.prob * 100 >= Number(want.sure));
     const of = (show, all) => all.filter((c) => SHOW[show][1].includes(c.state));
     // what somebody answered is shown however sure it was
     const listed = (show) => of(show, show === 'new' || show === 'found' ? sure : mine);
