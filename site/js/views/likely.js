@@ -94,12 +94,12 @@ export async function renderLikely(app, params) {
     if (!data.sets.length) { box.innerHTML = ''; return; }
     const mine = data.cards.filter((c) => !family || c.people.some((p) => family.has(p.id))), sure = mine.filter((c) => c.prob * 100 >= Number(want.sure));
     const of = (show, all) => all.filter((c) => SHOW[show][1].includes(c.state));
-    // what somebody answered is shown however sure it was
-    const listed = (show) => of(show, show === 'new' || show === 'found' ? sure : mine);
+    // what is known or answered is shown however sure it was
+    const listed = (show) => of(show, show === 'new' ? sure : mine);
     shown = listed(want.show);
     const chip = (key, value, label, n) => html`<a class="chip" href="${address({ [key]: value })}" ${want[key] === value ? html`aria-current="true"` : ''}>${label}${n === undefined ? '' : html` <span class="chip-n">${n}</span>`}</a>`;
     box.innerHTML = String(html`<div class="q-filter"><div role="group" aria-label="${t('What to show')}">${Object.keys(SHOW).map((k) => chip('show', k, t(SHOW[k][0]), listed(k).length))}</div>
-      ${want.show === 'new' || want.show === 'found' ? html`<div role="group" aria-label="${t('How sure')}">${['90', '50', '10'].map((k) => chip('sure', k, t(SURE[k])))}</div>` : ''}</div>
+      ${want.show === 'new' ? html`<div role="group" aria-label="${t('How sure')}">${['90', '50', '10'].map((k) => chip('sure', k, t(SURE[k])))}</div>` : ''}</div>
       ${shown.length ? html`<ul class="q-list">${shown.slice(0, most).map(card)}</ul>` : html`<p class="muted">${t('There is nothing here.')}</p>`}
       ${shown.length > most ? html`<p><button type="button" class="btn" data-more>${t('Show more')}</button></p>` : ''}`);
   };

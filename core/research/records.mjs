@@ -109,6 +109,7 @@ export function removeSet(db, set) {
   const s = recordSets(db, { problems: true }).find((x) => x.set === set);
   if (!s) throw new Error(`There is no set ${set}.`);
   fs.rmSync(s.file);
+  fs.rmSync(path.join(recordsDir(db), `likely-${set}.json`), { force: true });   // who of the tree may be in it (census-match.mjs)
   return s;
 }
 
