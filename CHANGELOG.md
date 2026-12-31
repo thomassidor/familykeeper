@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.48.0 (2026-12-31)
+
+- **Likely in the censuses**, a page of its own under Research, for those who run the research. The site compares everybody in the tree with every census kept on it, by names, years, places and the family who should be there, and lists the households that may be theirs: how sure, what fits and what does not, and the household as the census has it. A family is listed once. *Make it a lead* gives it to a coming round, and *Not them* is remembered. Nothing in the tree changes, and nobody who may be living is looked for. What the research found already is kept apart.
+- It is compared again when a census is added, and within a day when the tree changes, in a process of its own: about a minute for each census and 350 MB of memory. `familykeeper records match` does it on the command line, and says how often a household the research had found by itself came first.
+- The database gets a table for the answers.
+
 ## 0.47.3 (2026-12-29)
 
 - **A site whose sign-in is at another address of its own opens in the research browser.** Name what the addresses share in `research.ownBrowserSites` (`example.org` for `maps.example.org` and `auth.example.org`): a page may then go by way of the sign-in and back, where it used to stop halfway. Addresses that are off limits stay so.

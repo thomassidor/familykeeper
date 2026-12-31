@@ -791,6 +791,7 @@ async function recordsCommand([sub = 'list', a]) {
     const M = await import('../core/research/census-match.mjs');
     if (!M.censuses(config.db).length) throw new Error('There is no census here to compare the tree with. familykeeper records fetch gets some.');
     if (!fs.existsSync(config.db)) throw new Error(`There is no database ${config.db}.`);
+    const { openDb } = await import('../core/db.mjs');
     const d = openDb(config.db);
     try {
       let shown = 0;

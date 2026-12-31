@@ -22,7 +22,7 @@ The menu has four rooms, and a fifth for admins. On a phone they are the bar at 
 | **Family** | the tree around one person, the full tree, surnames, *How are they related?*, the family book and the pedigree poster |
 | **Places & time** | the map, the timeline, world events and who had a part in them, and every place with who was born, married, lived and died there |
 | **Photos** | all photos (by person, decade or source), the image cloud, and *Who is this?* |
-| **Research** | the findings from the archives, with their sources, *What's new*, and for contributors and admins, **To review** and **Tree with suggestions** |
+| **Research** | the findings from the archives, with their sources, *What's new*, and for contributors and admins, **To review** and **Tree with suggestions**; for those who run the research, **Likely in the censuses** |
 | **Admin** | overview (with AI dating), research runs, places on the map, duplicates, data and settings, users, change log |
 
 **Search** (press `/`) forgives spelling and accents: `Muller` finds `Müller`. It also finds people by place and

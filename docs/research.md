@@ -11,6 +11,7 @@ by the program around the agents, not left to them.
 - [The plan](#the-plan)
 - [Archives and their rules](#archives-and-their-rules)
 - [Records kept on the site](#records-kept-on-the-site)
+- [Likely in the censuses](#likely-in-the-censuses)
 - [Books read whole](#books-read-whole)
 - [A browser of its own](#a-browser-of-its-own)
 - [Rounds on a schedule](#rounds-on-a-schedule)
@@ -350,6 +351,37 @@ familykeeper records import parish.csv --set parish-1880 --map "name=Full name,y
 
 `year==1880` gives every row that value. The import without `--map` lists the columns of the file and what a record can have. For more than one
 file of a kind, write the columns down as [a pack](formats.md#packs-packs). Rows that can't be read are skipped, and the import says how many and why.
+
+## Likely in the censuses
+
+With censuses on the site, it can look for the whole family in them at once. **Research → Likely in the censuses** lists the households that may
+be somebody's in the tree, the surest first, and a family that lived together once. Each opens to what fits, what does not, and
+the household as the census has it. It is for admins and those who run the research.
+
+- **Make it a lead** puts one lead in the plan for everybody of that household. It names the census, so a round searches the copy here
+  and asks no archive for it.
+- **Not them** is remembered. The next best household may take its place, and you can take the answer back under *Not them*.
+- **Found already** has what the research cited before, or found in another copy of that census.
+
+**A match is a place to look, never proof.** Nothing here changes the tree or makes a finding. When this was tried on Danish censuses, all the
+households at 90% or more that could be checked were right, but of people who could not be in a census, one in a hundred got as much. So expect a
+few wrong ones among the sure, most of all for common names whose family the tree does not know.
+
+**How it is worked out.** Each thing that fits or does not counts for as much as it tells: how rare the names are in that census, the year
+of birth or the birthday, the place of birth, places where they lived, and the partner, children, parents, brothers and sisters who should be there that
+year. A first name may be a letter off. Homes in the tree and whatever the research found are left out, as they may come from a census themselves.
+People who [may be living](#how-it-works) are never looked for.
+
+**When.** The site does it by itself when a census is added, and within a day when the tree changes, or when you press *Compare now*. It takes about a
+minute for each census and some 350 MB of memory, in a process of its own. Only sets of one year that say who lived together are used. On the command line:
+
+```sh
+familykeeper records match          # what changed since the last time
+familykeeper records match --all    # everything again
+```
+
+It also says how many of the households that the research had found by itself came first, which tells how far to trust the rest. The list is
+kept beside the sets and can be made again; your answers are in the database, and in its backups.
 
 ## Books read whole
 
