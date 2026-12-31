@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.48.1 (2026-12-31)
+
+- **Likely in the censuses counts right how often it agrees with the research.** It also counted findings that are only possible or that somebody said are wrong, and people for whom a household was cited that they are not in themselves, so the number looked worse than it is. The matches are the same.
+- A household from a finding that somebody said is wrong is no longer put before a better one.
+
 ## 0.48.0 (2026-12-31)
 
 - **Likely in the censuses**, a page of its own under Research, for those who run the research. The site compares everybody in the tree with every census kept on it, by names, years, places and the family who should be there, and lists the households that may be theirs: how sure, what fits and what does not, and the household as the census has it. A family is listed once. *Make it a lead* gives it to a coming round, and *Not them* is remembered. Nothing in the tree changes, and nobody who may be living is looked for. What the research found already is kept apart.

@@ -55,7 +55,7 @@ function homeHtml(h, c) {
 function answers(c) {
   if (c.state === 'no') return html`<div class="q-answers"><button type="button" class="q-answer" data-do="undo">${t('It may be them after all')}<small>${t('It comes back on the list.')}</small></button></div>`;
   const plan = c.lead ? html`<p>${t('It is in the research plan: {title}', { title: c.lead.title })} · <a href="#/admin/research/plan">${t('Open the plan')}</a></p>` : '';
-  const known = c.state === 'found' ? html`<p>${t('The research has used this household already.')}</p>` : c.state === 'known' ? html`<p>${t('The research has a census of this year for them already, from another place.')}</p>` : '';
+  const known = c.state === 'found' ? html`<p>${t('The research has used this household already.')}</p>` : c.state === 'known' ? html`<p>${t('The research has found them in a census of this year already, in another household or in another copy.')}</p>` : '';
   return html`${plan}${known}<div class="q-answers">
     ${c.lead ? '' : html`<button type="button" class="q-answer${c.state === 'new' ? ' main' : ''}" data-do="lead">${t('Make it a lead')}<small>${t('A coming round looks into it. The tree does not change.')}</small></button>`}
     ${c.state === 'found' ? '' : html`<button type="button" class="q-answer" data-do="no">${t('Not them')}<small>${t('It is not suggested again. The next best household may take its place.')}</small></button>`}</div>`;
@@ -67,7 +67,7 @@ function stateHtml({ sets, state }, busy) {
   if (busy) return html`<p class="rs-pic-run"><span class="spinner" aria-hidden="true"></span> ${state.year ? t('Comparing the tree with the census of {year} ({n} of {total})', { year: state.year, n: Math.min(state.total, state.sets.length + 1), total: state.total }) : t('Comparing the tree with the censuses')}</p>`;
   const known = (state?.sets || []).reduce((a, s) => ({ n: a.n + s.known.n, first: a.first + s.known.first }), { n: 0, first: 0 });
   return html`<p class="muted small">${state?.phase === 'done' ? t('Compared {when}.', { when: new Date(state.at).toLocaleString(language() === 'da' ? 'da-DK' : 'en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) }) : state ? t('The last comparison was not finished.') : t('The tree was not compared yet.')}
-    ${known.n ? t('Of {n} households that the research had found by itself, {first} came first here.', known) : ''}
+    ${known.n ? t('The research had found somebody of the tree in these censuses {n} times by itself. In {first} of them, the same household came first here.', known) : ''}
     ${t('It is done again when a census is added, and within a day when the tree changes.')}
     <button type="button" class="linkish" data-run>${t('Compare now')}</button></p>`;
 }

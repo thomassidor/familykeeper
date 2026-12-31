@@ -796,7 +796,7 @@ async function recordsCommand([sub = 'list', a]) {
     try {
       let shown = 0;
       const r = M.matchCensuses(d, { all: flags.has('--all'), onState: (s) => {
-        for (; shown < s.sets.length; shown++) { const x = s.sets[shown], k = x.known; console.log(`${x.set}: ${count(x.people)} people of the tree may be in it${k.n ? `; of ${k.n} whose household the research had found, ${k.first} came first and ${k.five} among the first five; ${k.sure} at 90% or more, ${k.wrong} of them wrong` : ''}`); }
+        for (; shown < s.sets.length; shown++) { const x = s.sets[shown], k = x.known; console.log(`${x.set}: ${count(x.people)} people of the tree may be in it${k.n ? `; of ${k.n} the research had found in it by itself, ${k.first} came first and ${k.five} among the first five; ${k.sure} at 90% or more, ${k.wrong} of them wrong` : ''}`); }
       } });
       console.log(`Compared with ${r.sets.length} ${r.sets.length === 1 ? 'census' : 'censuses'} in ${Math.round((Date.parse(r.at || new Date()) - Date.parse(r.startedAt)) / 1000)} s.`);
     } finally { d.close(); }

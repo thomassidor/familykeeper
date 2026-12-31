@@ -34,7 +34,7 @@ import { gapContext, checkFills, GapError } from './gaps.mjs';
 import { saveLead } from './leads.mjs';
 import * as S from './store.mjs';
 
-const VERSION = 1;        // of the score: another one compares everything again
+const VERSION = 2;        // of the score and of what is kept: another one compares everything again
 const TOP = 30;           // households a person's probability is worked out over …
 const KEEP = 5;           // … and so many are kept
 const LEAST = 0.02;       // a household less likely than this, if it were the only one, is not kept
@@ -110,7 +110,8 @@ const sexFits = (a, b) => !a || !b || a === b;
 
 /**
  * Goes through a census once, household by household, and keeps the best of each person. people: from treePeople; cited: person id ->
- * Set of the records here that the research cites for them, only to say how well it did.
+ * Set of the records here that the research cites for them, only to say how well it did: known counts those who are in such a
+ * household, or in one that is cited for their parents, partner, children, brothers or sisters, by name, sex and age.
  * Returns { year, rows, people: { id: { z, top: [{ s, rid, name, born, place, home, n, why, but }] } }, known }.
  */
 export function matchSet(file, people, { year, cited = new Map(), onPart = null } = {}) {
@@ -240,10 +241,15 @@ export function matchSet(file, people, { year, cited = new Map(), onPart = null 
     flush();
 
     const out = {}, known = { n: 0, first: 0, five: 0, sure: 0, wrong: 0 };
+    const homeOf = d.prepare('SELECT household FROM records WHERE rid = ?'), rowsOf = d.prepare('SELECT name, sex, born FROM records WHERE household = ?');
+    const rowsIn = memo((key) => rowsOf.all(key));
+    /** The households somebody is in by what the research found. A record can be cited for who is not in it: a child born later, say. */
+    const theirs = (p) => new Set([p.id, ...p.parents, ...p.siblings, ...p.partners, ...p.children].flatMap((id) => [...(cited.get(id) || [])]).map((rid) => homeOf.get(rid)?.household)
+      .filter((key) => key != null && rowsIn(key).some((r) => p.given.some((g) => spellings(g).includes(nameKeys(r.name)[0])) && sexFits(p.sex, sexOf(r.sex)) && !(r.born && Math.abs(r.born - p.born) > (p.approx ? 15 : 6)))));
     for (const { p, top } of here) {
-      const z = total + top.reduce((n, c) => n + 2 ** c.s, 0), mine = cited.get(p.id);
+      const z = total + top.reduce((n, c) => n + 2 ** c.s, 0), mine = cited.size ? theirs(p) : null;
       if (mine?.size) {
-        const at = top.findIndex((c) => c.home.some((rid) => mine.has(rid))), sure = top.length && 2 ** top[0].s / z >= 0.9;
+        const at = top.findIndex((c) => mine.has(c.key)), sure = top.length && 2 ** top[0].s / z >= 0.9;
         known.n++;
         if (at === 0) known.first++;
         if (at >= 0 && at < 5) known.five++;
@@ -267,10 +273,10 @@ const readResult = (db, set) => { try { return JSON.parse(fs.readFileSync(result
 /** Is it of this very set, by this score? */
 const isOf = (r, s) => r?.v === VERSION && r.importedAt === s.importedAt && r.records === s.records;
 
-/** The records the research cites: set -> person id -> Set of the records' ids. */
-function citedIn(tree) {
+/** The records the research cites: set -> person id -> Set of the records' ids. fits(finding): only those of some findings. */
+function citedIn(tree, fits = () => true) {
   const out = new Map();
-  for (const p of Object.values(tree.people)) for (const f of arr(p.research?.findings)) for (const s of arr(f.sources)) {
+  for (const p of Object.values(tree.people)) for (const f of arr(p.research?.findings).filter(fits)) for (const s of arr(f.sources)) {
     const at = String(s?.record || '').indexOf('/');
     if (at < 1) continue;
     const set = s.record.slice(0, at), of = out.get(set) || out.set(set, new Map()).get(set);
@@ -292,7 +298,7 @@ export function matchEnded(db, phase = 'stopped') { const s = matchState(db); if
 export function matchCensuses(db, { all = false, onState = () => {} } = {}) {
   const was = matchState(db);
   if (isMatching(was) && was.pid !== process.pid && processAlive(was.pid)) throw new Error('The tree is being compared with the censuses already.');
-  const { hash: stamp, json } = treeJson(db), tree = JSON.parse(json), people = treePeople(tree, policy(db)), cited = citedIn(tree);
+  const { hash: stamp, json } = treeJson(db), tree = JSON.parse(json), people = treePeople(tree, policy(db)), cited = citedIn(tree, (f) => !f.rejected && f.confidence !== 'possible');
   const hash = crypto.createHash('sha256').update(JSON.stringify(people)).digest('hex').slice(0, 32), sets = censuses(db);
   let state = { phase: 'compare', pid: process.pid, sets: [], part: 0, total: sets.length, startedAt: new Date().toISOString() }, wrote = 0;
   const say = (more, now = true) => {
@@ -352,7 +358,7 @@ const isOpen = (l) => ['ready', 'waiting', 'blocked', 'needs-human', 'someday'].
 const answersOf = (db) => db.raw.prepare('SELECT person_id person, record, answer, lead_id lead, by, at FROM census_answers').all();
 
 /** Is this finding about a census of that year, wherever it was read? */
-const ofCensus = (f, year) => (f.eventType === 'census' && f.date?.year === year) || (f.eventType === 'census' && String(f.date?.iso || '').startsWith(String(year))) || censusYears(f.title).includes(year);
+const ofCensus = (f, year) => !f.rejected && ((f.eventType === 'census' && f.date?.year === year) || (f.eventType === 'census' && String(f.date?.iso || '').startsWith(String(year))) || censusYears(f.title).includes(year));
 
 /**
  * What the page shows: { sets, cards, state }. A card is a household with everybody of the tree whose best one it is:
@@ -362,7 +368,7 @@ const ofCensus = (f, year) => (f.eventType === 'census' && f.date?.year === year
  *   no      somebody said that it is not them         new     none of these
  */
 export function likely(db) {
-  const tree = JSON.parse(treeJson(db).json), pol = policy(db), sets = censuses(db), cited = citedIn(tree);
+  const tree = JSON.parse(treeJson(db).json), pol = policy(db), sets = censuses(db), cited = citedIn(tree), stands = citedIn(tree, (f) => !f.rejected);
   const alias = (id) => (tree.people[id] ? id : tree.merged?.[id] || id), leads = new Map(S.listLeads(db).map((l) => [l.id, l])), asked = new Map();
   for (const l of leads.values()) if (isOpen(l)) for (const y of censusYears(l.title)) for (const id of arr(l.people)) asked.set(`${y} ${alias(id)}`, l);
   const answers = new Map();
@@ -373,7 +379,8 @@ export function likely(db) {
   for (const s of sets) {
     const r = readResult(db, s.set);
     if (!isOf(r, s)) continue;
-    const own = cited.get(s.set) || new Map(), all = new Set([...own.values()].flatMap((x) => [...x]));
+    // what somebody said is wrong was looked at too, but is not where they are
+    const own = stands.get(s.set) || new Map(), all = new Set([...(cited.get(s.set)?.values() || [])].flatMap((x) => [...x]));
     const put = (id, c, prob, state, lead = null) => {
       const key = `${s.set} ${c.home[0]} ${state} ${lead?.id || ''}`;
       if (!cards.has(key)) cards.set(key, { set: s.set, year: s.year, place: c.place, size: c.n, state, lead: lead && { id: lead.id, title: lead.title, state: lead.state }, people: [] });

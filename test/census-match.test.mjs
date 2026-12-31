@@ -140,6 +140,25 @@ withSets('what the research knows already is told apart, and so is a lead that a
   db.close();
 });
 
+withSets('how well it did counts who is in a household by a finding that stands, and one that is wrong does not count', async () => {
+  const db = await demo(), vfs = dbVfs(db);
+  const known = (people) => {
+    vfs.write('research/made-up.json', JSON.stringify({ group: 'made-up', researchedAt: '2026-01-01', people: Object.fromEntries(Object.entries(people).map(([id, [rid, more]], i) => [id, { findings: [{ id: `made-up-f${i}`, title: 'A finding', kind: 'fact', confidence: 'probable', sources: [{ record: `census-1880/${rid}` }], ...more }] }])) }));
+    return matchCensuses(db, { all: true }).sets[0].known;
+  };
+  const k = known({ [LARS]: ['a1', {}] });
+  assert.deepEqual([k.n, k.first, k.wrong], [3, 3, 0], 'he, his wife and Olof; the name of Ingrid is a letter off there');
+  assert.equal(known({ [LARS]: ['a1', { confidence: 'possible' }] }).n, 0);
+  assert.equal(known({ [LARS]: ['a1', { rejected: { at: '2026-01-02', by: 'user:1' } }] }).n, 0);
+  assert.equal(known({ I22: ['x3-0', {}] }).n, 0, 'cited for her, but she is not in it');
+  // the research has him in the household of his namesake, until somebody said that it is wrong
+  known({ [LARS]: ['b1', {}] });
+  const state = cardOf(db, LARS).state;
+  known({ [LARS]: ['b1', { rejected: { at: '2026-01-02', by: 'user:1' } }] });
+  assert.deepEqual([state, cardOf(db, LARS).state], ['known', 'new']);
+  db.close();
+});
+
 withSets('only what is another one is compared again: a set at once, the tree once a day', async () => {
   const db = await demo(), day = 25 * 3600e3;
   matchCensuses(db);
