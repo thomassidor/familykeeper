@@ -73,6 +73,15 @@ withSets('nobody who may be living is looked for, and a year of birth comes from
   db.close();
 });
 
+test('a country is no place where somebody lived, in whatever language it is written', () => {
+  const keys = (place) => treePeople({ people: { I1: { id: 'I1', name: { given: 'Bo', surname: 'Example' }, sex: 'M', birth: { date: { year: 1850 }, place }, death: { date: { year: 1900 } },
+    events: [{ type: 'birth', date: { year: 1850 }, place }] } }, families: {} }, { livingCutoffYear: 1926, exceptions: [] })[0].birthplace.length;
+  for (const place of ['Sweden', 'Sverige', 'England', 'USA', 'United States', 'Deutschland', 'New Zealand', 'Ungarn']) assert.equal(keys(place), 0, place);
+  for (const place of ['Uppsala', 'Uppsala, Sweden', 'Uppsala Sverige', 'Uppsala (Sweden)']) assert.equal(keys(place), 1, place);
+  assert.equal(keys('Trenton, New Jersey'), 3);
+  assert.equal(keys(''), 0);
+});
+
 withSets('the household of a family comes first, once for all of them, with what fits and what does not', async () => {
   const db = await demo();
   assert.equal(matchDue(db), true);

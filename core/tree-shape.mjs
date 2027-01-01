@@ -39,21 +39,3 @@ export function finishTree(tree, { root = null, systems = {} } = {}) {
   if (root && tree.people[root]) tree.meta.root = root;
   return tree;
 }
-
-/**
- * The tree as it was before the neutral fields (for comparing with a tree saved then).
- * Removes what finishTree, the dialect hooks and the adapters' neutral additions put in. Nothing here
- * calls it: the scripts of a private copy do.
- */
-export function legacyView(tree) {
-  const t = JSON.parse(JSON.stringify(tree));
-  delete t.meta.systems; delete t.meta.primarySystem; delete t.meta.textFixes;
-  const strip = (m) => { if (m && typeof m === 'object') { delete m.id; delete m.origin; } };
-  for (const x of [...Object.values(t.people), ...Object.values(t.families)]) (x.media || []).forEach(strip);
-  for (const set of Object.values(t.albums || {})) for (const a of set?.albums || []) (a.photos || []).forEach(strip);
-  for (const p of Object.values(t.people)) {
-    delete p.links;
-    if (p.source === 'research' && !('geniUrl' in p)) p.geniUrl = null;
-  }
-  return t;
-}

@@ -99,3 +99,7 @@ The words come from your database and never leave your computer. What it prints 
 It finds words, not meaning: a story anyone would recognise without a name gets through, and so do pictures. Read what you publish. It knows the tree as the site
 last built it, so after a large import run `node fk.mjs materialize` first. When your database is a copy of a site online, people
 added there since are not in it.
+
+**On a computer without the database**, such as one where you only change the code, give it the tree as a file. Where the database is, `node fk.mjs export-files everything/`
+writes it, as `tree.json`; then `node fk.mjs leak-check familykeeper --tree tree.json`, with `--install-hooks` too if you like. That file is your whole tree, living people
+included: keep it out of everything you publish, and make a new one now and then.

@@ -2,8 +2,8 @@
 // is, and whether somebody new is the one like them who is in the tree. So the reader sees how likely each answer is and
 // why, and need not know it themselves. Plain code, no model; codes only, the page has the words.
 //
-//   coupleIn(text, given, { child })   the other half of a couple that a finding names: "daughter of Karol Sidor and
-//                                      Rozalia Sratwa" gives "Rozalia Sratwa" for Karol; null when it names nobody, or two
+//   coupleIn(text, given, { child })   the other half of a couple that a finding names: "daughter of Marek Quill and
+//                                      Rozalia Dudek" gives "Rozalia Dudek" for Marek; null when it names nobody, or two
 //   sameNamed(fields, name)            true, false, or null when it cannot be told: is the name a record gives theirs?
 //   hintsOf({ change, view, person, finding, people, families })
 //        -> { family: { <family id>|new: { likely, code, … } }, alike: { <person id>: { likely, code, … } }, pick, another }

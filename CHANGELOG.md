@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.49.0 (2027-01-01)
+
+- **The history packs are about the whole country.** Poland's had mostly what happened in Galicia; now it also has the Duchy of Warsaw, the uprisings of 1830 and 1863, and the end of labour dues in all three parts. Denmark's no longer has the seasonal workers in the beet fields, which is the history of one region. To keep that on your timeline, add an event of your own in the setting `site.historyExtra`.
+- **Likely in the censuses leaves out every country as a place.** It knew only five, so for a family from England or the USA the country counted as a place that fits or does not. The censuses are compared with the tree once more after the update, by themselves.
+- **The leak check works without the database.** `familykeeper leak-check <folder> --tree tree.json` takes the family's names from the file that `familykeeper export-files` writes, also for the git hooks. See [a repository for your own setup](docs/own-setup.md#nothing-of-your-family-in-public).
+- `familykeeper migrate-legacy` is gone, with `generated` and `migrateLegacy` of adapters. It brought in a project folder from before the first public version. Databases of every version still open.
+
 ## 0.48.1 (2026-12-31)
 
 - **Likely in the censuses counts right how often it agrees with the research.** It also counted findings that are only possible or that somebody said are wrong, and people for whom a household was cited that they are not in themselves, so the number looked worse than it is. The matches are the same.

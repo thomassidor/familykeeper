@@ -4,6 +4,9 @@
 import { N_ } from './i18n.js';
 
 export const SITE_NEWS = [
+  { version: '0.49.0', date: '2027-01-01', items: [
+    { text: N_('Likely in the censuses no longer counts a whole country as a place where somebody lived.'), can: 'research', href: '#/likely' },
+  ] },
   { version: '0.48.0', date: '2026-12-31', items: [
     { text: N_('The site compares the tree with its censuses, and lists the households that may be somebody of the family.'), can: 'research', href: '#/likely' },
   ] },

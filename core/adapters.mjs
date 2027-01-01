@@ -16,8 +16,6 @@
 //     files: [{ match(rel) -> boolean, kind: 'my-kind', check(data) -> string[] errors }],  // optional
 //     settings: { 'pipeline.myOption': 'description' },                                 // optional
 //     importCommand: { name, usage, run({ db, I, args, opt, change }) },                 // optional CLI
-//     generated: [/^my-output\.json$/],  // optional: files run() writes, never stored by migrate-legacy
-//     migrateLegacy(db, dataDir) {},     // optional: settings to carry over from an old data folder
 //   }
 //
 // Folders searched, first match of a name wins: <folder of familykeeper.json>/adapters, then the

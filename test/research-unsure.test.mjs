@@ -40,7 +40,7 @@ function family(name) {
   const finding = (n, title, more = {}) => ({ id: `g1-f${n}`, title, kind: 'relative', confidence: 'confirmed', date: { raw: '1884', iso: '1884' }, sources: [{ title: 'Baptisms', url: `https://example.org/${n}` }], ...more });
   const people = {
     [id.oskar]: { findings: [finding(1, 'Oskar and Rosalia had another daughter, Maria Elise'), finding(2, 'Son Emil by Anna Pask'), finding(3, 'A child of Oskar Quill, Otto')] },
-    [id.ella]: { findings: [finding(4, 'Ella was baptised as the daughter of Oskar Quill and Rozalia Sratwa')] },
+    [id.ella]: { findings: [finding(4, 'Ella was baptised as the daughter of Oskar Quill and Rozalia Dudek')] },
   };
   applyChanges(db, [{ path: 'research/g1.json', bytes: JSON.stringify({ group: 'g1', summary: 'Children.', people }) }], { actor: 'agent:task-1', action: 'research.import' });
   const child = (given, n, more = {}, born = '1884') => S.addProposal(db, { kind: 'tree-fix', title: `Add ${given}`, payload: { person: id.oskar, group: 'g1', finding: `g1-f${n}`, confidence: 'confirmed', change: { relative: { as: 'child', person: { given, surname: 'Quill', sex: 'F', birthDate: born } }, ...more } } });
@@ -48,16 +48,16 @@ function family(name) {
 }
 
 test('a finding says who the other parent was; a child, a grandparent or a godparent is not taken for them', () => {
-  const of = (text, child = '') => coupleIn([text], 'Karol', { child });
-  assert.equal(of('daughter of Karol Quill and Rozalia Sratwa'), 'Rozalia Sratwa');
-  assert.equal(of('Rozalia Sratwa and Karol had a son'), 'Rozalia Sratwa');
-  assert.equal(of("Karol and Rozalia's son Viktor was born in 1885", 'Viktor'), 'Rozalia');
-  assert.equal(of('Son Julian (by Rozalia Sratwa) died early'), 'Rozalia Sratwa');
-  for (const no of ['Child of Karol Quill, son of Jacob Quill and Apolonia Banach', 'Godparents were Karol Quill and Anna Nowak', 'Son of the miller, baptised by Jan Nowak',
-    'son of Karol Quill and Anna Pask; the son of Karol Quill and Rozalia Sratwa died']) assert.equal(of(no), null, no);
-  assert.equal(of('children of Karol Quill and Maria', 'Maria'), null, 'the child itself');
-  const rozalia = { given: 'Rozalia', surname: 'Sratwa' };
-  assert.deepEqual([sameNamed(rozalia, 'Rosalia Josepho Sratwa'), sameNamed(rozalia, 'Rosalia'), sameNamed(rozalia, 'Anna Pask'), sameNamed(rozalia, 'Rozalia Nowak')], [true, true, false, null]);
+  const of = (text, child = '') => coupleIn([text], 'Marek', { child });
+  assert.equal(of('daughter of Marek Quill and Rozalia Dudek'), 'Rozalia Dudek');
+  assert.equal(of('Rozalia Dudek and Marek had a son'), 'Rozalia Dudek');
+  assert.equal(of("Marek and Rozalia's son Gustav was born in 1893", 'Gustav'), 'Rozalia');
+  assert.equal(of('Son Otto (by Rozalia Dudek) died early'), 'Rozalia Dudek');
+  for (const no of ['Child of Marek Quill, son of Konrad Quill and Tekla Dudek', 'Godparents were Marek Quill and Anna Nowak', 'Son of the miller, baptised by Jan Nowak',
+    'son of Marek Quill and Anna Pask; the son of Marek Quill and Rozalia Dudek died']) assert.equal(of(no), null, no);
+  assert.equal(of('children of Marek Quill and Maria', 'Maria'), null, 'the child itself');
+  const rozalia = { given: 'Rozalia', surname: 'Dudek' };
+  assert.deepEqual([sameNamed(rozalia, 'Rosalia Josepho Dudek'), sameNamed(rozalia, 'Rosalia'), sameNamed(rozalia, 'Anna Pask'), sameNamed(rozalia, 'Rozalia Nowak')], [true, true, false, null]);
 });
 
 test('each answer to whose child it is comes with what speaks for it, and the likely one is chosen', () => {
@@ -65,7 +65,7 @@ test('each answer to whose child it is comes with what speaks for it, and the li
   const maria = child('Maria Elise', 1), emil = child('Emil', 2, {}, '1894'), otto = child('Otto', 3), early = child('Ida', 3, {}, '1875'), named = child('Olga', 3, { otherParent: 'Helene Brandt' });
   const v = look(db), codes = (p) => Object.fromEntries(Object.entries(v[p].hints.family).map(([k, h]) => [k, [h.likely, h.code]]));
   assert.deepEqual(codes(maria), { [id.pair]: [false, 'names-other'], [id.alone]: [true, 'same-named'], new: [false, 'silent'] });
-  assert.deepEqual([v[maria].hints.pick, v[maria].hints.family[id.alone].name, v[maria].hints.family[id.alone].child], [id.alone, 'Rozalia Sratwa', 'Ella']);
+  assert.deepEqual([v[maria].hints.pick, v[maria].hints.family[id.alone].name, v[maria].hints.family[id.alone].child], [id.alone, 'Rozalia Dudek', 'Ella']);
   assert.deepEqual([v[emil].hints.pick, codes(emil)[id.pair], codes(emil)[id.alone]], [id.pair, [true, 'named'], [false, 'sibling-other']]);
   assert.deepEqual([v[otto].hints.pick, codes(otto)[id.pair], codes(otto)[id.alone]], [undefined, [null, 'silent'], [null, 'silent']], 'nothing is said, so nothing is chosen');
   assert.deepEqual([v[early].hints.family[id.pair].code, v[early].hints.family[id.pair].age], ['too-young', 8]);
