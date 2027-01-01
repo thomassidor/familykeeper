@@ -99,7 +99,7 @@ The families with nothing waiting are left out.
   yourself with **Add to the tree**, on **Research → New people**, which fills in the form from the record. To have someone put on the list,
   ask Claude: *propose Oswin Quarrel as the father of …* (`propose_change`). The tree changes when you approve it.
 - **Pictures among the photos** that have little to do with the family: *Take it off the photos* on the picture's page, or for many at once ask
-  Claude: *which of the research's pictures show nobody of ours, nor their home or work?* (`research_photos`). They stay with their findings.
+  Claude: *which of the research's pictures show nobody of ours, nor their home or work?* (`research_photos`). They stay with their findings. A photograph is also in the Photos of the person its finding is about, marked *From research*.
 - **A whole line of ancestors**: when the research goes further back than the tree, each new person is a parent of the one
   before them, who is not in the tree yet either. The line is one item, with a record for every step. Say yes as far up as
   you believe it; a no takes along everybody who hangs on that step. To put ancestors found earlier in order, ask Claude

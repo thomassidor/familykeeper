@@ -7,6 +7,9 @@ export const SITE_NEWS = [
   { version: '0.50.0', date: '2027-01-01', items: [
     { text: N_('A couple who divorced have a mark of their own between them in the trees: two strokes across their line.'), href: '#/tree' },
   ] },
+  { version: '0.49.1', date: '2027-01-01', items: [
+    { text: N_("The photographs the research found about somebody are among the photos on that person's page."), href: '#/photos' },
+  ] },
   { version: '0.49.0', date: '2027-01-01', items: [
     { text: N_('Likely in the censuses no longer counts a whole country as a place where somebody lived.'), can: 'research', href: '#/likely' },
   ] },

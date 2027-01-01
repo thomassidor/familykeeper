@@ -249,9 +249,12 @@ export function photoCaption(m, p, { page = false } = {}) {
   return html`${lines}`;
 }
 
-/** A person's photos oldest first; undated ones after the dated, in the order they came. */
+/**
+ * A person's photos oldest first; undated ones after the dated, in the order they came. With the photographs the
+ * research found about them, which name nobody.
+ */
 export function photosInOrder(p) {
-  const ph = D.photos(p);
+  const ph = [...D.photos(p), ...D.foundPhotos(p)];
   const year = (m) => { const d = photoDate(m, p); return d ? (d.year ?? d.from ?? null) : null; };
   return ph.map((m, i) => ({ m, i, y: year(m) }))
     .sort((a, b) => (a.y == null) - (b.y == null) || (a.y ?? 0) - (b.y ?? 0) || a.i - b.i)
@@ -270,11 +273,11 @@ function gallery(p) {
     <ul class="gallery${more ? ' gallery-cut' : ''}">${ph.map((m, i) => {
       const n = arr(m.tagged).length;
       const d = photoDate(m, p);
-      const label = [m.caption || m.title, d ? (isEstimate(d) ? t('{date}, estimated', { date: d.text }) : t('dated {date}', { date: d.text })) : null, n > 1 ? tn(n, '{n} person', '{n} people') : null].filter(Boolean).join(', ');
+      const label = [m.caption || m.title, m.found ? t('From research') : null, d ? (isEstimate(d) ? t('{date}, estimated', { date: d.text }) : t('dated {date}', { date: d.text })) : null, n > 1 ? tn(n, '{n} person', '{n} people') : null].filter(Boolean).join(', ');
       const open = { i: i + 1, n: ph.length, label };
       return html`<li><button type="button" class="gallery-item" data-index="${i}" aria-label="${label ? t('Open photo {i} of {n}: {label}', open) : t('Open photo {i} of {n}', open)}">
       <img src="${D.thumbUrl(m)}" alt="${m.caption || m.title || ''}" loading="lazy" decoding="async">
-      ${d || n > 1 ? html`<span class="gallery-meta${isEstimate(d) ? ' est' : ''}" aria-hidden="true">${d ? (isEstimate(d) ? `≈ ${d.year}` : d.short) : ''}${n > 1 ? html`${d ? ' · ' : ''}${tn(n, '{n} person', '{n} people')}` : ''}</span>` : ''}</button></li>`;
+      ${d || n > 1 || m.found ? html`<span class="gallery-meta${isEstimate(d) ? ' est' : ''}" aria-hidden="true">${[d ? (isEstimate(d) ? `≈ ${d.year}` : d.short) : '', n > 1 ? tn(n, '{n} person', '{n} people') : '', m.found ? t('From research') : ''].filter(Boolean).join(' · ')}</span>` : ''}</button></li>`;
     })}</ul>
     ${more ? html`<p class="gallery-more"><button type="button" class="btn" data-show-all-photos aria-expanded="false">${t('Show all {n} photos', { n: ph.length })}</button></p>` : ''}</section>`;
 }
@@ -410,7 +413,7 @@ function briefSection(p) {
 
 /** The parts of a long page, in one quiet line; not on a phone (styles.css), where the page starts at once. */
 function onThisPage(p) {
-  const photos = D.photos(p).length, findings = arr(p.research?.findings).length;
+  const photos = photosInOrder(p).length, findings = arr(p.research?.findings).length;
   if (photos + findings < 6) return '';
   const to = [photos ? ['h-photos', t('Photos')] : null, ['h-timeline', t('Life events')],
     API.hasServer() ? ['h-mem', t('Memories')] : null, findings ? ['h-research', t('Research')] : null].filter(Boolean);
