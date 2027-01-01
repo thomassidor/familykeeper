@@ -1017,6 +1017,9 @@ export function checkOnLine(db, on, change, { adds = null } = {}) {
   if (!addsSomebody(change) || r.as !== 'parent' || Object.keys(change).some((k) => k !== 'relative')) throw new OrchestratorError('on goes with a change that adds a new parent, and nothing else: { relative: { as: "parent", person: { given, surname, … } } }.');
   if (adds) return null;   // the finding is of the same task: the caller knows the person
   const at = subjectOfFix(db, { on });
+  // a finding that names both parents waits as two steps of a line: only the number says which of them is meant
+  const drawn = /^#/.test(on) || !at.waits?.payload.step ? [] : S.listProposals(db, 'open').filter((p) => p.kind === 'tree-fix' && p.payload?.step && p.payload.finding === on && addsSomebody(p.payload.change)).sort((a, b) => a.id - b.id);
+  if (drawn.length > 1) throw new OrchestratorError(`${on} adds ${drawn.length} people who wait for the family's yes: ${drawn.map((p) => `${nameIn(p.payload.change.relative.person)} (#${p.id})`).join(', ')}. Give on the number of the one you mean, with its #.`);
   if (at.person) throw new OrchestratorError(`The person ${on} adds is in the tree now, as ${at.person}: use that id, without on.`);
   if (at.gone) throw new OrchestratorError(`${on} adds nobody who waits for the family's yes. on is the id of a finding whose change adds a new person.`);
   return anchorOf(db, on);

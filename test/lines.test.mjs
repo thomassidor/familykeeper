@@ -166,3 +166,42 @@ test('a second reading looks for the person whose parents the entry names, not t
   await callTool(db, 'record_reading', { reading_id: old, found: false });
   assert.deepEqual(queueReadings(db, { round }), [], 'asked by the right name, and only once');
 });
+
+test('a parent hung on a finding whose person a drawn step adds joins that line, and is added with it', async () => {
+  const { db, who } = stored('lines-step-finding');
+  const [a] = applySteps(db, 'mill', steps(who).slice(0, 1)).proposals.map((p) => p.id);
+  // a later researcher names Oswin by the finding that adds him, not by the number of his step
+  const b = O.proposeChange(db, { on: 'g1-f1', finding: 'g1-f2', change: parent('Tobias', 'Quarrel', 'M'), by: 'agent:task-2' }).id;
+  const c = O.proposeChange(db, { on: `#${b}`, finding: 'g1-f3', change: parent('Jory', 'Quarrel', 'M'), by: 'agent:task-2' }).id;
+  const views = look(db);
+  assert.deepEqual(views[b].on, { waits: a, name: 'Oswin Quarrel' });
+  assert.deepEqual(views[a].line, [{ id: a, on: null, depth: 0 }, { id: b, on: a, depth: 1 }, { id: c, on: b, depth: 2 }], 'one line from the tree up, not one that starts above a gap');
+  assert.equal(views[b].line, undefined);
+  assert.deepEqual(newNames(db, [who]).map((w) => [w.name, w.of]).sort(), [['Jory Quarrel', 'Tobias Quarrel'], ['Oswin Quarrel', who], ['Tobias Quarrel', 'Oswin Quarrel']]);
+  const done = await O.decideTogether(db, [a, b, c].map((id) => ({ id, stamp: views[id].stamp })), { by: 'admin' });
+  assert.deepEqual(done.left, []);
+  assert.equal(done.done.length, 3);
+  const [oswin] = parentsOf(db, who), [tobias] = parentsOf(db, oswin);
+  assert.equal(tree(db).people[parentsOf(db, tobias)[0]].name.full, 'Jory Quarrel');
+});
+
+test('a line that hangs on somebody outside it says whom, and the answer says why nobody was added', async () => {
+  const { db, who } = stored('lines-gap');
+  const [a, b, , d] = applySteps(db, 'mill', steps(who)).proposals.map((p) => p.id);
+  // a list without the first step (a reviewer's, say): what is left starts above the tree
+  const t = tree(db), open = S.listProposals(db, 'open').filter((p) => p.id !== a);
+  const { views } = queueViews(db, { vfs: dbVfs(db), people: t.people, families: t.families, merged: t.merged || {}, proposals: open });
+  assert.deepEqual(views[b].line.map((s) => s.id), [b, d]);
+  assert.deepEqual(views[b].on, { waits: a, name: 'Oswin Quarrel' }, 'the page offers no yes for the line, and names who comes first');
+  const r = await O.decideTogether(db, [b, d].map((id) => ({ id, stamp: views[id].stamp })), { by: 'admin' });
+  assert.deepEqual(r.done, []);
+  assert.deepEqual(r.left.map((x) => [x.id, x.why]), [[b, `Oswin Quarrel is not in the tree yet. Say yes to that first (#${a}).`], [d, `Tobias Quarrel is not in the tree yet. Say yes to that first (#${b}).`]]);
+  assert.equal(parentsOf(db, who).length, 0);
+});
+
+test('on by a finding that two steps were drawn from is refused: only the number says which parent', () => {
+  const { db, who } = stored('lines-two-steps');
+  const [, b, c] = applySteps(db, 'mill', steps(who)).proposals.map((p) => p.id);
+  refused(() => O.proposeChange(db, { on: 'g1-f2', finding: 'g1-f3', change: parent('Jory', 'Quarrel', 'M'), by: 'agent:task-2' }), new RegExp(`g1-f2 adds 2 people who wait for the family's yes: Tobias Quarrel \\(#${b}\\), Wenna Pask \\(#${c}\\)`));
+  assert.ok(O.proposeChange(db, { on: `#${c}`, finding: 'g1-f3', change: parent('Jory', 'Quarrel', 'M'), by: 'agent:task-2' }).id);
+});
