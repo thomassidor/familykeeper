@@ -63,3 +63,28 @@ export function similarText(a, b, { whole = false } = {}) {
   const small = Math.min(x.size, y.size);
   return both / (x.size + y.size - both) >= 0.6 || (!whole && small >= 3 && both / small >= 0.8);
 }
+
+// Every country by its name in English, in Danish and in its own main language (Sweden, Sverige; Germany, Tyskland,
+// Deutschland), folded. Made when first asked for. Not the smallest parts of the world, whose names are also in the names of other places.
+let countries = null;
+function countryNames() {
+  const out = new Set(['usa', 'u s a', 'united states of america', 'uk', 'great britain', 'dk', 'england', 'scotland', 'skotland', 'wales', 'northern ireland', 'nordirland', 'holland'].map(fold));
+  const names = (lang) => new Intl.DisplayNames([lang], { type: 'region', fallback: 'none' });
+  const known = [names('en'), names('da')];
+  for (let a = 65; a < 91; a++) for (let b = 65; b < 91; b++) {
+    const code = String.fromCharCode(a, b);
+    if (!known[0].of(code) || /^(JE|GG|IM|ZZ|XA|XB|EU|EZ|UN|QO)$/.test(code)) continue;
+    const own = new Intl.Locale(`und-${code}`).maximize().language;
+    for (const d of [...known, ...(own && own !== 'und' ? [names(own)] : [])]) { const n = fold(d.of(code)); if (n) out.add(n); }
+  }
+  return out;
+}
+/** A place without its country: "Uppsala, Sweden" and "Uppsala Sverige" give "Uppsala", and a country alone gives "". */
+export function withoutCountry(place) {
+  countries ||= countryNames();
+  return String(place || '').split(/[,;()]+/).map((part) => {
+    const words = part.trim().split(/\s+/), last = fold(words.at(-1));
+    if (countries.has(fold(part))) return '';
+    return words.length > 1 && !/^new$/i.test(words[0]) && countries.has(last) ? words.slice(0, -1).join(' ') : part.trim();
+  }).filter(Boolean).join(', ');
+}

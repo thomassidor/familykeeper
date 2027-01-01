@@ -26,15 +26,16 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { treeJson } from '../materialize.mjs';
 import { ToolError } from './fetcher.mjs';
+import { withoutCountry } from '../text.mjs';
 import { policy, personBlocked } from './policy.mjs';
 import { recordSets, recordsDir, censusYears, householdOf } from './records.mjs';
 import { readState, writeState, processAlive } from './records-fetch.mjs';
-import { nameKeys, placeKeys, otherNames, nearKey, soundKey } from './record-names.mjs';
+import { nameKeys, placeKeys, otherNames, nearKey } from './record-names.mjs';
 import { gapContext, checkFills, GapError } from './gaps.mjs';
 import { saveLead } from './leads.mjs';
 import * as S from './store.mjs';
 
-const VERSION = 2;        // of the score and of what is kept: another one compares everything again
+const VERSION = 3;        // of the score and of what is kept: another one compares everything again
 const TOP = 30;           // households a person's probability is worked out over …
 const KEEP = 5;           // … and so many are kept
 const LEAST = 0.02;       // a household less likely than this, if it were the only one, is not kept
@@ -50,8 +51,7 @@ const yearOf = (e) => e?.date?.year ?? null;
 // ---------- the people of the tree ----------
 
 // a whole country says nothing about where to look
-const COUNTRIES = new Set(['danmark', 'denmark', 'dk', 'polen', 'poland', 'norge', 'norway', 'sverige', 'sweden', 'tyskland', 'germany'].map(soundKey));
-const placesIn = (text) => placeKeys(text || '').filter((k) => !COUNTRIES.has(k));
+const placesIn = (text) => placeKeys(withoutCountry(text));
 const eventsOf = (p, types) => arr(p?.events).filter((e) => types.includes(e.type)).map((e) => ({ year: yearOf(e), keys: placesIn(e.placeLabel || e.place) }));
 
 /** Everybody a census could have, as it could show them: { id, sex, born, approx, birthday, died, given, surnames, birthplace, lived, married, parents, siblings, partners, children }. */
