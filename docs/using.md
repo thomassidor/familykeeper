@@ -37,6 +37,8 @@ that were read, or why there is no picture of it. Whoever may review also sees w
 
 **In the tree**, ancestors are above, descendants below, brothers and sisters to the left and partners to the right. Drag,
 pinch or scroll to move and zoom; the keyboard works too. In the full tree, point at someone to light up all their ancestors.
+A couple who divorced have two strokes across the line between them, and a dashed line where it is long enough to see; a corner
+of the tree says so when it shows one. The divorce is put in on either one's page, under **Edit**, with or without a date.
 
 **A person's page** opens with who they were, in a few lines from the tree, and how you are related. Then their family, story, photos, life
 events and memories, and at the end what the research found, a line for each finding. The life events have the jobs and homes too, and each

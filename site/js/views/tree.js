@@ -2,10 +2,11 @@
 // Ancestors above, the person with siblings (left) and spouses (right) in the
 // middle row, descendants (with their spouses) below. Cards are HTML; lines are SVG.
 
-import { html, raw, t } from '../util.js';
+import { html, raw, t, formatDate } from '../util.js';
 import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 import { personPick, bindPersonPick } from '../person-pick.js';
+import { endedBy } from '../days.js';
 
 const W = 176, H = 68, GX = 16, GY = 64;      // card size and gaps
 const SLOT = W + GX, ROW = H + GY;
@@ -18,8 +19,9 @@ const state = {
 };
 
 // ---------------- layout ----------------
-// Coordinates are card centres. Lines are [x1, y1, x2, y2] segments.
-function layout(centerId) {
+// Coordinates are card centres. Lines are [x1, y1, x2, y2] segments; a fifth value, the divorce, makes it the
+// line of a couple who divorced, drawn dashed with a mark on its middle.
+export function layout(centerId) {
   const center = D.person(centerId);
   const out = { nodes: [], segs: [] };
 
@@ -27,11 +29,11 @@ function layout(centerId) {
   const famsOf = (p) => D.spouseFamilies(p).map((f) => ({ f, spouse: D.spouseIn(f, p), kids: D.childrenOf(f) }));
 
   // Parents (xs at row yTop) -> children (xs at row yBot), via a horizontal bus.
-  function connect(col, parentXs, yTop, childXs, yBot, fromGap = false) {
+  function connect(col, parentXs, yTop, childXs, yBot, fromGap = false, family = null) {
     if (!parentXs.length || !childXs.length) return;
     const first = parentXs[0], last = parentXs[parentXs.length - 1];
     const mid = (first + last) / 2;
-    if (parentXs.length > 1) col.segs.push([first + W / 2, yTop, last - W / 2, yTop]);
+    if (parentXs.length > 1) col.segs.push([first + W / 2, yTop, last - W / 2, yTop, endedBy(family)]);
     const startY = fromGap || parentXs.length > 1 ? yTop : yTop + H / 2;
     const busY = yBot - H / 2 - GY / 2;
     col.segs.push([mid, startY, mid, busY]);
@@ -63,7 +65,7 @@ function layout(centerId) {
       c += wUp(par, g + 1) * SLOT;
     }
     const mid = (xs[0] + xs[xs.length - 1]) / 2;
-    if (g > 0) connect(col, xs, y, [mid], y + ROW);
+    if (g > 0) connect(col, xs, y, [mid], y + ROW, false, D.parents(p).family);
     return mid;
   }
 
@@ -102,7 +104,7 @@ function layout(centerId) {
       if (fm.spouse) {
         const sx = px + i * SLOT;
         col.nodes.push({ p: fm.spouse, x: sx, y, role: role === 'center' ? 'spouse' : 'inlaw' });
-        col.segs.push([sx - SLOT + W / 2, y, sx - W / 2, y]);   // marriage line from the card on the left
+        col.segs.push([sx - SLOT + W / 2, y, sx - W / 2, y, endedBy(fm.f)]);   // marriage line from the card on the left
         fromX = sx - SLOT / 2; gap = true;
         i++;
       }
@@ -137,14 +139,26 @@ function layout(centerId) {
     }
     const delta = (groupXs[0] + groupXs[groupXs.length - 1]) / 2 - (xs[0] + xs[xs.length - 1]) / 2;
     for (const n of tmp.nodes) out.nodes.push({ ...n, x: n.x + delta });
-    for (const s of tmp.segs) out.segs.push([s[0] + delta, s[1], s[2] + delta, s[3]]);
-    connect(out, xs.map((x) => x + delta), -ROW, groupXs, 0);
+    for (const s of tmp.segs) out.segs.push([s[0] + delta, s[1], s[2] + delta, s[3], s[4]]);
+    connect(out, xs.map((x) => x + delta), -ROW, groupXs, 0, false, D.parents(center).family);
   }
 
   const r = (v) => Math.round(v * 10) / 10;
-  const lines = out.segs.map(([x1, y1, x2, y2]) => `M${r(x1)} ${r(y1)}L${r(x2)} ${r(y2)}`);
-  return { nodes: out.nodes, lines };
+  const d = ([x1, y1, x2, y2]) => `M${r(x1)} ${r(y1)}L${r(x2)} ${r(y2)}`;
+  const lines = out.segs.filter((s) => !s[4]).map(d), ended = out.segs.filter((s) => s[4]);
+  return { nodes: out.nodes, lines, divorced: ended.map(d), marks: ended.map((s) => ({ x: r((s[0] + s[2]) / 2), y: r(s[1]), divorce: s[4] })) };
 }
+
+// ---------------- the mark of a divorce ----------------
+// Two strokes across the couple's line, on a small disc: on top of the cards, since the gap between two cards is
+// narrower than the mark. The same in every tree (fulltree.js, suggested-tree.js).
+const strokes = (x, y) => `M${x - 4.5} ${y + 5}L${x - 0.5} ${y - 5}M${x + 0.5} ${y + 5}L${x + 4.5} ${y - 5}`;
+const divorceText = (e) => (e?.date ? t('divorced {date}', { date: formatDate(e.date) }) : t('divorced'));
+/** The marks of the divorces, as a layer over the cards. marks: [{ x, y, divorce }], in the places of the cards. */
+export const divorceMarks = (marks, { w, h, ox, oy }) => (!marks.length ? '' : html`<svg class="tree-marks" width="${w}" height="${h}" aria-hidden="true">
+  <g transform="translate(${ox} ${oy})">${marks.map((m) => html`<g class="tree-divorce"><title>${divorceText(m.divorce)}</title><circle cx="${m.x}" cy="${m.y}" r="9.5"/><path d="${strokes(m.x, m.y)}"/></g>`)}</g></svg>`);
+/** What the mark means, in a corner of the tree: only when the tree on the screen has one. */
+export const divorceKey = (marks) => (!marks.length ? '' : html`<p class="tree-key"><svg class="tree-marks" width="22" height="22" aria-hidden="true"><g class="tree-divorce"><circle cx="11" cy="11" r="9.5"/><path d="${strokes(11, 11)}"/></g></svg> ${t('Divorced')}</p>`);
 
 // ---------------- rendering ----------------
 function card(n) {
@@ -180,7 +194,7 @@ export function renderTree(app, id, { refit = false } = {}) {
   const center = D.person(id) || D.person(D.startId());
   // still on the tree page (a person was clicked): keep the zoom; else start from a view that shows it all
   const keepK = !refit && app.querySelector('.tree-page .tree-viewport') && !app.querySelector('.fulltree, .cloud-page') ? lastK : null;
-  const { nodes, lines } = layout(center.id);
+  const { nodes, lines, divorced, marks } = layout(center.id);
   const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y);
   const minX = Math.min(...xs) - W, maxX = Math.max(...xs) + W, minY = Math.min(...ys) - H, maxY = Math.max(...ys) + H;
   const ox = -minX, oy = -minY;  // shift everything into positive space
@@ -214,10 +228,12 @@ export function renderTree(app, id, { refit = false } = {}) {
     <div class="tree-viewport" tabindex="0" aria-label="${t('Family tree chart. Drag or use arrow keys to pan, plus and minus to zoom.')}">
       <div class="tree-canvas" style="width:${maxX - minX}px;height:${maxY - minY}px">
         <svg class="tree-lines" width="${maxX - minX}" height="${maxY - minY}" aria-hidden="true">
-          <g transform="translate(${ox} ${oy})"><path d="${lines.join('')}"/></g>
+          <g transform="translate(${ox} ${oy})"><path d="${lines.join('')}"/><path class="divorced" d="${divorced.join('')}"/></g>
         </svg>
         <div class="tree-cards" style="transform:translate(${ox}px,${oy}px)">${nodes.map(card)}</div>
+        ${divorceMarks(marks, { w: maxX - minX, h: maxY - minY, ox, oy })}
       </div>
+      ${divorceKey(marks)}
     </div>
     <p class="tree-hint muted">${t('Click a person to centre the tree on them. Click the highlighted person to open their profile.')}</p>
   </section>`);

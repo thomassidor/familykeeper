@@ -3,7 +3,8 @@
 
 import { html, raw, plural, t } from '../util.js';
 import * as D from '../data.js';
-import { setupPanZoom } from './tree.js';
+import { setupPanZoom, divorceMarks, divorceKey } from './tree.js';
+import { endedBy } from '../days.js';
 import { toTiles, tileStyle, tileView } from '../tiles.js';
 import { isDirect, directLine, lineOf } from '../history.js';
 
@@ -21,10 +22,11 @@ function computeLayout() {
 }
 
 /**
- * Places for the people of a tree: { nodes, paths, labels, minX, gens }. `G` is the tree, asked as data.js is: root (a
+ * Places for the people of a tree: { nodes, paths, marks, labels, minX, gens }. `G` is the tree, asked as data.js is: root (a
  * person's id), person, allPeople, allFamilies, parentFamilies, spouseFamilies and spouseIn. So a part of the tree, or
  * one with people who are not in it yet, is drawn like the whole (suggested-tree.js).
  * A path: { id, d, ids, couple, to }; couple: the line between the parents, to: child -> the line from the parents to that child alone.
+ * A mark: { x, y, divorce }, on the middle of the line of a couple who divorced (tree.js divorceMarks).
  */
 export function layoutOf(G) {
   const rootId = G.root;
@@ -198,7 +200,7 @@ export function layoutOf(G) {
     nodes.push({ p: G.person(m), x: u.x + offX(u, m), y: yOf(u.g) + offRow(u, m) * (H + SGAP), g: u.g, stacked: Boolean(u.stack) });
   }
   const pos = new Map(nodes.map((n) => [n.p.id, n]));
-  const paths = [];
+  const paths = [], marks = [];
   G.allFamilies().forEach((f, fi) => {
     const ps = [f.husband, f.wife].map((id) => pos.get(id)).filter(Boolean);
     const kids = arr(f.children).map((id) => pos.get(id)).filter(Boolean);
@@ -216,6 +218,7 @@ export function layoutOf(G) {
       if (ps.length === 2) { d += `M${Math.min(ps[0].x, ps[1].x)} ${ay + 8}H${Math.max(ps[0].x, ps[1].x)}`; ay += 8; }
     }
     couple = d;
+    if (ps.length === 2 && endedBy(f)) marks.push({ x: ax, y: ay, divorce: endedBy(f) });
     if (kids.length && ax != null) {
       const top = Math.min(...kids.map((k) => k.y - H / 2));
       const busY = Math.max(ay + 10, top - GY / 2 + ((fi % 3) - 1) * 7);
@@ -245,7 +248,7 @@ export function layoutOf(G) {
     return { g, y: yOf(g), h: rowH.get(g), years, count: nodes.filter((n) => n.g === g).length };
   });
 
-  return { nodes, paths, labels, minX, gens };
+  return { nodes, paths, marks, labels, minX, gens };
 }
 
 /** The lines between the people of `line` (lineOf) and their parents, in every generation, as one path. */
@@ -297,7 +300,7 @@ export function renderFullTree(app) {
 }
 
 function buildFullTree(app) {
-  const { nodes, paths, labels, minX } = computeLayout();
+  const { nodes, paths, marks, labels, minX } = computeLayout();
   const LABEL_W = 60;
   const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y);
   const left = minX - LABEL_W - 40, right = Math.max(...xs) + W / 2 + 60;
@@ -334,7 +337,9 @@ function buildFullTree(app) {
           <g transform="translate(${ox} ${oy})">${paths.map((p) => html`<path data-f="${p.id}" d="${p.d}"/>`)}<path class="ft-line ft-direct" d="${lineage(paths, directLine())}"/><path class="ft-line ft-lit"/></g>
         </svg>
         <div class="tree-cards" style="transform:translate(${ox}px,${oy}px)">${tiles.map((tile) => html`<div class="tile off" style="${tileStyle(tile)}">${tile.items.map((i) => card(nodes[i], tile))}</div>`)}</div>
+        ${divorceMarks(marks, { w: cw, h: ch, ox, oy })}
       </div>
+      ${divorceKey(marks)}
     </div>
     <p class="tree-hint muted">${t('Scroll to zoom, drag to move. Point at a person to see their closest family and all their ancestors; click to open their profile.')}</p>
   </section>`);

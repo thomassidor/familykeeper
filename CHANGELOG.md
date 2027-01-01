@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.50.0 (2027-01-01)
+
+- **A divorced couple no longer looks like a married one in the trees.** In the tree around one person, the full tree and the tree with suggestions, a couple with a divorce has two strokes across their line, on a small disc between the two cards, and a corner of the tree says what the mark means. Where the line is long enough to see, in the tree around one person, it is dashed too. A divorce counts with or without a date. Somebody who married again has the mark towards the one they divorced and a plain line to the other; a couple who never married and a couple of whom one has died look as before. A couple who married each other again, with a marriage dated after the divorce, count as together. A site built with `--public` has no divorces of people who may be living, so it does not show theirs.
+
 ## 0.49.0 (2027-01-01)
 
 - **The history packs are about the whole country.** Poland's had mostly what happened in Galicia; now it also has the Duchy of Warsaw, the uprisings of 1830 and 1863, and the end of labour dues in all three parts. Denmark's no longer has the seasonal workers in the beet fields, which is the history of one region. To keep that on your timeline, add an event of your own in the setting `site.historyExtra`.
