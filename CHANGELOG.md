@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.49.1 (2027-01-01)
+
+- **A person's page has the photographs the research found about them.** A photograph that came with a finding, of their town, house or ship, was only among all the photos, so the page could say the research found two photographs beside an empty Photos box. Now they are in the person's Photos, after their own and marked *From research*; opened, each says which finding it came with. They never become the person's portrait, and a picture taken off the photos is not there.
+
 ## 0.49.0 (2027-01-01)
 
 - **The history packs are about the whole country.** Poland's had mostly what happened in Galicia; now it also has the Duchy of Warsaw, the uprisings of 1830 and 1863, and the end of labour dues in all three parts. Denmark's no longer has the seasonal workers in the beet fields, which is the history of one region. To keep that on your timeline, add an event of your own in the setting `site.historyExtra`.
