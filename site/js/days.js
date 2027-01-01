@@ -14,6 +14,18 @@ export const birthOf = (p) => p?.birth || (p?.events || []).find((e) => e?.type 
 export const deathOf = (p) => p?.death || (p?.events || []).find((e) => e?.type === 'death') || null;
 export const marriageOf = (f) => (f?.events || []).find((e) => e?.type === 'marriage') || f?.marriage || null;
 export const divorced = (f) => (f?.events || []).some((e) => e?.type === 'divorce');
+const sortable = (d) => (d?.year || 0) * 10000 + (d?.month || 0) * 100 + (d?.day || 0);
+/**
+ * The divorce a couple ended with, for the trees: the family's divorce, with or without a date, unless a marriage
+ * dated after it says they married each other again. A death is no divorce, and neither is a couple who never married.
+ */
+export function endedBy(f) {
+  const evs = f?.events || [], divs = evs.filter((e) => e?.type === 'divorce');
+  if (!divs.length) return null;
+  const last = divs.reduce((a, b) => (sortable(b.date) > sortable(a.date) ? b : a));
+  const again = last.date?.year && evs.some((e) => e?.type === 'marriage' && e.date?.year && sortable(e.date) > sortable(last.date));
+  return again ? null : last;
+}
 const MAX_AGE = 105;
 /** Living, as far as the tree knows: no death, not marked as dead, born less than 105 years ago. */
 function living(p, year = new Date().getFullYear()) {
