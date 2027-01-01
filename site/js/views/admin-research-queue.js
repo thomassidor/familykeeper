@@ -12,7 +12,7 @@
 //   keepTyped(root)          what is open, ticked and typed, to put back after the page is drawn again: () => {}
 
 import { html, formatDate, tidy, plural, t, th } from '../util.js';
-import { N_, tn, dateLocale, language } from '../i18n.js';
+import { N_, tn, dateLocale, language, sayError } from '../i18n.js';
 import { api, at, isAdmin } from '../api.js';
 import * as D from '../data.js';
 import { storyHtml, storyPlain } from '../story.js';
@@ -254,20 +254,25 @@ export function queueParts(data, { review = false, only = null, onTree = false }
   /** The steps of a line from the tree up to this one. */
   const below = (id) => { const first = views[id]?.repeatOf; if (first) return [...below(first).slice(0, -1), id]; const steps = arr(views[views[id]?.lineOf || id]?.line), at = (x) => steps.find((s) => s.id === x), out = []; for (let s = at(id); s; s = s.on && at(s.on)) out.unshift(s.id); return out; };
   const lineButton = (list, label, does, main = false) => html`<button type="button" class="q-answer${main ? ' main' : ''}" data-act="line" data-id="${list[0]}" data-steps="${JSON.stringify(list.map((id) => ({ id, stamp: views[id].stamp })))}"><span>${label}</span><small>${does}</small></button>`;
+  /** Whom a line hangs on when they are not in it: somebody who waits in a question of their own. Nobody of the line can be added before them. */
+  const outside = (id) => { const list = below(id), on = views[list.length ? list[0] : id]?.on; return on?.waits ? on : null; };
+  const first = (on) => html`<p class="rs-warn q-first">${on.name ? t('{name} is not in the tree yet, and waits in a question of their own on this list. Say yes to that one first; then these can be added.', { name: on.name }) : t('Somebody before this one in the line needs an answer first.')}</p>`;
   const upTo = (p, main = false) => {
-    const list = below(p.id);
+    const list = below(p.id), out = outside(p.id);
+    if (out) return first(out);
     return list.length && list.slice(0, -1).every(fine) && ready(p.id) ? lineButton(list, t('Yes, everybody up to here'), tn(list.length, 'One person is added.', '{n} people are added, one after the other.'), main) : html`<p class="rs-warn">${t('Somebody before this one in the line needs an answer first.')}</p>`;
   };
   const wholeLine = (p, v) => {
     const steps = arr(v.line).map((s) => ({ ...s, p: byId.get(s.id), v: views[s.id] })).filter((s) => s.p), name = nameOf(p.payload.person);
     // well supported: the step itself, and all it hangs on
-    const good = steps.filter((s) => below(s.id).every((id) => fine(id) && ['sure', 'strong'].includes(views[id].certainty?.level))).map((s) => s.id), rest = steps.length - good.length;
+    const out = outside(p.id);
+    const good = out ? [] : steps.filter((s) => below(s.id).every((id) => fine(id) && ['sure', 'strong'].includes(views[id].certainty?.level))).map((s) => s.id), rest = steps.length - good.length;
     return { ask: t('Add {n} ancestors of {name}?', { n: steps.length, name }), sub: html`${steps.some((s) => choose(s.id)) ? html`<strong>${t('More than one answer')}</strong> · ` : ''}${and(steps.slice(0, 6).map((s) => s.v.change?.relative?.name).filter(Boolean))}${steps.length > 6 ? ' …' : ''}`,
       body: html`${who([p.payload.person])}
         <p>${t('Each one is a parent of somebody before them, so a wrong step makes everybody above it wrong. Look at the records, and say yes as far up as you believe it.')}</p>
         <ol class="q-line-steps">${steps.map((s) => { const made = withRepeats(s.p, treeFix(s.p, s.v)), rel = s.v.change?.relative;
           return html`<li style="--depth:${Math.min(s.depth, 8)}"><details class="q-card k-tree-fix" id="q-p${s.id}"><summary><span class="q-ask">${rel ? lifeText(rel) : made.ask}</span><span class="q-sub">${badge(s.v.certainty)} ${choose(s.id) ? html`<strong>${t('More than one answer')}</strong> ` : ''}${rel ? t(rel.sex === 'M' ? N_('father of {name}') : rel.sex === 'F' ? N_('mother of {name}') : N_('parent of {name}'), { name: s.v.on?.name || name }) : ''}</span></summary><div class="q-body">${made.body}</div></details></li>`; })}</ol>
-        ${good.length ? html`<div class="q-answers">${lineButton(good, rest ? tn(good.length, 'Yes, add the first one', 'Yes, add the {n} that are well supported') : t('Yes, add all {n}', { n: good.length }), rest ? tn(rest, 'The last one stays on the list. You can undo each one in the change log.', 'The other {n} stay on the list. You can undo each one in the change log.') : t('You can undo each one in the change log.'), true)}</div>` : ''}
+        ${out ? first(out) : ''}${good.length ? html`<div class="q-answers">${lineButton(good, rest ? tn(good.length, 'Yes, add the first one', 'Yes, add the {n} that are well supported') : t('Yes, add all {n}', { n: good.length }), rest ? tn(rest, 'The last one stays on the list. You can undo each one in the change log.', 'The other {n} stay on the list. You can undo each one in the change log.') : t('You can undo each one in the change log.'), true)}</div>` : ''}
         <p class="muted small">${t('To say no, open the step that is wrong: those above it leave the list with it.')}</p>
         <p class="q-line"><a href="#/person/${encodeURIComponent(cards[p.payload.person]?.id || p.payload.person)}">${t('Open {name}’s page', { name })}</a></p>` };
   };
@@ -709,6 +714,28 @@ export function keepTyped(root) {
 const MADE = (r) => `${!r.done.length && r.aside?.length ? '' : r.done.length ? tn(r.done.length, 'One correction is made.', '{n} corrections are made.') : t('Nothing in the tree changed.')}${r.left.length ? ` ${tn(r.left.length, 'One is still on the list: look at it yourself.', '{n} are still on the list: look at them yourself.')}` : ''}${((n) => (n ? ` ${tn(n, 'The research finds out about one in a later round.', 'The research finds out about {n} in a later round.')}` : ''))((r.aside?.length || 0) + r.done.filter((x) => x.asked).length)}${r.stopped ? ` ${t('The rest was not sent: {why}', { why: r.stopped })}` : ''}`;
 
 /**
+ * Why each one that was not made is still on the list, on its own card (the outer one, for a step of a line), which is
+ * opened: the short message above the list goes away by itself. left: [{ id, why, name? }], as decideTogether answers.
+ */
+async function sayLeft(app, r) {
+  const cards = new Map();
+  for (const x of Array.isArray(r?.left) ? r.left : []) {
+    const at = x?.why && (app.querySelector(`#q-p${CSS.escape(String(x.id))}`) || app.querySelector(`#q-line-${CSS.escape(String(x.id))}`));
+    if (!at) continue;
+    const card = at.parentElement.closest('.q-card') || at;
+    const name = x.name || at.querySelector(':scope > summary .q-ask')?.textContent.trim() || '';
+    const why = (await sayError(x.why)).replace(/ \(#\d+\)/, '');
+    (cards.get(card) || cards.set(card, []).get(card)).push({ name: card === at ? '' : name, why: why.charAt(0).toUpperCase() + why.slice(1) });
+  }
+  let shown = false;
+  for (const [card, whys] of cards) {
+    card.querySelector(':scope > .q-body > .q-refused')?.remove();
+    card.querySelector(':scope > .q-body')?.insertAdjacentHTML('afterbegin', String(html`<div class="q-refused rs-warn" role="alert"><p><strong>${tn(whys.length, 'It was not added:', 'They were not added:')}</strong></p><ul>${whys.map((w) => html`<li>${w.name ? html`${w.name}: ` : ''}${w.why}${/[.!?]$/.test(w.why) ? '' : '.'}</li>`)}</ul></div>`));
+    if (!shown) { card.open = true; card.scrollIntoView({ block: 'nearest' }); shown = true; }
+  }
+}
+
+/**
  * What makes an answer and draws the page again, at the same place, so a long list can be worked through. The
  * outcome is said above the list, a refusal in its card (without a card: in the page's .rs-out).
  */
@@ -720,7 +747,10 @@ export function answering(app, redraw) {
       app.querySelectorAll('button[data-act], .q-why button').forEach((x) => { x.disabled = false; });
       if (!card) return say(e.message, true);
       card.querySelector('.q-refused')?.remove();
-      (card.querySelector('.q-answers:not([hidden])') || card.firstElementChild).insertAdjacentHTML('beforebegin', String(html`<p class="q-refused rs-warn" role="alert">${e.message}</p>`));
+      // the card's own answers: those of a step inside it may be folded away
+      const own = [...card.querySelectorAll('.q-answers:not([hidden])')].find((x) => x.closest('.q-card, .q-tidy') === card);
+      (own || card.querySelector('.q-answers:not([hidden])') || card.firstElementChild).insertAdjacentHTML('beforebegin', String(html`<p class="q-refused rs-warn" role="alert">${e.message}</p>`));
+      if (!own) card.querySelectorAll('details').forEach((x) => { if (x.querySelector('.q-refused')) x.open = true; });
       return;
     }
     // the next item comes where the answered one was, not one a screen further down
@@ -732,10 +762,12 @@ export function answering(app, redraw) {
     window.scrollTo(0, y);
     const next = id && app.querySelector(`#${CSS.escape(id)}`);
     if (next) window.scrollBy(0, next.getBoundingClientRect().top - Math.max(top, 120));
+    await sayLeft(app, r);
     const msg = typeof okMsg === 'function' ? okMsg(r) : okMsg;
     if (!msg) return;
     if (!card) return say(msg);
-    const out = app.querySelector('.q-said');
+    // a page whose last item was just answered has no place for it any more
+    const out = app.querySelector('.q-said') || app.appendChild(Object.assign(document.createElement('div'), { className: 'q-said', role: 'status' }));
     out.textContent = msg; out.hidden = false;
     setTimeout(() => { out.hidden = true; }, 6000);
   };
@@ -842,7 +874,18 @@ export function bindQueue(root, act, { base = '/api/admin/research' } = {}) {
     if (a === 'approve') go(() => decide(id, 'approve', { ...(family ? { family } : {}), ...(card.querySelector('.q-story') ? { story: card.querySelector('.q-story').value } : {}) }), said);
     else if (a === 'line') {
       const steps = JSON.parse(b.dataset.steps);
-      go(async () => { const r = { done: [], left: [] }; for (let i = 0; i < steps.length; i += 10) { const x = await api(`${base}/together`, { method: 'POST', body: { items: steps.slice(i, i + 10) } }); r.done.push(...x.done); r.left.push(...x.left); } await reloadData(); return r; }, MADE);
+      // each with the name the card gave it, for when it cannot be added
+      const names = new Map(steps.map(({ id }) => [id, card.querySelector(`#q-p${id} > summary .q-ask`)?.textContent.trim() || '']));
+      go(async () => {
+        const r = { done: [], left: [] };
+        let stopped = null;
+        for (let i = 0; i < steps.length && !stopped; i += 10) {
+          try { const x = await api(`${base}/together`, { method: 'POST', body: { items: steps.slice(i, i + 10) } }); r.done.push(...x.done); r.left.push(...x.left); } catch (e) { stopped = e; }
+        }
+        if (stopped && !r.done.length && !r.left.length) throw stopped;
+        await reloadData();
+        return { ...r, left: r.left.map((x) => ({ ...x, name: names.get(x.id) || '' })), stopped: stopped?.message };
+      }, MADE);
     }
     else if (a === 'same') {
       const box = card.querySelector('.q-differ'), take = Object.fromEntries([...box.querySelectorAll('input:checked')].map((x) => [x.dataset.part, x.value]));
