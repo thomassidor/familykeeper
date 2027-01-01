@@ -8,7 +8,7 @@ import { api, isAdmin, may, whoAmI } from '../api.js';
 import * as D from '../data.js';
 import { suggestedTree } from '../suggested-tree.js';
 import { layoutOf, W, H } from './fulltree.js';
-import { setupPanZoom } from './tree.js';
+import { setupPanZoom, divorceMarks, divorceKey } from './tree.js';
 import { queueParts, bindQueue, answering } from './admin-research-queue.js';
 import { lineFilter, bindLineFilter } from '../line-filter.js';
 import { modal } from './person-edit.js';
@@ -88,7 +88,7 @@ export async function renderSuggestedTree(app, params) {
       chart.innerHTML = String(html`<div class="panel"><p>${t('Nobody waits to be added, and nothing in the tree waits for a correction.')}</p><p><a class="btn" href="#/review">${t('To review')}</a></p></div>`);
       return;
     }
-    const { nodes, paths } = layoutOf(asTree(c)), { solid, dashed } = linesOf(c, paths);
+    const { nodes, paths, marks } = layoutOf(asTree(c)), { solid, dashed } = linesOf(c, paths);
     const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y), PAD = 40;
     const ox = PAD + W / 2 - Math.min(...xs), oy = PAD + H / 2 - Math.min(...ys), cw = Math.max(...xs) + ox + W / 2 + PAD, ch = Math.max(...ys) + oy + H / 2 + PAD;
     controls.innerHTML = String(html`
@@ -103,7 +103,9 @@ export async function renderSuggestedTree(app, params) {
         <div class="tree-canvas" style="width:${cw}px;height:${ch}px">
           <svg class="tree-lines" width="${cw}" height="${ch}" aria-hidden="true"><g transform="translate(${ox} ${oy})"><path class="st-dashed" d="${dashed}"/><path d="${solid}"/></g></svg>
           <div class="tree-cards">${nodes.map((n) => card(n, ox, oy))}</div>
+          ${divorceMarks(marks, { w: cw, h: ch, ox, oy })}
         </div>
+        ${divorceKey(marks)}
       </div>
       <p class="tree-hint muted">${t('Dashed: found by the research, not in the tree yet. Press one to see the record and answer.')}${left ? ` ${tn(left, 'One more is only on To review.', '{n} more are only on To review.')}` : ''}</p>`);
     const vp = chart.querySelector('.tree-viewport'), node = nodes.find((n) => n.p.id === focus) || nodes.find((n) => n.p.id === c.root), middle = { x: node.x + ox, y: node.y + oy };

@@ -588,6 +588,14 @@ body.tree-mode main { flex: 1; min-height: 0; }
 .tree-canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
 .tree-lines { position: absolute; left: 0; top: 0; overflow: visible; }
 .tree-lines path { fill: none; stroke: var(--line); stroke-width: 2; }
+.tree-lines path.divorced { stroke-dasharray: 5 5; }
+/* a divorce: two strokes across the couple's line, on a disc that lies over the edges of the two cards */
+.tree-marks { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.tree-divorce { pointer-events: auto; }
+.tree-divorce circle { fill: var(--surface); stroke: var(--text); stroke-width: 1.5; }
+.tree-divorce path { fill: none; stroke: var(--text); stroke-width: 1.8; stroke-linecap: round; }
+.tree-key { position: absolute; z-index: 3; right: .6rem; bottom: .6rem; margin: 0; display: inline-flex; align-items: center; gap: .35rem; padding: .2rem .6rem .2rem .3rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface); font-size: .8rem; pointer-events: none; }
+.tree-key .tree-marks { position: static; flex: none; }
 .tree-cards { position: absolute; left: 0; top: 0; }
 .tcard {
   position: absolute; width: 176px; height: 68px; display: flex; align-items: center; gap: .55rem; padding: 0 .6rem 0 .5rem;

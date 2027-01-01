@@ -950,6 +950,8 @@ export default {
   'It is in the research plan.': 'Den er i forskningsplanen.',
   'It is not suggested again.': 'Den foreslås ikke igen.',
   'It is back on the list.': 'Den er tilbage på listen.',
+  'A couple who divorced have a mark of their own between them in the trees: two strokes across their line.': 'Et par, der blev skilt, har deres eget mærke mellem sig i træerne: to streger på tværs af deres linje.',
+  "The photographs the research found about somebody are among the photos on that person's page.": 'De fotografier, forskningen har fundet om en person, er blandt billederne på personens side.',
   'Likely in the censuses no longer counts a whole country as a place where somebody lived.': 'Måske i folketællingerne regner ikke længere et helt land som et sted, hvor nogen boede.',
   'The site compares the tree with its censuses, and lists the households that may be somebody of the family.': 'Siden sammenligner træet med sine folketællinger og viser de husstande, der måske er nogen fra familien.',
 };

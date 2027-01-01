@@ -173,6 +173,23 @@ export function photos(p) {
   return arr(p?.media).filter((m) => m && m.local && (m.kind === 'photo' || !m.kind));
 }
 /**
+ * The photographs the research found about them (tree.albums.research, core/research/photographs.mjs): of their town,
+ * house or ship, so nobody is named in them. On their page after their own photos; never their portrait.
+ */
+export function foundPhotos(p) {
+  const findings = arr(p?.research?.findings).filter((f) => !f.rejected);
+  if (!findings.length) return [];
+  const shown = new Map(arr(albumSets().find((s) => s.id === 'research')?.albums).flatMap((a) => arr(a.photos)).map((m) => [m.local, m]));
+  const have = new Set(photos(p).map((m) => m.local)), out = [];
+  for (const f of findings) for (const im of arr(f.images)) {
+    const m = shown.get(im?.local);
+    if (!m || m.notAPhoto || have.has(m.local)) continue;
+    have.add(m.local);
+    out.push(m);
+  }
+  return out;
+}
+/**
  * The photo a person is shown with: the one the source calls their main photo, else their first. When others
  * are in it too, one where their face is marked is better (the biggest face), as portraitUrl() shows only that.
  */
