@@ -34,9 +34,10 @@
 //   familykeeper merge <keep id> <other id> [--take name,birth,death,sex,about] [--dry-run]   make two records one:
 //                                                the other's events, photos, links and tags move to the kept one
 //   familykeeper check [file] [--media]          integrity and schema check; --media hashes every stored file
-//   familykeeper leak-check <folder> [--staged] [--lists <dir>]   is anything of your family (names, places, ids, e-mail
+//   familykeeper leak-check <folder> [--staged] [--tree <tree.json>] [--lists <dir>]   is anything of your family (names, places, ids, e-mail
 //                                                addresses) in a folder you are about to publish? --staged: only in what
-//                                                is staged there in git (docs/own-setup.md)
+//                                                is staged there in git; --tree: the names come from a tree.json
+//                                                that export-files wrote, not from the database (docs/own-setup.md)
 //   familykeeper leak-check <folder> --install-hooks [--force]   check that clone before its every commit and push
 //   familykeeper storage [status] | move inline|sidecar|folder | gc   where media bytes live (core/media-store.mjs)
 //   familykeeper files ls [folder]               the data folder inside the database
@@ -127,7 +128,6 @@
 //   familykeeper digest --send                   send it now to everyone who asked for it
 //   familykeeper history [--limit N]             the import history
 //   familykeeper log [--limit N]                 the audit log: who changed what
-//   familykeeper migrate-legacy <project-dir>    one-time import of a pre-familykeeper project folder
 //   familykeeper user list | add <name> --login <user name> [--role viewer|contributor|admin] | role <id> <role>
 //                     | disable <id> | enable <id> | reset-sign-in <id> [--login <user name>] | reset-code <id>
 //                     | owner <id>
@@ -152,7 +152,7 @@ import { cliActor as actorFor } from '../core/research/agents.mjs';
 const argv = process.argv.slice(2);
 const flags = new Set(argv.filter((a) => a.startsWith('--')));
 const VALUE_FLAGS = ['--undo', '--base', '--trust-proxy', '--user', '--take', '--db', '--port', '--host', '--out', '--born-before', '--limit', '--key', '--people', '--note', '--group', '--into',
-  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--login', '--as', '--of', '--by', '--family', '--scope', '--kind', '--to-dir', '--keep', '--transcripts', '--tasks', '--question', '--lists', '--remote',
+  '--with-media', '--runner', '--max', '--state', '--access', '--interval', '--per-task', '--parallel', '--daily', '--cooldown', '--canary-url', '--canary-match', '--model', '--role', '--login', '--as', '--of', '--by', '--family', '--scope', '--kind', '--to-dir', '--keep', '--transcripts', '--tasks', '--question', '--lists', '--tree', '--remote',
   '--set', '--sets', '--with', '--counties', '--year', '--map', '--title', '--credit', '--terms', '--address', '--born', '--place'];
 const words = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && VALUE_FLAGS.includes(argv[i - 1])));
 const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : null; };
@@ -178,7 +178,7 @@ const adapterImport = (name) => adapterCommands.find((a) => a.importCommand.name
 
 async function db() {
   const { openDb } = await import('../core/db.mjs');
-  if (!fs.existsSync(config.db) && !['migrate-legacy', 'restore', 'init'].includes(cmd)) {
+  if (!fs.existsSync(config.db) && !['restore', 'init'].includes(cmd)) {
     throw new Error(`No database at ${config.db}.\nIf you have one, say where: --db <file>, or "db" in familykeeper.json. For a new site, start it: familykeeper serve`);
   }
   return openDb(config.db);
@@ -351,17 +351,19 @@ switch (cmd) {
   }
 
   case 'leak-check': {
-    if (!rest[0]) throw new Error('usage: familykeeper leak-check <folder> [--staged] [--lists <dir>] | leak-check <folder> --install-hooks [--force]');
+    if (!rest[0]) throw new Error('usage: familykeeper leak-check <folder> [--staged] [--tree <tree.json>] [--lists <dir>] | leak-check <folder> --install-hooks [--force]');
     const L = await import('../core/leak-check.mjs');
     const dir = path.resolve(rest[0]);
     if (!fs.existsSync(dir)) throw new Error(`There is no folder ${dir}.`);
     const lists = path.resolve(opt('lists') || path.join(path.dirname(config.configFile || config.db), 'leak-check'));
-    const terms = L.leakTerms({ tree: L.treeForLeakCheck(config.db), lists });
+    if (argv.includes('--tree') && !opt('tree')) throw new Error('--tree needs a file: the tree.json that familykeeper export-files writes.');
+    const file = opt('tree') && path.resolve(opt('tree'));
+    const terms = L.leakTerms({ tree: file ? L.treeFromFile(file) : L.treeForLeakCheck(config.db), lists });
     // a check with nothing to look for would call everything clean
     if (!terms.phrases.size) throw new Error(`Nothing to look for: no database with people at ${config.db}, and no words in ${path.join(lists, 'terms.txt')}.`);
-    if (!fs.existsSync(config.db)) console.error(`No database at ${config.db}: only the words in ${path.join(lists, 'terms.txt')} are looked for.`);
+    if (!file && !fs.existsSync(config.db)) console.error(`No database at ${config.db}: only the words in ${path.join(lists, 'terms.txt')} are looked for.`);
     if (flags.has('--install-hooks')) {
-      console.log(`Every commit and push in ${dir} is checked first (hooks in ${L.installLeakHooks(dir, { db: config.db, lists, force })}).`);
+      console.log(`Every commit and push in ${dir} is checked first (hooks in ${L.installLeakHooks(dir, { db: config.db, tree: file, lists, force })}).`);
       break;
     }
     const hits = L.leakCheck(dir, terms, { staged: flags.has('--staged') });
@@ -711,18 +713,6 @@ switch (cmd) {
     for (const r of d.auditLog(Number(opt('limit')) || 30).reverse()) {
       console.log(`#${String(r.id).padEnd(5)} ${r.at.slice(0, 19).replace('T', ' ')}  ${r.actor.padEnd(6)} ${r.action.padEnd(20)} ${r.entity_id || ''}${r.detail ? `  ${JSON.stringify(r.detail).slice(0, 120)}` : ''}`);
     }
-    break;
-  }
-
-  case 'migrate-legacy': {
-    if (!rest[0]) throw new Error('usage: familykeeper migrate-legacy <project-dir>');
-    const { migrateLegacy } = await import('../core/migrate-legacy.mjs');
-    console.log(`database: ${config.db}`);
-    const d = await db();
-    migrateLegacy(d, rest[0]);
-    const { materialize } = await import('../core/materialize.mjs');
-    const r = materialize(d);
-    console.log(`tree built: ${r.log[0]}; ${r.warnings.length} warnings`);
     break;
   }
 
