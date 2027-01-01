@@ -96,6 +96,29 @@ test('the command: a database and lists next to familykeeper.json, and never cle
   assert.equal(clean.code, 0, clean.out);
 });
 
+test('the names can come from the tree that export-files wrote, for the command and its hooks', () => {
+  const home = tmpdir('home'), d = tmpdir('clone');
+  write(d, 'a.md', 'one\nBo Example wrote this\n');
+  const file = write(home, 'out/tree.json', JSON.stringify({ people: { I1: person('Bo', 'Example') } }));
+  const found = fk(['leak-check', d, '--tree', 'out/tree.json'], home);
+  assert.equal(found.code, 1);
+  assert.match(found.out, /a\.md:2 {2}"Bo Example"/);
+  assert.doesNotMatch(found.out, /No database/);
+  for (const [text, why] of [['{"people":{}}', /no people in/], ['not json', /can't be read as a tree/]]) {
+    const r = fk(['leak-check', d, '--tree', write(home, 'bad.json', text)], home);
+    assert.equal(r.code, 1);
+    assert.match(r.out, why);
+  }
+  assert.match(fk(['leak-check', d, '--tree'], home).out, /--tree needs a file/);
+
+  run('git', ['init', '-q', '-b', 'main'], d);
+  assert.equal(fk(['leak-check', d, '--install-hooks', '--tree', file], home).code, 0);
+  run('git', ['add', '.'], d);
+  const stopped = run('git', ['commit', '-qm', 'a'], d);
+  assert.notEqual(stopped.code, 0);
+  assert.match(stopped.out, /"Bo Example"[\s\S]*nothing was committed/);
+});
+
 test('an unknown command fails, so that a script which relies on one stops', () => {
   assert.equal(fk(['leak-chekc', '.'], tmpdir('home')).code, 1);
   assert.equal(fk(['help'], tmpdir('home')).code, 0);

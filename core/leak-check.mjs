@@ -2,7 +2,7 @@
 // familykeeper you send changes from? (`familykeeper leak-check`, docs/own-setup.md)
 //
 // The words to look for are your family's own data, so they never go into the folder that is checked. They
-// come from the tree in your database (names, surnames, places, full dates, long ids, the sites it links to,
+// come from the tree in your database, or in a tree.json that export-files wrote (names, surnames, places, full dates, long ids, the sites it links to,
 // e-mail addresses, phone numbers) and from three lists of your own in leak-check/, next to familykeeper.json.
 // One entry a line; # starts a comment:
 //   terms.txt           more words to look for: a pet name, an address, the name of a server
@@ -77,6 +77,14 @@ function familyDates(tree) {
   }
   for (const f of Object.values(tree?.families || {})) for (const e of f.events || []) add(e?.date);
   return out;
+}
+
+/** The same from the tree.json that `familykeeper export-files` writes, for a computer without the database. */
+export function treeFromFile(file) {
+  let tree;
+  try { tree = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { throw new Error(`${file} can't be read as a tree: ${e.message}`); }
+  if (!tree?.people || typeof tree.people !== 'object' || !Object.keys(tree.people).length) throw new Error(`There are no people in ${file}. It has to be the tree.json that familykeeper export-files writes.`);
+  return tree;
 }
 
 /** What to look for: { phrases: Map(folded -> as written), dates: Set, patterns: [{ re, label }], allowPhrases, maxWords }. */
@@ -214,10 +222,10 @@ function scan(text, context, { phrases, dates, patterns, allowPhrases, maxWords 
 /**
  * Git hooks in the clone at `dir`: every commit first checks what is staged, every push the whole folder and the
  * commits it sends.
- * They run this program with this database and these lists, so the words stay where they are. A hook of
+ * They run this program with this database (or this tree.json) and these lists, so the words stay where they are. A hook of
  * somebody else's is not replaced without `force`. Returns the folder the hooks are in.
  */
-export function installLeakHooks(dir, { db, lists, force = false }) {
+export function installLeakHooks(dir, { db, tree = null, lists, force = false }) {
   let hooks;
   // git says where: a submodule or a worktree keeps its hooks in another repository's folder
   try { hooks = path.resolve(dir, git(dir, ['rev-parse', '--git-path', 'hooks']).trim()); } catch { throw new Error(`${dir} is not a git repository.`); }
@@ -225,16 +233,17 @@ export function installLeakHooks(dir, { db, lists, force = false }) {
   // the file is looked for first: when familykeeper runs from the clone itself and an older version is checked
   // out there, its command line does not know leak-check, and nothing may pass unchecked
   const run = `test -f ${quote(path.join(APP_ROOT, 'core', 'leak-check.mjs'))} && node ${quote(path.join(APP_ROOT, 'bin', 'familykeeper.mjs'))} leak-check .`;
+  const from = tree ? `--tree ${quote(tree)}` : `--db ${quote(db)}`;
   const files = { 'pre-commit': [' --staged', 'committed'], 'pre-push': [' --pushed --remote "$1"', 'pushed'] };
   for (const name of Object.keys(files)) {
     const f = path.join(hooks, name);
-    if (!force && fs.existsSync(f) && !fs.readFileSync(f, 'utf8').includes(MARK)) throw new Error(`There is another ${name} hook at ${f}. Add this line to it yourself, or replace it with --force:\n  ${run}${files[name][0]} --db ${quote(db)} --lists ${quote(lists)} || exit 1`);
+    if (!force && fs.existsSync(f) && !fs.readFileSync(f, 'utf8').includes(MARK)) throw new Error(`There is another ${name} hook at ${f}. Add this line to it yourself, or replace it with --force:\n  ${run}${files[name][0]} ${from} --lists ${quote(lists)} || exit 1`);
   }
   fs.mkdirSync(hooks, { recursive: true });
   for (const [name, [extra, what]] of Object.entries(files)) {
     fs.writeFileSync(path.join(hooks, name), `#!/bin/sh
 # ${MARK} (written by: familykeeper leak-check <folder> --install-hooks)
-${run}${extra} --db ${quote(db)} --lists ${quote(lists)} || { echo "leak check failed: nothing was ${what}. See above."; exit 1; }
+${run}${extra} ${from} --lists ${quote(lists)} || { echo "leak check failed: nothing was ${what}. See above."; exit 1; }
 `, { mode: 0o755 });
     fs.chmodSync(path.join(hooks, name), 0o755);
   }
