@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.49.1 (2027-01-01)
+
+- **A yes to a whole line of ancestors no longer does nothing.** A line could start one person above the tree: its first person was a parent of somebody who waited in another question, because the research had named them by their finding and not by their number. The button then added nobody. Such a line is now part of the line it hangs on, so one yes adds them all, from the tree upwards. If a line still hangs on somebody who waits elsewhere, it has no yes, and says whom to answer first.
+- **The card says why somebody was not added.** When a yes to several corrections leaves some on the list, each reason is on its card, in your language, and stays there. Until now a short message said only how many were left, and a refusal could end up inside a folded step.
+- The message after the last item on *To review* is shown again.
+- A researcher who names a finding that two waiting parents were drawn from is told to give the number of the one it means.
+
 ## 0.49.0 (2027-01-01)
 
 - **The history packs are about the whole country.** Poland's had mostly what happened in Galicia; now it also has the Duchy of Warsaw, the uprisings of 1830 and 1863, and the end of labour dues in all three parts. Denmark's no longer has the seasonal workers in the beet fields, which is the history of one region. To keep that on your timeline, add an event of your own in the setting `site.historyExtra`.
