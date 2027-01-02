@@ -608,6 +608,15 @@ body.tree-mode main { flex: 1; min-height: 0; }
 .tcard.sex-f img, .ftcard.sex-f img { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--f); }
 .tcard:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgb(0 0 0 / .15); }
 .tcard img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; object-position: 50% 25%; flex: none; background: var(--bg-2); pointer-events: none; }
+/* on a phone: the photo over the name, so that twice as many fit side by side */
+.upright .tcard { width: 100px; height: 108px; flex-direction: column; gap: .25rem; padding: .45rem .3rem .3rem; text-align: center; }
+.upright .tcard .tcard-text { align-items: center; width: 100%; }
+.upright .tcard .tcard-name { font-size: .84rem; line-height: 1.05; }
+.upright .tcard .tcard-years { font-size: .66rem; }
+.tcard.small { flex-direction: row; gap: .35rem; padding: 0 .4rem; }
+.tcard.small img { display: none; } .upright .tcard.small .tcard-years { display: none; }
+.tcard.small .tcard-text { flex-direction: row; align-items: baseline; gap: .4rem; justify-content: flex-start; }
+.tcard.small .tcard-name { font-size: .8rem; -webkit-line-clamp: 1; }
 .tcard-text { min-width: 0; display: flex; flex-direction: column; }
 .tcard-name { font: 600 .98rem/1.1 var(--serif); line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tcard-years { font-size: .74rem; color: var(--muted); white-space: nowrap; }
@@ -912,6 +921,8 @@ details.context[id] { scroll-margin-top: 7rem; }
   .tree-controls > * { flex: none; }
   .tree-controls .btn-icon { width: 2.2rem; height: 2.2rem; }
   .hide-phone { display: none; }
+  .ft-gens .ft-label { left: .3rem; flex-direction: row; align-items: baseline; gap: .4rem; max-width: none; white-space: nowrap; padding: .05rem .45rem; font-size: .66rem; }
+  .ft-gens .ft-label strong { font-size: .8rem; }
 }
 /* pointing at a person fades the generation labels, so they never hide whom you point at */
 .fulltree.hovering .ft-gens .ft-label { opacity: .25; }
