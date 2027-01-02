@@ -335,6 +335,9 @@ export function setupPanZoom(vp, canvas, centerPos, size, opts = {}) {
     zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX - r.left, e.clientY - r.top);
   }, { passive: false });
 
+  // With text on the page selected, a drag that starts on it would be the browser's own (of that text), and the tree would stay behind.
+  vp.addEventListener('dragstart', (e) => e.preventDefault());
+
   // pointer drag + pinch
   const pts = new Map();
   let start = null, pinch = null;

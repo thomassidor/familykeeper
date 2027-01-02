@@ -1,17 +1,28 @@
-// The whole tree at once: every person in a row for their generation, couples side
-// by side, children under their parents. Pan and zoom like the tree chart.
+// The whole tree: every person in a row for their generation, couples side by side, children under their
+// parents. It starts with the root's own line; the other branches are folded behind a "+27" on the person
+// they belong to (tree-fold.js) and opened from there. Pan and zoom like the tree chart.
 
 import { html, raw, plural, t } from '../util.js';
 import * as D from '../data.js';
 import { setupPanZoom, divorceMarks, divorceKey } from './tree.js';
 import { layoutOf, W, H } from '../tree-layout.js';
+import { foldedTree, wayTo } from '../tree-fold.js';
 import { toTiles, tileStyle, tileView } from '../tiles.js';
 import { isDirect, directLine, lineOf } from '../history.js';
 
-let cached = null;
+const SMALL = 40;   // a tree of so few people fits on a screen: everybody is there from the start
+/** What is open, kept until the page is loaded again. all: everybody (null: nobody has said, the size decides). */
+const fold = { all: null, open: new Set() };
+const wholeTree = () => ({ ...D, root: D.rootId() });
+const allOpen = () => fold.all ?? D.allPeople().length <= SMALL;
 
+let cached = null;
 function computeLayout() {
-  if (cached?.version !== D.version()) cached = { ...layoutOf({ ...D, root: D.rootId() }), version: D.version() };
+  const key = `${D.version()}|${allOpen() ? 'all' : [...fold.open].join()}`;
+  if (cached?.key !== key) {
+    const part = allOpen() ? { tree: wholeTree(), shown: null, more: new Map(), opened: new Set() } : foldedTree(wholeTree(), fold.open);
+    cached = { ...layoutOf(part.tree), shown: part.shown, more: part.more, opened: part.opened, key };
+  }
   return cached;
 }
 
@@ -27,6 +38,16 @@ function genName(g) {
   return t('{n}× great-grandchildren', { n: g - 2 });
 }
 const bornText = (ys) => (ys.length === 2 ? t('born {from}–{to}', { from: ys[0], to: ys[1] }) : ys.length ? t('born {year}', { year: ys[0] }) : '');
+
+/** The button under a card that opens the branch folded behind this person ("+27"), or folds it again. */
+function foldButton(n, tile, more, opened) {
+  const id = n.p.id, count = more.get(id);
+  if (!count && !opened.has(id)) return '';
+  const name = D.displayName(n.p);
+  return html`<button type="button" class="ft-more" data-id="${id}" data-fold="${count ? 'open' : 'close'}" aria-expanded="${count ? 'false' : 'true'}"
+    style="left:${Math.round(n.x) - tile.x}px;top:${Math.round(n.y + H / 2) - tile.y}px"
+    aria-label="${count ? t('Open the family of {name}: {n} more', { name, n: count }) : t('Fold the family of {name}', { name })}">${count ? `+${count}` : '−'}</button>`;
+}
 
 function card(n, tile) {
   const p = n.p;
@@ -50,8 +71,14 @@ export function renderFullTree(app) {
   built.reset();
 }
 
-function buildFullTree(app) {
-  const { nodes, paths, marks, labels, minX } = computeLayout();
+/**
+ * Builds the page. keep, after something was opened or folded: { id, sx, sy, k, was } puts that person back at the same place on
+ * the screen, at the same size; was: the ids of those who were there, so the others can appear gently.
+ */
+function buildFullTree(app, keep = null) {
+  const { nodes, paths, marks, labels, minX, shown, more, opened } = computeLayout();
+  const everybody = D.allPeople().length;
+  const MARGIN = 168;   // for the names of the generations (.ft-gens)
   const LABEL_W = 60;   // the bands of the rows reach so far left of the first card
   const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y);
   const left = minX - LABEL_W - 40, right = Math.max(...xs) + W / 2 + 60;
@@ -65,12 +92,15 @@ function buildFullTree(app) {
     <div class="tree-toolbar">
       <div class="tree-title">
         <h1 id="ft-title" tabindex="-1">${t('Full tree')}</h1>
-        <span class="muted">${t('{people} in {generations}', { people: plural(nodes.length, 'person', 'people'), generations: plural(labels.length, 'generation') })}</span>
+        <span class="muted">${nodes.length < everybody
+          ? t('{n} of {people} in {generations}', { n: nodes.length, people: plural(everybody, 'person', 'people'), generations: plural(labels.length, 'generation') })
+          : t('{people} in {generations}', { people: plural(nodes.length, 'person', 'people'), generations: plural(labels.length, 'generation') })}</span>
       </div>
       <div class="tree-controls">
         <form class="ft-find" role="search"><label for="ft-q" class="sr-only">${t('Find a person in the tree')}</label>
           <input id="ft-q" type="search" placeholder="${t('Find a person…')}" autocomplete="off"><button class="btn btn-small" type="submit">${t('Find')}</button></form>
         <label class="check"><input type="checkbox" id="ft-direct" ${direct ? raw('checked') : ''}> ${t('Highlight direct line')}</label>
+        ${everybody > SMALL ? html`<button type="button" class="btn btn-small" id="ft-all">${allOpen() ? t('Fold all') : t('Open all')}</button>` : ''}
         <span class="zoom-btns" role="group" aria-label="${t('Zoom')}">
           <button type="button" class="btn btn-icon" data-zoom="out" aria-label="${t('Zoom out')}">−</button>
           <button type="button" class="btn btn-icon" data-zoom="fit" aria-label="${t('Show the whole tree')}">⤢</button>
@@ -87,12 +117,12 @@ function buildFullTree(app) {
         <svg class="tree-lines ft-lines" width="${cw}" height="${ch}" aria-hidden="true">
           <g transform="translate(${ox} ${oy})">${paths.map((p) => html`<path data-f="${p.id}" d="${p.d}"/>`)}<path class="ft-line ft-direct" d="${lineage(paths, directLine())}"/><path class="ft-line ft-lit"/></g>
         </svg>
-        <div class="tree-cards" style="transform:translate(${ox}px,${oy}px)">${tiles.map((tile) => html`<div class="tile off" style="${tileStyle(tile)}">${tile.items.map((i) => card(nodes[i], tile))}</div>`)}</div>
+        <div class="tree-cards" style="transform:translate(${ox}px,${oy}px)">${tiles.map((tile) => html`<div class="tile off" style="${tileStyle(tile)}">${tile.items.map((i) => [card(nodes[i], tile), foldButton(nodes[i], tile, more, opened)])}</div>`)}</div>
         ${divorceMarks(marks, { w: cw, h: ch, ox, oy })}
       </div>
       ${divorceKey(marks)}
     </div>
-    <p class="tree-hint muted">${t('Scroll to zoom, drag to move. Point at a person to see their closest family and all their ancestors; click to open their profile.')}</p>
+    <p class="tree-hint muted">${t('Scroll to zoom, drag to move. A number under a person opens the family folded there. Point at a person to see their closest family and all their ancestors; click to open their profile.')}</p>
   </section>`);
 
   const vp = app.querySelector('.tree-viewport');
@@ -105,29 +135,37 @@ function buildFullTree(app) {
     return g.height[tiny];
   };
   const showTiles = tileView(vp, tiles, [...app.querySelectorAll('.tree-cards > .tile')], { ox, oy, over: H });
-  let wasFar = null, lineW = 0;
+  let wasFar = null, lineW = 0, size = 0, view = { k: 1, tx: 0, ty: 0 };
+  const narrow = () => vp.clientWidth <= 640;   // as in styles.css: no margin for the names of the generations
   const lineEls = [...app.querySelectorAll('.ft-line')], litLine = app.querySelector('.ft-lit');
   // start at a readable size around the person the tree starts from; ⤢ shows the whole tree
   const rootNode = nodes.find((n) => n.p.id === D.rootId());
   const home = rootNode ? { x: rootNode.x + ox, y: rootNode.y + oy } : { x: ox, y: oy };
+  const kept = keep && nodes.find((n) => n.p.id === keep.id);
+  const startK = narrow() ? 0.7 : 0.8, margin = narrow() ? 0 : MARGIN / 2 / startK;
   const pz = setupPanZoom(vp, canvas, home, { w: cw, h: ch }, {
-    start: rootNode ? { ...home, k: vp.clientWidth < 600 ? 0.7 : 0.8 } : 'fit', minK: 0.03, fitPadLeft: 190,
+    start: kept ? { x: kept.x + ox + (vp.clientWidth / 2 - keep.sx) / keep.k, y: kept.y + oy + (vp.clientHeight / 2 - keep.sy) / keep.k, k: keep.k }
+      : rootNode ? { x: home.x - margin, y: home.y, k: startK } : 'fit', minK: 0.03, fitPadLeft: narrow() ? 20 : MARGIN + 12,
     onZoom: (k, tx, ty) => {
+      view = { k, tx, ty };
       showTiles(k, tx, ty);
       const far = k < 0.45;
       if (far !== wasFar) { page.classList.toggle('far', far); wasFar = far; }
       // the lines of ancestors stay thick enough to follow with the whole tree on the screen
       const w = Math.max(3.2, Math.round(2 / k));
       if (w !== lineW) { lineW = w; for (const el of lineEls) el.style.strokeWidth = w; }
-      // the generation labels at a readable size: over their rows, between the cards, when there is room; else beside them
+      // the buttons that open a branch stay big enough to read and to tap
+      const grow = Math.round(Math.min(2, Math.max(1, 1 / k)) * 10) / 10;
+      if (grow !== size) { size = grow; page.style.setProperty('--ft-more', grow); }
+      // the generation labels at a readable size, never over people: in the margin, or on a phone between the rows when there is room
       let below = -1e9;
+      const phone = narrow();
       for (const g of genEls) {
         const top = ty + (g.y + oy) * k, h = g.h * k;
         const tiny = h < 40, lh = labelHeight(g, tiny);
         if (tiny !== g.tiny) { g.el.classList.toggle('tiny', tiny); g.tiny = tiny; }
-        const between = g.gap * k >= lh + 4;
-        const y = Math.round(Math.min(Math.max(between ? top - lh - 3 : top, 6), top + h - lh));
-        const hide = y < below;         // no room: skip this generation's label
+        const y = Math.round(phone ? top - lh - 3 : Math.min(Math.max(top + (h - lh) / 2, 6), top + h - lh));
+        const hide = y < below || (phone && g.gap * k < lh + 4);   // no room: skip this generation's label
         if (g.el.hidden !== hide) g.el.hidden = hide;
         if (!hide) { g.el.style.transform = `translateY(${y}px)`; below = y + lh + 2; }
       }
@@ -171,24 +209,52 @@ function buildFullTree(app) {
   cards.addEventListener('pointerout', (e) => { if (!e.relatedTarget?.closest?.('.ftcard')) clearSoon(); });
   cards.addEventListener('focusin', (e) => { const a = e.target.closest('.ftcard'); if (a) light(a.dataset.id); });
   cards.addEventListener('focusout', (e) => { if (!e.relatedTarget?.closest?.('.ftcard')) clear(); });
-  cards.addEventListener('click', (e) => { if (vp.dataset.dragged === '1') e.preventDefault(); });
+  cards.addEventListener('click', (e) => {
+    if (vp.dataset.dragged === '1') { e.preventDefault(); return; }
+    const b = e.target.closest('.ft-more');
+    if (!b) return;
+    const { id } = b.dataset, n = nodes.find((x) => x.p.id === id);
+    if (b.dataset.fold === 'open') fold.open.add(id);
+    else {
+      fold.open.delete(id);
+      const { shown: left } = foldedTree(wholeTree(), fold.open);
+      for (const x of fold.open) if (!left.has(x)) fold.open.delete(x);   // what was open further out is folded too
+    }
+    const next = rebuild({ id, k: view.k, sx: view.tx + (n.x + ox) * view.k, sy: view.ty + (n.y + oy) * view.k, was: new Set(nodes.map((x) => x.p.id)) });
+    next.focus(id);
+  });
+  app.querySelector('#ft-all')?.addEventListener('click', () => {
+    fold.all = !allOpen(); fold.open.clear();
+    rebuild().section.querySelector('#ft-all').focus({ preventScroll: true });
+  });
+  /** The page again, after something was opened or folded. */
+  function rebuild(from = null) { clear(); built = { key: built.key, ...buildFullTree(app, from) }; return built; }
+  // a button is gone when nothing is left to open or fold: then the person
+  const focus = (id) => (app.querySelector(`.ft-more[data-id="${CSS.escape(id)}"]`) || cardEls.get(id))?.focus({ preventScroll: true });
+  if (keep) for (const [id, el] of cardEls) if (!keep.was.has(id)) el.classList.add('appear');
 
   // find a person
   app.querySelector('.ft-find').addEventListener('submit', (e) => {
     e.preventDefault();
     const q = app.querySelector('#ft-q').value.trim();
     const hit = q && D.search(q, 1)[0];
-    const n = hit && nodes.find((x) => x.p.id === hit.id);
-    if (!n) { app.querySelector('#ft-q').setCustomValidity(t('No one by that name')); app.querySelector('#ft-q').reportValidity(); return; }
+    if (!hit) { app.querySelector('#ft-q').setCustomValidity(t('No one by that name')); app.querySelector('#ft-q').reportValidity(); return; }
     app.querySelector('#ft-q').setCustomValidity('');
-    pz.centerOn(n.x + ox, n.y + oy, 1);
-    const el = cardEls.get(n.p.id);
-    light(n.p.id);
-    el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+    if (cardEls.has(hit.id)) { goTo(hit.id); return; }
+    for (const id of wayTo(wholeTree(), shown, hit.id)) fold.open.add(id);
+    rebuild().goTo(hit.id);
   });
+  /** To somebody who is there: in the middle, at full size, and lit. */
+  function goTo(id) {
+    const n = nodes.find((x) => x.p.id === id), el = cardEls.get(id);
+    if (!n) return;
+    pz.centerOn(n.x + ox, n.y + oy, 1);
+    light(id);
+    el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+  }
   const q = app.querySelector('#ft-q');
   q.addEventListener('input', (e) => e.target.setCustomValidity(''));
   // back on the page: nothing left lit from the last visit, an empty search
   const reset = () => { clear(); q.value = ''; q.setCustomValidity(''); };
-  return { section: page, reset };
+  return { section: page, reset, focus, goTo };
 }

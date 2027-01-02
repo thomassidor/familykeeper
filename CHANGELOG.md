@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.52.0 (2027-01-02)
+
+- **The full tree starts with your own line, and the other branches are folded.** Since 0.51.0 a tree of some hundred people was about ten times as wide as it is high, and the lines of the ancestors ran far to the side between everybody else. Now it opens with the ancestors, brothers and sisters and descendants of the person the tree starts from, close together, with each couple right over their child. Everybody else is behind a number on the person they belong to, like *+27*: that opens the closest family, one step at a time, and − folds it again. *Find* opens the way to somebody who is folded. *Open all* shows everybody, as before. A tree of up to 40 people starts open.
+- **Every parent is in a row above their children**, also where relatives of different generations married. Somebody could be beside their own parents, with a line that went up and over them.
+- Lines that go the same way no longer cross when they don't need to.
+- **Dragging a tree no longer stops after a moment.** When text on the page was selected, the browser dragged that text instead of the tree. In Safari, dragging could also select the names in the tree.
+- **Whoever you point at is blue in the dark theme too**, and the direct line steps back meanwhile. Both were gold.
+- The names of the generations in the full tree have a margin of their own, or on a phone the room between the rows, and are no longer on top of people. The lines are easier to see.
+
 ## 0.51.1 (2027-01-02)
 
 - **A yes to a whole line of ancestors is much faster, and shows how far it is.** For each person it added, the site built the whole tree three times and wrote it to the disk each time. Now it builds it once for each, and writes it once for every few. On a made-up family with 1,000 people and 2,500 findings, adding 12 ancestors took less than half as long. Meanwhile the card has a bar and says how many are added. The ticked corrections, *Make the corrections the rules are certain of* and a single yes or no are faster for the same reason.
