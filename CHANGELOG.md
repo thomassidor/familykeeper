@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.51.0 (2027-01-02)
+
+- **The full tree has a new layout: parents stand over their children.** In a large tree half of the couples stood to the side of their children, sometimes several screens away. Now a couple is over the middle of them, a family is together in one place, and whoever married in has their own family on their own side. The line of each family has a height of its own, so no two run on top of each other, and it turns with a round corner: where lines only cross, they go straight on. Brothers and sisters are in one row, also the unmarried ones. Rows are much lower, so that more generations fit on the screen, and a large tree is wider than it was. The names of the generations are between the rows, no longer over the people. The tree with suggestions is drawn the same way.
+- **In the tree around one person, each marriage has its own line to its children.** Somebody who married more than once stands between the first two they married, and the line to a third goes under the cards. Older brothers and sisters are left, younger ones right, and more than three become small cards, so the parents stay above the person in the middle.
+- **On a phone the cards in the tree around one person stand upright**, so about twice as many fit side by side.
+- Brothers and sisters whose parents are not in the tree stand together and are joined by a line, and a family that is not connected to the rest is drawn in one piece.
+
 ## 0.50.1 (2027-01-01)
 
 - **A yes to a whole line of ancestors no longer does nothing.** A line could start one person above the tree: its first person was a parent of somebody who waited in another question, because the research had named them by their finding and not by their number. The button then added nobody. Such a line is now part of the line it hangs on, so one yes adds them all, from the tree upwards. If a line still hangs on somebody who waits elsewhere, it has no yes, and says whom to answer first.

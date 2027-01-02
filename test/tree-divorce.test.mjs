@@ -48,7 +48,7 @@ test('the trees mark the divorced couples, and nobody else', async () => {
     const D = await import('../site/js/data.js');
     await D.loadTree();
     const { layout, divorceMarks, divorceKey } = await import('../site/js/views/tree.js');
-    const { layoutOf } = await import('../site/js/views/fulltree.js');
+    const { layoutOf } = await import('../site/js/tree-layout.js');
     const between = (nodes, m, a, b) => {
       const [l, r] = [a, b].map((id) => nodes.find((n) => n.p.id === id)).sort((p, q) => p.x - q.x);
       return l.y === r.y && m.y === l.y && m.x > l.x && m.x < r.x;
@@ -67,7 +67,7 @@ test('the trees mark the divorced couples, and nobody else', async () => {
     t = layout('otto');
     assert.equal(t.marks.length, 1);
     const [otto, vera, ruth] = ['otto', 'vera', 'ruth'].map((id) => t.nodes.find((n) => n.p.id === id));
-    assert.ok(vera.x < ruth.x && otto.x < vera.x, 'otto, vera, ruth side by side');
+    assert.ok(vera.x < otto.x && otto.x < ruth.x, 'otto between his two wives');
     assert.ok(between(t.nodes, t.marks[0], 'otto', 'vera'));
 
     assert.ok(t.nodes.some((n) => n.p.id === 'greta'), 'his parents are above him: a widow is not divorced');
