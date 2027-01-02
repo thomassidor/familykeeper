@@ -5,7 +5,7 @@ import { N_ } from './i18n.js';
 
 export const SITE_NEWS = [
   { version: '0.52.0', date: '2027-01-02', items: [
-    { text: N_('The full tree starts with your own line, close together. A number under somebody opens the family folded there, and "Open all" shows everybody.'), href: '#/full-tree' },
+    { text: N_('The full tree starts with your own line, close together. A number under somebody opens the family folded there.'), href: '#/full-tree' },
     { text: N_('Dragging a tree no longer stops after a moment.'), href: '#/tree' },
   ] },
   { version: '0.51.0', date: '2027-01-02', items: [

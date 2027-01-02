@@ -950,7 +950,7 @@ export default {
   'It is in the research plan.': 'Den er i forskningsplanen.',
   'It is not suggested again.': 'Den foreslås ikke igen.',
   'It is back on the list.': 'Den er tilbage på listen.',
-  'The full tree starts with your own line, close together. A number under somebody opens the family folded there, and "Open all" shows everybody.': 'Hele træet starter med din egen linje, tæt samlet. Et tal under en person åbner den familie, der er foldet sammen der, og "Åbn alle" viser alle.',
+  'The full tree starts with your own line, close together. A number under somebody opens the family folded there.': 'Hele træet starter med din egen linje, tæt samlet. Et tal under en person åbner den familie, der er foldet sammen der.',
   'Dragging a tree no longer stops after a moment.': 'Et træ holder ikke længere op med at flytte sig, når du trækker i det.',
   'The full tree is easier to follow: parents stand over their children, and no two families have their lines on top of each other.': 'Hele træet er lettere at følge: forældre står over deres børn, og ingen to familier har deres linjer oven i hinanden.',
   'In the tree around one person, each marriage has its own line to its children. On a phone, twice as many people fit side by side.': 'I træet omkring én person har hvert ægteskab sin egen linje til sine børn. På en telefon er der plads til dobbelt så mange personer ved siden af hinanden.',
