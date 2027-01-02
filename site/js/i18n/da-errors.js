@@ -211,5 +211,11 @@ export default {
   'Somebody answered this meanwhile. Load the page again.': 'Nogen har svaret på det i mellemtiden. Hent siden igen.',
   'The plan has a lead about this already.': 'Planen har allerede et spor om det her.',
   'Somebody said that this is not them. Take that back first.': 'Nogen har sagt, at det ikke er dem. Tag først det svar tilbage.',
+  // why a correction approved with others is still on the list (decideTogether)
+  'it is not on the list any more': 'den er ikke på listen længere',
+  'the tree says something else than when the list was shown': 'træet siger noget andet, end da listen blev vist. Hent siden igen, og se på den en gang til',
+  'it asks something first': 'den spørger om noget først. Åbn den, og svar der',
+  '{a} is not in the tree yet. Say yes to that first (#{b}).': '{a} er ikke i træet endnu. Svar ja til det spørgsmål først.',
+  'The person it is about was not added to the tree, so nobody can be added to them.': 'Personen, det handler om, blev ikke tilføjet til træet, så ingen kan tilføjes til dem.',
   'There is no census on the site to compare the tree with.': 'Der er ingen folketælling på siden at sammenligne træet med.',
 };

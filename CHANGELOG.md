@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.50.1 (2027-01-01)
+
+- **A yes to a whole line of ancestors no longer does nothing.** A line could start one person above the tree: its first person was a parent of somebody who waited in another question, because the research had named them by their finding and not by their number. The button then added nobody. Such a line is now part of the line it hangs on, so one yes adds them all, from the tree upwards. If a line still hangs on somebody who waits elsewhere, it has no yes, and says whom to answer first.
+- **The card says why somebody was not added.** When a yes to several corrections leaves some on the list, each reason is on its card, in your language, and stays there. Until now a short message said only how many were left, and a refusal could end up inside a folded step.
+- The message after the last item on *To review* is shown again.
+- A researcher who names a finding that two waiting parents were drawn from is told to give the number of the one it means.
+
 ## 0.50.0 (2027-01-01)
 
 - **A divorced couple no longer looks like a married one in the trees.** In the tree around one person, the full tree and the tree with suggestions, a couple with a divorce has two strokes across their line, on a small disc between the two cards, and a corner of the tree says what the mark means. Where the line is long enough to see, in the tree around one person, it is dashed too. A divorce counts with or without a date. Somebody who married again has the mark towards the one they divorced and a plain line to the other; a couple who never married and a couple of whom one has died look as before. A couple who married each other again, with a marriage dated after the divorce, count as together. A site built with `--public` has no divorces of people who may be living, so it does not show theirs.

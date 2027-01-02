@@ -1506,6 +1506,8 @@ label.adm-pick { cursor: pointer; }
 .q-closed { margin: 2rem 0 0; }
 .q-closed > summary { cursor: pointer; padding: .4rem 0; color: var(--muted); }
 .q-said { position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%); z-index: 30; width: max-content; max-width: min(90vw, 30rem); box-sizing: border-box; padding: .7rem 1rem; border-radius: var(--radius-sm); background: var(--text); color: var(--bg); font-weight: 600; box-shadow: 0 4px 18px rgb(0 0 0 / .3); }
+.q-refused p { margin: 0; }
+.q-refused ul { margin: .3rem 0 .8rem; padding-left: 1.2rem; }
 .finding-rejected { margin: .3rem 0; font-weight: 600; }
 .rs-lead > summary { cursor: pointer; list-style: none; }
 .rs-lead > summary::-webkit-details-marker { display: none; }

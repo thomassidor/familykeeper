@@ -9,6 +9,7 @@
 //   whoIs(db, finding)          the person a finding adds: { person } once in the tree, { waits: <proposal> } while the
 //                               family has not answered, { gone: true } when they said no or it is not stored
 //   subjectOfFix(db, payload)   the same for whom a tree fix changes: the person of the tree, or the one its `on` adds
+//   refsOf(fixes)               what `on` can name each of these fixes by: its number, and its finding
 //   anchorOf(db, finding)       the person in the tree a line hangs on, through every link below it
 //   linesOf(proposals)          the open tree fixes that hang together: [{ root, steps: [{ id, on, depth }] }]
 //   lineBelow(db, id)           what has to be approved first for a tree fix, the nearest to the tree first
@@ -25,13 +26,30 @@ const P = (s) => { try { return JSON.parse(s); } catch { return null; } };
 export const addsSomebody = (c) => Boolean(c?.relative && c.relative.person && typeof c.relative.person === 'object');
 const named = (p) => [p?.given, p?.surname].filter(Boolean).join(' ');
 
+/**
+ * What `on` can name a fix by, among these fixes: its own number (#12), and its finding. A finding means the fix made
+ * from it as it was recorded; when there is none, the first step a line was drawn with from it (a finding can name
+ * both parents, and each is a step then: only the number tells them apart). Map of name -> fix.
+ */
+export function refsOf(fixes) {
+  const out = new Map(), steps = new Map();
+  for (const p of fixes.filter((x) => addsSomebody(x.payload?.change)).sort((a, b) => a.id - b.id)) {
+    out.set(`#${p.id}`, p);
+    const f = p.payload.finding, into = p.payload.step ? steps : out;
+    if (f && !into.has(f)) into.set(f, p);
+  }
+  for (const [f, p] of steps) if (!out.has(f)) out.set(f, p);
+  return out;
+}
+
 /** The tree fix that adds the person of a finding: the one that waits or was approved before one that was turned down. */
 export function fixOf(db, finding) {
-  // one finding can name both parents, so a step drawn from it later is known by its own number (draw-lines.mjs)
   if (/^#\d+$/.test(finding || '')) { const p = S.getProposal(db, Number(finding.slice(1))); return p?.kind === 'tree-fix' && addsSomebody(p.payload?.change) ? { id: p.id, state: p.state, payload: p.payload } : null; }
   const rows = db.raw.prepare("SELECT id, state, payload FROM proposals WHERE kind = 'tree-fix' AND json_extract(payload, '$.finding') = ? ORDER BY id").all(String(finding || ''))
     .map((r) => ({ id: r.id, state: r.state, payload: P(r.payload) || {} })).filter((r) => addsSomebody(r.payload.change));
-  return rows.find((r) => r.state === 'open') || rows.find((r) => r.state === 'approved') || rows.at(-1) || null;
+  // among those that wait, the one the page hangs a line on (refsOf)
+  const of = (state) => refsOf(rows.filter((r) => r.state === state)).get(String(finding)) || null;
+  return of('open') || of('approved') || rows.at(-1) || null;
 }
 
 /** The stored finding itself, or null. */
@@ -89,7 +107,7 @@ export const subjectKey = (x) => (x?.on ? `on ${x.on}` : String(x?.person || '')
  */
 export function linesOf(proposals, kept = new Map(), { hidden = new Set(), waits = () => true } = {}) {
   const all = proposals.filter((p) => p.kind === 'tree-fix' && p.state === 'open').sort((a, b) => a.id - b.id), open = all.filter((p) => !kept.has(p.id) && !hidden.has(p.id)), byId = new Map(all.map((p) => [p.id, p]));
-  const adds = new Map(all.filter((p) => addsSomebody(p.payload?.change)).flatMap((p) => { const one = byId.get(kept.get(p.id)) || p; return [[`#${p.id}`, one], ...(p.payload.finding && !p.payload.step ? [[p.payload.finding, one]] : [])]; }));
+  const adds = new Map([...refsOf(all)].map(([ref, p]) => [ref, byId.get(kept.get(p.id)) || p]));
   const above = new Map();   // the id of a fix -> those that hang on the person it adds
   for (const p of open) { const base = p.payload?.on && waits(p) && adds.get(p.payload.on); if (base) (above.get(base.id) || above.set(base.id, []).get(base.id)).push(p); }
   const out = [], used = new Set();
@@ -124,7 +142,7 @@ export function lineBelow(db, id) {
 /** The people who wait to be added in a line from one of these people, each once, in the version that says the most: { id, finding, name, as, of, born, died, confidence }. */
 export function newNames(db, people, cap = 40) {
   const near = new Set(people), open = S.listProposals(db, 'open').filter((p) => p.kind === 'tree-fix' && near.has(p.payload?.person) && addsSomebody(p.payload.change));
-  const byRef = new Map(open.flatMap((p) => [[`#${p.id}`, p.payload], ...(p.payload.finding && !p.payload.step ? [[p.payload.finding, p.payload]] : [])]));
+  const byRef = new Map([...refsOf(open)].map(([ref, p]) => [ref, p.payload]));
   // research goes on from one version, not from each of them
   const within = withinOf(versionsOf(S.listProposals(db, 'open').filter((p) => p.kind === 'tree-fix')));
   return open.filter((p) => !within.has(p.id)).slice(0, cap).map(({ id, payload: x }) => {

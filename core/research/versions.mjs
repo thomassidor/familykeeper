@@ -18,6 +18,7 @@
 import { fold } from '../text.mjs';
 import { sameName } from '../tree-edit.mjs';
 import { finer, datesApart } from './opinion.mjs';
+import { refsOf } from './lines.mjs';
 
 const SURE = ['possible', 'probable', 'confirmed'];
 const DATE = new Set(['birthDate', 'deathDate', 'date']);
@@ -91,7 +92,7 @@ const sets = (ids) => {
 
 /** Whom each fix is about, from the fixes alone: '#<fix>' when it hangs on somebody one of them adds. */
 const fromFixes = (fixes) => {
-  const adds = new Map(fixes.filter((p) => p.payload.change.relative && typeof p.payload.change.relative.person === 'object').flatMap((p) => [[`#${p.id}`, p.id], ...(p.payload.finding && !p.payload.step ? [[p.payload.finding, p.id]] : [])]));
+  const adds = new Map([...refsOf(fixes)].map(([ref, p]) => [ref, p.id]));
   return (p) => (p.payload.on ? (adds.has(p.payload.on) ? `#${adds.get(p.payload.on)}` : `on ${p.payload.on}`) : String(p.payload.person || ''));
 };
 
