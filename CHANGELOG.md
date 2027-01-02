@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.50.2 (2027-01-02)
+
+- **A yes to a whole line of ancestors is much faster, and shows how far it is.** For each person it added, the site built the whole tree three times and wrote it to the disk each time. Now it builds it once for each, and writes it once for every few. On a made-up family with 1,000 people and 2,500 findings, adding 12 ancestors took less than half as long. Meanwhile the card has a bar and says how many are added. The ticked corrections, *Make the corrections the rules are certain of* and a single yes or no are faster for the same reason.
+
 ## 0.50.1 (2027-01-01)
 
 - **A yes to a whole line of ancestors no longer does nothing.** A line could start one person above the tree: its first person was a parent of somebody who waited in another question, because the research had named them by their finding and not by their number. The button then added nobody. Such a line is now part of the line it hangs on, so one yes adds them all, from the tree upwards. If a line still hangs on somebody who waits elsewhere, it has no yes, and says whom to answer first.
