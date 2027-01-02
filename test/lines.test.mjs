@@ -205,3 +205,22 @@ test('on by a finding that two steps were drawn from is refused: only the number
   refused(() => O.proposeChange(db, { on: 'g1-f2', finding: 'g1-f3', change: parent('Jory', 'Quarrel', 'M'), by: 'agent:task-2' }), new RegExp(`g1-f2 adds 2 people who wait for the family's yes: Tobias Quarrel \\(#${b}\\), Wenna Pask \\(#${c}\\)`));
   assert.ok(O.proposeChange(db, { on: `#${c}`, finding: 'g1-f3', change: parent('Jory', 'Quarrel', 'M'), by: 'agent:task-2' }).id);
 });
+
+test('a yes to a whole line builds the tree once for each person it adds, and writes it to the disk once', async () => {
+  const { db, who } = stored('lines-builds');
+  const ids = [];
+  for (const [i, given] of ['Oswin', 'Tobias', 'Jory'].entries()) ids.push(O.proposeChange(db, { ...(i ? { on: `#${ids[i - 1]}` } : { person: who }), finding: `g1-f${i + 1}`, change: parent(given, 'Quarrel', 'M'), by: 'agent:task-2' }).id);
+  const views = look(db), prepare = db.raw.prepare;
+  let builds = 0, writes = 0;
+  db.raw.prepare = function (sql) { if (/SELECT \* FROM tree_people ORDER BY rowid/.test(sql)) builds++; if (/INSERT INTO materialized/.test(sql)) writes++; return prepare.call(this, sql); };
+  const r = await O.decideTogether(db, ids.map((id) => ({ id, stamp: views[id].stamp })), { by: 'admin' });
+  const after = tree(db);
+  delete db.raw.prepare;
+  assert.equal(r.done.length, 3);
+  assert.equal(builds, 3, 'not again for each helper that looks at it');
+  assert.equal(writes, 1);
+  // what is stored is the last one, with the marks on the findings
+  assert.deepEqual(JSON.parse(db.raw.prepare("SELECT data FROM materialized WHERE key = 'tree'").get().data), after);
+  const marks = after.people[who].research.findings.filter((f) => /^g1-f[123]$/.test(f.id)).sort((a, b) => a.id.localeCompare(b.id)).map((f) => after.people[f.relative.inTreeId]?.name.given);
+  assert.deepEqual(marks, ['Oswin', 'Tobias', 'Jory']);
+});

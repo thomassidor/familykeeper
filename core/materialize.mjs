@@ -99,15 +99,20 @@ export function buildCurrent(db, vfs, opts = {}) {
  * The stored JSON is compact; the site reads it as it read data/tree.json.
  */
 export function materialize(db, { now = new Date() } = {}) {
+  const r = build(db, now);
+  keep(db, r);
+  return r;
+}
+
+function build(db, now = new Date()) {
   const hash = inputsHash(db);
   const r = buildCurrent(db, dbVfs(db), { now });
-  const json = JSON.stringify(r.tree);
-  const builtAt = now.toISOString();
-  db.raw.prepare(`INSERT INTO materialized (key, inputs_hash, built_at, data, log) VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(key) DO UPDATE SET inputs_hash = excluded.inputs_hash, built_at = excluded.built_at, data = excluded.data, log = excluded.log`)
-    .run(KEY, hash, builtAt, json, JSON.stringify({ log: r.log, warnings: r.warnings }));
-  return { json, tree: r.tree, hash, log: r.log, warnings: r.warnings, builtAt };
+  return { json: JSON.stringify(r.tree), tree: r.tree, hash, log: r.log, warnings: r.warnings, builtAt: now.toISOString() };
 }
+
+const keep = (db, { json, hash, log, warnings, builtAt }) => db.raw.prepare(`INSERT INTO materialized (key, inputs_hash, built_at, data, log) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(key) DO UPDATE SET inputs_hash = excluded.inputs_hash, built_at = excluded.built_at, data = excluded.data, log = excluded.log`)
+  .run(KEY, hash, builtAt, json, JSON.stringify({ log, warnings }));
 
 /** Metadata of the stored tree without loading it: { hash, builtAt, log, warnings, fresh }. */
 export function treeStatus(db) {
@@ -122,16 +127,41 @@ export function treeStatus(db) {
  * Keeps the last one in memory per database handle, keyed by the inputs hash.
  */
 const memo = new WeakMap();
+const holding = new WeakMap();
 export function treeJson(db) {
   const hash = inputsHash(db);
   const m = memo.get(db);
   if (m && m.hash === hash) return m;
   const row = db.raw.prepare('SELECT inputs_hash, built_at, data FROM materialized WHERE key = ?').get(KEY);
-  const cur = row && row.inputs_hash === hash
-    ? { hash, json: row.data, builtAt: row.built_at }
-    : (({ json, builtAt }) => ({ hash, json, builtAt }))(materialize(db));
+  let cur;
+  if (row && row.inputs_hash === hash) cur = { hash, json: row.data, builtAt: row.built_at };
+  else if (holding.get(db)) cur = { ...build(db), unsaved: true };
+  else cur = materialize(db);
   // the ETag: the content's own hash (two builds of the same inputs by different code differ)
   cur.etag = crypto.createHash('sha256').update(cur.json).digest('hex').slice(0, 32);
   memo.set(db, cur);
   return cur;
+}
+
+/**
+ * Several changes one after the other, each of which looks at the tree the one before made: the trees in between are
+ * only kept in memory, as writing a large one to the disk takes about as long as building it. The last one is written
+ * when fn is done. Whoever reads meanwhile gets the right tree, and if the server stops half-way the next read builds it.
+ */
+export async function treeHeld(db, fn) {
+  holding.set(db, (holding.get(db) || 0) + 1);
+  try { return await fn(); } finally {
+    holding.set(db, holding.get(db) - 1);
+    const m = memo.get(db);
+    if (!holding.get(db) && m?.unsaved && m.hash === inputsHash(db)) { keep(db, m); delete m.unsaved; }
+  }
+}
+
+/**
+ * The current tree as an object, for who only reads it: one for all of them, kept until an input changes, as reading
+ * the text of a large tree again takes long. Nobody may change it; who wants to, parses the text (treeJson).
+ */
+export function treeOf(db) {
+  const cur = treeJson(db);
+  return (cur.tree ||= JSON.parse(cur.json));
 }

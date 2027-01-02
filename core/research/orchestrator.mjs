@@ -23,7 +23,7 @@ import { dbVfs } from '../vfs.mjs';
 import { shortTitle, similarText } from '../text.mjs';
 import { keptFor } from '../change-stamp.mjs';
 import { mediaStore } from '../media-store.mjs';
-import { treeJson } from '../materialize.mjs';
+import { treeOf, treeHeld } from '../materialize.mjs';
 import { applyChanges, ChangeRejected } from '../imports.mjs';
 import { browserOpens, policy, personBlocked, livingCutoff, runFor } from './policy.mjs';
 import { isStored, changeTree } from '../tree-store.mjs';
@@ -184,7 +184,7 @@ export function selectLeads(db, { max = null, runner = 'claude-code', browser: w
   const pol = policy(db);
   const browser = browserFor(pol, runner, wanted);
   const limit = max ?? pol.budget.tasksPerRound;
-  const tree = JSON.parse(treeJson(db).json);
+  const tree = treeOf(db);
   const t = today();
   const line = directLine(tree);
   // a lead whose last task waits for the owner's decision is not taken again
@@ -530,7 +530,7 @@ ${x.familyNotes ? `\n## Notes on sources from this family's earlier research\n\n
 export function writeBrief(db, { taskId, lead, group, runner = 'claude-code', browser: wanted = null }) {
   const pol = policy(db);
   const kind = browserFor(pol, runner, wanted), browser = kind === 'none' ? null : kind;
-  const tree = JSON.parse(treeJson(db).json);
+  const tree = treeOf(db);
   const vfs = dbVfs(db);
   const area = lead.area ? S.getArea(db, lead.area) : null;
   const without = S.leftOut(db, { task: taskId });
@@ -787,7 +787,7 @@ export function finishTask(db, taskId, { summary = '', openQuestions = [], repor
       proposed++;
       known.push(title);
       // about whom it names, who may be a brother of the lead's people; naming nobody, it is about them
-      const named = peopleNamed((tree ||= JSON.parse(treeJson(db).json)), text, about);
+      const named = peopleNamed((tree ||= treeOf(db)), text, about);
       const p = { area: lead.area, title, why: title === text ? `Open question from ${group}` : `${text} (open question from ${group})`, from: group, people: named.length ? named : lead.people || [] };
       const id = S.addProposal(db, { kind: 'new-lead', title: `New lead: ${p.title}`, payload: p, fromTask: taskId, state: auto ? 'approved' : 'open' });
       if (auto) applyProposal(db, S.getProposal(db, id), 'autonomous');
@@ -868,7 +868,7 @@ export function decide(db, proposalId, approve, opts = {}) {
   const lead = followUp(db, r, approve, { by: opts.by || 'admin', note: opts.note });
   return lead ? { ...r, followUp: lead } : r;
 }
-function decideOne(db, proposalId, approve, { by = 'admin', note = null, change = null, family = null, keep = null, take = null, apply = true, dryRun = false } = {}) {
+function decideOne(db, proposalId, approve, { by = 'admin', note = null, change = null, family = null, keep = null, take = null, apply = true, dryRun = false, settle = true } = {}) {
   if (!dryRun) refreshOpinions(db, { id: proposalId });   // the opinion a decision is compared with is the one of that moment
   const p = S.getProposal(db, proposalId);
   if (!p) throw new OrchestratorError(`There is no proposal ${proposalId}.`);
@@ -882,7 +882,7 @@ function decideOne(db, proposalId, approve, { by = 'admin', note = null, change 
   // brothers and sisters, approved before them, as a rule): the owner says whether they belong together
   const parent = fix?.family === 'new' && !family && !change && fix.relative?.as === 'child' ? p.payload?.person : null;
   if (parent && isStored(db)) {
-    const tree = JSON.parse(treeJson(db).json);
+    const tree = treeOf(db);
     const alone = (tree.people[parent]?.spouseIn || []).find((id) => { const f = tree.families[id]; return f && !(f.husband && f.wife) && f.children?.length; });
     if (alone) throw new OrchestratorError(`${tree.people[parent].name?.full || parent} has children with no other parent in the tree: ${tree.families[alone].children.map((c) => tree.people[c]?.name?.full || c).join(', ')}. Say whether this one belongs with them (family ${alone}) or in a family of their own (family new).`);
   }
@@ -909,9 +909,10 @@ function decideOne(db, proposalId, approve, { by = 'admin', note = null, change 
       if (e.status) throw new OrchestratorError(e.message);
       throw e;
     }
-    settleNotes(db, { by });
-    answerRepeats(db, proposalId);
+    // before anything reads the tree again: it is built from the findings too, so a mark after that builds it once more
     if (applied.relative && p.payload.finding && !p.payload.step) relativeInTree(db, p.payload.finding, applied.relative, by);
+    if (settle) settleNotes(db, { by });
+    answerRepeats(db, proposalId);
     return { ...S.getProposal(db, proposalId), applied };
   }
   if (dryRun) return { ...p, dryRun: true, hint: hintFor(p, approve, apply) };
@@ -934,7 +935,7 @@ function decideOne(db, proposalId, approve, { by = 'admin', note = null, change 
 function samePerson(db, p, approve, { by, note, keep, take, dryRun }) {
   if (isAgentActor(by)) throw new OrchestratorError('Whether two people are one is for the family to say.');
   if (!isStored(db)) throw new OrchestratorError('The tree is still built from the imported files, so nobody can be merged here.');
-  const tree = JSON.parse(treeJson(db).json), alias = (id) => (tree.people[id] ? id : tree.merged?.[id] || id);
+  const tree = treeOf(db), alias = (id) => (tree.people[id] ? id : tree.merged?.[id] || id);
   const [a, b] = p.payload.people.map(alias), kept = keep ? alias(keep) : a, other = kept === a ? b : a;
   if (a === b || !tree.people[a] || !tree.people[b]) throw new OrchestratorError('The tree has only one of them now.');
   if (![a, b].includes(kept)) throw new OrchestratorError('keep: one of the two.');
@@ -966,7 +967,7 @@ export function relativeInTree(db, finding, personId, by) {
   const f = Object.values(doc?.people || {}).flatMap((p) => p.findings || []).find((y) => y.id === finding);
   if (!f?.relative || f.relative.inTreeId) return false;
   f.relative.inTreeId = personId;
-  applyChanges(db, [{ path: file, bytes: JSON.stringify(doc, null, 2) }], { actor: by, action: 'research.finding.relative' });
+  applyChanges(db, [{ path: file, bytes: JSON.stringify(doc, null, 2) }], { actor: by, action: 'research.finding.relative', report: false });
   return true;
 }
 
@@ -1054,7 +1055,7 @@ export function judgeFinding(db, { group, finding, person }, right, { by, note =
   if (S.listProposals(db, 'open').some((p) => p.payload?.finding === finding && ['tree-fix', 'check-finding'].includes(p.kind))) throw new OrchestratorError('This finding waits for an answer already: give that one.');
   if (right && f.rejected) {
     delete f.rejected;
-    applyChanges(db, [{ path: file, bytes: JSON.stringify(doc, null, 2) }], { actor: by, action: 'research.finding.accept' });
+    applyChanges(db, [{ path: file, bytes: JSON.stringify(doc, null, 2) }], { actor: by, action: 'research.finding.accept', report: false });
   }
   const id = S.addProposal(db, { kind: 'check-finding', title: f.title || finding, payload: { person, finding, group, looked: true } });
   return decide(db, id, right, { by, note });
@@ -1074,7 +1075,7 @@ function markFindingWrong(db, x, by, note) {
   const f = Object.values(doc?.people || {}).flatMap((p) => p.findings || []).find((y) => y.id === x.finding);
   if (!f) return false;
   f.rejected = { at: today(), by, ...(note ? { note } : {}) };
-  applyChanges(db, [{ path: file, bytes: JSON.stringify(doc, null, 2) }], { actor: by, action: 'research.finding.reject' });
+  applyChanges(db, [{ path: file, bytes: JSON.stringify(doc, null, 2) }], { actor: by, action: 'research.finding.reject', report: false });
   return true;
 }
 
@@ -1147,6 +1148,9 @@ const breathe = () => new Promise((r) => { setImmediate(r); });
  */
 export async function decideCertain(db, { by, ids = null, dryRun = false } = {}) {
   if (isAgentActor(by) && !dryRun) throw new OrchestratorError('Only the owner approves tree fixes together: on the admin page, or with the command line run by a person.');
+  return treeHeld(db, () => eachCertain(db, { by, ids, dryRun }));
+}
+async function eachCertain(db, { by, ids, dryRun }) {
   // strict: an opinion that cannot be worked out again must not stand in for one
   refreshOpinions(db, { strict: true });
   const want = ids && new Set(ids.map(Number));
@@ -1156,10 +1160,11 @@ export async function decideCertain(db, { by, ids = null, dryRun = false } = {})
     refreshOpinions(db, { id, strict: true });   // the one before may have changed this person
     if (!S.getProposal(db, id).payload?.opinion?.sure) { left.push({ id, title, why: 'the rules are not certain of it' }); continue; }
     try {
-      const r = decide(db, id, true, { by, dryRun, note: dryRun ? null : 'approved with the others the rules are certain of' });
+      const r = decide(db, id, true, { by, dryRun, note: dryRun ? null : 'approved with the others the rules are certain of', settle: false });
       done.push({ id, title, lines: r.applied?.lines || [] });
     } catch (e) { if (!(e instanceof OrchestratorError)) throw e; left.push({ id, title, why: e.message }); }
   }
+  if (done.length && !dryRun) settleNotes(db, { by });   // it reads all the research: once for all of them
   return { done, left };
 }
 
@@ -1173,12 +1178,15 @@ export async function decideCertain(db, { by, ids = null, dryRun = false } = {})
  */
 export async function decideTogether(db, items, { by }) {
   if (isAgentActor(by)) throw new OrchestratorError('Only the owner approves tree fixes together, on the admin page.');
+  return treeHeld(db, () => eachTogether(db, items, by));
+}
+async function eachTogether(db, items, by) {
   const done = [], left = [], aside = [];
   for (const { id, stamp, family = null, other = false } of items) {
     await breathe();
     const p = S.getProposal(db, Number(id)), title = p?.title || '';
     if (p?.kind !== 'tree-fix' || p.state !== 'open') { left.push({ id: Number(id), title, why: 'it is not on the list any more' }); continue; }
-    const tree = JSON.parse(treeJson(db).json);
+    const tree = treeOf(db);
     const view = queueViews(db, { vfs: dbVfs(db), people: tree.people, families: tree.families, merged: tree.merged || {}, proposals: [p] }).views[p.id];
     if (!view.stamp || view.stamp !== stamp) { left.push({ id: p.id, title, why: 'the tree says something else than when the list was shown' }); continue; }
     const asks = view.asks || [], whose = asks.includes('family');
@@ -1190,10 +1198,11 @@ export async function decideTogether(db, items, { by }) {
     const alone = view.change.relative ? view.change.families.some((f) => !f.partner) : false;
     if ((whose && !(['other', 'unsure'].includes(family) || (family === 'new' && !alone)) && !view.change.families.some((f) => f.id === family)) || (asks.includes('alike') && other !== true)) { left.push({ id: p.id, title, why: 'it asks something first' }); continue; }
     try {
-      const r = decide(db, p.id, true, { by, ...(whose ? { family: family === 'other' ? 'new' : family } : {}), note: 'approved with others on the list' });
+      const r = decide(db, p.id, true, { by, ...(whose ? { family: family === 'other' ? 'new' : family } : {}), note: 'approved with others on the list', settle: false });
       done.push({ id: p.id, title, lines: r.applied?.lines || [], ...(r.asked ? { asked: r.asked } : {}) });
     } catch (e) { if (!(e instanceof OrchestratorError)) throw e; left.push({ id: p.id, title, why: e.message }); }
   }
+  if (done.length) settleNotes(db, { by });   // it reads all the research: once for all of them
   return { done, left, aside };
 }
 
@@ -1260,7 +1269,7 @@ export function overview(db) {
   const counts = leads.reduce((m, l) => ((m[l.state] = (m[l.state] || 0) + 1), m), {});
   const { take, skipped, budget, moreAt } = selectLeads(db);
   let tree = null;
-  const suggested = (s) => (needsTestQuery(s) ? { testQueries: testQueries(db, s, { tree: (tree ||= JSON.parse(treeJson(db).json)) }) } : {});
+  const suggested = (s) => (needsTestQuery(s) ? { testQueries: testQueries(db, s, { tree: (tree ||= treeOf(db)) }) } : {});
   return {
     schedulePrompt: schedulePrompt({ site: db.setting('research.remote') === '1' ? String(db.setting('site.url') || '').replace(/\/$/, '') || null : null }),
     paused: pol.paused, mode: pol.mode, budget: pol.budget, spend: daySpend(db),
@@ -1269,7 +1278,7 @@ export function overview(db) {
     unconfirmed: unconfirmed(db).map((p) => ({ id: p.id, kind: p.kind, title: p.title, state: p.state, decided_by: p.decided_by, decided_at: p.decided_at, payload: p.payload })),
     crosschecked: crossChecked(db),
     drift: S.packDrift(db),
-    leads: counts, blanks: blanks(gapContext(db, { tree: (tree ||= JSON.parse(treeJson(db).json)) })), storyShare: pol.storyShare,
+    leads: counts, blanks: blanks(gapContext(db, { tree: (tree ||= treeOf(db)) })), storyShare: pol.storyShare,
     moreAt,
     next: take.map(({ lead, sources }) => ({ id: lead.id, title: lead.title, priority: lead.priority, sources: sources.map((s) => s.id) })),
     waiting: skipped.filter((x) => x.reason !== 'round is full').slice(0, 30).map(({ lead, reason }) => ({ id: lead.id, title: lead.title, reason })),

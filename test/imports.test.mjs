@@ -61,6 +61,19 @@ test('a file that fails its check is not stored, and nothing else changes', () =
   db.close();
 });
 
+test('a change whose report nobody reads is checked and logged all the same, and the next read has it', () => {
+  const { db, v } = fresh();
+  const was = Object.keys(tree(db).people).length, add = JSON.stringify({ corrections: [] });
+  assert.throws(() => applyChanges(db, [{ path: 'research/g.json', bytes: '{not json' }], { report: false }), ChangeRejected);
+  assert.equal(v.exists('research/g.json'), false);
+  const r = applyChanges(db, [{ path: 'sources/family.ged', bytes: ged('0 @I4@ INDI\n1 NAME Dora /Example/\n') }, { path: 'corrections.json', bytes: add }], { report: false });
+  assert.equal(r.report, undefined);
+  assert.deepEqual(r.written, ['sources/family.ged', 'corrections.json']);
+  assert.equal(Object.keys(tree(db).people).length, was + 1);
+  assert.ok(db.auditLog().length >= 3);
+  db.close();
+});
+
 test('a dry run reports the effect and stores nothing', () => {
   const { db } = fresh();
   const people = Object.keys(tree(db).people).length;
