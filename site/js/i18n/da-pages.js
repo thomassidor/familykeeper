@@ -277,7 +277,12 @@ export default {
   'Highlight direct line': 'Fremhæv den direkte linje',
   'Show the whole tree': 'Vis hele træet',
   'The whole family tree. Drag or use arrow keys to pan, plus and minus to zoom.': 'Hele stamtræet. Træk eller brug piletasterne for at flytte, plus og minus for at zoome.',
-  'Scroll to zoom, drag to move. Point at a person to see their closest family and all their ancestors; click to open their profile.': 'Rul for at zoome, træk for at flytte. Peg på en person for at se den nærmeste familie og alle personens aner; klik for at åbne profilen.',
+  'Scroll to zoom, drag to move. A number under a person opens the family folded there. Point at a person to see their closest family and all their ancestors; click to open their profile.': 'Rul for at zoome, træk for at flytte. Et tal under en person åbner den familie, der er foldet sammen der. Peg på en person for at se den nærmeste familie og alle personens aner; klik for at åbne profilen.',
+  '{n} of {people} in {generations}': '{n} af {people} i {generations}',
+  'Open all': 'Åbn alle',
+  'Fold all': 'Fold alle sammen',
+  'Open the family of {name}: {n} more': 'Åbn familien til {name}: {n} mere',
+  'Fold the family of {name}': 'Fold familien til {name} sammen',
   'No one by that name': 'Ingen med det navn',
 
   // views/timeline.js

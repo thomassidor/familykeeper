@@ -37,8 +37,10 @@ that were read, or why there is no picture of it. Whoever may review also sees w
 
 **In the tree**, ancestors are above and descendants below. Older brothers and sisters are to the left, younger ones to the right;
 more than three are small cards. Somebody who married more than once stands between the first two they married, and each marriage
-has its own line to its children. Drag, pinch or scroll to move and zoom; the keyboard works too. In the full tree, parents stand
-over their children, and lines that only cross go straight on; point at someone to light up all their ancestors.
+has its own line to its children. Drag, pinch or scroll to move and zoom; the keyboard works too. The full tree starts
+with the ancestors, brothers and sisters and descendants of the person the tree starts from. A number under somebody, like *+27*, opens the closest
+family folded there, one step at a time, and − folds it again; *Open all* shows everybody, and *Find* opens the way to whoever you look for.
+Point at someone to light up all their ancestors.
 A couple who divorced have two strokes across the line between them, and a dashed line where it is long enough to see; a corner
 of the tree says so when it shows one. The divorce is put in on either one's page, under **Edit**, with or without a date.
 

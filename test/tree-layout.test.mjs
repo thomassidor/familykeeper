@@ -8,6 +8,7 @@ const store = new Map();
 globalThis.localStorage ||= { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
 const D = await import('../site/js/data.js');
 const { layoutOf, rounded, lanes, W, H } = await import('../site/js/tree-layout.js');
+const { foldedTree, wayTo } = await import('../site/js/tree-fold.js');
 const { layout } = await import('../site/js/views/tree.js');
 const { linesOf } = await import('../site/js/suggested-tree.js');
 
@@ -63,6 +64,7 @@ const treeOf = ({ people, families, root }) => {
   return { root, person, allPeople: () => Object.values(people), allFamilies: () => Object.values(families), parentFamilies: (p) => of(p.childOf), spouseFamilies: (p) => of(p.spouseIn),
     spouseIn: (f, p) => person(f.husband === p.id ? f.wife : f.husband) };
 };
+const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const places = (nodes) => new Map(nodes.map((n) => [n.p.id, n]));
 const noneOverlap = (nodes, w, hOf) => {
   for (const a of nodes) for (const b of nodes) {
@@ -108,7 +110,7 @@ test('a family with nobody married in from elsewhere: each couple exactly over t
   const t = family(), g = (y) => t.person('M', y), w = (y) => t.person('F', y);
   const a = g(1900), b = w(1902), kids = [g(1925), w(1928), g(1931)], more = [w(1950), g(1953), g(1956), w(1959)];
   const f = t.couple(a, b, [kids[2], kids[0], kids[1]]), f2 = t.couple(kids[0], w(1927), more);
-  const at = places(layoutOf(treeOf({ ...t, root: kids[0] })).nodes), x = (id) => at.get(id).x;
+  const at = places(layoutOf(treeOf({ ...t, root: a })).nodes), x = (id) => at.get(id).x;
   assert.ok(x(kids[0]) < x(kids[1]) && x(kids[1]) < x(kids[2]));
   const { wife } = t.families[f2];
   assert.ok(Math.abs((x(a) + x(b)) / 2 - (x(kids[0]) + x(kids[2])) / 2) < 1);
@@ -141,15 +143,87 @@ test('brothers and sisters whose parents are not in the tree stand together, joi
   assert.equal(linesOf({ people, families: news }, paths).dashed, '', 'nobody is new, so no line is dashed');
 });
 
+/** The ancestors of somebody, with the parents of each: [[child, [parents]]]. */
+const lineUp = (t, root) => { const out = [], ids = new Set([root]); for (const id of ids) for (const f of t.people[id].childOf) { const ps = [t.families[f].husband, t.families[f].wife].filter(Boolean); out.push([id, ps]); ps.forEach((p) => ids.add(p)); } return out; };
+
+test('the line of the root stays together, however many there are around it', () => {
+  for (const seed of SEEDS) {
+    const t = large(seed, 5, 400), nodes = layoutOf(treeOf(t)).nodes, at = places(nodes), line = lineUp(t, t.root);
+    const rows = new Map();
+    for (const [, ps] of line) for (const p of ps) { const { x, y } = at.get(p); rows.set(y, [...(rows.get(y) || []), x]); }
+    const xs = [...rows.values()].flat(), widest = Math.max(...[...rows.values()].map((r) => r.length));
+    const wide = Math.round(Math.max(...xs) - Math.min(...xs));
+    assert.ok(wide <= widest * 130 + 5 * W, `${wide} wide, with ${widest} in the widest row`);
+    assert.ok(Math.abs(at.get(t.root).x - mean(line[0][1].map((id) => at.get(id).x))) < 1, 'parents right over the root');
+  }
+});
+
+test('relatives of different generations who married: every parent in a row above their children, and the lines go down', () => {
+  const t = family(), m = (y) => t.person('M', y), w = (y) => t.person('F', y);
+  // the root's father's father married the sister of his own grandfather, after his first wife; and a couple where one comes from the other
+  const a = m(1800), b = w(1802), c = m(1825), aunt = w(1848), e = m(1850), g = m(1875), root = m(1905);
+  t.couple(a, b, [c, aunt]); t.couple(c, w(1827), [e]); t.couple(e, w(1852), [g]); t.couple(g, w(1877), [root]);
+  t.couple(e, aunt, [w(1885)]);
+  const check = () => {
+    const { nodes, paths } = layoutOf(treeOf({ ...t, root })), at = places(nodes);
+    noneOverlap(nodes, W, () => H);
+    for (const f of Object.values(t.families)) for (const k of f.children) for (const p of [f.husband, f.wife]) if (p) assert.ok(at.get(p).y < at.get(k).y, `${p} is over ${k}`);
+    for (const p of paths) for (const [id, d] of p.to) assert.ok([...d.matchAll(/[-\d.]+/g)].every((v) => Number.isFinite(Number(v[0]))) && !/NaN/.test(d), id);
+  };
+  check();
+  const late = w(1830); t.couple(a, late, [m(1835)]); t.child(t.people[c].spouseIn[0], late);   // a's second wife is a's granddaughter
+  check();
+});
+
+test('folded: the own line is there, everybody else is behind one person, and a step opens the closest family only', () => {
+  for (const seed of SEEDS) {
+    const t = large(seed, 5, 300), G = treeOf(t), all = Object.keys(t.people).length, { tree, shown, more, opened } = foldedTree(G, new Set());
+    for (const [id, ps] of lineUp(t, t.root)) assert.ok(shown.has(id) && ps.every((p) => shown.has(p)));
+    assert.ok(shown.size < all / 2 && !opened.size);
+    const related = new Set([t.root]);
+    for (const id of related) for (const f of [...t.people[id].childOf, ...t.people[id].spouseIn]) for (const x of [t.families[f].husband, t.families[f].wife, ...t.families[f].children]) if (x) related.add(x);
+    assert.equal(shown.size + [...more.values()].reduce((a, b) => a + b, 0), related.size, 'nobody counted twice or left out');
+    const { nodes } = layoutOf(tree);
+    assert.equal(nodes.length, shown.size);
+    noneOverlap(nodes, W, () => H);
+
+    // open one, then fold it again
+    const [id, n] = [...more][0], one = foldedTree(G, new Set([id]));
+    assert.ok(one.opened.has(id) && !one.more.has(id) && one.shown.size > shown.size && one.shown.size - shown.size <= n + 20);
+    for (const f of [...t.people[id].childOf, ...t.people[id].spouseIn]) for (const x of t.families[f].children) assert.ok(one.shown.has(x));
+
+    // opening whatever can be opened ends with everybody who is related
+    const open = new Set();
+    for (let now = { more }; now.more.size; now = foldedTree(G, open)) for (const x of now.more.keys()) { assert.ok(!open.has(x), 'every step opens something'); open.add(x); }
+    assert.equal(foldedTree(G, open).shown.size, related.size);
+  }
+});
+
+test('folded: the way to somebody who is not there, related or not', () => {
+  const t = large(2, 5, 300), G = treeOf(t), { shown } = foldedTree(G, new Set());
+  for (const id of Object.keys(t.people)) {
+    const way = wayTo(G, shown, id), now = foldedTree(G, new Set(way));
+    assert.ok(now.shown.has(id), id);
+    assert.equal(way.length === 0, shown.has(id));
+  }
+});
+
 test('a tree of 2,500 people is laid out fast', () => {
   const t = large(11, 9, 2500), G = treeOf(t), from = performance.now();
   const { nodes } = layoutOf(G);
   assert.ok(nodes.length > 1500);
   assert.ok(performance.now() - from < 3000, `${Math.round(performance.now() - from)} ms`);
+  const again = performance.now();
+  layoutOf(foldedTree(G, new Set()).tree);
+  assert.ok(performance.now() - again < 1500, `folded: ${Math.round(performance.now() - again)} ms`);
 });
 
 test('lanes: lines that pass each other get heights of their own, a short one under a long one', () => {
   assert.deepEqual(lanes([{ lo: 0, hi: 100 }, { lo: 20, hi: 40 }, { lo: 200, hi: 300 }]), [1, 0, 0]);
+  // two that go to the same side: the one that starts first goes under the other, and they never cross
+  const right = [{ lo: 0, hi: 100, from: 0, to: [100] }, { lo: 50, hi: 150, from: 50, to: [150] }, { lo: 90, hi: 200, from: 90, to: [200] }];
+  assert.deepEqual(lanes(right), [0, 1, 2]);
+  assert.deepEqual(lanes(right.map(({ lo, hi, from, to }) => ({ lo: -hi, hi: -lo, from: -from, to: to.map((x) => -x) }))), [0, 1, 2]);
   assert.equal(rounded([[0, 0], [0, 20], [50, 20]]), 'M0 0L0 13Q0 20 7 20L50 20');
   assert.equal(rounded([[0, 0], [0, 20], [0, 50]]), 'M0 0L0 20L0 50', 'straight on');
 });

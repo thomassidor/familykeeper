@@ -43,7 +43,7 @@
   --m: #3f6a9a;
   --f: #9a4d5e;
   --u: #7d838c;
-  --line: #c4b9a6;
+  --line: #c4b9a6; --tree-line: #a99c86; --pointed: #1d4f91;
   --confirmed: #2f8f5b; --probable: #c98a2c; --possible: #8f6fc4; --bad: #b8443a; --done: #6c8fb3;
   --source: #3d7fc4; --warn: #c0392b; --data-note: #c58a1a;
   --draft-bg: #fff3c4; --draft-text: #5c4600;
@@ -59,7 +59,7 @@
   :root:not([data-theme="light"]) {
     --bg: #0f1620; --bg-2: #131c27; --surface: #17212d; --text: #ece6da; --muted: #a3abb6; --border: #2a3645;
     --accent: #c9a35c; --accent-2: #d8b877; --accent-text: #0f1620; --link: #d4b06a; --gold: #c9a35c; --gold-text: #c9a35c; --focus: #e6c88a;
-    --m: #7fa7d1; --f: #df8ea1; --u: #a3abb6; --line: #3d4a5c; --draft-bg: #3a3115; --draft-text: #f3dd8b;
+    --m: #7fa7d1; --f: #df8ea1; --u: #a3abb6; --line: #3d4a5c; --tree-line: #64748b; --pointed: #6fd3f2; --draft-bg: #3a3115; --draft-text: #f3dd8b;
     --sure-text: #8fdcae; --sure-bg: #17382a; --strong-text: #f2c878; --strong-bg: #3a2e14; --unsure-text: #c3c8d6; --unsure-bg: #262f3d;
     --shadow: 0 1px 2px rgb(0 0 0 / .35), 0 8px 24px rgb(0 0 0 / .3);
     color-scheme: dark;
@@ -68,7 +68,7 @@
 :root[data-theme="dark"] {
   --bg: #0f1620; --bg-2: #131c27; --surface: #17212d; --text: #ece6da; --muted: #a3abb6; --border: #2a3645;
   --accent: #c9a35c; --accent-2: #d8b877; --accent-text: #0f1620; --link: #d4b06a; --gold: #c9a35c; --gold-text: #c9a35c; --focus: #e6c88a;
-  --m: #7fa7d1; --f: #df8ea1; --u: #a3abb6; --line: #3d4a5c; --draft-bg: #3a3115; --draft-text: #f3dd8b;
+  --m: #7fa7d1; --f: #df8ea1; --u: #a3abb6; --line: #3d4a5c; --tree-line: #64748b; --pointed: #6fd3f2; --draft-bg: #3a3115; --draft-text: #f3dd8b;
     --sure-text: #8fdcae; --sure-bg: #17382a; --strong-text: #f2c878; --strong-bg: #3a2e14; --unsure-text: #c3c8d6; --unsure-bg: #262f3d;
   --shadow: 0 1px 2px rgb(0 0 0 / .35), 0 8px 24px rgb(0 0 0 / .3);
   color-scheme: dark;
@@ -580,6 +580,7 @@ body.tree-mode main { flex: 1; min-height: 0; }
 .tree-controls .check { display: inline-flex; gap: .3rem; align-items: center; }
 .zoom-btns { display: inline-flex; gap: .25rem; }
 .tree-viewport {
+  user-select: none; -webkit-user-select: none;
   position: relative; flex: 1; overflow: hidden; cursor: grab; touch-action: none; min-height: 240px;
   background: radial-gradient(circle, var(--border) 1px, transparent 1.2px) 0 0 / 22px 22px, var(--bg);
 }
@@ -773,15 +774,24 @@ details.context[id] { scroll-margin-top: 7rem; }
 .ftcard.root { outline: 3px solid var(--accent); outline-offset: 2px; }
 .ftcard.flash { animation: ft-flash 1.6s ease-out 1; }
 @keyframes ft-flash { 0%, 40% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--focus) 45%, transparent); } 100% { box-shadow: var(--shadow); } }
-.ft-lines path { stroke-width: 1.6; transition: opacity .15s; }
-.ft-lines path.hl { stroke: var(--accent); stroke-width: 3.2; }
+.ft-lines path { stroke: var(--tree-line); stroke-width: 1.6; transition: opacity .15s; }
+.ft-lines path.hl { stroke: var(--pointed); stroke-width: 3.2; }
 .ft-lines .ft-line { stroke-width: 3.2; transition: none; }
 .ft-lines .ft-direct { stroke: var(--gold); display: none; }
 .fulltree.show-direct .ft-direct { display: inline; }
-.ft-lines .ft-lit { stroke: var(--accent); }
+.ft-lines .ft-lit { stroke: var(--pointed); }
 .fulltree.hovering .ft-lines path:not(.hl, .ft-lit) { opacity: .35; }
-.fulltree.hovering .ftcard:not(.hl) { opacity: .55; }
-.ftcard.hl { box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
+.fulltree.hovering .ftcard:not(.hl) { opacity: .4; }
+.fulltree.hovering .ft-more:not(:hover) { color: var(--muted); border-color: var(--border); }
+.fulltree.hovering .ftcard.direct.hl { background: var(--surface); }   /* whoever is pointed at, not the direct line */
+.ftcard.hl { border-color: var(--pointed); box-shadow: 0 0 0 2px var(--pointed), var(--shadow); }
+.ftcard.appear { animation: ft-appear .5s ease-out 1; }
+@keyframes ft-appear { from { opacity: 0; } }
+/* the button that opens the branch folded behind a person; it is easier to hit than it looks */
+.ft-more { position: absolute; transform: translate(-50%, -30%) scale(var(--ft-more, 1)); min-width: 1.5rem; padding: 0 .5rem; border-radius: 1rem; background: var(--surface);
+  border: 1px solid var(--muted); color: var(--text); font: 600 .7rem/1.15rem var(--sans); white-space: nowrap; cursor: pointer; }
+.ft-more::after { content: ""; position: absolute; inset: -.45rem -.7rem -.6rem; border-radius: 1rem; }
+.ft-more:hover, .ft-more:focus-visible { background: var(--pointed); border-color: var(--pointed); color: var(--surface); }
 .ft-rows { position: absolute; left: 0; top: 0; }
 .ft-row { position: absolute; border-radius: var(--radius-sm); pointer-events: none; }
 .ft-row:nth-of-type(4n+1) { background: color-mix(in srgb, var(--bg-2) 55%, transparent); }
@@ -796,7 +806,7 @@ details.context[id] { scroll-margin-top: 7rem; }
 .fulltree.far .ftcard { box-shadow: none; }
 /* far out a thin gold edge does not show: the whole card does */
 .fulltree.far.show-direct .ftcard.direct { background: color-mix(in srgb, var(--surface) 35%, var(--gold)); }
-.fulltree.far .ftcard.hl { box-shadow: 0 0 0 7px var(--accent); }
+.fulltree.far .ftcard.hl { box-shadow: 0 0 0 7px var(--pointed); }
 .ft-find { display: inline-flex; gap: .3rem; }
 .ft-find input { padding-top: .25rem; padding-bottom: .25rem; width: 12rem; }
 
@@ -925,7 +935,11 @@ details.context[id] { scroll-margin-top: 7rem; }
   .ft-gens .ft-label strong { font-size: .8rem; }
 }
 /* pointing at a person fades the generation labels, so they never hide whom you point at */
-.fulltree.hovering .ft-gens .ft-label { opacity: .25; }
+@media (min-width: 641px) {   /* the names of the generations have a margin of their own, so they are never over people */
+  .ft-gens { width: 168px; background: color-mix(in srgb, var(--bg) 95%, transparent); border-right: 1px solid var(--border); }
+  .ft-gens .ft-label, .ft-gens .ft-label.tiny { background: none; border: 0; box-shadow: none; max-width: 156px; }
+}
+@media (max-width: 640px) { .fulltree.hovering .ft-gens .ft-label { opacity: .25; } }
 .ft-gens .ft-label { transition: opacity .15s; }
 .tl-toolbar .zoom-btns { margin-left: auto; flex: none; }
 /* what happened that year is short for one year and long for the next: it is cut off on its one
