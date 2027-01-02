@@ -884,6 +884,8 @@ export default {
   'Approve the one you ticked': 'Godkend den ene med hak',
   'Approve the {n} you ticked': 'Godkend de {n} med hak',
   '{done} of {n} …': '{done} af {n} …',
+  'Adding them to the tree: {done} of {n} …': 'Føjer dem til træet: {done} af {n} …',
+  'Almost done: the page is brought up to date …': 'Næsten færdig: siden bliver opdateret …',
   'The rest was not sent: {why}': 'Resten blev ikke sendt: {why}',
   'Nothing in the tree changed.': 'Intet i træet er ændret.',
   'Make the {n} corrections the rules are certain of': 'Lav de {n} rettelser, som reglerne er sikre på',

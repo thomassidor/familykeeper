@@ -17,7 +17,7 @@
 
 import * as S from './store.mjs';
 import { dbVfs } from '../vfs.mjs';
-import { treeJson } from '../materialize.mjs';
+import { treeOf } from '../materialize.mjs';
 import { relativeLike } from '../tree-edit.mjs';
 import { versionsOf, withinOf } from './versions.mjs';
 
@@ -64,7 +64,7 @@ export function whoIs(db, finding, { tree = null, seen = new Set() } = {}) {
   if (seen.has(finding)) return { gone: true };
   seen.add(finding);
   const fix = fixOf(db, finding);
-  tree ||= JSON.parse(treeJson(db).json);
+  tree ||= treeOf(db);
   const get = { person: (id) => tree.people[id] || null, family: (id) => tree.families[id] || null };
   if (fix?.state === 'open') {
     // a parent who came into the tree another way (another version of the same finding was approved) is there already
@@ -86,7 +86,7 @@ export function whoIs(db, finding, { tree = null, seen = new Set() } = {}) {
 
 export function subjectOfFix(db, payload, opts = {}) {
   if (payload?.on) return whoIs(db, payload.on, opts);
-  const tree = opts.tree || JSON.parse(treeJson(db).json), id = payload?.person;
+  const tree = opts.tree || treeOf(db), id = payload?.person;
   const person = tree.people[id] ? id : tree.merged?.[id];
   return person ? { person } : { gone: true };
 }

@@ -4,7 +4,7 @@
 import { createCatalog } from './catalog.mjs';
 import { openDb } from '../core/db.mjs';
 import { dbVfs } from '../core/vfs.mjs';
-import { treeJson } from '../core/materialize.mjs';
+import { treeJson, treeOf } from '../core/materialize.mjs';
 import { treeTranslations, translator } from '../core/research/translate.mjs';
 import { readNote } from '../core/photo-notes.mjs';
 import { datePhoto } from './dating/rules.mjs';
@@ -404,14 +404,8 @@ export function createService(dbFile) {
     };
   }
 
-  // The tree parsed, kept per version, for the readers that only look at it (checks, the calendar).
-  // Do not change it: it is shared.
-  let parsed = null;
-  function treeObject() {
-    const t = treeJson(db);
-    if (parsed?.etag !== t.etag) parsed = { etag: t.etag, tree: JSON.parse(t.json) };
-    return parsed.tree;
-  }
+  // The tree parsed, for the readers that only look at it (checks, the calendar). Do not change it: it is shared.
+  const treeObject = () => treeOf(db);
 
   // data/places.json (the map): kept until the tree or anything else in the database changes
   let places = null;

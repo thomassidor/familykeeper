@@ -24,7 +24,7 @@
 
 import { fold, PLACE_WORDS_RE } from '../text.mjs';
 import { dbVfs } from '../vfs.mjs';
-import { treeJson } from '../materialize.mjs';
+import { treeOf } from '../materialize.mjs';
 import { fieldsOf, parseDate } from '../person-fields.mjs';
 import { FAMILY_PARTS } from '../tree-edit.mjs';
 import { queueViews, fixRows } from './queue.mjs';
@@ -266,18 +266,22 @@ const isSame = (was, stamp, year) => stamp != null && was?.stamp === stamp && wa
 function workOut(db, id) {
   const open = S.listProposals(db, 'open').filter((p) => p.kind === 'tree-fix' && p.payload?.person && p.payload.change && (id == null || p.id === Number(id)));
   if (!open.length) return 0;
-  const tree = P(treeJson(db).json), ev = evidence(db, tree);
+  const tree = treeOf(db), ev = evidence(db, tree);
   const { views } = queueViews(db, { vfs: dbVfs(db), people: tree.people, families: tree.families, merged: tree.merged || {}, proposals: open });
-  let n = 0;
+  const changed = [];
   for (const p of open) {
     const c = views[p.id]?.change;
     const o = judge(ev, p.payload, { skip: c ? [...c.fields.filter((x) => x.same).map((x) => x.field), ...FAMILY_PARTS.filter((k) => c[k]?.same)] : [] });
-    if (bare(o) === bare(p.payload.opinion)) continue;
-    // only this key, and only while it waits: a decision keeps the opinion it was made with
-    db.raw.prepare("UPDATE proposals SET payload = json_set(payload, '$.opinion', json(?)) WHERE id = ? AND state = 'open'").run(JSON.stringify(o && { at: new Date().toISOString(), ...o }), p.id);
-    n++;
+    if (bare(o) !== bare(p.payload.opinion)) changed.push([JSON.stringify(o && { at: new Date().toISOString(), ...o }), p.id]);
   }
-  return n;
+  if (!changed.length) return 0;
+  // only this key, and only while it waits: a decision keeps the opinion it was made with
+  const put = db.raw.prepare("UPDATE proposals SET payload = json_set(payload, '$.opinion', json(?)) WHERE id = ? AND state = 'open'");
+  // all in one write to the disk; a savepoint, as the caller may be in a transaction
+  db.raw.exec('SAVEPOINT opinions');
+  try { for (const x of changed) put.run(...x); } catch (e) { db.raw.exec('ROLLBACK TO opinions; RELEASE opinions'); throw e; }
+  db.raw.exec('RELEASE opinions');
+  return changed.length;
 }
 
 // ---------- the opinions next to the decisions ----------
@@ -320,7 +324,7 @@ const table = () => Object.fromEntries(['sure', 'unsure'].map((k) => [k, Object.
  */
 export function opinionReport(db, { past = false } = {}) {
   const out = { noChange: 0, noOpinion: 0, nothingNew: 0, rows: [], ...Object.fromEntries(['owner', 'agent'].map((k) => [k, { fixes: 0, parts: table(), whole: table() }])) };
-  const tree = P(treeJson(db).json);
+  const tree = treeOf(db);
   for (const r of db.raw.prepare("SELECT * FROM proposals WHERE kind = 'tree-fix' AND state IN ('approved', 'rejected') ORDER BY id").all()) {
     const p = { ...r, payload: P(r.payload) || {} };
     const by = isAgentActor(p.decided_by) && !p.payload.confirmed ? 'agent' : 'owner';

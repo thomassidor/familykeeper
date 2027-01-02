@@ -11,7 +11,7 @@
 //   isAside(db, p)                           does a proposal wait for such a lead, so that nobody is asked meanwhile?
 
 import * as S from './store.mjs';
-import { treeJson } from '../materialize.mjs';
+import { treeOf } from '../materialize.mjs';
 import { dbVfs } from '../vfs.mjs';
 import { policy, personBlocked } from './policy.mjs';
 import { fieldsOf } from '../person-fields.mjs';
@@ -50,7 +50,7 @@ export function followUp(db, p, approve, { by, note = null } = {}) {
     return null;
   }
   if (!words) return null;
-  const tree = JSON.parse(treeJson(db).json), pol = policy(db);
+  const tree = treeOf(db), pol = policy(db);
   const alias = (one) => (tree.people[one] ? one : tree.merged?.[one] || one);
   const people = [...new Set([x.person, ...arr(x.people)].filter(Boolean).map(alias))].filter((one) => tree.people[one]);
   // nobody is researched who may be living: their words are kept with the answer, and that is all
@@ -75,7 +75,7 @@ export function followUp(db, p, approve, { by, note = null } = {}) {
 
 /** Somebody said "I do not know" to what a tree fix asks: a lead for the researchers. */
 export function findOut(db, p, what, { by, child = null } = {}) {
-  const x = p.payload || {}, rel = x.change?.relative, tree = JSON.parse(treeJson(db).json), pol = policy(db);
+  const x = p.payload || {}, rel = x.change?.relative, tree = treeOf(db), pol = policy(db);
   const alias = (one) => (tree.people[one] ? one : tree.merged?.[one] || one), nameOf = (id) => `${tree.people[id].name?.full || id} (${id})`;
   const people = [...new Set([child, x.person].filter(Boolean).map(alias))].filter((id) => tree.people[id]);
   if (!people.length || people.some((id) => personBlocked(pol, tree.people[id], tree))) return null;

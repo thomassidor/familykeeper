@@ -32,7 +32,7 @@
 
 import { dbVfs } from '../vfs.mjs';
 import { similarText } from '../text.mjs';
-import { treeJson } from '../materialize.mjs';
+import { treeOf } from '../materialize.mjs';
 import { policy } from './policy.mjs';
 import { queueViews } from './queue.mjs';
 import { sameName } from '../tree-edit.mjs';
@@ -115,7 +115,7 @@ export function covers(q, p) {
  * more, and neither does another answer to the same question, unless somebody else hangs on that one.
  */
 export function answerRepeats(db, id) {
-  const p = S.getProposal(db, id), done = [], tree = P(treeJson(db).json);
+  const p = S.getProposal(db, id), done = [], tree = treeOf(db);
   const about = (x) => { const s = subjectOfFix(db, x.payload, { tree }); return s.person || (s.waits ? `#${s.waits.id}` : null); };
   const mine = about(p), sexOf = (x) => { const r = x.payload.change.relative?.person; return tree.people[r]?.sex || tree.people[tree.merged?.[r]]?.sex || null; };
   const open = S.listProposals(db, 'open').filter((x) => x.kind === 'tree-fix' && x.id !== p.id), held = new Set(open.map((x) => (x.payload?.on ? about(x) : null)));
@@ -136,7 +136,7 @@ export function answerRepeats(db, id) {
 export function cutLine(db, id) {
   const cut = S.getProposal(db, id), done = [];
   if (cut?.kind !== 'tree-fix' || !cut.payload?.finding) return done;
-  const tree = P(treeJson(db).json);
+  const tree = treeOf(db);
   for (let more = true; more;) {
     more = false;
     for (const p of S.listProposals(db, 'open').filter((x) => x.kind === 'tree-fix' && x.payload?.on && subjectOfFix(db, x.payload, { tree }).gone)) {
@@ -198,7 +198,7 @@ function answers(db) {
 
   const pairs = of('same-person');
   if (pairs.length) {
-    const tree = P(treeJson(db).json), apartOnes = dismissedPairs(db);
+    const tree = treeOf(db), apartOnes = dismissedPairs(db);
     for (const p of pairs) {
       const [a, b] = p.payload.people.map((id) => (tree.people[id] ? id : tree.merged?.[id] || id));
       if (a === b || !tree.people[a] || !tree.people[b] || apartOnes.includes(pairKey(a, b))) answer(p, 'tree-has-it');
@@ -208,7 +208,7 @@ function answers(db) {
   const fixes = of('tree-fix').filter((p) => p.payload.person && p.payload.change && !p.payload.applied);
   const checks = of('check-finding').filter((p) => p.payload.finding && p.payload.group);
   if (!fixes.length && !checks.length) return out;
-  const vfs = dbVfs(db), tree = P(treeJson(db).json);
+  const vfs = dbVfs(db), tree = treeOf(db);
   const { views } = queueViews(db, { vfs, people: tree.people, families: tree.families, merged: tree.merged || {}, proposals: fixes });
   for (const p of fixes) {
     if (p.payload.on && subjectOfFix(db, p.payload, { tree }).gone) { answer(p, 'line-cut'); continue; }

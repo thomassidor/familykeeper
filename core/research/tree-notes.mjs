@@ -16,7 +16,7 @@
 
 import { dbVfs } from '../vfs.mjs';
 import { applyChanges } from '../imports.mjs';
-import { treeJson } from '../materialize.mjs';
+import { treeOf } from '../materialize.mjs';
 import { dismissedPairs, pairKey } from '../merge-people.mjs';
 import { policy } from './policy.mjs';
 import { NOTE_KINDS } from './questions.mjs';
@@ -35,7 +35,7 @@ function documents(vfs) {
     .map((f) => { try { return [`research/${f}`, vfs.json(`research/${f}`)]; } catch { return [f, null]; } }).filter(([, d]) => d?.group && notesIn(d).length);
 }
 
-export function treeNotes(db, { vfs = dbVfs(db), tree = JSON.parse(treeJson(db).json) } = {}) {
+export function treeNotes(db, { vfs = dbVfs(db), tree = treeOf(db) } = {}) {
   const alias = aliasIn(tree);
   return documents(vfs).flatMap(([, doc]) => notesIn(doc).map((d, i) => {
     const ids = [...new Set(arr(d.ids).map(alias))].filter((id) => tree.people[id]);
@@ -53,7 +53,7 @@ function mark(db, marks, by) {
     notesIn(doc).forEach((d, i) => { const m = marks.get(`${doc.group}#${i}`); if (m) { Object.assign(d, m); n++; } });
     if (n) changes.push({ path, bytes: JSON.stringify(doc, null, 2) });
   }
-  if (changes.length) applyChanges(db, changes, { actor: by, action: 'research.note.sort' });
+  if (changes.length) applyChanges(db, changes, { actor: by, action: 'research.note.sort', report: false });
 }
 
 /**
@@ -63,7 +63,7 @@ function mark(db, marks, by) {
 export function sortNotes(db, items, { by = 'planner', round = null, fromTask = null } = {}) {
   const proposals = [], rejected = [], marks = new Map();
   if (!arr(items).length) return { proposals, sorted: 0, rejected };
-  const tree = JSON.parse(treeJson(db).json), alias = aliasIn(tree);
+  const tree = treeOf(db), alias = aliasIn(tree);
   const notes = new Map(treeNotes(db, { tree }).map((n) => [n.id, n]));
   const auto = policy(db).mode === 'autonomous';
   for (const x of arr(items)) {

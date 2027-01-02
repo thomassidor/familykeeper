@@ -797,6 +797,9 @@ export function askWhy(answers, id, send) {
 /** What is said after a no, when somebody wrote why. */
 export const FOLLOWED = (r) => (r?.followUp ? t('Thank you. A researcher looks into what you wrote in a later round.') : null);
 
+/** How many corrections go to the server in one request: each takes up to a second with a large tree. */
+const AT_ONCE = 3;
+
 const UNDO = () => (isAdmin() ? t('You can undo it in the change log.') : t('You can undo it under Your changes.'));
 
 export function bindQueue(root, act, { base = '/api/admin/research' } = {}) {
@@ -815,17 +818,22 @@ export function bindQueue(root, act, { base = '/api/admin/research' } = {}) {
     if (e.target.closest('.q-choice')) { const x = e.target.closest('.q-ticked').querySelector('.q-tick input'); x.checked = Boolean(answered(x)); x.disabled = !x.checked; }
     if (e.target.closest('.q-tick, .q-choice')) countTicks(root);
   });
-  /** The ticked corrections, a few at a time so the page can say how far it is. */
-  const approveTicked = async (items, button) => {
+  /** Corrections to make together, a few at a time so the page can say how far it is: say(done) before each few, and at the end. */
+  const sendTogether = async (items, say) => {
     const done = [], left = [], aside = [];
     let stopped = null;
-    for (let i = 0; i < items.length && !stopped; i += 10) {
-      button.textContent = t('{done} of {n} …', { done: i, n: items.length });
+    for (let i = 0; i < items.length && !stopped; i += AT_ONCE) {
+      say(i);
       try {
-        const r = await api(`${base}/together`, { method: 'POST', body: { items: items.slice(i, i + 10) } });
+        const r = await api(`${base}/together`, { method: 'POST', body: { items: items.slice(i, i + AT_ONCE) } });
         done.push(...r.done); left.push(...r.left); aside.push(...(r.aside || []));
       } catch (e) { stopped = e; }
     }
+    if (!stopped) say(items.length);
+    return { done, left, aside, stopped };
+  };
+  const approveTicked = async (items, button) => {
+    const { done, left, aside, stopped } = await sendTogether(items, (n) => { button.textContent = t('{done} of {n} …', { done: n, n: items.length }); });
     // the answered ones lose their tick; those that were not sent keep it
     for (const { id } of [...done, ...left, ...aside]) { const x = root.querySelector(`#q-t${id}`); if (x) x.checked = false; }
     if (stopped && !done.length && !left.length && !aside.length) { root.querySelectorAll('.q-tick input, .q-bar button').forEach((x) => { x.disabled = x.matches('.q-tick input') && !answered(x); }); countTicks(root); throw stopped; }
@@ -876,15 +884,19 @@ export function bindQueue(root, act, { base = '/api/admin/research' } = {}) {
       const steps = JSON.parse(b.dataset.steps);
       // each with the name the card gave it, for when it cannot be added
       const names = new Map(steps.map(({ id }) => [id, card.querySelector(`#q-p${id} > summary .q-ask`)?.textContent.trim() || '']));
+      const working = Object.assign(document.createElement('div'), { className: 'q-working' });
+      working.innerHTML = String(html`<progress max="${steps.length}" value="0"></progress><p role="status"></p>`);
+      b.closest('.q-answers').after(working);
+      const say = (text, n) => { working.firstElementChild.value = n; working.lastElementChild.textContent = text; };
       go(async () => {
-        const r = { done: [], left: [] };
-        let stopped = null;
-        for (let i = 0; i < steps.length && !stopped; i += 10) {
-          try { const x = await api(`${base}/together`, { method: 'POST', body: { items: steps.slice(i, i + 10) } }); r.done.push(...x.done); r.left.push(...x.left); } catch (e) { stopped = e; }
-        }
-        if (stopped && !r.done.length && !r.left.length) throw stopped;
-        await reloadData();
-        return { ...r, left: r.left.map((x) => ({ ...x, name: names.get(x.id) || '' })), stopped: stopped?.message };
+        try {
+          const r = await sendTogether(steps, (n) => say(t('Adding them to the tree: {done} of {n} …', { done: n, n: steps.length }), n));
+          if (r.stopped && !r.done.length && !r.left.length) throw r.stopped;
+          // the card stays until the page is drawn again, which takes a moment with a large tree
+          say(t('Almost done: the page is brought up to date …'), steps.length);
+          await reloadData();
+          return { ...r, left: r.left.map((x) => ({ ...x, name: names.get(x.id) || '' })), stopped: r.stopped?.message };
+        } catch (e) { working.remove(); throw e; }
       }, MADE);
     }
     else if (a === 'same') {

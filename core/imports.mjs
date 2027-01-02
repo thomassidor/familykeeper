@@ -7,7 +7,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { dbVfs, cleanRel, sha256 } from './vfs.mjs';
+import { dbVfs, overlayVfs, cleanRel, sha256 } from './vfs.mjs';
 import { validateFile, kindOf } from './validate.mjs';
 import { preview, withImpact } from './impact.mjs';
 import { gedcomToTree } from '../importers/gedcom/gedcom.mjs';
@@ -31,8 +31,10 @@ export class ChangeRejected extends Error {
  * options.settings: settings to set in the same transaction (e.g. pipeline.gedcom).
  * options.before(db) / options.after(db): extra work inside the transaction, before and after the
  *   file changes (import history rows).
+ * options.report: false when nobody reads what it did to the tree. The tree is then not built here (three
+ *   times, with the comparison) but on the next read; the files are checked all the same.
  */
-export function applyChanges(db, changes, { actor = 'cli', action = 'files.put', dryRun = false, settings = {}, before = null, after = null, force = false } = {}) {
+export function applyChanges(db, changes, { actor = 'cli', action = 'files.put', dryRun = false, settings = {}, before = null, after = null, force = false, report: wanted = true } = {}) {
   const norm = changes.map((c) => {
     const p = cleanRel(c.path);
     if (!p) throw new ChangeRejected([`bad path: ${c.path}`]);
@@ -75,13 +77,16 @@ export function applyChanges(db, changes, { actor = 'cli', action = 'files.put',
   const store = dbVfs(db).store;
   const shaOf = (c) => c.sha || sha256(c.bytes);
   const opts = settings['pipeline.gedcom'] ? { gedcom: settings['pipeline.gedcom'] } : {};
-  const pv = preview(db, (ov) => {
+  const change = (ov) => {
     for (const c of norm) {
       if (c.remove) ov.remove(c.path);
       else if (c.sha) ov.link(c.path, { sha256: c.sha, size: c.size, read: () => store.get(c.sha) });
       else ov.write(c.path, c.bytes);
     }
-  }, opts);
+  };
+  const compared = wanted || dryRun;
+  const pv = compared ? preview(db, change, opts) : { vfs: overlayVfs(dbVfs(db)) };
+  if (!compared) change(pv.vfs);
 
   const errors = [], warnings = [];
   for (const c of norm) {
@@ -97,7 +102,7 @@ export function applyChanges(db, changes, { actor = 'cli', action = 'files.put',
   const removed = norm.filter((c) => c.remove && vfs.exists(c.path)).map((c) => c.path);
   if (dryRun) return { report: pv.report, warnings, written, removed, dryRun: true };
 
-  const { report } = withImpact(db, () => {
+  const write = () => {
     before?.(db);
     for (const c of norm) {
       const before = vfs.meta(c.path);
@@ -113,7 +118,8 @@ export function applyChanges(db, changes, { actor = 'cli', action = 'files.put',
     }
     after?.(db);
     db.audit(actor, `${action}.done`, null, null, { written, removed, files: norm.length });
-  });
+  };
+  const report = compared ? withImpact(db, write).report : void db.transaction(write);
   return { report, warnings, written, removed, dryRun: false };
 }
 

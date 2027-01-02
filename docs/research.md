@@ -102,7 +102,8 @@ The families with nothing waiting are left out.
   Claude: *which of the research's pictures show nobody of ours, nor their home or work?* (`research_photos`). They stay with their findings. A photograph is also in the Photos of the person its finding is about, marked *From research*.
 - **A whole line of ancestors**: when the research goes further back than the tree, each new person is a parent of the one
   before them, who is not in the tree yet either. The line is one item, with a record for every step. Say yes as far up as
-  you believe it; a no takes along everybody who hangs on that step. When somebody
+  you believe it; a no takes along everybody who hangs on that step. With a large tree each person takes up to a second
+  or so, and the card shows how many are added. When somebody
   cannot be added, the card says why for each of them; a line that hangs on somebody who waits in another question says
   whom to answer first. To put ancestors found earlier in order, ask Claude
   *draw the lines for the area …*: the `familykeeper-crosschecker` sub-agent reads what was found (`crosscheck_material`

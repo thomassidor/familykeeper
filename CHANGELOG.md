@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.51.1 (2027-01-02)
+
+- **A yes to a whole line of ancestors is much faster, and shows how far it is.** For each person it added, the site built the whole tree three times and wrote it to the disk each time. Now it builds it once for each, and writes it once for every few. On a made-up family with 1,000 people and 2,500 findings, adding 12 ancestors took less than half as long. Meanwhile the card has a bar and says how many are added. The ticked corrections, *Make the corrections the rules are certain of* and a single yes or no are faster for the same reason.
+
 ## 0.51.0 (2027-01-02)
 
 - **The full tree has a new layout: parents stand over their children.** In a large tree half of the couples stood to the side of their children, sometimes several screens away. Now a couple is over the middle of them, a family is together in one place, and whoever married in has their own family on their own side. The line of each family has a height of its own, so no two run on top of each other, and it turns with a round corner: where lines only cross, they go straight on. Brothers and sisters are in one row, also the unmarried ones. Rows are much lower, so that more generations fit on the screen, and a large tree is wider than it was. The names of the generations are between the rows, no longer over the people. The tree with suggestions is drawn the same way.
