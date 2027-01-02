@@ -7,9 +7,11 @@ import { N_ } from '../i18n.js';
 import * as D from '../data.js';
 import { personPick, bindPersonPick } from '../person-pick.js';
 import { endedBy } from '../days.js';
+import { rounded, lanes, n1 } from '../tree-layout.js';
 
-const W = 176, H = 68, GX = 16, GY = 64;      // card size and gaps
-const SLOT = W + GX, ROW = H + GY;
+// card sizes and the room between them: on a phone the cards stand upright, so that twice as many fit side by side
+const WIDE = { W: 176, H: 68, GX: 16, GY: 64 }, UPRIGHT = { W: 100, H: 108, GX: 12, GY: 56 };
+const onPhone = () => Boolean(globalThis.matchMedia?.('(max-width: 640px)').matches);
 
 const stored = (k, d) => { const v = localStorage.getItem(k); return v != null && /^\d+$/.test(v) ? Number(v) : d; };
 const state = {
@@ -19,27 +21,28 @@ const state = {
 };
 
 // ---------------- layout ----------------
-// Coordinates are card centres. Lines are [x1, y1, x2, y2] segments; a fifth value, the divorce, makes it the
-// line of a couple who divorced, drawn dashed with a mark on its middle.
-export function layout(centerId) {
+// Coordinates are card centres. Somebody who married more than once stands between the first two they married; the line
+// to a third goes under the cards. The children of each marriage are together, under their own line.
+export function layout(centerId, { upright = false } = {}) {
+  const { W, H, GX, GY } = upright ? UPRIGHT : WIDE, SLOT = W + GX, ROW = H + GY;
   const center = D.person(centerId);
-  const out = { nodes: [], segs: [] };
+  // lines: { pts, ended }, the points a line goes through; ended: the divorce, when it is the line of a couple who divorced
+  const out = { nodes: [], lines: [] };
 
   const parentsOf = (p) => { const { father, mother } = D.parents(p); return [father, mother].filter(Boolean); };
   const famsOf = (p) => D.spouseFamilies(p).map((f) => ({ f, spouse: D.spouseIn(f, p), kids: D.childrenOf(f) }));
 
-  // Parents (xs at row yTop) -> children (xs at row yBot), via a horizontal bus.
-  function connect(col, parentXs, yTop, childXs, yBot, fromGap = false, family = null) {
-    if (!parentXs.length || !childXs.length) return;
-    const first = parentXs[0], last = parentXs[parentXs.length - 1];
-    const mid = (first + last) / 2;
-    if (parentXs.length > 1) col.segs.push([first + W / 2, yTop, last - W / 2, yTop, endedBy(family)]);
-    const startY = fromGap || parentXs.length > 1 ? yTop : yTop + H / 2;
-    const busY = yBot - H / 2 - GY / 2;
-    col.segs.push([mid, startY, mid, busY]);
-    const lo = Math.min(mid, ...childXs), hi = Math.max(mid, ...childXs);
-    if (hi - lo > 0.5) col.segs.push([lo, busY, hi, busY]);
-    for (const cx of childXs) col.segs.push([cx, busY, cx, yBot - H / 2]);
+  // From a point between or under the parents to each child, turning halfway between the rows (`turn` off it).
+  function connect(col, fromX, fromY, childXs, yBot, turn = 0) {
+    const busY = yBot - H / 2 - GY / 2 - turn;
+    for (const cx of childXs) col.lines.push({ pts: [[fromX, fromY], [fromX, busY], [cx, busY], [cx, yBot - H / 2]] });
+  }
+  /** The line between two parents, and where the line to their children starts: [x, y]. */
+  function couple(col, xs, y, family) {
+    const first = xs[0], last = xs[xs.length - 1];
+    if (xs.length < 2) return [first, y + H / 2];
+    col.lines.push({ pts: [[first + W / 2, y], [last - W / 2, y]], ended: endedBy(family) });
+    return [(first + last) / 2, y];
   }
 
   // ----- ancestors -----
@@ -65,7 +68,7 @@ export function layout(centerId) {
       c += wUp(par, g + 1) * SLOT;
     }
     const mid = (xs[0] + xs[xs.length - 1]) / 2;
-    if (g > 0) connect(col, xs, y, [mid], y + ROW, false, D.parents(p).family);
+    if (g > 0) connect(col, ...couple(col, xs, y, D.parents(p).family), [mid], y + ROW);
     return mid;
   }
 
@@ -82,54 +85,60 @@ export function layout(centerId) {
     wDownMemo.set(key, w);
     return w;
   }
-  // Places p, spouses and descendants in a block starting at `left`; returns p's x.
+  // Places p, spouses and descendants in a block starting at `left`; returns the places of p and the spouses, from left to right.
   function placeDesc(col, p, depth, left, y, role) {
-    const w = wDown(p, depth);
-    const fams = famsOf(p);
-    const unitN = 1 + fams.filter((x) => x.spouse).length;
-    const kidXs = fams.map(() => []);
-    if (depth < state.down) {
-      const total = fams.reduce((s, fm) => s + fm.kids.reduce((t, k) => t + wDown(k, depth + 1), 0), 0);
-      let c = left + ((w - total) * SLOT) / 2;
-      fams.forEach((fm, fi) => {
-        for (const k of fm.kids) { kidXs[fi].push(placeDesc(col, k, depth + 1, c, y + ROW, 'descendant')); c += wDown(k, depth + 1) * SLOT; }
-      });
-    }
-    const unitLeft = left + ((w - unitN) * SLOT) / 2;
-    const px = unitLeft + W / 2;
+    const w = wDown(p, depth), fams = famsOf(p), married = fams.filter((x) => x.spouse);
+    const before = married.length > 1 ? [married[0]] : [], after = married.slice(before.length);
+    const unitLeft = left + ((w - 1 - married.length) * SLOT) / 2 + W / 2, px = unitLeft + before.length * SLOT;
     col.nodes.push({ p, x: px, y, role });
-    let i = 1;
-    fams.forEach((fm, fi) => {
-      let fromX = px, gap = false;
+    const inOrder = [...before, ...fams.filter((x) => !x.spouse), ...after];
+    const total = depth < state.down ? inOrder.reduce((s, fm) => s + fm.kids.reduce((t, k) => t + wDown(k, depth + 1), 0), 0) : 0;
+    let c = left + ((w - total) * SLOT) / 2;
+    const families = inOrder.map((fm) => {
+      let from = [px, y + H / 2];
       if (fm.spouse) {
-        const sx = px + i * SLOT;
+        const at = after.indexOf(fm), sx = at < 0 ? px - SLOT : px + (at + 1) * SLOT, ended = endedBy(fm.f);
         col.nodes.push({ p: fm.spouse, x: sx, y, role: role === 'center' ? 'spouse' : 'inlaw' });
-        col.segs.push([sx - SLOT + W / 2, y, sx - W / 2, y, endedBy(fm.f)]);   // marriage line from the card on the left
-        fromX = sx - SLOT / 2; gap = true;
-        i++;
+        if (at < 1) from = couple(col, at < 0 ? [sx, px] : [px, sx], y, fm.f);
+        else {
+          // under the cards between them, each marriage a little lower
+          const low = y + H / 2 + 8 * at, foot = px + 12 * at;
+          col.lines.push({ pts: [[foot, y + H / 2], [foot, low], [sx, low], [sx, y + H / 2]], ended });
+          from = [sx - SLOT / 2, low];
+        }
       }
-      if (kidXs[fi].length) connect(col, [fromX], y, kidXs[fi], y + ROW, gap);
-    });
-    return px;
+      const xs = total ? fm.kids.map((k) => { const kx = placeDesc(col, k, depth + 1, c, y + ROW, 'descendant').x; c += wDown(k, depth + 1) * SLOT; return kx; }) : [];
+      return { from, xs };
+    }).filter((f) => f.xs.length);
+    const lane = lanes(families.map(({ from, xs }) => ({ lo: Math.min(from[0], ...xs), hi: Math.max(from[0], ...xs) })), 4);
+    families.forEach(({ from, xs }, i) => connect(col, ...from, xs, y + ROW, (lane[i] - Math.max(...lane) / 2) * 11));
+    return { x: px, first: unitLeft, last: unitLeft + married.length * SLOT };
   }
 
-  // ----- middle row: centre + spouses + descendants -----
-  const unitN0 = 1 + famsOf(center).filter((x) => x.spouse).length;
-  const blockLeft = -W / 2 - ((wDown(center, 0) - unitN0) * SLOT) / 2;
-  const cx = placeDesc(out, center, 0, blockLeft, 0, 'center');
+  // ----- middle row: centre + spouses + descendants, with the centre at 0 -----
+  const mid = placeDesc(out, center, 0, 0, 0, 'center');
+  for (const n of out.nodes) n.x -= mid.x;
+  for (const l of out.lines) l.pts = l.pts.map(([x, y]) => [x - mid.x, y]);
+  const first = mid.first - mid.x, last = mid.last - mid.x;
 
-  // siblings to the left
-  // the siblings of the parents shown (by birth, or the set chosen above)
+  // the siblings of the parents shown (by birth, or the set chosen above): the older ones left, the younger ones right;
+  // more than three are small cards in columns, so that the family stays on the screen
   const mf = D.mainParentFamily(center);
   const sibs = !state.siblings ? [] : mf && D.parentKind(center, mf.id) !== 'birth' ? D.childrenOf(mf).filter((x) => x.id !== center.id) : D.siblings(center).full;
-  const groupXs = sibs.map((_, i) => cx - (sibs.length - i) * SLOT);
-  sibs.forEach((s, i) => out.nodes.push({ p: s, x: groupXs[i], y: 0, role: 'sibling' }));
-  groupXs.push(cx);
+  const inOrder = D.sortByBirth([center, ...sibs]), older = inOrder.slice(0, inOrder.indexOf(center)), younger = inOrder.slice(older.length + 1);
+  const small = sibs.length > 3, rowsN = small ? (upright ? 3 : 2) : 1, sh = small ? (H - (rowsN - 1) * 6) / rowsN : H;
+  const landings = [[0, 0]];   // where the line from the parents ends: [x, top]; a third value: from the left, at this height
+  const put = (list, side) => list.forEach((s, i) => {
+    const colN = Math.floor(i / rowsN), cols = Math.ceil(list.length / rowsN), at = side < 0 ? first - (cols - colN) * SLOT : last + (colN + 1) * SLOT, y = -H / 2 + sh / 2 + (i % rowsN) * (sh + 6);
+    out.nodes.push({ p: s, x: at, y, role: 'sibling', ...(small ? { small: sh } : {}) });
+    landings.push(small ? [at, y, true] : [at, 0]);
+  });
+  put(older, -1); put(younger, 1);
 
-  // ----- ancestors, centred above the sibling group -----
+  // ----- ancestors, over the centre -----
   const ps = state.up > 0 ? parentsOf(center) : [];
   if (ps.length) {
-    const tmp = { nodes: [], segs: [] };
+    const tmp = { nodes: [], lines: [] };
     let c = 0; const xs = [];
     for (const par of ps) {
       const px = placeAnc(tmp, par, 1, c);
@@ -137,16 +146,22 @@ export function layout(centerId) {
       xs.push(px);
       c += wUp(par, 1) * SLOT;
     }
-    const delta = (groupXs[0] + groupXs[groupXs.length - 1]) / 2 - (xs[0] + xs[xs.length - 1]) / 2;
+    const from = couple(tmp, xs, -ROW, D.parents(center).family);
+    // over the middle of the brothers and sisters, but never far from the one in the centre
+    const lo = Math.min(...landings.map((l) => l[0])), hi = Math.max(...landings.map((l) => l[0]));
+    const delta = Math.max(-SLOT / 2, Math.min(SLOT / 2, (lo + hi) / 2)) - from[0];
     for (const n of tmp.nodes) out.nodes.push({ ...n, x: n.x + delta });
-    for (const s of tmp.segs) out.segs.push([s[0] + delta, s[1], s[2] + delta, s[3], s[4]]);
-    connect(out, xs.map((x) => x + delta), -ROW, groupXs, 0, false, D.parents(center).family);
+    for (const l of tmp.lines) out.lines.push({ ...l, pts: l.pts.map(([x, y]) => [x + delta, y]) });
+    const busY = -H / 2 - GY / 2, fx = from[0] + delta;
+    for (const [x, y, beside] of landings) {
+      const spine = x - W / 2 - GX / 2;
+      out.lines.push({ pts: beside ? [[fx, from[1]], [fx, busY], [spine, busY], [spine, y], [x - W / 2, y]] : [[fx, from[1]], [fx, busY], [x, busY], [x, -H / 2]] });
+    }
   }
 
-  const r = (v) => Math.round(v * 10) / 10;
-  const d = ([x1, y1, x2, y2]) => `M${r(x1)} ${r(y1)}L${r(x2)} ${r(y2)}`;
-  const lines = out.segs.filter((s) => !s[4]).map(d), ended = out.segs.filter((s) => s[4]);
-  return { nodes: out.nodes, lines, divorced: ended.map(d), marks: ended.map((s) => ({ x: r((s[0] + s[2]) / 2), y: r(s[1]), divorce: s[4] })) };
+  const ended = out.lines.filter((l) => l.ended), d = (l) => rounded(l.pts);
+  const marks = ended.map((l) => { const a = l.pts.length > 2 ? l.pts.slice(1, 3) : l.pts; return { x: n1((a[0][0] + a[1][0]) / 2), y: n1(a[0][1]), divorce: l.ended }; });
+  return { nodes: out.nodes, lines: out.lines.filter((l) => !l.ended).map(d), divorced: ended.map(d), marks, W, H };
 }
 
 // ---------------- the mark of a divorce ----------------
@@ -161,15 +176,15 @@ export const divorceMarks = (marks, { w, h, ox, oy }) => (!marks.length ? '' : h
 export const divorceKey = (marks) => (!marks.length ? '' : html`<p class="tree-key"><svg class="tree-marks" width="22" height="22" aria-hidden="true"><g class="tree-divorce"><circle cx="11" cy="11" r="9.5"/><path d="${strokes(11, 11)}"/></g></svg> ${t('Divorced')}</p>`);
 
 // ---------------- rendering ----------------
-function card(n) {
-  const p = n.p;
+function card(n, W, H) {
+  const p = n.p, h = n.small || H;
   const ph = D.isPrivate(p) ? null : D.primaryPhoto(p);
   const img = ph ? D.portraitUrl(p, ph, 'sm') : D.silhouette(p);
   const sex = p.sex === 'M' ? 'm' : p.sex === 'F' ? 'f' : 'u';
   const name = `${D.displayName(p)}${D.lifeYears(p) ? ', ' + D.lifeYears(p) : ''}`;
   const label = n.role === 'center' ? t('{name} (selected — open profile)', { name }) : name;
-  return html`<a class="tcard sex-${sex} role-${n.role}${ph ? '' : ' no-photo'}" href="#/tree/${encodeURIComponent(p.id)}"
-    data-id="${p.id}" style="left:${n.x - W / 2}px;top:${n.y - H / 2}px" aria-label="${label}">
+  return html`<a class="tcard sex-${sex} role-${n.role}${ph ? '' : ' no-photo'}${n.small ? ' small' : ''}" href="#/tree/${encodeURIComponent(p.id)}"
+    data-id="${p.id}" style="left:${n.x - W / 2}px;top:${n.y - h / 2}px${n.small ? raw(`;height:${n.small}px`) : ''}" aria-label="${label}">
     <img src="${img}" alt="" loading="lazy" decoding="async" width="48" height="48">
     <span class="tcard-text"><span class="tcard-name">${D.displayName(p)}</span>
     <span class="tcard-years">${D.lifeYears(p)}</span></span></a>`;
@@ -194,7 +209,7 @@ export function renderTree(app, id, { refit = false } = {}) {
   const center = D.person(id) || D.person(D.startId());
   // still on the tree page (a person was clicked): keep the zoom; else start from a view that shows it all
   const keepK = !refit && app.querySelector('.tree-page .tree-viewport') && !app.querySelector('.fulltree, .cloud-page') ? lastK : null;
-  const { nodes, lines, divorced, marks } = layout(center.id);
+  const upright = onPhone(), { nodes, lines, divorced, marks, W, H } = layout(center.id, { upright });
   const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y);
   const minX = Math.min(...xs) - W, maxX = Math.max(...xs) + W, minY = Math.min(...ys) - H, maxY = Math.max(...ys) + H;
   const ox = -minX, oy = -minY;  // shift everything into positive space
@@ -204,7 +219,7 @@ export function renderTree(app, id, { refit = false } = {}) {
   const opt = (v) => Array.from({ length: most + 1 }, (_, i) => html`<option value="${i}" ${i === Math.min(v, most) ? raw('selected') : ''}>${i}</option>`);
 
   app.innerHTML = String(html`
-  <section class="tree-page" aria-labelledby="tree-title">
+  <section class="tree-page${upright ? ' upright' : ''}" aria-labelledby="tree-title">
     <div class="tree-toolbar">
       <div class="tree-title">
         <h1 id="tree-title" tabindex="-1">${D.displayName(center)}</h1>
@@ -230,7 +245,7 @@ export function renderTree(app, id, { refit = false } = {}) {
         <svg class="tree-lines" width="${maxX - minX}" height="${maxY - minY}" aria-hidden="true">
           <g transform="translate(${ox} ${oy})"><path d="${lines.join('')}"/><path class="divorced" d="${divorced.join('')}"/></g>
         </svg>
-        <div class="tree-cards" style="transform:translate(${ox}px,${oy}px)">${nodes.map(card)}</div>
+        <div class="tree-cards" style="transform:translate(${ox}px,${oy}px)">${nodes.map((n) => card(n, W, H))}</div>
         ${divorceMarks(marks, { w: maxX - minX, h: maxY - minY, ox, oy })}
       </div>
       ${divorceKey(marks)}
@@ -244,7 +259,7 @@ export function renderTree(app, id, { refit = false } = {}) {
   const canvas = app.querySelector('.tree-canvas');
   const centerPos = { x: ox, y: oy }; // centre card position in canvas space
   setupPanZoom(vp, canvas, centerPos, { w: maxX - minX, h: maxY - minY }, {
-    start: keepK ? { x: centerPos.x, y: centerPos.y, k: keepK } : 'readable', minK: 0.03,
+    start: keepK ? { x: centerPos.x, y: centerPos.y, k: keepK } : 'readable', minK: 0.03, minReadableK: upright ? 0.72 : 0.6,
     onZoom: (k) => { lastK = k; },
   });
 

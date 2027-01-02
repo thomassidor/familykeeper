@@ -175,3 +175,14 @@ export function suggestedTree({ people = {}, families = {}, merged = {} }, { pro
   charts.sort((a, b) => b.fresh - a.fresh || b.marks - a.marks);
   return { charts, left };
 }
+
+/** The lines of a chart, from the paths of layoutOf (tree-layout.js): whole ones for what the tree has, dashed ones for what a yes would add. */
+export function linesOf({ people, families }, paths) {
+  let solid = '', dashed = '';
+  for (const { id, couple, to } of paths) {
+    const f = families[id], parents = [f.husband, f.wife].filter(Boolean), fresh = (x) => f.fresh || f.news.includes(x) || Boolean(people[x]?.fresh);
+    if (parents.some(fresh)) dashed += couple; else solid += couple;
+    for (const [child, d] of to) { const own = d.slice(couple.length); if (fresh(child) || (parents.length && parents.every(fresh))) dashed += own; else solid += own; }
+  }
+  return { solid, dashed };
+}

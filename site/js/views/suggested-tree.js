@@ -6,8 +6,8 @@ import { html, raw, t } from '../util.js';
 import { N_, tn, language } from '../i18n.js';
 import { api, isAdmin, may, whoAmI } from '../api.js';
 import * as D from '../data.js';
-import { suggestedTree } from '../suggested-tree.js';
-import { layoutOf, W, H } from './fulltree.js';
+import { suggestedTree, linesOf } from '../suggested-tree.js';
+import { layoutOf, W, H } from '../tree-layout.js';
 import { setupPanZoom, divorceMarks, divorceKey } from './tree.js';
 import { queueParts, bindQueue, answering } from './admin-research-queue.js';
 import { lineFilter, bindLineFilter } from '../line-filter.js';
@@ -25,17 +25,6 @@ const asTree = ({ root, people, families }) => {
   return { root, person, allPeople: () => Object.values(people), allFamilies: () => Object.values(families), parentFamilies: (p) => of(p?.childOf), spouseFamilies: (p) => of(p?.spouseIn),
     spouseIn: (f, p) => person(f.husband === p.id ? f.wife : f.husband) };
 };
-
-/** The lines: whole ones for what the tree has, dashed ones for what a yes would add. */
-export function linesOf({ people, families }, paths) {
-  let solid = '', dashed = '';
-  for (const { id, couple, to } of paths) {
-    const f = families[id], parents = [f.husband, f.wife].filter(Boolean), fresh = (x) => f.fresh || f.news.includes(x) || Boolean(people[x]?.fresh);
-    if (parents.some(fresh)) dashed += couple; else solid += couple;
-    for (const [child, d] of to) { const own = d.slice(couple.length); if (fresh(child) || parents.every(fresh)) dashed += own; else solid += own; }
-  }
-  return { solid, dashed };
-}
 
 const waiting = (n) => tn(n, 'One thing waits for an answer', '{n} things wait for an answer');
 
