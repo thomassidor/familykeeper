@@ -35,8 +35,10 @@ that were read, or why there is no picture of it. Whoever may review also sees w
 
 **Changes to the site**, in the menu under your initials, on *What's new* and at the bottom of the start page, says in short what each version added.
 
-**In the tree**, ancestors are above, descendants below, brothers and sisters to the left and partners to the right. Drag,
-pinch or scroll to move and zoom; the keyboard works too. In the full tree, point at someone to light up all their ancestors.
+**In the tree**, ancestors are above and descendants below. Older brothers and sisters are to the left, younger ones to the right;
+more than three are small cards. Somebody who married more than once stands between the first two they married, and each marriage
+has its own line to its children. Drag, pinch or scroll to move and zoom; the keyboard works too. In the full tree, parents stand
+over their children, and lines that only cross go straight on; point at someone to light up all their ancestors.
 A couple who divorced have two strokes across the line between them, and a dashed line where it is long enough to see; a corner
 of the tree says so when it shows one. The divorce is put in on either one's page, under **Edit**, with or without a date.
 

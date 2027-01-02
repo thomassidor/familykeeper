@@ -950,6 +950,8 @@ export default {
   'It is in the research plan.': 'Den er i forskningsplanen.',
   'It is not suggested again.': 'Den foreslås ikke igen.',
   'It is back on the list.': 'Den er tilbage på listen.',
+  'The full tree is easier to follow: parents stand over their children, and no two families have their lines on top of each other.': 'Hele træet er lettere at følge: forældre står over deres børn, og ingen to familier har deres linjer oven i hinanden.',
+  'In the tree around one person, each marriage has its own line to its children. On a phone, twice as many people fit side by side.': 'I træet omkring én person har hvert ægteskab sin egen linje til sine børn. På en telefon er der plads til dobbelt så mange personer ved siden af hinanden.',
   'A couple who divorced have a mark of their own between them in the trees: two strokes across their line.': 'Et par, der blev skilt, har deres eget mærke mellem sig i træerne: to streger på tværs af deres linje.',
   "The photographs the research found about somebody are among the photos on that person's page.": 'De fotografier, forskningen har fundet om en person, er blandt billederne på personens side.',
   'Likely in the censuses no longer counts a whole country as a place where somebody lived.': 'Måske i folketællingerne regner ikke længere et helt land som et sted, hvor nogen boede.',
